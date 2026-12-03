@@ -53,6 +53,7 @@ public:
   const u32* get_vram() const { return m_vram.get(); }
 
   static constexpr u32 vram_size = 2u << 20;
+  static constexpr u32 dot_clock = 130810000; // 1280 × 1024 at 72 Hz (DEC WRL 93/1, Table 2).
   u8 pixel(u32 offset) const;
   u32 width() const;
   u32 height() const;

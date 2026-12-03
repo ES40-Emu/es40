@@ -38,6 +38,7 @@
 #include "Bt459.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 DEFINE_DEVICE_TYPE(BT459, bt459_device, "bt459", "Brooktree Bt459 256 Color RAMDAC")
@@ -321,10 +322,10 @@ int bt459_device::cursor_origin(int& left, int& top) const
   return mux;
 }
 
-void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte)
+void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame, u32 dot_clock, const std::function<u8(u32)>& read_byte)
 {
   const unsigned select = m_test & 0xf0;
-  if (!(m_cursor_command & (CR47 | CR46)) || (select != 0xa0 && select != 0x90 && select != 0x60 && select != 0x50 && select != 0x30))
+  if (!dot_clock || !(m_cursor_command & (CR47 | CR46)) || (select != 0xa0 && select != 0x90 && select != 0x60 && select != 0x50 && select != 0x30))
     return;
   int left, top;
   if (!cursor_origin(left, top) || left < 0 || unsigned(left) >= width || !height || top >= int(height) || top + 63 < 0)
@@ -337,15 +338,26 @@ void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame,
   // Each cursor line strobes D3 at its left edge; the last visible line wins for the frame (Bt459 p. 4-177).
   const unsigned row = (std::min)(top + 63, int(height) - 1);
   const unsigned bpp = bits_per_pixel(), per_byte = 8 / bpp;
-  const u8 packed = read_byte(row * ((width + per_byte - 1) / per_byte) + unsigned(left) / per_byte);
-  const unsigned shift = (per_byte - 1 - unsigned(left) % per_byte) * bpp;
-  const u8* color = indexed_color((packed >> shift) & ((1u << bpp) - 1), frame);
+  const u32 row_start = row * ((width + per_byte - 1) / per_byte);
   // Nominal terminated DAC levels in mV × 255, with selectable pedestal and sync on green (Bt459 Fig. 9).
   const int pedestal = (m_command_2 & CR26) ? 54 * 255 : 0;
-  const int green_sync = (m_command_2 & CR27) ? 286 * 255 : 0;
-  const int signal = pedestal + ((select & 0x40) ? color[1] * 660 + green_sync : color[0] * 660);
-  const int reference = (select & 0x10) ? 145 * 255 : pedestal + color[2] * 660;
-  m_test = (m_test & 0xf7) | (signal > reference ? 0x08 : 0);
+  const int blank_signal = pedestal + ((select & 0x40) && (m_command_2 & CR27) ? 286 * 255 : 0);
+  const int blank_reference = (select & 0x10) ? 145 * 255 : pedestal;
+  const double step = -std::expm1(-1.0 / (dot_clock * 100e-9)); // 100 ns is a settling approximation, not a Bt459 timing specification (p. 4-177).
+  double differential = blank_signal - blank_reference;
+  u8 packed = 0;
+  for (unsigned pixel = 0; pixel <= unsigned(left); ++pixel)
+  {
+    const unsigned lane = pixel % per_byte;
+    if (!lane)
+      packed = read_byte(row_start + pixel / per_byte);
+    const unsigned shift = (per_byte - 1 - lane) * bpp;
+    const u8* color = indexed_color((packed >> shift) & ((1u << bpp) - 1), frame);
+    const int signal = blank_signal + color[(select & 0x40) ? 1 : 0] * 660;
+    const int reference = blank_reference + ((select & 0x10) ? 0 : color[2] * 660);
+    differential += step * (signal - reference - differential);
+  }
+  m_test = (m_test & 0xf7) | (differential > 0 ? 0x08 : 0);
 }
 
 void bt459_device::draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin, u64 frame) const

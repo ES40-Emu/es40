@@ -229,7 +229,7 @@ void CXTurbo::run()
           // Sample the last completed frame; an earlier retrace already moved its cursor (Bt459 pp. 4-160, 4-177).
           if (retraces > 1)
             dac.latch_coordinates();
-          dac.sample_comparator(width, height, frame - 1, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+          dac.sample_comparator(width, height, frame - 1, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
           if (retraces == 1 && dac.latch_coordinates())
             present = m_output.bound();
         }

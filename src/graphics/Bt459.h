@@ -232,7 +232,7 @@ public:
   void set_frame_number(u64 frame) { current_frame = frame; }
   void set_scanout(int horizontal, int vertical);
   bool latch_coordinates();
-  void sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte);
+  void sample_comparator(unsigned width, unsigned height, u64 frame, u32 dot_clock, const std::function<u8(u32)>& read_byte);
   unsigned bits_per_pixel() const { return 8u >> (m_command_0 & CR0100); }
   bool blink_changed(u64 frame) const;
 

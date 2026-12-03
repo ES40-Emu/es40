@@ -39,8 +39,6 @@
 
 DEFINE_DEVICE_TYPE(DECSFB, decsfb_device, "decsfb", "Digital Equipment Corporation Smart Frame Buffer")
 
-static constexpr u64 dot_clock = 130810000; // 1280 × 1024 at 72 Hz (DEC WRL 93/1, Table 2).
-
 // Word indices in the SFB register window (EK-D3SYS-PM, Table 15).
 enum SFBRegister
 {

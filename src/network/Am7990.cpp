@@ -98,27 +98,28 @@ void Am7990::memory_error()
   sync_irq();
 }
 
-bool Am7990::load_word(u32 address, u16& value)
+bool Am7990::load_word(u32 address, u16& value, unsigned burst_offset)
 {
-  if (read_word(address & AddressMask, value)) return true;
+  if (read_word(address & AddressMask, value, burst_offset)) return true;
   memory_error();
   return false;
 }
 
-bool Am7990::store_word(u32 address, u16 value)
+bool Am7990::store_word(u32 address, u16 value, unsigned burst_offset)
 {
-  if (write_word(address & AddressMask, value)) return true;
+  if (write_word(address & AddressMask, value, burst_offset)) return true;
   memory_error();
   return false;
 }
 
 bool Am7990::read_bytes(u32 address, u8* buffer, std::size_t length)
 {
+  const u32 first = address & ~1U; // FIFO DMA bursts contain up to eight words (AMD LANCE TM, §1.8.6).
   const unsigned swap = (state.csr[3] & 4) ? 8 : 0; // BSWP exchanges the FIFO data lanes only (AMD LANCE TM, sec. 1.6).
   while (length) {
     const u32 aligned = address & ~1U;
     u16 word;
-    if (!load_word(aligned, word)) return false;
+    if (!load_word(aligned, word, (aligned - first) & 15)) return false;
     do {
       *buffer++ = u8(word >> (((address & 1) * 8) ^ swap));
       ++address;
@@ -130,18 +131,20 @@ bool Am7990::read_bytes(u32 address, u8* buffer, std::size_t length)
 
 bool Am7990::write_bytes(u32 address, const u8* buffer, std::size_t length)
 {
+  const u32 first = address & ~1U;
   const unsigned swap = (state.csr[3] & 4) ? 8 : 0;
   while (length) {
     const u32 aligned = address & ~1U;
+    const unsigned burst_offset = (aligned - first) & 15;
     u16 word = 0;
-    if (((address & 1) || length == 1) && !load_word(aligned, word)) return false;
+    if (((address & 1) || length == 1) && !load_word(aligned, word, burst_offset)) return false;
     do {
       const unsigned shift = ((address & 1) * 8) ^ swap;
       word = u16((word & ~(0xffU << shift)) | (u16(*buffer++) << shift));
       ++address;
       --length;
     } while (length && (address & 1));
-    if (!store_word(aligned, word)) return false;
+    if (!store_word(aligned, word, burst_offset)) return false;
   }
   return true;
 }

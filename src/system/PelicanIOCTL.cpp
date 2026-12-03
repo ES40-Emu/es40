@@ -36,8 +36,9 @@ enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, Sp
 static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
+static constexpr u32 lance_dma_enable = 1U << 16, lance_read_error = 1U << 16; // SSR enable and SIR read error (EK-D3SYS-PM, §§7.3.11–12).
 static constexpr u32 receive_dma_enable = 1U << 30, transmit_dma_enable = 1U << 31;
-static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | rtc_reset_n | scc_reset_n | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, LANCE/SCC/RTC resets, serial DMA and system-OK LED (§7.3.11).
+static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | rtc_reset_n | scc_reset_n | lance_dma_enable | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, LANCE/SCC/RTC resets, Ethernet/serial DMA and system-OK LED (§7.3.11).
 static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
 static constexpr u32 scc1_interrupt = 1U << 7;
 static constexpr u32 lance_interrupt = 1U << 8; // SIR<8> follows the Ethernet interrupt pin (EK-D3SYS-PM, §7.3.12).
@@ -65,7 +66,8 @@ static int isdn_dma_pointer_index(u64 offset)
 }
 
 PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemComponent(cfg, system), board(*system),
-  lance([](u32, u16&) { return false; }, [](u32, u16) { return false; }, // IOCTL LANCE DMA is not yet connected (§7.3.1).
+  lance([this](u32 addr, u16& word, unsigned offset) { return lance_read_word(addr, word, offset); },
+        [this](u32 addr, u16 word, unsigned offset) { return lance_write_word(addr, word, offset); },
         [this](bool asserted) { lance_irq = asserted; },
         [this](const u8* frame, size_t length) { if (ethernet_backend) ethernet_backend->send(frame, int(length)); })
 {
@@ -123,6 +125,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(lance_io_slot, "lance.io_slot");
+  save_item(lance_dma_pointer, "lance.dma_pointer");
   save_item(lance.state.rap, "lance.rap");
   save_item(lance.state.csr, "lance.csr");
   save_item(lance.state.mode, "lance.mode");
@@ -330,7 +333,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
     return (support & lance_reset_n) && lance_io_slot == 3; // Slot 3, hardware address zero (EK-D3SYS-PM, §7.3.17).
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
-    return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
+    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
         || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190 || isdn_dma_pointer_index(offset) >= 0;
   }
   if (is_scc(index))
@@ -373,6 +376,7 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
       return isdn_dma_pointers[slot];
     switch (offset) {
+    case 0x20:  return lance_dma_pointer;
     case 0x30:  return dma_transmit_pointer;
     case 0x40:  return dma_receive_pointer;
     case 0x50:  return printer_transmit_pointer;
@@ -446,9 +450,11 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
         for (auto& controller : scc)
           controller.reset();
     } else if (offset == 0x110) {
-      dma_interrupts &= value | ~mask; // SIR<31:28> clears individual DMA reasons on a zero write (EK-D3SYS-PM, §7.3.12).
+      dma_interrupts &= value | ~mask; // SIR<31:28,16> clears individual DMA reasons on a zero write (EK-D3SYS-PM, §7.3.12).
     } else if (offset == 0x120) {
       interrupt_mask = (interrupt_mask & ~mask) | (value & mask);
+    } else if (offset == 0x20) {
+      lance_dma_pointer = (lance_dma_pointer & ~mask) | (value & mask);
     } else if (offset == 0x30 || offset == 0x40) {
       auto& pointer = offset == 0x30 ? dma_transmit_pointer : dma_receive_pointer;
       pointer = (pointer & ~mask) | (value & mask);
@@ -504,9 +510,41 @@ u32 PelicanIOCTL::io_interrupts() const
   return dma_interrupts | (lance_irq ? lance_interrupt : 0) | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
 }
 
-static u64 scc_dma_address(u32 pointer)
+static u64 ioctl_dma_address(u32 pointer)
 {
-  return (u64(pointer & 31) << 29) | ((pointer >> 3) & 0x1ffffffc); // IOCTL splits PA<33:29,28:2> across its pointer (EK-D3SYS-PM, §§7.3.2–3).
+  return (u64(pointer & 31) << 29) | ((pointer >> 3) & 0x1ffffffc); // IOCTL splits PA<33:29,28:2> across its pointer (EK-D3SYS-PM, §§7.3.1–3).
+}
+
+u64 PelicanIOCTL::lance_dma_address(u32 address, unsigned burst_offset)
+{
+  // LDP<19:5> latches A<15:1> for each descriptor word or FIFO burst (EK-D3SYS-PM, §§7.3.1, 9.5.2.3).
+  lance_dma_pointer = (lance_dma_pointer & 0xfff0001fU) | (((address - burst_offset) & 0xfffeU) << 4);
+  return (ioctl_dma_address(lance_dma_pointer) + burst_offset) & 0x3fffffffU; // Physical DMA uses PA<29:0> (§9.2.1).
+}
+
+bool PelicanIOCTL::lance_read_word(u32 address, u16& value, unsigned burst_offset)
+{
+  if (!(support & lance_dma_enable))
+    return false;
+  const u64 physical = lance_dma_address(address, burst_offset);
+  if (physical >= board.linear_ram_size()) {
+    dma_interrupts |= lance_read_error;
+    support &= ~lance_dma_enable;
+    return false;
+  }
+  value = u16(board.ReadMem(physical, 16, this));
+  return true;
+}
+
+bool PelicanIOCTL::lance_write_word(u32 address, u16 value, unsigned burst_offset)
+{
+  if (!(support & lance_dma_enable))
+    return false;
+  const u64 physical = lance_dma_address(address, burst_offset);
+  if (physical >= board.linear_ram_size())
+    return false;
+  board.WriteMem(physical, 16, value, this);
+  return true;
 }
 
 static u32 scc_dma_pointer(u64 address)
@@ -522,7 +560,7 @@ void PelicanIOCTL::service_scc_dma()
   const auto channel = Z85C30::Channel::B;
   for (;;) {
     if ((support & receive_dma_enable) && !(dma_interrupts & receive_overrun) && controller.receive_dma_request(channel)) {
-      const u64 address = scc_dma_address(dma_receive_pointer);
+      const u64 address = ioctl_dma_address(dma_receive_pointer);
       if (address < board.linear_ram_size()) {
         board.WriteMem(address, 32, u32(controller.read_data(channel)) << 8, this);
         dma_receive_pointer = scc_dma_pointer(address + 4);
@@ -536,7 +574,7 @@ void PelicanIOCTL::service_scc_dma()
     if (!(support & transmit_dma_enable) || (dma_interrupts & (transmit_page_end | transmit_read_error))
         || !controller.transmit_dma_request(channel))
       return;
-    const u64 address = scc_dma_address(dma_transmit_pointer);
+    const u64 address = ioctl_dma_address(dma_transmit_pointer);
     if (address >= board.linear_ram_size()) {
       dma_interrupts |= transmit_read_error;
       return;
@@ -624,7 +662,7 @@ void PelicanIOCTL::ResetPCI()
   printer_transmit_pointer = 0;
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
-  lance_io_slot = scc_dma_slot[0] = scc_dma_slot[1] = 0;
+  lance_dma_pointer = lance_io_slot = scc_dma_slot[0] = scc_dma_slot[1] = 0;
   lance.reset();
   rtc.set_reset(true);
   for (auto& controller : scc)
@@ -647,7 +685,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file))
     return -1;
-  if ((support & ~support_mask) || (dma_interrupts & 0x0fffffffU) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
+  if ((support & ~support_mask) || (dma_interrupts & ~(0xf0000000U | lance_read_error)) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
     return -1;
   if (lance.state.rap > 3)
     return -1;

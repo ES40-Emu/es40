@@ -33,12 +33,12 @@
 
 DE422::DE422(CConfigurator* cfg, CSystem* system, EISABus& bus, unsigned slot)
   : CSystemComponent(cfg, system), bus(bus), slot(slot),
-    lance([this](u32 addr, u16& word) {
+    lance([this](u32 addr, u16& word, unsigned) {
             if (addr >= sizeof(ram) - 1) return false;
             word = u16(ram[addr] | (u16(ram[addr + 1]) << 8));
             return true;
           },
-          [this](u32 addr, u16 word) {
+          [this](u32 addr, u16 word, unsigned) {
             if (addr >= sizeof(ram) - 1) return false;
             ram[addr] = u8(word);
             ram[addr + 1] = u8(word >> 8);

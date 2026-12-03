@@ -36,8 +36,8 @@
 class Am7990
 {
 public:
-  using ReadWord = std::function<bool(u32, u16&)>;
-  using WriteWord = std::function<bool(u32, u16)>;
+  using ReadWord = std::function<bool(u32 address, u16& value, unsigned burst_offset)>;
+  using WriteWord = std::function<bool(u32 address, u16 value, unsigned burst_offset)>;
   using Irq = std::function<void(bool)>;
   using Transmit = std::function<void(const u8*, std::size_t)>;
 
@@ -74,8 +74,8 @@ private:
     u16 capacity;
   };
 
-  bool load_word(u32 address, u16& value);
-  bool store_word(u32 address, u16 value);
+  bool load_word(u32 address, u16& value, unsigned burst_offset = 0);
+  bool store_word(u32 address, u16 value, unsigned burst_offset = 0);
   bool read_bytes(u32 address, u8* buffer, std::size_t length);
   bool write_bytes(u32 address, const u8* buffer, std::size_t length);
   bool get_descriptor(const Ring& ring, Descriptor& descriptor);

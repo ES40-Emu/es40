@@ -578,6 +578,7 @@ list(APPEND ES40_SOURCES
     src/system/PelicanTCDS.cpp
     src/system/System_jensen.cpp
     src/system/System_pelican.cpp
+    src/system/System_sandpiper.cpp
     src/system/System_es40.cpp
     src/system/System_tsunami.cpp
     src/emu/SystemComponent.cpp

@@ -30,6 +30,7 @@
 #include "Ev4IPR.h"
 #include "config/Configurator.h"
 #include <fstream>
+#include <vector>
 
 // 21064 I-cache: 256 direct-mapped lines of eight longwords (HRM 2.8.1.1).
 static constexpr unsigned line_words = 8;
@@ -117,7 +118,18 @@ void Ev4InstructionFetch::preload_srom(CAlphaCPU& cpu)
     FAILURE(Configuration, std::string("Invalid EV4 SROM size for this board: ") + path);
   const size_t size = static_cast<size_t>(std::min<u64>(static_cast<u64>(length), sizeof(image)));
   rom.seekg(0);
-  if (!rom.read(reinterpret_cast<char*>(image), size))
+  if (format == Format::ParallelPromD0) {
+    // Jumper 0 selects D0 of the 64K x 8 EPROM (EK-SNDPR-SV, §2, Fig. 2–1; EK-D3SYS-PM, §1.2).
+    std::vector<u8> prom(65536);
+    if (!rom.read(reinterpret_cast<char*>(prom.data()), prom.size()))
+      FAILURE(Configuration, std::string("Error reading EV4 SROM: ") + path);
+    for (size_t index = 0; index < sizeof(image); ++index) {
+      u8 value = 0;
+      for (unsigned bit = 0; bit < 8; ++bit)
+        value |= (prom[(index * 8 + bit) % prom.size()] & 1) << bit;
+      image[index] = value;
+    }
+  } else if (!rom.read(reinterpret_cast<char*>(image), size))
     FAILURE(Configuration, std::string("Error reading EV4 SROM: ") + path);
   const bool msb_first = format == Format::MsbFirstDump;
   const auto loaded_lines = msb_first ? size * 8 / record_bits : line_count;

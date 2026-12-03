@@ -134,6 +134,7 @@
 
 #include "system/System_jensen.h"
 #include "system/System_pelican.h"
+#include "system/System_sandpiper.h"
 #include "system/System_tsunami.h"
 #include "CPU/AlphaCPU.h"
 #include "CPU/EV4/Ev4CPUProfile.h"
@@ -763,6 +764,7 @@ static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
+static const char* const kv_sandpiper[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -833,6 +835,7 @@ classinfo classes[] = {
   {"tsunami", c_tsunami, N_P | IS_CS | HAS_PCI, kv_tsunami},
   {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
+  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_sandpiper},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev4", c_ev4, ON_CS, kv_alpha_cpu},
@@ -1022,6 +1025,14 @@ void CConfigurator::initialize()
 	myFlags = device->flags;
 	if (myClassId == c_none)
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
+	if (myClassId == c_sandpiper)
+	{
+		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
+			FAILURE(Configuration, "Sandpiper currently accepts only one EV4 CPU");
+		const char* srom = get_text_value("rom.srom");
+		if (!srom || !*srom)
+			FAILURE(Configuration, "Sandpiper cold boot requires the 64 KiB 400/400S CPU EPROM dump (rom.srom)");
+	}
 	if (myClassId == c_pelican)
 	{
 		unsigned cpus = 0, controllers = 0, ethernet = 0;
@@ -1239,14 +1250,17 @@ void CConfigurator::initialize()
 	case c_tsunami:
 	case c_jensen:
 	case c_pelican:
+	case c_sandpiper:
 	{
 		CSystem* system;
 		if (myClassId == c_tsunami)
 			system = new Tsunami(this);
 		else if (myClassId == c_jensen)
 			system = new Jensen(this);
-		else
+		else if (myClassId == c_pelican)
 			system = new Pelican(this);
+		else
+			system = new Sandpiper(this);
 		myDevice = system;
 		system->attach_board_devices(this);
 		break;

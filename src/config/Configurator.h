@@ -141,7 +141,8 @@ typedef enum
   c_win32,
   c_x11,
   c_tcds,
-  c_lance
+  c_lance,
+  c_sandpiper
 } classid;
 
 class CConfigurator

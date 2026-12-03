@@ -84,6 +84,8 @@ private:
   u32 next_lance_poll_ns() const;
   void advance_lance(u64 elapsed_ns);
   void service_scc_dma();
+  void advance_isdn(u64 elapsed_ns);
+  void step_isdn_dma(unsigned slot);
   u64 lance_dma_address(u32 address, unsigned burst_offset);
   bool lance_read_word(u32 address, u16& value, unsigned burst_offset);
   bool lance_write_word(u32 address, u16 value, unsigned burst_offset);
@@ -101,6 +103,8 @@ private:
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;
   u32 printer_transmit_pointer = 0;
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
+  bool isdn_next_valid[2]{};
+  u32 isdn_tx_data = 0, isdn_rx_data = 0, isdn_rx_shift = 0;
   u32 lance_io_slot = 0, lance_dma_pointer = 0;
   u32 lance_poll_phase_ns = 0;
   u32 scc_dma_slot[2]{};

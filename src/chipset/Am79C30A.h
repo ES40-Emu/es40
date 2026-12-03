@@ -43,12 +43,13 @@ public:
     u8 first_addr[4]{}, second_addr[4]{}, tx_addr[2]{}, tx_count[2]{};
     u8 d_tx[8]{}, d_tx_size = 0, d_packet[10]{}, d_size = 0, d_sent = 0, d_tick = 0;
     u8 d_rx[8]{}, d_head = 0, d_count = 0, dsr1 = 0, dsr2 = 0, asr = 0, rx_length = 0;
+    bool rx_notify = false;
   } state;
 
   void reset() { state = {}; }
   u8 read(unsigned reg);
   void write(unsigned reg, u8 value);
-  void advance(u64 elapsed_ns);
+  bool advance(u64 elapsed_ns, u32 sbp_tx, u32& sbp_rx);
   bool interrupt() const { return state.ir && !(state.init & 4); }
   u32 next_frame_ns() const;
   bool valid_state() const;
@@ -60,7 +61,7 @@ private:
   unsigned sequence_length() const;
   void start_d_loop();
   void receive_d_byte();
-  void frame();
+  u32 frame(u32 sbp_tx);
 };
 
 #endif

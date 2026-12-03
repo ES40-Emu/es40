@@ -96,7 +96,8 @@ u8 Am79C30A::read(unsigned reg)
   if (reg == 4 && state.d_count) {
     const u8 value = state.d_rx[state.d_head];
     state.d_head = (state.d_head + 1) & 7;
-    if (!--state.d_count && state.d_sent == state.d_size) {
+    state.rx_notify = --state.d_count != 0;
+    if (!state.d_count && state.d_sent == state.d_size) {
       state.dsr2 |= 1;
       if (state.dlc_mode3 & 4) state.ir |= 0x40;
     }
@@ -129,6 +130,7 @@ void Am79C30A::write(unsigned reg, u8 value)
         state.ir = 0;
         state.phase_ns = 0;
         state.d_tx_size = state.d_size = state.d_sent = state.d_count = state.d_tick = 0;
+        state.rx_notify = false;
       }
     }
   } else if (reg == 4 && state.d_tx_size < sizeof(state.d_tx)) {
@@ -207,11 +209,13 @@ static u8 reverse_octet(u8 value)
   return u8((value << 4) | (value >> 4));
 }
 
-void Am79C30A::frame()
+u32 Am79C30A::frame(u32 sbp_tx)
 {
   const u8 silence = (state.map_mode[0] & 1) ? 0xd5 : 0xff;
   u8 samples[9]{};
   samples[3] = silence;
+  for (unsigned slot = 0; slot < 3; ++slot)
+    samples[6 + slot] = u8(sbp_tx >> (16 - 8 * slot)); // Bd, Be, Bf in serial frame order (AMD 09893H, Fig. 5).
   for (unsigned port = 0; port < 2; ++port)
     samples[4 + port] = state.mux[3] & (0x10 << port) ? reverse_octet(state.tx[port]) : state.tx[port];
   // Stub MAP loopbacks return the routed sample without analog filters or gain (AMD 09893H, pp. 31–33).
@@ -225,6 +229,10 @@ void Am79C30A::frame()
     if (state.mux[3] & 8)
       state.ir |= 0x10; // Bb/Bc byte available (AMD 09893H, Tables 4 and 19).
   }
+  u32 sbp_rx = 0;
+  for (unsigned slot = 0; slot < 3; ++slot)
+    sbp_rx = (sbp_rx << 8) | samples[source_for(6 + slot)];
+  return sbp_rx;
 }
 
 u32 Am79C30A::next_frame_ns() const
@@ -233,23 +241,27 @@ u32 Am79C30A::next_frame_ns() const
   return mode == 1 || mode == 2 ? frame_ns - state.phase_ns : 0;
 }
 
-void Am79C30A::advance(u64 elapsed_ns)
+bool Am79C30A::advance(u64 elapsed_ns, u32 sbp_tx, u32& sbp_rx)
 {
   const u32 remaining = next_frame_ns();
   if (!remaining)
-    return;
+    return false;
   if (elapsed_ns < remaining) {
     state.phase_ns += u32(elapsed_ns);
-    return;
+    return false;
   }
   state.phase_ns = u32((elapsed_ns - remaining) % frame_ns);
-  frame();
+  sbp_rx = frame(sbp_tx);
   if (state.d_sent < state.d_size) {
     const u64 ticks = state.d_tick + 1 + (elapsed_ns - remaining) / frame_ns;
     state.d_tick = u8(ticks % 4); // Two D-channel bits per 125 µs frame (AMD 09893H, Fig. 1).
     for (u64 bytes = ticks / 4; bytes && state.d_sent < state.d_size; --bytes)
       receive_d_byte();
   }
-  if (state.d_count && (state.dlc_mode3 & 8)) state.ir |= 0x40;
-  if ((state.dlc_mode1 & 2) && state.d_count >= (1U << (state.dlc_mode4 & 3))) state.ir |= 2;
+  if (state.rx_notify) {
+    state.rx_notify = false;
+    if (state.d_count && (state.dlc_mode3 & 8)) state.ir |= 0x40;
+    if ((state.dlc_mode1 & 2) && state.d_count >= (1U << (state.dlc_mode4 & 3))) state.ir |= 2;
+  }
+  return true;
 }

@@ -179,11 +179,6 @@ void CXTurbo::scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height)
     bitmap.resize(width, height);
     screen.set_visible_area(width, height);
   }
-  // CXTurbo cursor alignment follows DEC OSF/1 sfb_bot and Bt459 p. 4-160.
-  const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
-  const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
-  const int vsync_to_active = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
-  dac.set_scanout(hsync_to_active, vsync_to_active);
   screen.set_frame_number(frame);
   const u32 base = sfb.video_base();
   const size_t bytes = size_t((width * dac.bits_per_pixel() + 7) / 8) * height;
@@ -224,8 +219,17 @@ void CXTurbo::run()
       const unsigned width = sfb.width(), height = sfb.height();
       const bool active = sfb.video_valid() && width && height;
       const bool present = m_output.bound() && (dirty || retraces > 1 || (retraces && dac.blink_changed(frame)));
-      if (present && active)
-        scanout(bitmap, width, height);
+      if (active && (present || retraces)) {
+        // CXTurbo cursor alignment follows DEC OSF/1 sfb_bot and Bt459 p. 4-160.
+        const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
+        const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
+        const int vsync_to_active = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
+        dac.set_scanout(hsync_to_active, vsync_to_active);
+        if (retraces)
+          dac.sample_comparator(width, height, frame, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+        if (present)
+          scanout(bitmap, width, height);
+      }
       dirty = false;
       lock.unlock();
       if (m_output.bound()) {

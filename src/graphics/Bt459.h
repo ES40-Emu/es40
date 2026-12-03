@@ -231,6 +231,7 @@ public:
   bool valid_state() const;
   void set_frame_number(u64 frame) { current_frame = frame; }
   void set_scanout(int horizontal, int vertical);
+  void sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte);
   unsigned bits_per_pixel() const { return 8u >> (m_command_0 & CR0100); }
   bool blink_changed(u64 frame) const;
 
@@ -239,7 +240,7 @@ protected:
   void device_reset() override ATTR_COLD;
 
 private:
-  u32 indexed_color(u8 index, u64 frame) const;
+  const u8* indexed_color(u8 index, u64 frame) const;
   u8* indirect_color();
   u8 get_component(const u8* color, bool palette);
   void set_component(u8* color, u8 data, bool palette);
@@ -247,8 +248,8 @@ private:
   u8 indirect(u8 data, bool writing);
   bool blink_on(u64 frame) const;
   u32 rgb(const u8* color) const;
-  void draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin,
-    int hsync_to_active, int vsync_to_active, u64 frame) const;
+  int cursor_origin(int& left, int& top) const;
+  void draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin, u64 frame) const;
 
   u8 m_palette_ram[BT459_PIXEL_COLORS * 3]{};
   u8 m_overlay_color[BT459_OVERLAY_COLORS * 3]{};

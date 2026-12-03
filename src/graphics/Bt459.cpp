@@ -158,7 +158,10 @@ u8 bt459_device::indirect(u8 value, bool writing)
   case REG_OVERLAY_READ_MASK: reg = &m_overlay_read_mask; mask = 0x0f; break;
   case REG_OVERLAY_BLINK_MASK: reg = &m_overlay_blink_mask; mask = 0x0f; break;
   case REG_INTERLEAVE: reg = &m_interleave; break;
-  case REG_TEST: reg = &m_test; mask = 0xf7; break;
+  case REG_TEST:
+    if (writing)
+      m_test = (value & 0xf7) | (m_test & 0x08); // D3 is the comparator latch, not MPU data (Bt459 p. 4-158).
+    return m_test;
   case REG_RED_SIGNATURE:
   case REG_GREEN_SIGNATURE:
   case REG_BLUE_SIGNATURE:
@@ -282,39 +285,69 @@ bool bt459_device::blink_changed(u64 frame) const
     blink_on(frame) != blink_on(frame - 1);
 }
 
-u32 bt459_device::indexed_color(u8 index, u64 frame) const
+const u8* bt459_device::indexed_color(u8 index, u64 frame) const
 {
   // With overlay inputs low, CR05 selects overlay zero in normal mode (Bt459 Table 4).
   if ((m_command_0 & CR05) && !(m_command_2 & CR22))
-    return rgb(m_overlay_color);
+    return m_overlay_color;
   index &= m_pixel_read_mask;
   if (m_pixel_blink_mask && !blink_on(frame))
     index &= ~m_pixel_blink_mask;
-  return rgb(&m_palette_ram[index * 3]);
+  return &m_palette_ram[index * 3];
 }
 
-void bt459_device::draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin,
-  int horizontal, int vertical, u64 frame) const
+int bt459_device::cursor_origin(int& left, int& top) const
+{
+  const unsigned mux_select = m_command_0 & CR0706;
+  if (mux_select == CR0706_RESERVED)
+    return 0;
+  const int mux = mux_select == CR0706_41MPX ? 4 : mux_select == CR0706_11MPX ? 1 : 5;
+  // The programmed position names pixel (31,31) relative to sync (Bt459 pp. 4-144, 4-160).
+  left = m_display_coordinates[0] - hsync_to_active + 1 + mux * 5;
+  top = m_display_coordinates[1];
+  if (top >= 0xfc0)
+    top -= 4096;
+  top += 1 - vsync_to_active;
+  return mux;
+}
+
+void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte)
+{
+  const unsigned select = m_test & 0xf0;
+  if (!(m_cursor_command & (CR47 | CR46)) || (select != 0xa0 && select != 0x90 && select != 0x60 && select != 0x50))
+    return;
+  int left, top;
+  if (!cursor_origin(left, top) || left < 0 || unsigned(left) >= width || !height || top >= int(height) || top + 63 < 0)
+    return;
+  // Each cursor line strobes D3 at its left edge; the last visible line wins for the frame (Bt459 p. 4-177).
+  const unsigned row = (std::min)(top + 63, int(height) - 1);
+  const unsigned bpp = bits_per_pixel(), per_byte = 8 / bpp;
+  const u8 packed = read_byte(row * ((width + per_byte - 1) / per_byte) + unsigned(left) / per_byte);
+  const unsigned shift = (per_byte - 1 - unsigned(left) % per_byte) * bpp;
+  const u8* color = indexed_color((packed >> shift) & ((1u << bpp) - 1), frame);
+  // Nominal terminated DAC levels in mV × 255, with selectable pedestal and sync on green (Bt459 Fig. 9).
+  const int pedestal = (m_command_2 & CR26) ? 54 * 255 : 0;
+  const int green_sync = (m_command_2 & CR27) ? 286 * 255 : 0;
+  const int signal = pedestal + ((select & 0x40) ? color[1] * 660 + green_sync : color[0] * 660);
+  const int reference = (select & 0x10) ? 145 * 255 : pedestal + color[2] * 660;
+  m_test = (m_test & 0xf7) | (signal > reference ? 0x08 : 0);
+}
+
+void bt459_device::draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin, u64 frame) const
 {
   const unsigned planes = m_cursor_command >> 6;
   const unsigned cross = (m_cursor_command >> 4) & 3;
   if ((!planes && !cross) || ((m_cursor_command & CR40) && !blink_on(frame)))
     return;
-
-  const unsigned mux_select = m_command_0 & CR0706;
-  if (mux_select == CR0706_RESERVED)
+  int left, top;
+  const int mux = cursor_origin(left, top);
+  if (!mux)
     return;
-  const int mux = mux_select == CR0706_41MPX ? 4 : mux_select == CR0706_11MPX ? 1 : 5;
-  // The programmed position names pixel (31,31) relative to sync (Bt459 pp. 4-144, 4-160).
-  const int cx = x_origin + m_display_coordinates[0] - horizontal + 32 + mux * 5;
-  int cy = m_display_coordinates[1];
-  if (cy >= 0xfc0)
-    cy -= 4096;
-  cy += y_origin + 32 - vertical;
-
-  const int left = cx - 31, top = cy - 31;
-  const int win_x = x_origin + m_display_coordinates[2] - horizontal + mux * 5;
-  const int win_y = y_origin + m_display_coordinates[3] - vertical;
+  left += x_origin;
+  top += y_origin;
+  const int cx = left + 31, cy = top + 31;
+  const int win_x = x_origin + m_display_coordinates[2] - hsync_to_active + mux * 5;
+  const int win_y = y_origin + m_display_coordinates[3] - vsync_to_active;
   const int win_right = win_x + m_display_coordinates[4] + 2 * mux;
   const int win_bottom = win_y + m_display_coordinates[5] + 2;
   const int radius = (m_cursor_command >> 1) & 3;
@@ -360,7 +393,7 @@ void bt459_device::screen_update(screen_device& screen, bitmap_rgb32& bitmap, co
   const size_t stride = (area.width() + per_byte - 1) / per_byte;
   u32 colors[BT459_PIXEL_COLORS];
   for (unsigned i = 0; i < (1u << bpp); ++i)
-    colors[i] = indexed_color(static_cast<u8>(i), current_frame);
+    colors[i] = rgb(indexed_color(static_cast<u8>(i), current_frame));
 
   for (int y = clip.min_y; y <= clip.max_y; ++y)
   {
@@ -382,6 +415,5 @@ void bt459_device::screen_update(screen_device& screen, bitmap_rgb32& bitmap, co
       }
     }
   }
-  draw_cursor(bitmap.raw(), bitmap.width(), clip, area.min_x, area.min_y,
-    hsync_to_active, vsync_to_active, current_frame);
+  draw_cursor(bitmap.raw(), bitmap.width(), clip, area.min_x, area.min_y, current_frame);
 }

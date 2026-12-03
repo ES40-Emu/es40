@@ -231,6 +231,7 @@ public:
   bool valid_state() const;
   void set_frame_number(u64 frame) { current_frame = frame; }
   void set_scanout(int horizontal, int vertical);
+  bool latch_coordinates();
   void sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte);
   unsigned bits_per_pixel() const { return 8u >> (m_command_0 & CR0100); }
   bool blink_changed(u64 frame) const;
@@ -267,6 +268,7 @@ private:
   u8 m_signature[3]{};
   u8 m_cursor_command = 0;
   u8 m_coordinates[12]{};
+  u16 m_pending_coordinates[6]{};
   u16 m_display_coordinates[6]{};
   u16 m_address = 0;
   u8 m_address_rgb = 0;

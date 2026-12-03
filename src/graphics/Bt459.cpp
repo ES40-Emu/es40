@@ -38,6 +38,7 @@
 #include "Bt459.h"
 
 #include <algorithm>
+#include <iterator>
 
 DEFINE_DEVICE_TYPE(BT459, bt459_device, "bt459", "Brooktree Bt459 256 Color RAMDAC")
 
@@ -72,6 +73,7 @@ void bt459_device::device_start()
   save_item(NAME(m_signature));
   save_item(NAME(m_cursor_command));
   save_item(NAME(m_coordinates));
+  save_item(NAME(m_pending_coordinates));
   save_item(NAME(m_display_coordinates));
   save_item(NAME(m_address));
   save_item(NAME(m_address_rgb));
@@ -91,6 +93,14 @@ void bt459_device::set_scanout(int horizontal, int vertical)
   vsync_to_active = vertical;
 }
 
+bool bt459_device::latch_coordinates()
+{
+  if (std::equal(std::begin(m_pending_coordinates), std::end(m_pending_coordinates), m_display_coordinates))
+    return false;
+  std::copy(std::begin(m_pending_coordinates), std::end(m_pending_coordinates), m_display_coordinates);
+  return true;
+}
+
 u32 bt459_device::rgb(const u8* color) const
 {
   const unsigned gain = m_contrast + 1;
@@ -103,7 +113,7 @@ bool bt459_device::valid_state() const
   if (m_address > ADDRESS_MASK || m_address_rgb > 2)
     return false;
   for (unsigned i = 0; i < 6; ++i)
-    if (m_coordinates[i * 2 + 1] > 15 || m_display_coordinates[i] > ADDRESS_MASK)
+    if (m_coordinates[i * 2 + 1] > 15 || m_pending_coordinates[i] > ADDRESS_MASK || m_display_coordinates[i] > ADDRESS_MASK)
       return false;
   return true;
 }
@@ -131,11 +141,11 @@ u8 bt459_device::indirect(u8 value, bool writing)
     if (writing)
     {
       m_coordinates[i] = (i & 1) ? value & 15 : value;
-      // The Y or height high byte latches the pair for retrace (Bt459 pp. 4-160–162).
+      // The Y or height high byte stages the pair for the next vertical retrace (Bt459 pp. 4-160–162).
       if ((i & 3) == 3)
       {
         for (unsigned j = i - 3; j < i; j += 2)
-          m_display_coordinates[j / 2] = m_coordinates[j] | (m_coordinates[j + 1] << 8);
+          m_pending_coordinates[j / 2] = m_coordinates[j] | (m_coordinates[j + 1] << 8);
       }
     }
     return m_coordinates[i];

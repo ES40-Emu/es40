@@ -218,15 +218,21 @@ void CXTurbo::run()
       const auto next = Clock::now() + std::chrono::nanoseconds(delay);
       const unsigned width = sfb.width(), height = sfb.height();
       const bool active = sfb.video_valid() && width && height;
-      const bool present = m_output.bound() && (dirty || retraces > 1 || (retraces && dac.blink_changed(frame)));
+      bool present = m_output.bound() && (dirty || retraces > 1 || (retraces && dac.blink_changed(frame)));
       if (active && (present || retraces)) {
         // CXTurbo cursor alignment follows DEC OSF/1 sfb_bot and Bt459 p. 4-160.
         const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
         const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
         const int vsync_to_active = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
         dac.set_scanout(hsync_to_active, vsync_to_active);
-        if (retraces)
-          dac.sample_comparator(width, height, frame, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+        if (retraces) {
+          // Sample the last completed frame; an earlier retrace already moved its cursor (Bt459 pp. 4-160, 4-177).
+          if (retraces > 1)
+            dac.latch_coordinates();
+          dac.sample_comparator(width, height, frame - 1, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+          if (retraces == 1 && dac.latch_coordinates())
+            present = m_output.bound();
+        }
         if (present)
           scanout(bitmap, width, height);
       }

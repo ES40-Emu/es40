@@ -185,6 +185,7 @@ noinst_HEADERS += storage/Disk.h \
        chipset/Intel82357Timer.h \
        chipset/Intel28F008SA.h \
        chipset/Intel28F020.h \
+       chipset/Am79C30A.h \
        chipset/Z85C30.h \
        chipset/Intel82358.h \
        chipset/VL82C106.h \
@@ -322,6 +323,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        chipset/Intel82357_dma.cpp \
        chipset/Intel28F008SA.cpp \
        chipset/Intel28F020.cpp \
+       chipset/Am79C30A.cpp \
        chipset/Z85C30.cpp \
        chipset/Intel82358.cpp \
        chipset/VL82C106.cpp \

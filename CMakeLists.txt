@@ -510,6 +510,7 @@ list(APPEND ES40_SOURCES
     src/chipset/Intel82357_dma.cpp
     src/chipset/Intel28F008SA.cpp
     src/chipset/Intel28F020.cpp
+    src/chipset/Am79C30A.cpp
     src/chipset/Z85C30.cpp
     src/chipset/Intel82358.cpp
     src/chipset/VL82C106.cpp

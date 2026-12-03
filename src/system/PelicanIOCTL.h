@@ -28,6 +28,7 @@
 #ifndef ES40_PELICAN_IOCTL_H
 #define ES40_PELICAN_IOCTL_H
 
+#include "chipset/Am79C30A.h"
 #include "chipset/DS1287A.h"
 #include "chipset/Intel28F020.h"
 #include "chipset/Z85C30.h"
@@ -104,6 +105,7 @@ private:
   u32 scc_dma_slot[2]{};
   std::array<Z85C30, 2> scc;
   DS1287A rtc;
+  Am79C30A isdn;
   VSXXXMouse mouse;
   LK401 keyboard;
   std::thread device_thread;

@@ -32,13 +32,14 @@
 #include <fstream>
 #include <utility>
 
-enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1, DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE };
+enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1, DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE, DenseISDN, SparseISDN };
+static constexpr u32 isdn_reset_n = 1U << 12; // SSR<12> releases the ISDN/audio chip from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 lance_dma_enable = 1U << 16, lance_read_error = 1U << 16; // SSR enable and SIR read error (EK-D3SYS-PM, §§7.3.11–12).
 static constexpr u32 receive_dma_enable = 1U << 30, transmit_dma_enable = 1U << 31;
-static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | rtc_reset_n | scc_reset_n | lance_dma_enable | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, LANCE/SCC/RTC resets, Ethernet/serial DMA and system-OK LED (§7.3.11).
+static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | rtc_reset_n | scc_reset_n | isdn_reset_n | lance_dma_enable | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, LANCE/SCC/RTC/ISDN resets, Ethernet/serial DMA and system-OK LED (§7.3.11).
 static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
 static constexpr u32 scc1_interrupt = 1U << 7;
 static constexpr u32 lance_interrupt = 1U << 8; // SIR<8> follows the Ethernet interrupt pin (EK-D3SYS-PM, §7.3.12).
@@ -47,7 +48,7 @@ static constexpr u32 transmit_read_error = 1U << 30, transmit_page_end = 1U << 3
 
 static bool is_sparse(int index)
 {
-  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY || index == SparseESAR || index == SparseLANCE;
+  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY || index == SparseESAR || index == SparseLANCE || index == SparseISDN;
 }
 
 static bool is_scc(int index)
@@ -107,6 +108,8 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   system->RegisterMemory(this, SparseSCC1, U64(0x1b0300000), 32);
   system->RegisterMemory(this, DenseTOY, U64(0x1a0200000), 64 * 4);
   system->RegisterMemory(this, SparseTOY, U64(0x1b0400000), 64 * 8);
+  system->RegisterMemory(this, DenseISDN, U64(0x1a0240000), 8 * 4); // Eight direct registers (EK-D3SYS-PM, Table 27).
+  system->RegisterMemory(this, SparseISDN, U64(0x1b0480000), 8 * 8);
   rtc.load_battery(cfg->get_text_value("rom.toy", "pelican-toy.rom"));
   rtc.set_reset(true);
   scc[0].set_transmit([this](Z85C30::Channel channel, u8 value) {
@@ -123,6 +126,19 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
   save_item(printer_transmit_pointer, "printer.dma_tx_pointer");
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
+  save_item(isdn.state.command, "isdn.command");
+  save_item(isdn.state.init, "isdn.init");
+  save_item(isdn.state.liu, "isdn.liu");
+  save_item(isdn.state.mux, "isdn.mux");
+  save_item(isdn.state.map_mode, "isdn.map_mode");
+  save_item(isdn.state.sidetone, "isdn.sidetone");
+  save_item(isdn.state.byte_index, "isdn.byte_index");
+  save_item(isdn.state.tx, "isdn.tx");
+  save_item(isdn.state.rx, "isdn.rx");
+  save_item(isdn.state.ir, "isdn.ir");
+  save_item(isdn.state.phase_ns, "isdn.phase_ns");
+  save_item(isdn.state.dlc_mode1, "isdn.dlc_mode1");
+  save_item(isdn.state.dlc_mode4, "isdn.dlc_mode4");
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(lance_io_slot, "lance.io_slot");
   save_item(lance_dma_pointer, "lance.dma_pointer");
@@ -332,6 +348,8 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
     return !write && address < station_rom.size() * (sparse ? 8 : 4);
   if (index == DenseLANCE || index == SparseLANCE)
     return (support & lance_reset_n) && lance_io_slot == 3; // Slot 3, hardware address zero (EK-D3SYS-PM, §7.3.17).
+  if (index == DenseISDN || index == SparseISDN)
+    return true;
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
     return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
@@ -373,6 +391,13 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
   if (index == DenseLANCE || index == SparseLANCE)
     return offset ? lance.read_rap() : lance.read_rdp();
+  if (index == DenseISDN || index == SparseISDN) {
+    const u8 byte = (support & isdn_reset_n) && (lanes & 0xff00) ? isdn.read(offset >> 2) : 0;
+    static unsigned last = ~0U;
+    unsigned stamp = (offset << 16) | (isdn.state.command << 8) | byte;
+    if (stamp != last) { fprintf(stderr,"AMD rd %x cmd %02x = %02x\n",offset/4,isdn.state.command,byte); last=stamp; }
+    return u32(byte) << 8;
+  }
   if (index == DenseCSR || index == SparseCSR) {
     if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
       return isdn_dma_pointers[slot];
@@ -410,7 +435,8 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
   const bool clock = index == DenseTOY || index == SparseTOY;
   const bool network = index == DenseLANCE || index == SparseLANCE;
   const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
-  if (serial || clock || network || sir)
+  const bool codec = index == DenseISDN || index == SparseISDN;
+  if (serial || clock || network || sir || codec)
     refresh_devices();
   const u32 low = read_register(index, offset, lanes) & lanes;
   u64 value = low;
@@ -419,7 +445,7 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
     const u32 high = sparse ? low : read_register(index, offset + 4, lanes);
     value |= u64(high) << 32;
   }
-  if (serial)
+  if (serial || codec)
     board.update_io_irq();
   if (clock) {
     board.update_clock_irq();
@@ -431,6 +457,13 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
 
 void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
 {
+  if (index == DenseISDN || index == SparseISDN) {
+    if ((support & isdn_reset_n) && (mask & 0xff00)) {
+      fprintf(stderr,"AMD wr %x cmd %02x <- %02x\n",offset/4,isdn.state.command,u8(value >> 8));
+      isdn.write(offset >> 2, u8(value >> 8));
+    }
+    return;
+  }
   if (index == DenseLANCE || index == SparseLANCE) {
     if ((mask & 0xffff) == 0xffff) { // LANCE programmed I/O transfers a word on D<15:0> (EK-D3SYS-PM, §9.5.2.2).
       if (offset)
@@ -453,6 +486,8 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
       support = (support & ~mask) | (value & mask);
       if ((previous & ~support) & lance_reset_n)
         lance.reset();
+      if ((previous & ~support) & isdn_reset_n)
+        isdn.reset();
       if ((previous ^ support) & rtc_reset_n)
         rtc.set_reset(!(support & rtc_reset_n));
       if ((previous & ~support) & scc_reset_n)
@@ -510,13 +545,14 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
   service_scc_dma();
   board.update_io_irq();
   board.update_clock_irq();
-  if (index == DenseTOY || index == SparseTOY)
+  if (index == DenseTOY || index == SparseTOY || index == DenseISDN || index == SparseISDN)
     device_wakeup.notify_one();
 }
 
 u32 PelicanIOCTL::io_interrupts() const
 {
-  return dma_interrupts | (lance_irq ? lance_interrupt : 0) | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
+  const u32 isdn_irq = isdn.interrupt() ? 1U << 13 : 0; // SIR<13> follows the codec interrupt (EK-D3SYS-PM, §7.3.12).
+  return dma_interrupts | isdn_irq | (lance_irq ? lance_interrupt : 0) | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
 }
 
 static u64 ioctl_dma_address(u32 pointer)
@@ -630,6 +666,10 @@ void PelicanIOCTL::refresh_devices()
     rtc.advance(elapsed);
     serial_clock_ns += elapsed;
     device_sample = now;
+    const bool codec_irq = isdn.interrupt();
+    isdn.advance(elapsed);
+    if (isdn.interrupt() != codec_irq)
+      board.update_io_irq();
     advance_lance(elapsed);
   }
   u8 byte;
@@ -650,6 +690,8 @@ void PelicanIOCTL::run_devices()
     u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
     if (const u32 next_poll = next_lance_poll_ns())
       wait_ns = std::min<u64>(wait_ns, next_poll);
+    if (const u32 next_frame = isdn.next_frame_ns())
+      wait_ns = std::min<u64>(wait_ns, next_frame);
     device_wakeup.wait_for(lock, std::chrono::nanoseconds(wait_ns));
   }
 }
@@ -696,6 +738,7 @@ void PelicanIOCTL::ResetPCI()
   lance_dma_pointer = lance_io_slot = scc_dma_slot[0] = scc_dma_slot[1] = 0;
   lance_poll_phase_ns = 0;
   lance.reset();
+  isdn.reset();
   rtc.set_reset(true);
   for (auto& controller : scc)
     controller.reset();
@@ -720,6 +763,8 @@ int PelicanIOCTL::RestoreState(FILE* file)
   if ((support & ~support_mask) || (dma_interrupts & ~(0xf0000000U | lance_read_error)) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
     return -1;
   if (lance.state.rap > 3 || lance_poll_phase_ns >= Am7990::poll_interval_ns)
+    return -1;
+  if (isdn.state.byte_index > 1 || isdn.state.phase_ns >= Am79C30A::frame_ns)
     return -1;
   return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
          rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;

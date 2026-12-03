@@ -47,6 +47,9 @@ public:
   void update_clock_irq(bool force = false);
   CDiskController& scsi_controller();
   int LoadROM() override;
+  Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override {
+    return bytes == 8192 ? Ev4SromFormat::MsbFirstDump : Ev4SromFormat::Invalid; // One XC1765 on Model 300 (EK-D3SYS-PM, §13.1).
+  }
   void observe_srom_tx(bool level) override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;

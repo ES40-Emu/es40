@@ -108,21 +108,29 @@ void Ev4InstructionFetch::preload_srom(CAlphaCPU& cpu)
   if (!rom)
     FAILURE(Configuration, std::string("Cannot open EV4 SROM: ") + path);
 
-  u8 image[line_count * 293 / 8];
+  constexpr unsigned record_bits = 293; // I-cache serial-chain bits per block (21064 HRM 6.5.7).
+  u8 image[line_count * record_bits / 8];
   const auto length = rom.tellg();
-  if (length < 0 || !cpu.cSystem->accepts_ev4_srom_size(static_cast<u64>(length), sizeof(image)))
+  using Format = CSystem::Ev4SromFormat;
+  const auto format = length < 0 ? Format::Invalid : cpu.cSystem->ev4_srom_format(static_cast<u64>(length), sizeof(image));
+  if (format == Format::Invalid)
     FAILURE(Configuration, std::string("Invalid EV4 SROM size for this board: ") + path);
   const size_t size = static_cast<size_t>(std::min<u64>(static_cast<u64>(length), sizeof(image)));
   rom.seekg(0);
   if (!rom.read(reinterpret_cast<char*>(image), size))
     FAILURE(Configuration, std::string("Error reading EV4 SROM: ") + path);
-  memset(image + size, 0xff, sizeof(image) - size); // The Jensen PROM returns ones after its last bit.
+  const bool msb_first = format == Format::MsbFirstDump;
+  const auto loaded_lines = msb_first ? size * 8 / record_bits : line_count;
+  if (!msb_first)
+    memset(image + size, 0xff, sizeof(image) - size); // The Jensen PROM returns ones after its last bit.
 
   unsigned bit = 0;
   auto read_bits = [&](unsigned count) {
     u32 value = 0;
-    for (unsigned i = 0; i < count; ++i, ++bit)
-      value |= u32((image[bit / 8] >> (bit % 8)) & 1) << i;
+    for (unsigned i = 0; i < count; ++i, ++bit) {
+      const unsigned shift = msb_first ? 7 - (bit % 8) : bit % 8;
+      value |= u32((image[bit / 8] >> shift) & 1) << i;
+    }
     return value;
   };
   auto read_word = [&]() {
@@ -133,6 +141,10 @@ void Ev4InstructionFetch::preload_srom(CAlphaCPU& cpu)
   // The serial chain places the tag between the even and odd words (HRM 6.5.7).
   for (unsigned i = 0; i < line_count; ++i) {
     auto& line = cpu.state.icache[i];
+    if (i >= loaded_lines) {
+      line.valid = false; // No complete cache record remains in the dump.
+      continue;
+    }
     for (unsigned word = 0; word < line_words; word += 2)
       line.data[word] = read_word();
     line.p_address = (u64(read_bits(21)) << 13) | (i * line_bytes);

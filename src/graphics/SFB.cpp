@@ -117,7 +117,7 @@ u32 decsfb_device::read(offs_t offset)
     case Foreground:
     case Background: return ~m_regs[reg]; // SRM V7 REG 1 reads the inverse of each drawing color (EK-D3SYS-PM §6.4.5).
     // DEC OSF/1 sfb_attach and sfb_save_regs undo inverted readbacks and unpack Bres3.
-    case Deep: return ~m_regs[Deep] & 3;
+    case Deep: return ~m_regs[Deep] & 15;
     case Pixelmask: return ~m_regs[Pixelmask];
     case RasterOp: return ~m_regs[RasterOp] & 15;
     case Bres1:
@@ -181,7 +181,7 @@ void decsfb_device::write(offs_t offset, u32 data, u32 mem_mask)
     case Start:
       draw(m_regs[Address], data & mem_mask, mem_mask);
       return;
-    case Deep: value &= 3; break;
+    case Deep: value &= 15; break; // Four bits latch; only bits 1:0 select depth (EK-D3SYS-PM, Table 15 and §6.4.8).
     case ClearInterrupt:
     {
       bool asserted = interrupt();

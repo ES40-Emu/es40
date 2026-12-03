@@ -207,6 +207,18 @@ int Pelican::LoadROM()
     io_control->load_firmware(PtrToMem(system_base), PtrToMem(0x44000));
     // S889 saves R20 at 0x580c8 and reads its low longword as installed MiB at 0x6659c (EK-D3SYS-PM, §12.1).
     get_cpu(0)->set_r(20, population.bytes >> 20);
+    // HACK DUE TO MISSING SROM: REMOVE AFTER 300X SROM IMAGE IS RECOVERED
+    unsigned bank_masks = 0;
+    u64 bank_sizes = 0;
+    unsigned remaining_mib = static_cast<unsigned>(population.bytes >> 20);
+    for (unsigned bank = 0; remaining_mib != 0; ++bank) {
+      const bool large = (population.size_straps & (1u << (bank / 2))) != 0;
+      bank_masks |= 1u << (bank + (large ? 0 : 8));
+      bank_sizes |= u64(large ? 0x80 : 0x40) << (bank * 8);
+      remaining_mib -= large ? 32 : 8;
+    }
+    get_cpu(0)->set_r(24, bank_masks);
+    get_cpu(0)->set_r(28, bank_sizes);
     get_cpu(0)->set_PAL_BASE(system_base);
     get_cpu(0)->set_pc(system_base | 1);
     printf("%%PEL-I-DIRECTSRM: Starting SYSROM in PALmode at physical 0x4000.\n");

@@ -661,9 +661,9 @@ void PelicanIOCTL::advance_isdn(u64 elapsed_ns)
   while (const u32 remaining = isdn.next_frame_ns()) {
     const bool dma = (support & (isdn_rx_enable | isdn_tx_enable)) != 0;
     const u64 step = dma ? std::min<u64>(elapsed_ns, remaining) : elapsed_ns;
-    const u32 completed = isdn_rx_shift;
+    const u32 previous_shift = isdn_rx_shift;
     if (isdn.advance(step, isdn_tx_data, isdn_rx_shift)) {
-      isdn_rx_data = completed; // SFS latches the completed receive shift register (EK-D3SYS-PM, §9.5.2.8).
+      isdn_rx_data = step - remaining >= Am79C30A::frame_ns ? isdn_rx_shift : previous_shift; // SFS latches the previous frame (§9.5.2.8).
       step_isdn_dma(0);
       step_isdn_dma(2);
     }
@@ -842,7 +842,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
     return -1;
   if (lance.state.rap > 3 || lance_poll_phase_ns >= Am7990::poll_interval_ns)
     return -1;
-  if (!isdn.valid_state())
+  if (!isdn.valid_state() || ((isdn_tx_data | isdn_rx_data | isdn_rx_shift) & 0xff000000U))
     return -1;
   return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
          rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;

@@ -34,6 +34,7 @@
 #include "emu/SystemComponent.h"
 #include "io/LK401.h"
 #include "io/VSXXXMouse.h"
+#include "network/Am7990.h"
 #include "network/DecStationRom.h"
 #include <array>
 #include <condition_variable>
@@ -76,7 +77,7 @@ private:
   void register_scc_state(unsigned chip);
   void register_keyboard_state();
   void register_clock_state();
-  u32 serial_interrupts() const;
+  u32 io_interrupts() const;
   void refresh_devices();
   void service_scc_dma();
   Pelican& board;
@@ -86,6 +87,8 @@ private:
   std::array<std::optional<Intel28F020>, 4> chips;
   DecStationRom station_rom{};
   std::unique_ptr<CNetworkBackend> ethernet_backend;
+  Am7990 lance;
+  bool lance_irq = false;
   u32 support = 0;
   u32 interrupt_mask = 0;
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;

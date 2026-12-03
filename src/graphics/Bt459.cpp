@@ -177,6 +177,8 @@ u8 bt459_device::indirect(u8 value, bool writing)
   case REG_GREEN_SIGNATURE:
   case REG_BLUE_SIGNATURE:
     reg = &m_signature[address - REG_RED_SIGNATURE];
+    if (m_command_2 & CR20)
+      return *reg; // Data strobe captures the DAC inputs and ignores MPU writes (Bt459 p. 4-176).
     break;
   case REG_CURSOR_COMMAND: reg = &m_cursor_command; break;
   default:
@@ -360,7 +362,8 @@ void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame,
   m_test = (m_test & 0xf7) | (differential > 0 ? 0x08 : 0);
 }
 
-void bt459_device::draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin, u64 frame) const
+void bt459_device::visit_cursor(const rectangle& clip, int x_origin, int y_origin, u64 frame,
+                                const std::function<void(int, int, const u8*)>& put) const
 {
   const unsigned planes = m_cursor_command >> 6;
   const unsigned cross = (m_cursor_command >> 4) & 3;
@@ -399,9 +402,62 @@ void bt459_device::draw_cursor(u32* pixels, int stride, const rectangle& clip, i
           ((x >= cx - radius && x <= cx + radius) || (y >= cy - radius && y <= cy + radius)))
         color = (m_cursor_command & CR43) ? color | cross : color ^ cross;
       if (color && (!(m_command_2 & CR21) || (color & 2)))
-        pixels[y * stride + x] = rgb(&m_cursor_color[(color - 1) * 3]);
+        put(x, y, &m_cursor_color[(color - 1) * 3]);
     }
   }
+}
+
+void bt459_device::sample_signature(unsigned width, unsigned height, u64 frame, const u8* pixel_data)
+{
+  const unsigned mode = m_command_0 & CR0706;
+  const unsigned mux = mode == CR0706_41MPX ? 4 : mode == CR0706_51MPX ? 5 : mode == CR0706_11MPX ? 1 : 0;
+  const unsigned phase = m_test & 7;
+  if (phase >= mux || phase >= width || !height)
+    return;
+
+  const auto pack = [](const u8* color) { return u32(color[0]) | (u32(color[1]) << 8) | (u32(color[2]) << 16); };
+  const unsigned bpp = bits_per_pixel(), per_byte = 8 / bpp, mask = (1u << bpp) - 1;
+  const size_t stride = (width + per_byte - 1) / per_byte;
+  u32 colors[BT459_PIXEL_COLORS];
+  for (unsigned index = 0; index <= mask; ++index)
+    colors[index] = pack(indexed_color(u8(index), frame));
+
+  const auto pixel = [&](const u8* row, unsigned column) {
+    if (bpp == 8)
+      return colors[row[column]];
+    return colors[(row[column / per_byte] >> ((per_byte - 1 - column % per_byte) * bpp)) & mask];
+  };
+  u32 signature = pack(m_signature);
+  if (m_command_2 & CR20) {
+    const unsigned last = phase + (width - 1 - phase) / mux * mux;
+    signature = pixel(pixel_data + (height - 1) * stride, last);
+    visit_cursor(rectangle(last, last, height - 1, height - 1), 0, 0, frame,
+      [&](int, int, const u8* color) { signature = pack(color); });
+  } else {
+    std::vector<std::pair<size_t, u32>> cursor;
+    visit_cursor(rectangle(0, width - 1, 0, height - 1), 0, 0, frame, [&](int column, int row, const u8* color) {
+      if (unsigned(column) % mux == phase)
+        cursor.emplace_back(size_t(row) * width + column, pack(color));
+    });
+    auto next = cursor.begin();
+    for (unsigned row = 0; row < height; ++row) {
+      const u8* source = pixel_data + row * stride;
+      for (unsigned column = phase; column < width; column += mux) {
+        u32 color = pixel(source, column);
+        if (next != cursor.end() && next->first == size_t(row) * width + column)
+          color = (next++)->second;
+        // R7 feeds G0, G7 feeds B0, and the twelve tapped outputs feed R0 (Bt459 Fig. 16, pp. 4-176–177).
+        u32 taps = signature & 0xd55554;
+        taps ^= taps >> 16;
+        taps ^= taps >> 8;
+        taps ^= taps >> 4;
+        // DEC's PATT 11 signature uses complemented RGB at the Fig. 16 inputs (EK-TRBOC-MG-005, ch. 5).
+        signature = (((signature << 1) ^ ~color) & 0xffffff) ^ ((0x6996u >> (taps & 15)) & 1);
+      }
+    }
+  }
+  for (unsigned channel = 0; channel < 3; ++channel)
+    m_signature[channel] = u8(signature >> (channel * 8));
 }
 
 void bt459_device::screen_update(screen_device& screen, bitmap_rgb32& bitmap, const rectangle& cliprect, u8* pixel_data)
@@ -442,5 +498,6 @@ void bt459_device::screen_update(screen_device& screen, bitmap_rgb32& bitmap, co
       }
     }
   }
-  draw_cursor(bitmap.raw(), bitmap.width(), clip, area.min_x, area.min_y, current_frame);
+  visit_cursor(clip, area.min_x, area.min_y, current_frame,
+    [&](int column, int row, const u8* color) { bitmap.rowptr(row)[column] = rgb(color); });
 }

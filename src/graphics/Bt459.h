@@ -232,6 +232,7 @@ public:
   void set_frame_number(u64 frame) { current_frame = frame; }
   void set_scanout(int horizontal, int vertical);
   bool latch_coordinates();
+  void sample_signature(unsigned width, unsigned height, u64 frame, const u8* pixel_data);
   void sample_comparator(unsigned width, unsigned height, u64 frame, u32 dot_clock, const std::function<u8(u32)>& read_byte);
   unsigned bits_per_pixel() const { return 8u >> (m_command_0 & CR0100); }
   bool blink_changed(u64 frame) const;
@@ -250,7 +251,8 @@ private:
   bool blink_on(u64 frame) const;
   u32 rgb(const u8* color) const;
   int cursor_origin(int& left, int& top) const;
-  void draw_cursor(u32* pixels, int stride, const rectangle& clip, int x_origin, int y_origin, u64 frame) const;
+  void visit_cursor(const rectangle& clip, int x_origin, int y_origin, u64 frame,
+                    const std::function<void(int, int, const u8*)>& put) const;
 
   u8 m_palette_ram[BT459_PIXEL_COLORS * 3]{};
   u8 m_overlay_color[BT459_OVERLAY_COLORS * 3]{};

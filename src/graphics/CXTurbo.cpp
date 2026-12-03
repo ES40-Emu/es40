@@ -173,6 +173,20 @@ int CXTurbo::RestoreState(FILE* file)
   return 0;
 }
 
+u8* CXTurbo::scanout_data(unsigned width, unsigned height)
+{
+  const u32 base = sfb.video_base();
+  const size_t bytes = size_t((width * dac.bits_per_pixel() + 7) / 8) * height;
+#ifdef ES40_LITTLE_ENDIAN
+  if (base + bytes <= decsfb_device::vram_size)
+    return reinterpret_cast<u8*>(sfb.get_vram()) + base;
+#endif
+  wrapped_pixels.resize(bytes);
+  for (size_t i = 0; i < bytes; ++i)
+    wrapped_pixels[i] = sfb.pixel((base + u32(i)) & (decsfb_device::vram_size - 1));
+  return wrapped_pixels.data();
+}
+
 void CXTurbo::scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height)
 {
   if (unsigned(bitmap.width()) != width || unsigned(bitmap.height()) != height) {
@@ -180,21 +194,7 @@ void CXTurbo::scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height)
     screen.set_visible_area(width, height);
   }
   screen.set_frame_number(frame);
-  const u32 base = sfb.video_base();
-  const size_t bytes = size_t((width * dac.bits_per_pixel() + 7) / 8) * height;
-  u8* data;
-#ifdef ES40_LITTLE_ENDIAN
-  if (base + bytes <= decsfb_device::vram_size)
-    data = reinterpret_cast<u8*>(sfb.get_vram()) + base;
-  else
-#endif
-  {
-    wrapped_pixels.resize(bytes);
-    for (size_t i = 0; i < bytes; ++i)
-      wrapped_pixels[i] = sfb.pixel((base + u32(i)) & (decsfb_device::vram_size - 1));
-    data = wrapped_pixels.data();
-  }
-  dac.screen_update(screen, bitmap, bitmap.cliprect(), data);
+  dac.screen_update(screen, bitmap, bitmap.cliprect(), scanout_data(width, height));
 }
 
 void CXTurbo::run()
@@ -227,8 +227,12 @@ void CXTurbo::run()
         dac.set_scanout(hsync_to_active, vsync_to_active);
         if (retraces) {
           // Sample the last completed frame; an earlier retrace already moved its cursor (Bt459 pp. 4-160, 4-177).
-          if (retraces > 1)
-            dac.latch_coordinates();
+          const u8* pixels = scanout_data(width, height);
+          for (u64 remaining = retraces; remaining; --remaining) {
+            dac.sample_signature(width, height, frame - remaining, pixels);
+            if (remaining > 1)
+              dac.latch_coordinates();
+          }
           dac.sample_comparator(width, height, frame - 1, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
           if (retraces == 1 && dac.latch_coordinates())
             present = m_output.bound();

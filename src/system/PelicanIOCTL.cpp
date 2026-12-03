@@ -57,6 +57,11 @@ static unsigned scc_number(int index)
   return (index == DenseSCC1 || index == SparseSCC1) ? 1 : 0;
 }
 
+static int isdn_dma_pointer_index(u64 offset)
+{
+  return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
+}
+
 PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemComponent(cfg, system), board(*system)
 {
   unsigned fitted = 0;
@@ -107,6 +112,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
   save_item(printer_transmit_pointer, "printer.dma_tx_pointer");
+  save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(scc_dma_slot, "scc.dma_slot");
   mouse.reset();
@@ -302,7 +308,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
     return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
-        || offset == 0x120 || offset == 0x180 || offset == 0x190;
+        || offset == 0x120 || offset == 0x180 || offset == 0x190 || isdn_dma_pointer_index(offset) >= 0;
   }
   if (is_scc(index))
     return (sparse ? address >> 1 : address) < 16;
@@ -339,6 +345,8 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
   if (index == DenseESAR || index == SparseESAR)
     return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
   if (index == DenseCSR || index == SparseCSR) {
+    if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
+      return isdn_dma_pointers[slot];
     switch (offset) {
     case 0x30:  return dma_transmit_pointer;
     case 0x40:  return dma_receive_pointer;
@@ -410,6 +418,9 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
     } else if (offset == 0x50) {
       // POST tests the R/W pointer even though the 300 has no printer DMA (EK-D3SYS-PM, §7.3.4; EK-PELCN-SV, Table 3-6).
       printer_transmit_pointer = (printer_transmit_pointer & ~mask) | (value & mask);
+    } else if (const int slot = isdn_dma_pointer_index(offset); slot >= 0) {
+      auto& pointer = isdn_dma_pointers[slot];
+      pointer = (pointer & ~mask) | (value & mask);
     } else if (offset == 0x180 || offset == 0x190) {
       auto& slot = scc_dma_slot[offset == 0x190];
       slot = ((slot & ~mask) | (value & mask)) & 0x3ff; // The SCC DMA slots supply a chip select and register address (EK-D3SYS-PM, §§7.3.18–19).
@@ -574,6 +585,8 @@ void PelicanIOCTL::ResetPCI()
   support = interrupt_mask = 0;
   dma_transmit_pointer = dma_receive_pointer = dma_interrupts = 0;
   printer_transmit_pointer = 0;
+  for (auto& pointer : isdn_dma_pointers)
+    pointer = 0;
   scc_dma_slot[0] = scc_dma_slot[1] = 0;
   rtc.set_reset(true);
   for (auto& controller : scc)

@@ -114,6 +114,11 @@ u32 decsfb_device::read(offs_t offset)
   u32 reg = offset & 31;
   switch (reg)
   {
+    // DEC OSF/1 sfb_attach and sfb_save_regs undo inverted readbacks and unpack Bres3.
+    case Deep: return ~m_regs[Deep] & 3;
+    case Pixelmask: return ~m_regs[Pixelmask];
+    case RasterOp: return ~m_regs[RasterOp] & 15;
+    case Bres3: return ((m_regs[Bres3] >> 11) & 0x1ffff0) | (m_regs[Bres3] & 15);
     case TcClockCount:
     case VideoClockCount:
     {

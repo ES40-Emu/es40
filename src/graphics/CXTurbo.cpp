@@ -30,7 +30,7 @@
 #include "system/System_pelican.h"
 #include "es40_endian.h"
 
-enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, AtSlotBase = 0x10 };
+enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, RangeMask = 0xf, AtSlotBase = 0x10 };
 
 CXTurbo::CXTurbo(CConfigurator* cfg, Pelican& system)
   : CSystemComponent(cfg, &system), CDisplayOutputProvider(0), board(system),
@@ -42,8 +42,15 @@ CXTurbo::CXTurbo(CConfigurator* cfg, Pelican& system)
     board.RegisterMemory(this, GP0 | alias, base + 0x140000, 0x40000);
     board.RegisterMemory(this, GP1 | alias, base + 0x180000, 0x40000);
     board.RegisterMemory(this, Ramdac | alias, base + 0x1c0000, 0x40000);
-    for (int index = Display; index <= OffscreenAlias; ++index)
+    for (int index = Display; index <= OffscreenAlias; ++index) {
+      if (alias && (index == Offscreen || index == OffscreenAlias))
+        continue;
       board.RegisterMemory(this, index | alias, base + (index - Display + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
+    }
+    // OSF/1 sfb_map_unmap_screen cycles eight dense display aliases at 4 MiB intervals.
+    if (alias)
+      for (int cycle = 1; cycle < 8; ++cycle)
+        board.RegisterMemory(this, Display | alias | (cycle << 5), base + (2 * cycle + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
   };
   map_window(U64(0x1c2000000), 0); // SRM uses the window in EK-D3SYS-PM, Table 14.
   map_window(U64(0x1c0000000), AtSlotBase); // DEC OSF/1 addresses the same SFB at KN16AA_CFB_ADDR.
@@ -79,7 +86,7 @@ void CXTurbo::bind_display()
 
 bool CXTurbo::decodes_memory_access(int index, u64 offset, int dsize, bool write) const noexcept
 {
-  index &= ~AtSlotBase;
+  index &= RangeMask;
   if (!write && (index == GP0 || index == GP1))
     return false;
   return (dsize == 32 || dsize == 64) && (offset & (dsize / 8 - 1)) == 0;
@@ -95,7 +102,7 @@ u64 CXTurbo::clock_ns() const
 
 u32 CXTurbo::read_word(int index, u32 offset)
 {
-  index &= ~AtSlotBase;
+  index &= RangeMask;
   if (index == Asic)
     return sfb.read(offset >> 2);
   if (index == Ramdac)
@@ -107,7 +114,7 @@ u32 CXTurbo::read_word(int index, u32 offset)
 
 void CXTurbo::write_word(int index, u32 offset, u32 value)
 {
-  index &= ~AtSlotBase;
+  index &= RangeMask;
   if (index == GP0 || index == GP1) {
     gp_outputs[index - GP0] = value & 1; // GP0 and GP1 each latch one output bit (EK-D3SYS-PM, Table 14).
     return;

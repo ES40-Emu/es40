@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, SCC and TOY interfaces
+/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, ESAR, SCC and TOY interfaces
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -28,10 +28,11 @@
 #include "StdAfx.h"
 #include "system/PelicanIOCTL.h"
 #include "system/System_pelican.h"
+#include "network/NetworkBackend.h"
 #include <fstream>
 #include <utility>
 
-enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1, DenseTOY, SparseTOY };
+enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1, DenseTOY, SparseTOY, DenseESAR, SparseESAR };
 static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 receive_dma_enable = 1U << 30, transmit_dma_enable = 1U << 31;
@@ -43,7 +44,7 @@ static constexpr u32 transmit_read_error = 1U << 30, transmit_page_end = 1U << 3
 
 static bool is_sparse(int index)
 {
-  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY;
+  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY || index == SparseESAR;
 }
 
 static bool is_scc(int index)
@@ -83,6 +84,8 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   system->RegisterMemory(this, SparseROM, U64(0x1b0000000), Intel28F020::capacity * 2);
   system->RegisterMemory(this, DenseCSR, U64(0x1a0040000), 0x194);
   system->RegisterMemory(this, SparseCSR, U64(0x1b0080000), 0x328);
+  system->RegisterMemory(this, DenseESAR, U64(0x1a0080000), station_rom.size() * 4);
+  system->RegisterMemory(this, SparseESAR, U64(0x1b0100000), station_rom.size() * 8);
   system->RegisterMemory(this, DenseSCC0, U64(0x1a0100000), 16);
   system->RegisterMemory(this, SparseSCC0, U64(0x1b0200000), 32);
   system->RegisterMemory(this, DenseSCC1, U64(0x1a0180000), 16);
@@ -197,6 +200,25 @@ void PelicanIOCTL::register_scc_state(unsigned number)
   }
 }
 
+void PelicanIOCTL::init()
+{
+  auto* ethernet = myCfg->find_direct_child("onboard.net0");
+  if (!build_dec_station_rom(station_rom, {0x08, 0x00, 0x2b, 0xe5, 0x40, 0x00}, ethernet ? ethernet->get_text_value("mac") : nullptr))
+    FAILURE(Configuration, "Invalid Pelican Ethernet address");
+  if (!ethernet)
+    return;
+  const char* type = ethernet->get_text_value("type", ethernet->get_text_value("adapter") ? "pcap" : "null");
+  if (!strcasecmp(type, "null") || !strcasecmp(type, "none"))
+    return;
+#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
+  ethernet_backend.reset(create_network_backend("onboard.net0(lance)", ethernet));
+  if (!ethernet_backend || !ethernet_backend->init("onboard.net0(lance)", ethernet))
+    FAILURE(Configuration, "Could not initialize the Pelican LANCE network backend");
+#else
+  FAILURE(Configuration, "No host network backend is available for the Pelican LANCE in this build");
+#endif
+}
+
 PelicanIOCTL::~PelicanIOCTL()
 {
   stop_threads();
@@ -210,6 +232,9 @@ PelicanIOCTL::~PelicanIOCTL()
 std::string PelicanIOCTL::snapshot_identity() const
 {
   std::string id = CSystemComponent::snapshot_identity() + ":LK401:DS1287A:SCC0-DMA";
+  id += ":ESAR";
+  for (unsigned octet = 0; octet < 6; ++octet)
+    id += ':' + std::to_string(station_rom[octet]);
   for (const auto& chip : chips) {
     id += ':';
     if (!chip)
@@ -264,13 +289,15 @@ unsigned PelicanIOCTL::selected_bank() const noexcept
   return ((support >> 8) & 2) | ((support >> 7) & 1);
 }
 
-bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept
+bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept
 {
   if (dsize != 32 && dsize != 64)
     return false;
   const bool sparse = is_sparse(index);
   if (address & ((sparse || dsize == 64) ? 7 : 3))
     return false;
+  if (index == DenseESAR || index == SparseESAR)
+    return !write && address < station_rom.size() * (sparse ? 8 : 4);
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
     return offset == 0x30 || offset == 0x40 || offset == 0x100 || offset == 0x110
@@ -308,6 +335,8 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
 {
   if (index == DenseROM || index == SparseROM)
     return read_word(offset);
+  if (index == DenseESAR || index == SparseESAR)
+    return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
   if (index == DenseCSR || index == SparseCSR) {
     switch (offset) {
     case 0x30:  return dma_transmit_pointer;

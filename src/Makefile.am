@@ -221,6 +221,7 @@ noinst_HEADERS += storage/Disk.h \
        config/Question.h \
        config/ShrinkingChoiceQuestion.h \
        network/Am7990.h \
+       network/DecStationRom.h \
        network/DE422.h \
        network/DEC21143.h \
        network/DEC21143_mii.h \

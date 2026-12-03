@@ -774,7 +774,7 @@ static const char* const kv_serial[] = {
 static const char* const kv_ali[] = { "vga_console", "lpt.outfile", "timezone", 0 };
 static const char* const kv_ali_ide[] = { "dma", 0 };
 static const char* const kv_aha1742[] = { "floppy", 0 };
-static const char* const kv_de422[] = {
+static const char* const kv_lance_network[] = {
   "mac", "type", "adapter", "drop_privileges",
   "network", "gateway", "dhcp_start", "dhcp_end", "dns", "dhcp_lease", 0 };
 static const char* const kv_vga[] = { "rom", 0 };
@@ -833,6 +833,7 @@ classinfo classes[] = {
   {"tsunami", c_tsunami, N_P | IS_CS | HAS_PCI, kv_tsunami},
   {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
+  {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev4", c_ev4, ON_CS, kv_alpha_cpu},
   {"ali", c_ali, IS_PCI | HAS_ISA, kv_ali},
@@ -862,7 +863,7 @@ classinfo classes[] = {
   {"mpu401", c_mpu401, IS_ISA | ON_CS, kv_mpu401},
   {"wss", c_wss, IS_ISA | ON_CS, kv_wss},
   {"aha1742", c_aha1742, IS_ISA | ON_CS | HAS_DISK, kv_aha1742},
-  {"de422", c_de422, IS_ISA | ON_CS, kv_de422},
+  {"de422", c_de422, IS_ISA | ON_CS, kv_lance_network},
   {"es1370", c_es1370, IS_PCI, kv_es1370},
   {"es1371", c_es1371, IS_PCI, kv_es1371},
   {0, c_none, 0, 0}
@@ -1023,15 +1024,25 @@ void CConfigurator::initialize()
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
 	if (myClassId == c_pelican)
 	{
-		unsigned cpus = 0, controllers = 0;
+		unsigned cpus = 0, controllers = 0, ethernet = 0;
 		for (int child = 0; child < iNumChildren; ++child) {
 			const auto id = config_class(pChildren[child]->myValue).id;
+			if (id != c_lance && !strcasecmp(pChildren[child]->myName, "onboard.net0"))
+				FAILURE(Configuration, "Pelican onboard.net0 is a LANCE controller");
 			if (id == c_ev4) ++cpus;
 			else if (id == c_tcds) ++controllers;
+			else if (id == c_lance) ++ethernet;
 			else FAILURE_1(Configuration, "Class %s is unavailable on Pelican", pChildren[child]->myValue);
 		}
 		if (cpus != 1 || controllers > 1)
 			FAILURE(Configuration, "Pelican requires one EV4 CPU and accepts one onboard scsi0=tcds");
+		if (ethernet > 1)
+			FAILURE(Configuration, "Pelican accepts only one onboard.net0=lance");
+	}
+	if (myClassId == c_lance)
+	{
+		if (pParent->get_class_id() != c_pelican || strcasecmp(myName, "onboard.net0") || iNumChildren)
+			FAILURE(Configuration, "Name the onboard Pelican Ethernet controller onboard.net0=lance without child devices");
 	}
 	if (myClassId == c_tcds)
 	{
@@ -1525,6 +1536,9 @@ void CConfigurator::initialize()
 #endif
 		break;
 
+	case c_lance:
+		// PelicanIOCTL reads this block when initializing the fitted Ethernet hardware.
+		break;
 	case c_none:
 		break;
 
@@ -1687,6 +1701,14 @@ void CConfigurator::initialize()
 #endif // !CONFIGURATION_ONLY
 }
 
+CConfigurator *CConfigurator::find_direct_child(const char *name)
+{
+	for (int i = 0; i < iNumChildren; ++i)
+		if (!strcasecmp(pChildren[i]->myName, name))
+			return pChildren[i];
+	return nullptr;
+}
+
 #ifdef CONFIGURATION_ONLY
   /**
    * Constructor
@@ -1788,14 +1810,6 @@ CConfigurator *CConfigurator::find_child_myValue(const char *myValue)
 		if (!strcasecmp(pChildren[i]->myValue, myValue))
 			return pChildren[i];
     return nullptr;
-}
-
-CConfigurator *CConfigurator::find_direct_child(const char *name)
-{
-	for (int i = 0; i < iNumChildren; ++i)
-		if (!strcasecmp(pChildren[i]->myName, name))
-			return pChildren[i];
-	return nullptr;
 }
 
 /**

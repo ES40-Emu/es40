@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, SCC and TOY interfaces
+/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, ESAR, SCC and TOY interfaces
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -34,18 +34,22 @@
 #include "emu/SystemComponent.h"
 #include "io/LK401.h"
 #include "io/VSXXXMouse.h"
+#include "network/DecStationRom.h"
 #include <array>
 #include <condition_variable>
+#include <memory>
 #include <optional>
 #include <thread>
 
 class Pelican;
+class CNetworkBackend;
 
 class PelicanIOCTL : public CSystemComponent
 {
 public:
   PelicanIOCTL(CConfigurator* cfg, Pelican* system);
   ~PelicanIOCTL() override;
+  void init() override;
   KeyboardInput* keyboard_input() { return &keyboard; }
   MouseInput* mouse_input() { return &mouse; }
   bool interrupt() const;
@@ -80,6 +84,8 @@ private:
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
   std::array<std::optional<Intel28F020>, 4> chips;
+  DecStationRom station_rom{};
+  std::unique_ptr<CNetworkBackend> ethernet_backend;
   u32 support = 0;
   u32 interrupt_mask = 0;
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;

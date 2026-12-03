@@ -30,9 +30,6 @@
 #include "NetworkBackend.h"
 #include "chipset/EISABus.h"
 #include "system/System.h"
-#include <algorithm>
-#include <charconv>
-#include <cstring>
 
 DE422::DE422(CConfigurator* cfg, CSystem* system, EISABus& bus, unsigned slot)
   : CSystemComponent(cfg, system), bus(bus), slot(slot),
@@ -52,7 +49,8 @@ DE422::DE422(CConfigurator* cfg, CSystem* system, EISABus& bus, unsigned slot)
             if (backend) backend->send(frame, int(length));
           })
 {
-  set_station_address(cfg->get_text_value("mac"));
+  if (!build_dec_station_rom(prom, {0x08, 0x00, 0x2b, 0xe5, 0x22, u8(slot)}, cfg->get_text_value("mac")))
+    FAILURE(Configuration, "Invalid DE422 Ethernet address");
   bus.register_slot_id(slot, {0x10, 0xa3, 0x42, 0x20}); // DEC4220 (Digital UNIX EISA guide, §9.2.1).
   const u16 base = u16((slot << 12) | 0xc00);
   // zC00 NI CSR, zC04 RDP, zC06 RAP, zC0C PROM/config (EK-DEPCA-PR, pp. 2-7–2-9; Digital UNIX EISA guide, §9.6.1).
@@ -120,34 +118,6 @@ void DE422::check_state()
     if (backend->receive(&frame, &length) != 1) break;
     if (length > 0) lance.receive(frame, size_t(length));
   }
-}
-
-void DE422::set_station_address(const char* mac)
-{
-  u8 station[6] = {0x08, 0x00, 0x2b, 0xe5, 0x22, u8(slot)};
-  if (mac) {
-    if (std::strlen(mac) != 17 || !std::strchr(":-.", mac[2]))
-      FAILURE(Configuration, "Invalid DE422 Ethernet address");
-    for (unsigned i = 0; i < 6; ++i) {
-      const char* pair = mac + 3 * i;
-      unsigned value;
-      auto parsed = std::from_chars(pair, pair + 2, value, 16);
-      if (parsed.ec != std::errc() || parsed.ptr != pair + 2 || (i < 5 && pair[2] != mac[2]))
-        FAILURE(Configuration, "Invalid DE422 Ethernet address");
-      station[i] = u8(value);
-    }
-  }
-  // DEC station PROM format repeats the address and checksum around a reversed copy (PMAD-AA spec, §6.4, Table 6-1).
-  u32 checksum = 0;
-  for (unsigned i = 0; i < 6; i += 2)
-    checksum = (2 * checksum + station[i] + (u32(station[i + 1]) << 8)) % 0xffff;
-  std::copy_n(station, 6, prom);
-  prom[6] = u8(checksum);
-  prom[7] = u8(checksum >> 8);
-  std::reverse_copy(prom, prom + 8, prom + 8);
-  std::copy_n(prom, 8, prom + 16);
-  const u8 pattern[] = {0xff, 0x00, 0x55, 0xaa, 0xff, 0x00, 0x55, 0xaa};
-  std::copy_n(pattern, 8, prom + 24);
 }
 
 std::string DE422::snapshot_identity() const

@@ -30,6 +30,7 @@
 
 #include "emu/SystemComponent.h"
 #include "Am7990.h"
+#include "DecStationRom.h"
 #include <memory>
 
 class CNetworkBackend;
@@ -53,7 +54,6 @@ private:
   enum { NiCsr, Rdp, Rap, AddressProm, Buffer };
   enum { IrqEnable = 0x02, IrqMask = 0x04, LowBank = 0x40, ShadowEnable = 0x80 };
   static constexpr u16 default_config = 0x10a; // IRQ5, D0000-DFFFF and 30-second timeout (EK-DE422-OM, Table 1-1).
-  void set_station_address(const char* mac);
   void route_irq(bool asserted);
   u32 window_base() const noexcept;
   u32 buffer_offset(u32 address) const noexcept;
@@ -61,7 +61,7 @@ private:
   EISABus& bus;
   const unsigned slot;
   u8 ram[128 * 1024]{}; // 128 KiB of packet RAM on the adapter (EK-DE422-OM, §A.2.1).
-  u8 prom[32]{};
+  DecStationRom prom{};
   u8 prom_address = 0;
   u16 config = default_config;
   u16 nicsr = 0;

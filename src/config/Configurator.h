@@ -140,7 +140,8 @@ typedef enum
   c_sdl,
   c_win32,
   c_x11,
-  c_tcds
+  c_tcds,
+  c_lance
 } classid;
 
 class CConfigurator
@@ -183,6 +184,7 @@ public:
   char* get_myName() { return myName; };
   char* get_myValue() { return myValue; };
   CConfigurator* get_myParent() { return pParent; };
+  CConfigurator *find_direct_child(const char *name);
 
   void            initialize();
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;
@@ -202,7 +204,6 @@ public:
   void remove_value(char *name);
   void set_child(class CConfigurator *child);
   CConfigurator *find_child(const char *name);
-  CConfigurator *find_direct_child(const char *name);
   CConfigurator *find_child_myValue(const char *myValue);
   std::vector<CConfigurator *> find_children_myValue(const char *myValue);
   void remove_child(const char *name);

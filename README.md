@@ -1,4 +1,11 @@
-# DEC ES40 Simulator
+# "ES40" DEC Alpha Virtualization System  
+  
+## Supported Machines:  
+- ES40 (Primary, fully supported)
+- DECpc AXP 150 (Windows NT 3.1 Alpha tested)
+- DEC 3000-300X (OpenVMS 1.5-1H1 tested)
+
+## Build/Release notes
 
 es40 is free software; see the License section below.
 

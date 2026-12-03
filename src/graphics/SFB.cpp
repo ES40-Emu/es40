@@ -120,6 +120,7 @@ u32 decsfb_device::read(offs_t offset)
     case Deep: return ~m_regs[Deep] & 3;
     case Pixelmask: return ~m_regs[Pixelmask];
     case RasterOp: return ~m_regs[RasterOp] & 15;
+    case Bres1: return ~m_regs[Bres1]; // SRM V7 REG 1 expects inverted readback; line steps use the written fields (EK-D3SYS-PM §6.4.1).
     case Bres3: return ((m_regs[Bres3] >> 11) & 0x1ffff0) | (m_regs[Bres3] & 15);
     case TcClockCount:
     case VideoClockCount:

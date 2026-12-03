@@ -106,6 +106,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(interrupt_mask, "simr");
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
+  save_item(printer_transmit_pointer, "printer.dma_tx_pointer");
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(scc_dma_slot, "scc.dma_slot");
   mouse.reset();
@@ -300,7 +301,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
     return !write && address < station_rom.size() * (sparse ? 8 : 4);
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
-    return offset == 0x30 || offset == 0x40 || offset == 0x100 || offset == 0x110
+    return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
         || offset == 0x120 || offset == 0x180 || offset == 0x190;
   }
   if (is_scc(index))
@@ -341,6 +342,7 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     switch (offset) {
     case 0x30:  return dma_transmit_pointer;
     case 0x40:  return dma_receive_pointer;
+    case 0x50:  return printer_transmit_pointer;
     case 0x100: return support;
     case 0x110: return serial_interrupts();
     case 0x120: return interrupt_mask;
@@ -405,6 +407,9 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
     } else if (offset == 0x30 || offset == 0x40) {
       auto& pointer = offset == 0x30 ? dma_transmit_pointer : dma_receive_pointer;
       pointer = (pointer & ~mask) | (value & mask);
+    } else if (offset == 0x50) {
+      // POST tests the R/W pointer even though the 300 has no printer DMA (EK-D3SYS-PM, §7.3.4; EK-PELCN-SV, Table 3-6).
+      printer_transmit_pointer = (printer_transmit_pointer & ~mask) | (value & mask);
     } else if (offset == 0x180 || offset == 0x190) {
       auto& slot = scc_dma_slot[offset == 0x190];
       slot = ((slot & ~mask) | (value & mask)) & 0x3ff; // The SCC DMA slots supply a chip select and register address (EK-D3SYS-PM, §§7.3.18–19).
@@ -568,6 +573,7 @@ void PelicanIOCTL::ResetPCI()
 {
   support = interrupt_mask = 0;
   dma_transmit_pointer = dma_receive_pointer = dma_interrupts = 0;
+  printer_transmit_pointer = 0;
   scc_dma_slot[0] = scc_dma_slot[1] = 0;
   rtc.set_reset(true);
   for (auto& controller : scc)

@@ -89,6 +89,7 @@ private:
   u32 support = 0;
   u32 interrupt_mask = 0;
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;
+  u32 printer_transmit_pointer = 0;
   u32 scc_dma_slot[2]{};
   std::array<Z85C30, 2> scc;
   DS1287A rtc;

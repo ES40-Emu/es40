@@ -114,6 +114,7 @@ u32 decsfb_device::read(offs_t offset)
   u32 reg = offset & 31;
   switch (reg)
   {
+    case Foreground: return ~m_regs[Foreground]; // SRM V7 REG 1 reads the inverse of the drawing color (EK-D3SYS-PM §6.4.5).
     // DEC OSF/1 sfb_attach and sfb_save_regs undo inverted readbacks and unpack Bres3.
     case Deep: return ~m_regs[Deep] & 3;
     case Pixelmask: return ~m_regs[Pixelmask];

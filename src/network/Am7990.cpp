@@ -283,10 +283,15 @@ void Am7990::receive_wire(const u8* frame, std::size_t length, u16 errors)
   sync_irq();
 }
 
+bool Am7990::transmitter_on() const
+{
+  return (state.csr[0] & TxOn) != 0;
+}
+
 void Am7990::poll()
 {
   // The LANCE continues polling successive owned transmit entries (AMD LANCE TM, sec. 4.5.2).
-  for (unsigned i = 0; i < state.tx.count && (state.csr[0] & TxOn); ++i) {
+  for (unsigned i = 0; i < state.tx.count && transmitter_on(); ++i) {
     Descriptor descriptor{};
     if (!get_descriptor(state.tx, descriptor) || !(descriptor.status & Owned)) break;
     transmit_frame(descriptor);

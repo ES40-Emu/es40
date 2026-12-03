@@ -49,6 +49,8 @@ public:
   u16 read_rdp() const;
   void write_rdp(u16 value);
   void sync_irq();
+  static constexpr u32 poll_interval_ns = 1600000; // Idle transmit ring polling interval (AMD LANCE TM, §1.8.4).
+  bool transmitter_on() const;
   void poll();
   void receive(const u8* frame, std::size_t length);
 

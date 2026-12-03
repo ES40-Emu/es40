@@ -126,6 +126,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(lance_io_slot, "lance.io_slot");
   save_item(lance_dma_pointer, "lance.dma_pointer");
+  save_item(lance_poll_phase_ns, "lance.poll_phase_ns");
   save_item(lance.state.rap, "lance.rap");
   save_item(lance.state.csr, "lance.csr");
   save_item(lance.state.mode, "lance.mode");
@@ -407,7 +408,9 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
   const u32 lanes = sparse && (support & 0x10) ? ~enabled_bytes(support) : 0xffffffffU;
   const bool serial = is_scc(index);
   const bool clock = index == DenseTOY || index == SparseTOY;
-  if (serial || clock)
+  const bool network = index == DenseLANCE || index == SparseLANCE;
+  const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
+  if (serial || clock || network || sir)
     refresh_devices();
   const u32 low = read_register(index, offset, lanes) & lanes;
   u64 value = low;
@@ -432,8 +435,14 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
     if ((mask & 0xffff) == 0xffff) { // LANCE programmed I/O transfers a word on D<15:0> (EK-D3SYS-PM, §9.5.2.2).
       if (offset)
         lance.write_rap(u16(value));
-      else
+      else {
+        const bool was_on = lance.transmitter_on();
         lance.write_rdp(u16(value));
+        if (!was_on && lance.transmitter_on()) {
+          lance_poll_phase_ns = 0;
+          device_wakeup.notify_one();
+        }
+      }
     }
     return;
   }
@@ -592,6 +601,25 @@ bool PelicanIOCTL::interrupt() const
   return (interrupt_mask & io_interrupts()) != 0;
 }
 
+u32 PelicanIOCTL::next_lance_poll_ns() const
+{
+  return lance.transmitter_on() ? Am7990::poll_interval_ns - lance_poll_phase_ns : 0;
+}
+
+void PelicanIOCTL::advance_lance(u64 elapsed_ns)
+{
+  const u32 remaining = next_lance_poll_ns();
+  if (!remaining)
+    return;
+  if (elapsed_ns < remaining) {
+    lance_poll_phase_ns += u32(elapsed_ns);
+    return;
+  }
+  lance_poll_phase_ns = u32((elapsed_ns - remaining) % Am7990::poll_interval_ns);
+  lance.poll();
+  board.update_io_irq();
+}
+
 void PelicanIOCTL::refresh_devices()
 {
   if (device_sample == std::chrono::steady_clock::time_point{})
@@ -602,6 +630,7 @@ void PelicanIOCTL::refresh_devices()
     rtc.advance(elapsed);
     serial_clock_ns += elapsed;
     device_sample = now;
+    advance_lance(elapsed);
   }
   u8 byte;
   while (mouse.next_byte(byte, serial_clock_ns))
@@ -618,7 +647,9 @@ void PelicanIOCTL::run_devices()
     board.update_io_irq();
     board.update_clock_irq();
     const u64 next_clock = rtc.next_irq_ns();
-    const u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
+    u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
+    if (const u32 next_poll = next_lance_poll_ns())
+      wait_ns = std::min<u64>(wait_ns, next_poll);
     device_wakeup.wait_for(lock, std::chrono::nanoseconds(wait_ns));
   }
 }
@@ -663,6 +694,7 @@ void PelicanIOCTL::ResetPCI()
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
   lance_dma_pointer = lance_io_slot = scc_dma_slot[0] = scc_dma_slot[1] = 0;
+  lance_poll_phase_ns = 0;
   lance.reset();
   rtc.set_reset(true);
   for (auto& controller : scc)
@@ -687,7 +719,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
     return -1;
   if ((support & ~support_mask) || (dma_interrupts & ~(0xf0000000U | lance_read_error)) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
     return -1;
-  if (lance.state.rap > 3)
+  if (lance.state.rap > 3 || lance_poll_phase_ns >= Am7990::poll_interval_ns)
     return -1;
   return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
          rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;

@@ -135,6 +135,12 @@
 #include <memory>
 
 static constexpr size_t cd_sector_bytes = 2048;
+static constexpr u8 cd_recovery_mask = 0x26; // TB, PER and DTE (SCSI-2, §14.3.3.3, Table 274).
+
+static bool valid_cd_recovery(u8 value)
+{
+	return !(value & ~cd_recovery_mask) && (value & 0x06) != 0x02; // DTE requires PER (SCSI-2, Table 274).
+}
 
 #define SCSI_MEDIA_STATE_STABLE             0
 #define SCSI_MEDIA_STATE_REMOVED            1
@@ -272,6 +278,7 @@ void CDisk::scsi_reset()
 	const bool media_changed = state.scsi.media_changed == SCSI_MEDIA_STATE_CHANGED ||
 		state.scsi.media_changed == SCSI_MEDIA_STATE_RESET_CHANGED;
 	memset(&state.scsi, 0, sizeof(state.scsi));
+	cd_read_recovery = 0;
 	state.scsi.media_changed = media_removed ? SCSI_MEDIA_STATE_RESET_REMOVED :
 		(media_changed ? SCSI_MEDIA_STATE_RESET_CHANGED : SCSI_MEDIA_STATE_RESET);
 	media_lock_changed(false);
@@ -286,12 +293,13 @@ static u32  disk_magic2 = 0x15D15D15;
 int CDisk::SaveState(FILE* f)
 {
 	const u8 offline = is_offline() ? 1 : 0;
-	long  ss = sizeof(state) + sizeof(offline);
+	long  ss = sizeof(state) + sizeof(offline) + sizeof(cd_read_recovery);
 
 	if (fwrite(&disk_magic1, sizeof(u32), 1, f) != 1 ||
 		fwrite(&ss, sizeof(long), 1, f) != 1 ||
 		fwrite(&state, sizeof(state), 1, f) != 1 ||
 		fwrite(&offline, sizeof(offline), 1, f) != 1 ||
+		fwrite(&cd_read_recovery, sizeof(cd_read_recovery), 1, f) != 1 ||
 		fwrite(&disk_magic2, sizeof(u32), 1, f) != 1)
 		return -1;
 	printf("%s: %d bytes saved.\n", devid_string, (int)ss);
@@ -328,7 +336,7 @@ int CDisk::RestoreState(FILE* f)
 		return -1;
 	}
 
-	if (ss != sizeof(state) && ss != sizeof(state) + sizeof(u8))
+	if (ss < long(sizeof(state)) || ss > long(sizeof(state) + 2 * sizeof(u8)))
 	{
 		printf("%s: STRUCT SIZE does not match!\n", devid_string);
 		return -1;
@@ -351,6 +359,10 @@ int CDisk::RestoreState(FILE* f)
 		printf("%s: Invalid disk offline state.\n", devid_string);
 		return -1;
 	}
+	u8 recovery = 0;
+	if (ss == sizeof(state) + 2 * sizeof(u8) &&
+		(fread(&recovery, sizeof(recovery), 1, f) != 1 || !valid_cd_recovery(recovery)))
+		return -1;
 	r = fread(&m2, sizeof(u32), 1, f);
 	if (r != 1)
 	{
@@ -383,6 +395,7 @@ int CDisk::RestoreState(FILE* f)
 		return -1;
 	}
 	memcpy(&state, restored_state.get(), sizeof(state));
+	cd_read_recovery = recovery;
 	set_offline(offline != 0);
 	//calc_cylinders(); // state.block_size may have changed.
 	determine_layout();
@@ -1041,7 +1054,7 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 
 	switch (page)
 	{
-	case SCSIMP_READ_WRITE_ERRREC: len = 10;   break;
+	case SCSIMP_READ_WRITE_ERRREC: len = cdrom() && !atapi_mode ? 6 : 10; break;
 	case SCSIMP_FORMAT_PARAMS:     len = 22;   break;
 	case SCSIMP_RIGID_GEOMETRY:    len = 22;   break;
 	case SCSIMP_FLEX_PARAMS:       len = 0x1e; break;
@@ -1055,6 +1068,8 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 		d[q + i] = 0;
 	d[q + 0] = (u8)page;
 	d[q + 1] = (u8)len;
+	if (page == SCSIMP_READ_WRITE_ERRREC && cdrom() && !atapi_mode)
+		d[q + 2] = changeable ? cd_recovery_mask : cd_read_recovery;
 
 	if (!changeable)
 	{
@@ -2008,6 +2023,8 @@ int CDisk::do_scsi_command()
 		// PF=0 uses a vendor-specific payload, not SCSI-2 mode pages.
 		unsigned int pos = (state.scsi.cmd.data[1] & 0x10) ?
 			header_size + descriptor_length : length;
+		u8 recovery = cd_read_recovery;
+		bool has_recovery = false;
 		while (pos < length)
 		{
 			const unsigned int page_header = (params[pos] & 0x40) ? 4 : 2;
@@ -2017,6 +2034,18 @@ int CDisk::do_scsi_command()
 				((params[pos + 2] << 8) | params[pos + 3]) : params[pos + 1];
 			if (page_length > length - pos - page_header)
 				break;
+			if (cdrom() && !atapi_mode && (params[pos] & 0x3f) == SCSIMP_READ_WRITE_ERRREC)
+			{
+				if (params[pos] != SCSIMP_READ_WRITE_ERRREC || page_length != 6 ||
+					!valid_cd_recovery(params[pos + 2]) || params[pos + 3] ||
+					params[pos + 4] || params[pos + 5] || params[pos + 6] || params[pos + 7])
+				{
+					do_scsi_error(SCSI_INVALID_PARAM);
+					return 0;
+				}
+				recovery = params[pos + 2];
+				has_recovery = true;
+			}
 			pos += page_header + page_length;
 		}
 		if (pos != length)
@@ -2051,7 +2080,7 @@ int CDisk::do_scsi_command()
 		if (block_size_updated)
 			printf("%s: Block size set to %d.\n", devid_string, get_block_size());
 #endif
-		if (!block_size_updated)
+		if (!block_size_updated && !has_recovery)
 		{
 			unsigned int x;
 			printf("%s: MODE SELECT%s ignored.\nCommand: ", devid_string,
@@ -2064,7 +2093,8 @@ int CDisk::do_scsi_command()
 			printf("\n");
 		}
 
-		// Mode-page settings are still ignored; the block descriptor is applied above.
+		// Other mode-page settings are still ignored; the block descriptor is applied above.
+		cd_read_recovery = recovery;
 		do_scsi_error(SCSI_OK);
 		break;
 	}

@@ -59,6 +59,11 @@ constexpr bool ev4_selects_bc_tag(Ev4IPRSelector selector)
   return selector.index == 20 && (selector.banks & 0x40);
 }
 
+constexpr bool ev4_selects_alt_mode(Ev4IPRSelector selector)
+{
+  return selector.index == 15 && (selector.banks & 0x40); // PAL and IBX are don't-care for ALT_MODE (21064 HRM Table 4-7).
+}
+
 constexpr bool ev4_selects_icache_flush(Ev4IPRSelector selector)
 {
   return (selector.banks & 0x40) && (selector.index == 21 || selector.index == 23);
@@ -165,7 +170,8 @@ constexpr AlphaIPRWriteKind ev4_describe_ipr_write(std::uint32_t instruction,
     return AlphaIPRWriteKind::HelperTerminator;
   }
   // PAL can write the same-index PAL_TEMP along with the Abox IPR (21064 HRM 4.8.1).
-  if (ev4_selects_bc_tag(selector) || ((selector.banks & 0x40) && ev4_cycle_counter_index(selector.index))) {
+  if (ev4_selects_alt_mode(selector) || ev4_selects_bc_tag(selector) ||
+      ((selector.banks & 0x40) && ev4_cycle_counter_index(selector.index))) {
     if (slot) *slot = (selector.banks & 0x80) ? 32u + selector.index : 0;
     return AlphaIPRWriteKind::Helper;
   }
@@ -220,8 +226,6 @@ constexpr AlphaIPRWriteKind ev4_describe_ipr_write(std::uint32_t instruction,
     if (slot) *slot = (selector.banks & 0x80) ? 32u + selector.index : 0;
     return kind;
   }
-  if (selector.banks == 0x40 && selector.index == 15) // ALT_MODE.
-    return AlphaIPRWriteKind::Helper;
   return AlphaIPRWriteKind::Interpreter;
 }
 

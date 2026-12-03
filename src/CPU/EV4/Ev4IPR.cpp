@@ -187,6 +187,10 @@ void ev4_write_ipr(CAlphaCPU& cpu, u32 instruction, u64 value, AlphaIPRWriteCont
     cpu.m_ev4_biu.bc_tag_unlocked = 1; // Write data is ignored (21064 HRM 5.3.22).
     return;
   }
+  if (ev4_selects_alt_mode(selector)) {
+    cpu.state.alt_cm = ev4_decode_alternate_mode(value); // Only AM[4:3] selects the alternate access mode (21064 HRM 5.3.12).
+    return;
+  }
   if (ev4_cycle_counter_index(selector.index) && (selector.banks & 0x60)) {
     auto& state = cpu.state;
     if (selector.banks & 0x40) {
@@ -222,7 +226,6 @@ void ev4_write_ipr(CAlphaCPU& cpu, u32 instruction, u64 value, AlphaIPRWriteCont
 #endif
     cpu.cSystem->observe_srom_tx(cpu.state.ev4_sl_xmit != 0);
     return;
-  case 0x4f: cpu.state.alt_cm = ev4_decode_alternate_mode(value); return;
   default:
     FAILURE_2(NotImplemented, "Unsupported EV4 HW_MTPR %08" PRIx32 " at PC %016" PRIx64,
               instruction, cpu.state.current_pc);

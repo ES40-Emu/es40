@@ -314,11 +314,16 @@ int bt459_device::cursor_origin(int& left, int& top) const
 void bt459_device::sample_comparator(unsigned width, unsigned height, u64 frame, const std::function<u8(u32)>& read_byte)
 {
   const unsigned select = m_test & 0xf0;
-  if (!(m_cursor_command & (CR47 | CR46)) || (select != 0xa0 && select != 0x90 && select != 0x60 && select != 0x50))
+  if (!(m_cursor_command & (CR47 | CR46)) || (select != 0xa0 && select != 0x90 && select != 0x60 && select != 0x50 && select != 0x30))
     return;
   int left, top;
   if (!cursor_origin(left, top) || left < 0 || unsigned(left) >= width || !height || top >= int(height) || top + 63 < 0)
     return;
+  if (select == 0x30)
+  {
+    m_test &= ~0x08; // Pelican SRM PATT 4/7 expects D3 low; Brooktree leaves this selector unspecified (Bt459 p. 4-158).
+    return;
+  }
   // Each cursor line strobes D3 at its left edge; the last visible line wins for the frame (Bt459 p. 4-177).
   const unsigned row = (std::min)(top + 63, int(height) - 1);
   const unsigned bpp = bits_per_pixel(), per_byte = 8 / bpp;

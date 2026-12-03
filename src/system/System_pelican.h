@@ -69,6 +69,7 @@ private:
 
   Pelican(CConfigurator* cfg, MemoryPopulation installed);
   bool lock_addresses_match(int cpuid, u64 locked, u64 address) const override;
+  void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source) override;
   MemoryPopulation population;
   u32 interrupt_reasons() const;
   CXTurbo* graphics = nullptr;

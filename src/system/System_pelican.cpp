@@ -250,6 +250,14 @@ bool Pelican::lock_addresses_match(int, u64 locked, u64 address) const
   return (locked ^ address) < 16 && ram_offset(address) < population.bytes;
 }
 
+void Pelican::pio_write(u64 address, int dsize, u64 data, CSystemComponent* source)
+{
+  // An intervening CPU write to TURBOchannel I/O breaks the lock (EK-PELCN-SV, p. 3-24; EK-D3SYS-PM, §2.4).
+  if ((address >> 32) == 1 && get_cpu_num() && source == get_cpu(0))
+    cpu_clear_lock(0);
+  CSystem::pio_write(address, dsize, data, source);
+}
+
 u8 Pelican::diagnostic_leds()
 {
   std::lock_guard<std::recursive_mutex> guard(get_device_bus_mutex());

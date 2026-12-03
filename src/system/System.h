@@ -426,6 +426,7 @@ protected:
   virtual void reset_chipset() {}
   virtual void finish_board_restore() {}
   virtual bool lock_addresses_match(int cpuid, u64 locked, u64 address) const;
+  virtual void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source);
   virtual bool allows_shared_access(u64 address, int dsize) const { return false; }
   virtual u64 read_unmapped(u64 address, int dsize, CSystemComponent* source);
   virtual void write_unmapped(u64 address, int dsize, u64 data, CSystemComponent* source) {}
@@ -458,7 +459,6 @@ private:
   std::chrono::steady_clock::time_point m_x86_bios_clock_epoch;
   // Mapped devices share PIO dispatch above main memory, followed by chipset decode (under device_bus_mutex).
   u64           pio_read(u64 address, int dsize, CSystemComponent* source);
-  void          pio_write(u64 address, int dsize, u64 data, CSystemComponent* source);
   int           iNumCPUs;
   bool          bNativePal = false;
   // Only the owning CPU accesses its reservation while CPUs are running.

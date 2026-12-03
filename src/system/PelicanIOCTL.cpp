@@ -114,6 +114,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(printer_transmit_pointer, "printer.dma_tx_pointer");
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(dma_interrupts, "scc.dma_interrupts");
+  save_item(lance_io_slot, "lance.io_slot");
   save_item(scc_dma_slot, "scc.dma_slot");
   mouse.reset();
   mouse.rebase_clock(serial_clock_ns);
@@ -308,7 +309,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
     return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
-        || offset == 0x120 || offset == 0x180 || offset == 0x190 || isdn_dma_pointer_index(offset) >= 0;
+        || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190 || isdn_dma_pointer_index(offset) >= 0;
   }
   if (is_scc(index))
     return (sparse ? address >> 1 : address) < 16;
@@ -354,6 +355,7 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     case 0x100: return support;
     case 0x110: return serial_interrupts();
     case 0x120: return interrupt_mask;
+    case 0x160: return lance_io_slot;
     case 0x180: return scc_dma_slot[0];
     case 0x190: return scc_dma_slot[1];
     default:   return 0xffffffffU;
@@ -421,9 +423,9 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
     } else if (const int slot = isdn_dma_pointer_index(offset); slot >= 0) {
       auto& pointer = isdn_dma_pointers[slot];
       pointer = (pointer & ~mask) | (value & mask);
-    } else if (offset == 0x180 || offset == 0x190) {
-      auto& slot = scc_dma_slot[offset == 0x190];
-      slot = ((slot & ~mask) | (value & mask)) & 0x3ff; // The SCC DMA slots supply a chip select and register address (EK-D3SYS-PM, §§7.3.18–19).
+    } else if (offset == 0x160 || offset == 0x180 || offset == 0x190) {
+      auto& slot = offset == 0x160 ? lance_io_slot : scc_dma_slot[offset == 0x190];
+      slot = ((slot & ~mask) | (value & mask)) & 0x3ff; // The LANCE I/O and SCC DMA slots supply a chip select and register address (EK-D3SYS-PM, §§7.3.17–19).
     }
     return;
   }
@@ -587,7 +589,7 @@ void PelicanIOCTL::ResetPCI()
   printer_transmit_pointer = 0;
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
-  scc_dma_slot[0] = scc_dma_slot[1] = 0;
+  lance_io_slot = scc_dma_slot[0] = scc_dma_slot[1] = 0;
   rtc.set_reset(true);
   for (auto& controller : scc)
     controller.reset();
@@ -609,7 +611,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file))
     return -1;
-  if ((support & ~support_mask) || (dma_interrupts & 0x0fffffffU) || ((scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
+  if ((support & ~support_mask) || (dma_interrupts & 0x0fffffffU) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
     return -1;
   return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
          rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;

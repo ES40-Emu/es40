@@ -91,6 +91,7 @@ private:
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;
   u32 printer_transmit_pointer = 0;
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
+  u32 lance_io_slot = 0;
   u32 scc_dma_slot[2]{};
   std::array<Z85C30, 2> scc;
   DS1287A rtc;

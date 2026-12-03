@@ -227,6 +227,7 @@ public:
   virtual u64 linear_ram_size() const noexcept { return U64(1) << iNumMemoryBits; }
   virtual u64 default_cpu_hz() const noexcept { return 500000000; }
   virtual bool accepts_ev4_srom_size(u64 bytes, size_t stream_bytes) const noexcept { return bytes == stream_bytes; }
+  virtual void observe_srom_tx(bool) {}
   bool          RestoreState(const char* fn);
   void          SaveState(const char* fn);
   void          flush_storage();

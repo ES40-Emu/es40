@@ -214,6 +214,7 @@ constexpr AlphaIPRWriteKind ev4_describe_ipr_write(std::uint32_t instruction,
     case 17: kind = AlphaIPRWriteKind::SoftwareInterruptEnable; break;
     case 18: kind = AlphaIPRWriteKind::AstInterruptEnable; break;
     case 19: kind = AlphaIPRWriteKind::InterruptClear; break;
+    case 22: kind = AlphaIPRWriteKind::Helper; break; // SL_XMIT (21064 HRM Table 4-7).
     default: return kind;
     }
     if (slot) *slot = (selector.banks & 0x80) ? 32u + selector.index : 0;

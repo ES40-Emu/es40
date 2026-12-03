@@ -214,6 +214,14 @@ void ev4_write_ipr(CAlphaCPU& cpu, u32 instruction, u64 value, AlphaIPRWriteCont
     return;
   case 0x2a: ev4_write_exception_summary(cpu.ev4_arithmetic_state(), value); return;
   case 0x2b: cpu.set_PAL_BASE(ev4_normalize_pal_base(value)); return;
+  case 0x36:
+  case 0xb6:
+    cpu.state.ev4_sl_xmit = (value >> 4) & 1; // TMT is the only implemented write bit (21064 HRM Fig. 5-17).
+#if defined(ES40_JIT) && defined(JIT_VERIFY)
+    if (cpu.m_jit_vreplay) return;
+#endif
+    cpu.cSystem->observe_srom_tx(cpu.state.ev4_sl_xmit != 0);
+    return;
   case 0x4f: cpu.state.alt_cm = ev4_decode_alternate_mode(value); return;
   default:
     FAILURE_2(NotImplemented, "Unsupported EV4 HW_MTPR %08" PRIx32 " at PC %016" PRIx64,

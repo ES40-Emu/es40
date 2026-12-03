@@ -47,6 +47,7 @@ public:
   void update_clock_irq(bool force = false);
   CDiskController& scsi_controller();
   int LoadROM() override;
+  void observe_srom_tx(bool level) override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;
   // Table 5 maps PA<31:30> = 01 to the non-cacheable memory window (EK-D3SYS-PM).
@@ -78,6 +79,7 @@ private:
   PelicanIOCTL* io_control = nullptr;
   PelicanTCDS* tcds = nullptr;
   const bool direct_srm;
+  u8 srom_tx_position = 0, srom_tx_byte = 0;
   u8 lit_leds = 0xff;
 };
 

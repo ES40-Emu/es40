@@ -922,6 +922,7 @@ private:
     u64   f[64];    /**< Floating point registers (0-31 normal, 32-63 shadow) */
 
     bool  wait_for_start;
+    u8    ev4_sl_xmit;    // SL_XMIT.TMT drives sRomClk_h after SROM load (21064 HRM 5.2.20).
     u64   pal_base;       /**< IPR PAL_BASE [HRM: p 5-15] */
     u64   dc_stat;        /**< IPR DC_STAT: Dcache status [HRM p 5-31..32] */
     bool  ppcen;          /**< IPR PCTX: ppce (proc perf counting enable) [HRM p 5-21..23] */

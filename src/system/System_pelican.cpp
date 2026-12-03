@@ -185,6 +185,7 @@ void Pelican::update_clock_irq(bool force)
 
 void Pelican::finish_board_restore()
 {
+  srom_tx_position = 0;
   update_io_irq(true);
   update_clock_irq(true);
 }
@@ -199,8 +200,29 @@ KeyboardInput* Pelican::keyboard_input()
   return io_control ? io_control->keyboard_input() : nullptr;
 }
 
+// Passively monitor the separate SROM port; M300 SROM writes once per serial bit (EK-D3SYS-PM, Table 3).
+void Pelican::observe_srom_tx(bool level)
+{
+  if (srom_tx_position == 0) {
+    if (!level) {
+      srom_tx_byte = 0;
+      ++srom_tx_position;
+    }
+  } else if (srom_tx_position <= 8) {
+    srom_tx_byte |= unsigned(level) << (srom_tx_position - 1);
+    ++srom_tx_position;
+  } else {
+    if (level) {
+      putchar(srom_tx_byte);
+      fflush(stdout);
+    }
+    srom_tx_position = 0;
+  }
+}
+
 int Pelican::LoadROM()
 {
+  srom_tx_position = 0;
   if (direct_srm) {
     // V7's decompressor runs in PALmode in low RAM before MACHINE_RESET (EK-D3SYS-PM, §§12.1, 14.1).
     constexpr u64 system_base = 0x4000;

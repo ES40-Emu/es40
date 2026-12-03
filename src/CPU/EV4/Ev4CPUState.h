@@ -41,6 +41,7 @@ inline void ev4_visit_ipr_state(State& state, BIU& biu, Visit visit)
   visit(state.exc_sum);
   visit(state.va_form_va); // EV4 EXC_SUM serial mask.
   visit(state.ev4_swc_blocked);
+  visit(state.ev4_sl_xmit);
   visit(state.cm);
   visit(state.alt_cm);
   visit(state.pal_base);
@@ -108,7 +109,7 @@ inline void ev4_replay_memory_state(CAlphaCPU& cpu, u32 value)
 }
 
 inline constexpr AlphaJitVerifyPolicy kEv4JitVerifyPolicy{
-  27 + kEv4ItbEntries * 10 + kEv4DtbEntries * 16,
+  28 + kEv4ItbEntries * 10 + kEv4DtbEntries * 16,
   &ev4_capture_ipr_state, &ev4_restore_ipr_state, &ev4_restore_ipr_state,
   [](int, u64 left, u64 right, bool) { return left != right; },
   &ev4_capture_memory_state, &ev4_replay_memory_state

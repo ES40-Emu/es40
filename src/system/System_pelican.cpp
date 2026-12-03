@@ -55,8 +55,11 @@ public:
 
   u64 ReadMem(int index, u64, int) override
   {
-    if (index != MemoryAndLeds)
+    if (index != MemoryAndLeds) {
+      if (board.graphics)
+        board.graphics->sync_retrace();
       return board.interrupt_reasons(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo (EK-D3SYS-PM, §3.2.1).
+    }
     return board.population.size_straps;
   }
 

@@ -47,6 +47,7 @@ public:
   void bind_display();
   void init() override;
   bool interrupt() const { return sfb.interrupt(); }
+  void sync_retrace();
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;
   void WriteMem(int index, u64 address, int dsize, u64 value) override;
@@ -62,6 +63,7 @@ private:
   u32 read_word(int index, u32 offset);
   void write_word(int index, u32 offset, u32 value);
   void run();
+  void set_scanout_timing();
   u8* scanout_data(unsigned width, unsigned height);
   void scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height);
 

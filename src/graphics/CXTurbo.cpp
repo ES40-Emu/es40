@@ -105,8 +105,10 @@ u32 CXTurbo::read_word(int index, u32 offset)
   index &= RangeMask;
   if (index == Asic)
     return sfb.read(offset >> 2);
-  if (index == Ramdac)
+  if (index == Ramdac) {
+    sync_retrace();
     return dac_map.read_byte((offset >> 2) & 3); // Only D<7:0> connects to the Bt459 (EK-D3SYS-PM, §6.5).
+  }
   if (index == Offscreen || index == OffscreenAlias)
     return 0xffffffff; // The second VRAM bank is unpopulated (DEC WRL 93/1, §5.3).
   return sfb.vram_r(offset >> 2);
@@ -120,6 +122,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
     return;
   }
   if (index == Asic) {
+    sync_retrace();
     const u64 previous = sfb.frame_period_ns();
     sfb.write(offset >> 2, value);
     const u64 period = sfb.frame_period_ns();
@@ -128,6 +131,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
       wake.notify_one();
     }
   } else if (index == Ramdac) {
+    sync_retrace();
     dac.set_frame_number(frame);
     dac_map.write_byte((offset >> 2) & 3, static_cast<u8>(value));
   } else if (index != Offscreen && index != OffscreenAlias) {
@@ -197,6 +201,42 @@ void CXTurbo::scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height)
   dac.screen_update(screen, bitmap, bitmap.cliprect(), scanout_data(width, height));
 }
 
+void CXTurbo::set_scanout_timing()
+{
+  // Horizontal alignment follows DEC OSF/1 sfb_bot; V starts at blanking's second sync pulse (Bt459 pp. 4-160–161).
+  const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
+  const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
+  const int blank_lines = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
+  dac.set_scanout(hsync_to_active, (std::max)(0, blank_lines - 1));
+}
+
+void CXTurbo::sync_retrace()
+{
+  if (!next_retrace_ns || resume == Clock::time_point{})
+    return;
+  const u64 now = clock_ns();
+  if (now < next_retrace_ns)
+    return;
+  const u64 period = sfb.frame_period_ns();
+  if (!period)
+    return;
+  const u64 retraces = 1 + (now - next_retrace_ns) / period;
+  next_retrace_ns += retraces * period;
+  const unsigned width = sfb.width(), height = sfb.height();
+  set_scanout_timing();
+  const u8* pixels = scanout_data(width, height);
+  for (u64 remaining = retraces; remaining; --remaining) {
+    dac.sample_signature(width, height, frame, pixels);
+    // Sample the last completed frame before retrace moves its cursor (Bt459 pp. 4-160, 4-177).
+    if (remaining == 1)
+      dac.sample_comparator(width, height, frame, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+    ++frame;
+    if (dac.latch_coordinates() || dac.blink_changed(frame))
+      dirty = true;
+  }
+  sfb.vertical_blank();
+}
+
 void CXTurbo::run()
 {
   try {
@@ -205,40 +245,17 @@ void CXTurbo::run()
     bitmap_rgb32 bitmap;
     std::unique_lock<std::recursive_mutex> lock(board.get_device_bus_mutex());
     while (resume != Clock::time_point{}) {
-      const u64 now = clock_ns(), period = sfb.frame_period_ns();
-      u64 retraces = 0;
-      if (period && now >= next_retrace_ns) {
-        retraces = 1 + (now - next_retrace_ns) / period;
-        next_retrace_ns += retraces * period;
-        frame += retraces;
-        sfb.vertical_blank();
-      }
+      sync_retrace();
       // Keep host input responsive when video is blank or its programmed frame is long.
-      const u64 delay = period ? std::clamp<u64>(next_retrace_ns - now, 1000000, 16000000) : 16000000;
+      const u64 now = clock_ns();
+      const u64 delay = next_retrace_ns ? std::clamp<u64>(std::max(now, next_retrace_ns) - now, 1000000, 16000000) : 16000000;
       const auto next = Clock::now() + std::chrono::nanoseconds(delay);
       const unsigned width = sfb.width(), height = sfb.height();
       const bool active = sfb.video_valid() && width && height;
-      bool present = m_output.bound() && (dirty || retraces > 1 || (retraces && dac.blink_changed(frame)));
-      if (active && (present || retraces)) {
-        // CXTurbo cursor alignment follows DEC OSF/1 sfb_bot and Bt459 p. 4-160.
-        const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
-        const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
-        const int vsync_to_active = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
-        dac.set_scanout(hsync_to_active, vsync_to_active);
-        if (retraces) {
-          // Sample the last completed frame; an earlier retrace already moved its cursor (Bt459 pp. 4-160, 4-177).
-          const u8* pixels = scanout_data(width, height);
-          for (u64 remaining = retraces; remaining; --remaining) {
-            dac.sample_signature(width, height, frame - remaining, pixels);
-            if (remaining > 1)
-              dac.latch_coordinates();
-          }
-          dac.sample_comparator(width, height, frame - 1, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
-          if (retraces == 1 && dac.latch_coordinates())
-            present = m_output.bound();
-        }
-        if (present)
-          scanout(bitmap, width, height);
+      const bool present = m_output.bound() && dirty;
+      if (active && present) {
+        set_scanout_timing();
+        scanout(bitmap, width, height);
       }
       dirty = false;
       lock.unlock();

@@ -39,7 +39,10 @@ public:
     u8 liu[3]{}, mux[4]{}, map_mode[3]{}, sidetone[2]{}, byte_index = 0;
     u8 tx[2]{}, rx[2]{}, ir = 0;
     u32 phase_ns = 0;
-    u8 dlc_mode1 = 0, dlc_mode4 = 0;
+    u8 dlc_mode1 = 0, dlc_mode3 = 3, dlc_mode4 = 0;
+    u8 first_addr[4]{}, second_addr[4]{}, tx_addr[2]{}, tx_count[2]{};
+    u8 d_tx[8]{}, d_tx_size = 0, d_packet[10]{}, d_size = 0, d_sent = 0, d_tick = 0;
+    u8 d_rx[8]{}, d_head = 0, d_count = 0, dsr1 = 0, dsr2 = 0, asr = 0, rx_length = 0;
   } state;
 
   void reset() { state = {}; }
@@ -48,11 +51,15 @@ public:
   void advance(u64 elapsed_ns);
   bool interrupt() const { return state.ir && !(state.init & 4); }
   u32 next_frame_ns() const;
+  bool valid_state() const;
   static constexpr u32 frame_ns = 125000; // The codec and MPI use 8 kHz frames (AMD 09893H, pp. 10–12).
 
 private:
   u8* indirect();
   unsigned source_for(unsigned channel) const;
+  unsigned sequence_length() const;
+  void start_d_loop();
+  void receive_d_byte();
   void frame();
 };
 

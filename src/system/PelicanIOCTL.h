@@ -78,6 +78,7 @@ private:
   void register_scc_state(unsigned chip);
   void register_keyboard_state();
   void register_clock_state();
+  void register_isdn_state();
   u32 io_interrupts() const;
   void refresh_devices();
   u32 next_lance_poll_ns() const;

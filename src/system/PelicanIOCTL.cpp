@@ -126,19 +126,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
   save_item(printer_transmit_pointer, "printer.dma_tx_pointer");
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
-  save_item(isdn.state.command, "isdn.command");
-  save_item(isdn.state.init, "isdn.init");
-  save_item(isdn.state.liu, "isdn.liu");
-  save_item(isdn.state.mux, "isdn.mux");
-  save_item(isdn.state.map_mode, "isdn.map_mode");
-  save_item(isdn.state.sidetone, "isdn.sidetone");
-  save_item(isdn.state.byte_index, "isdn.byte_index");
-  save_item(isdn.state.tx, "isdn.tx");
-  save_item(isdn.state.rx, "isdn.rx");
-  save_item(isdn.state.ir, "isdn.ir");
-  save_item(isdn.state.phase_ns, "isdn.phase_ns");
-  save_item(isdn.state.dlc_mode1, "isdn.dlc_mode1");
-  save_item(isdn.state.dlc_mode4, "isdn.dlc_mode4");
+  register_isdn_state();
   save_item(dma_interrupts, "scc.dma_interrupts");
   save_item(lance_io_slot, "lance.io_slot");
   save_item(lance_dma_pointer, "lance.dma_pointer");
@@ -176,6 +164,42 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   register_scc_state(1);
   register_keyboard_state();
   register_clock_state();
+}
+
+void PelicanIOCTL::register_isdn_state()
+{
+  auto& codec = isdn.state;
+  save_item(codec.command, "isdn.command");
+  save_item(codec.init, "isdn.init");
+  save_item(codec.liu, "isdn.liu");
+  save_item(codec.mux, "isdn.mux");
+  save_item(codec.map_mode, "isdn.map_mode");
+  save_item(codec.sidetone, "isdn.sidetone");
+  save_item(codec.byte_index, "isdn.byte_index");
+  save_item(codec.tx, "isdn.tx");
+  save_item(codec.rx, "isdn.rx");
+  save_item(codec.ir, "isdn.ir");
+  save_item(codec.phase_ns, "isdn.phase_ns");
+  save_item(codec.dlc_mode1, "isdn.dlc_mode1");
+  save_item(codec.dlc_mode3, "isdn.dlc_mode3");
+  save_item(codec.first_addr, "isdn.first_addr");
+  save_item(codec.second_addr, "isdn.second_addr");
+  save_item(codec.tx_addr, "isdn.tx_addr");
+  save_item(codec.tx_count, "isdn.tx_count");
+  save_item(codec.d_tx, "isdn.d_tx");
+  save_item(codec.d_tx_size, "isdn.d_tx_size");
+  save_item(codec.d_packet, "isdn.d_packet");
+  save_item(codec.d_size, "isdn.d_size");
+  save_item(codec.d_sent, "isdn.d_sent");
+  save_item(codec.d_tick, "isdn.d_tick");
+  save_item(codec.d_rx, "isdn.d_rx");
+  save_item(codec.d_head, "isdn.d_head");
+  save_item(codec.d_count, "isdn.d_count");
+  save_item(codec.dsr1, "isdn.dsr1");
+  save_item(codec.dsr2, "isdn.dsr2");
+  save_item(codec.asr, "isdn.asr");
+  save_item(codec.rx_length, "isdn.rx_length");
+  save_item(codec.dlc_mode4, "isdn.dlc_mode4");
 }
 
 void PelicanIOCTL::register_clock_state()
@@ -391,13 +415,8 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
   if (index == DenseLANCE || index == SparseLANCE)
     return offset ? lance.read_rap() : lance.read_rdp();
-  if (index == DenseISDN || index == SparseISDN) {
-    const u8 byte = (support & isdn_reset_n) && (lanes & 0xff00) ? isdn.read(offset >> 2) : 0;
-    static unsigned last = ~0U;
-    unsigned stamp = (offset << 16) | (isdn.state.command << 8) | byte;
-    if (stamp != last) { fprintf(stderr,"AMD rd %x cmd %02x = %02x\n",offset/4,isdn.state.command,byte); last=stamp; }
-    return u32(byte) << 8;
-  }
+  if (index == DenseISDN || index == SparseISDN)
+    return (support & isdn_reset_n) && (lanes & 0xff00) ? u32(isdn.read(offset >> 2)) << 8 : 0; // Codec PIO uses byte 1 (EK-D3SYS-PM, §9.5.2.8).
   if (index == DenseCSR || index == SparseCSR) {
     if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
       return isdn_dma_pointers[slot];
@@ -458,10 +477,8 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
 void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
 {
   if (index == DenseISDN || index == SparseISDN) {
-    if ((support & isdn_reset_n) && (mask & 0xff00)) {
-      fprintf(stderr,"AMD wr %x cmd %02x <- %02x\n",offset/4,isdn.state.command,u8(value >> 8));
+    if ((support & isdn_reset_n) && (mask & 0xff00))
       isdn.write(offset >> 2, u8(value >> 8));
-    }
     return;
   }
   if (index == DenseLANCE || index == SparseLANCE) {
@@ -764,7 +781,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
     return -1;
   if (lance.state.rap > 3 || lance_poll_phase_ns >= Am7990::poll_interval_ns)
     return -1;
-  if (isdn.state.byte_index > 1 || isdn.state.phase_ns >= Am79C30A::frame_ns)
+  if (!isdn.valid_state())
     return -1;
   return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
          rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;

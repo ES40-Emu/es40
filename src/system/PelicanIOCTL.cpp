@@ -74,6 +74,14 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
         [this](const u8* frame, size_t length) { if (ethernet_backend) ethernet_backend->send(frame, int(length)); })
 {
   unsigned fitted = 0;
+  const char* console = cfg->get_text_value("jumper.w2", "graphics");
+  // W2 selects graphics (1–2), comm (2–3), or the SROM mini-console (3–4) via SIR<15:14> (EK-D3SYS-PM, Table 3, §7.3.12).
+  if (!strcasecmp(console, "serial"))
+    console_strap = 1U << 15;
+  else if (!strcasecmp(console, "srom"))
+    console_strap = 1U << 14;
+  else if (strcasecmp(console, "graphics"))
+    FAILURE(Configuration, "Pelican jumper.w2 must be graphics, serial or srom");
   for (size_t bank = 0; bank < chips.size(); ++bank) {
     const std::string key = "rom.flash" + std::to_string(bank);
     const char* path = cfg->get_text_value(key.c_str(), "");
@@ -301,6 +309,8 @@ PelicanIOCTL::~PelicanIOCTL()
 std::string PelicanIOCTL::snapshot_identity() const
 {
   std::string id = CSystemComponent::snapshot_identity() + ":LK401:DS1287A:SCC0-DMA";
+  if (console_strap)
+    id += ":W2:" + std::to_string(console_strap);
   id += ":ESAR";
   for (unsigned octet = 0; octet < 6; ++octet)
     id += ':' + std::to_string(station_rom[octet]);
@@ -557,7 +567,7 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
 u32 PelicanIOCTL::io_interrupts() const
 {
   const u32 isdn_irq = isdn.interrupt() ? 1U << 13 : 0; // SIR<13> follows the codec interrupt (EK-D3SYS-PM, §7.3.12).
-  return dma_interrupts | isdn_irq | (lance_irq ? lance_interrupt : 0) | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
+  return console_strap | dma_interrupts | isdn_irq | (lance_irq ? lance_interrupt : 0) | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
 }
 
 static u64 ioctl_dma_address(u32 pointer)

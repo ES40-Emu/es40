@@ -99,6 +99,7 @@ private:
   bool lance_irq = false;
   u32 support = 0;
   u32 interrupt_mask = 0;
+  u32 console_strap = 0;
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;
   u32 printer_transmit_pointer = 0;
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).

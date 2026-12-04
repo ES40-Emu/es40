@@ -115,6 +115,8 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   scc[0].set_transmit([this](Z85C30::Channel channel, u8 value) {
     if (channel == Z85C30::Channel::A)
       mouse.command(value);
+    else if (serial_listener)
+      serial_listener->write(reinterpret_cast<const char*>(&value), 1); // External communications port: SCC0-B (EK-D3SYS-PM, Table 34).
   });
   scc[1].set_transmit([this](Z85C30::Channel channel, u8 value) {
     if (channel == Z85C30::Channel::A)
@@ -279,6 +281,11 @@ void PelicanIOCTL::register_scc_state(unsigned number)
 
 void PelicanIOCTL::init()
 {
+  auto* serial = myCfg->find_direct_child("onboard.scc0.b");
+  if (serial && !serial->get_bool_value("disabled") && !serial->get_bool_value("null_attach")) {
+    serial_listener = std::make_unique<SerialListener>(0, "SCC0-B");
+    serial_listener->open(serial, "onboard.scc0.b(serial)", false);
+  }
   auto* ethernet = myCfg->find_direct_child("onboard.net0");
   if (!build_dec_station_rom(station_rom, {0x08, 0x00, 0x2b, 0xe5, 0x40, 0x00}, ethernet ? ethernet->get_text_value("mac") : nullptr))
     FAILURE(Configuration, "Invalid Pelican Ethernet address");
@@ -741,8 +748,33 @@ void PelicanIOCTL::refresh_devices()
 
 void PelicanIOCTL::run_devices()
 {
+  auto next_poll = std::chrono::steady_clock::now();
   std::unique_lock<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
   while (device_sample != std::chrono::steady_clock::time_point{}) {
+    if (serial_listener && std::chrono::steady_clock::now() >= next_poll) {
+      next_poll = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
+      lock.unlock();
+      try {
+        bool received_break = false;
+        if (!serial_listener->service_connection())
+          comm_pos = comm_size = 0;
+        else if (comm_pos == comm_size) {
+          comm_pos = 0;
+          comm_size = serial_listener->read_input(comm_input, received_break);
+        }
+      } catch (...) {
+        lock.lock();
+        listener_error = std::current_exception();
+        return;
+      }
+      lock.lock();
+      if (device_sample == std::chrono::steady_clock::time_point{})
+        break;
+    }
+    if (comm_pos < comm_size && (support & scc_reset_n) && scc[0].can_receive(Z85C30::Channel::B)) {
+      scc[0].receive(Z85C30::Channel::B, comm_input[comm_pos++]);
+      service_scc_dma();
+    }
     refresh_devices();
     board.update_io_irq();
     board.update_clock_irq();
@@ -786,6 +818,14 @@ void PelicanIOCTL::flush_storage()
   std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   refresh_devices();
   rtc.save_battery();
+}
+
+void PelicanIOCTL::check_state()
+{
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  if (listener_error)
+    std::rethrow_exception(listener_error);
+  flush_storage();
 }
 
 void PelicanIOCTL::ResetPCI()

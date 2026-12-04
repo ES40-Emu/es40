@@ -33,12 +33,14 @@
 #include "chipset/Z85C30.h"
 #include "emu/SystemComponent.h"
 #include "io/LK401.h"
+#include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
 #include "network/Am7990.h"
 #include "network/DecStationRom.h"
 #include "system/IOCTLFlash.h"
 #include <array>
 #include <condition_variable>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -65,7 +67,7 @@ public:
   void start_threads() override;
   void stop_threads() override;
   void prepare_snapshot() override;
-  void check_state() override { flush_storage(); }
+  void check_state() override;
   void flush_storage() override;
   int RestoreState(FILE* file) override;
   void finalize_restore() noexcept override;
@@ -109,6 +111,10 @@ private:
   u32 lance_poll_phase_ns = 0;
   u32 scc_dma_slot[2]{};
   std::array<Z85C30, 2> scc;
+  std::unique_ptr<SerialListener> serial_listener;
+  unsigned char comm_input[SerialListener::input_capacity]{};
+  int comm_pos = 0, comm_size = 0;
+  std::exception_ptr listener_error;
   DS1287A rtc;
   Am79C30A isdn;
   VSXXXMouse mouse;

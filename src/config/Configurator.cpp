@@ -1046,20 +1046,26 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_pelican)
 	{
-		unsigned cpus = 0, controllers = 0, ethernet = 0;
+		unsigned cpus = 0, controllers = 0, ethernet = 0, serial = 0;
 		for (int child = 0; child < iNumChildren; ++child) {
 			const auto id = config_class(pChildren[child]->myValue).id;
 			if (id != c_lance && !strcasecmp(pChildren[child]->myName, "onboard.net0"))
 				FAILURE(Configuration, "Pelican onboard.net0 is a LANCE controller");
+			const bool comm_port = !strcasecmp(pChildren[child]->myName, "onboard.scc0.b");
+			if (comm_port != (id == c_serial) || (comm_port && pChildren[child]->iNumChildren))
+				FAILURE(Configuration, "Name the Pelican communications port onboard.scc0.b=serial without child devices");
 			if (id == c_ev4) ++cpus;
 			else if (id == c_tcds) ++controllers;
 			else if (id == c_lance) ++ethernet;
+			else if (id == c_serial) ++serial;
 			else FAILURE_1(Configuration, "Class %s is unavailable on Pelican", pChildren[child]->myValue);
 		}
 		if (cpus != 1 || controllers > 1)
 			FAILURE(Configuration, "Pelican requires one EV4 CPU and accepts one onboard scsi0=tcds");
 		if (ethernet > 1)
 			FAILURE(Configuration, "Pelican accepts only one onboard.net0=lance");
+		if (serial > 1)
+			FAILURE(Configuration, "Pelican accepts only one onboard.scc0.b=serial");
 	}
 	if (myClassId == c_lance)
 	{
@@ -1512,6 +1518,8 @@ void CConfigurator::initialize()
 		break;
 
 	case c_serial:
+		if (pParent->get_class_id() == c_pelican)
+			break; // PelicanIOCTL attaches the terminal to its fitted SCC.
 		if (pParent->get_class_id() == c_jensen)
 		{
 			if (strcasecmp(myName, "serial0") && strcasecmp(myName, "serial1"))

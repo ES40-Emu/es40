@@ -192,7 +192,7 @@ protected:
   long              sectors;
 
   bool              atapi_mode;
-  u8                cd_read_recovery = 0;
+  u8                error_recovery = 0;
   std::shared_ptr<CDiskFaultControl> fault_control;
 
   /// The state structure contains all elements that need to be saved to the statefile

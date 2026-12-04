@@ -2,8 +2,8 @@
   
 ## Supported Machines:  
 - ES40 (Primary, fully supported)
-- DECpc AXP 150 (Windows NT 3.1 Alpha tested)
-- DEC 3000-300X (OpenVMS 1.5-1H1 tested)
+- DECpc AXP 150 (Windows NT 3.1 Alpha)
+- DEC 3000-300 (OpenVMS 1.5-1H1, DECwindows on 1.5-1H1 needs 3.3 not 7 fw)
 
 ## Build/Release notes
 

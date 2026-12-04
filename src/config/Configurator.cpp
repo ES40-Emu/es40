@@ -135,6 +135,7 @@
 #include "system/System_jensen.h"
 #include "system/System_pelican.h"
 #include "system/System_sandpiper.h"
+#include "system/System_flamingo.h"
 #include "system/System_tsunami.h"
 #include "CPU/AlphaCPU.h"
 #include "CPU/EV4/Ev4CPUProfile.h"
@@ -765,6 +766,7 @@ static const char* const kv_jensen[] = {
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "rom.srom", 0 };
+static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -836,6 +838,7 @@ classinfo classes[] = {
   {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
   {"sandpiper", c_sandpiper, N_P | IS_CS, kv_sandpiper},
+  {"flamingo", c_flamingo, N_P | IS_CS, kv_flamingo},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev4", c_ev4, ON_CS, kv_alpha_cpu},
@@ -1032,6 +1035,14 @@ void CConfigurator::initialize()
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
 			FAILURE(Configuration, "Sandpiper cold boot requires the 64 KiB 400/400S CPU EPROM dump (rom.srom)");
+	}
+	if (myClassId == c_flamingo)
+	{
+		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
+			FAILURE(Configuration, "Flamingo currently accepts only one EV4 CPU");
+		const char* srom = get_text_value("rom.srom");
+		if (!srom || !*srom)
+			FAILURE(Configuration, "Flamingo cold boot requires the 64 KiB 500/500S CPU EPROM dump (rom.srom)");
 	}
 	if (myClassId == c_pelican)
 	{
@@ -1251,6 +1262,7 @@ void CConfigurator::initialize()
 	case c_jensen:
 	case c_pelican:
 	case c_sandpiper:
+	case c_flamingo:
 	{
 		CSystem* system;
 		if (myClassId == c_tsunami)
@@ -1259,8 +1271,10 @@ void CConfigurator::initialize()
 			system = new Jensen(this);
 		else if (myClassId == c_pelican)
 			system = new Pelican(this);
-		else
+		else if (myClassId == c_sandpiper)
 			system = new Sandpiper(this);
+		else
+			system = new Flamingo(this);
 		myDevice = system;
 		system->attach_board_devices(this);
 		break;

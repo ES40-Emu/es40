@@ -520,8 +520,8 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
     return;
   }
   if (index == DenseTOY || index == SparseTOY) {
-    if (mask & 0xff)
-      rtc.write(offset >> 2, u8(value));
+    // The TOY port takes byte 0; VMS preserves the sparse LDQ high half on write (EK-D3SYS-PM, §9.5.2.7, Table 76).
+    rtc.write(offset >> 2, u8(value));
     return;
   }
   if (!(support & scc_reset_n) || !(mask & 0xff00))

@@ -30,6 +30,8 @@
 
 #include "System.h"
 
+template<unsigned Banks> class Dec3000MCR;
+
 // The 400 workstation and 400S server use the same CPU subsystem (EK-SNDPR-TM, §4).
 class Sandpiper final : public CSystem
 {
@@ -40,7 +42,14 @@ public:
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;
+  u64 linear_ram_size() const noexcept override { return linear_bytes; }
   bool bypasses_cpu_cache(u64 address) const noexcept override { return (address >> 30) == 1; }
+
+private:
+  void refresh_memory_map();
+  Dec3000MCR<4>* mcr = nullptr;
+  u64 bank_bytes = 0, linear_bytes = 0;
+  unsigned fitted_banks = 0;
 };
 
 #endif

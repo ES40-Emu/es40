@@ -197,6 +197,7 @@ noinst_HEADERS += storage/Disk.h \
        system/Flash.h \
        system/System.h \
        system/JensenFlash.h \
+       system/Dec3000MCR.h \
        system/IOCTLFlash.h \
        system/PelicanIOCTL.h \
        system/SandpiperIOCTL.h \

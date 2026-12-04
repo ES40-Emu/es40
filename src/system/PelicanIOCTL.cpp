@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, ESAR, SCC and TOY interfaces
+/* ES40 emulator -- DEC 3000-300 Pelican IOCTL flash, ESAR, SCC and TOY interfaces
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -88,7 +88,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
     if (!*path)
       continue;
     if (++fitted > 3)
-      FAILURE(Configuration, "The 300X has three 256 KiB flash devices");
+      FAILURE(Configuration, "The DEC 3000-300 Pelican supports at most three 256 KiB flash devices");
     chips[bank].emplace(path);
   }
 
@@ -348,7 +348,7 @@ void PelicanIOCTL::load_firmware(char* system_ram, char* io_ram) const
     const size_t length = flash_longword(&image[0x2c]);
     if (length == 0 || (length & 3) || length > Intel28F020::capacity - header - 1)
       FAILURE_1(Configuration, "Invalid Pelican ROM object length in rom.flash%u", bank);
-    // DEC's M300 V7.0 updater stores the rotate-and-add checksum in the last chip byte (EK-D3SYS-PM, §13.3).
+    // DEC's 3000-300 V7.0 updater stores the rotate-and-add checksum in the last chip byte (EK-D3SYS-PM, §13.3).
     u8 checksum = 0;
     for (size_t i = 0; i < header + length; ++i)
       checksum = static_cast<u8>(((checksum << 1) | (checksum >> 7)) + image[i]);
@@ -469,7 +469,7 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
   if (clock) {
     board.update_clock_irq();
     if (offset == 0x30) // Reading register C acknowledges the clock interrupt (EK-D3SYS-PM, §17.5).
-      device_wakeup.notify_one();
+      device_wakeup.notify();
   }
   return value;
 }
@@ -490,7 +490,7 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
         lance.write_rdp(u16(value));
         if (!was_on && lance.transmitter_on()) {
           lance_poll_phase_ns = 0;
-          device_wakeup.notify_one();
+          device_wakeup.notify();
         }
       }
     }
@@ -568,7 +568,7 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
   board.update_io_irq();
   board.update_clock_irq();
   if (index == DenseTOY || index == SparseTOY || index == DenseISDN || index == SparseISDN)
-    device_wakeup.notify_one();
+    device_wakeup.notify();
 }
 
 u32 PelicanIOCTL::io_interrupts() const
@@ -784,7 +784,11 @@ void PelicanIOCTL::run_devices()
       wait_ns = std::min<u64>(wait_ns, next_poll);
     if (const u32 next_frame = isdn.next_frame_ns())
       wait_ns = std::min<u64>(wait_ns, next_frame);
-    device_wakeup.wait_for(lock, std::chrono::nanoseconds(wait_ns));
+    const auto deadline = device_sample + std::chrono::nanoseconds(wait_ns); // TOY IRQ1 can recur every 976.5625 µs (EK-D3SYS-PM, §§9.5.2.7, 17.5).
+    const auto observed = device_wakeup.generation();
+    lock.unlock();
+    device_wakeup.wait_until(observed, deadline, std::chrono::microseconds(LK401::frame_ns / 1000));
+    lock.lock();
   }
 }
 
@@ -806,7 +810,7 @@ void PelicanIOCTL::stop_threads()
       board.update_io_irq();
       board.update_clock_irq();
       device_sample = {};
-      device_wakeup.notify_all();
+      device_wakeup.notify();
     }
   }
   if (device_thread.joinable())

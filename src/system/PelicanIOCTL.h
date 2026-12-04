@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X IOCTL flash, ESAR, SCC and TOY interfaces
+/* ES40 emulator -- DEC 3000-300 Pelican IOCTL flash, ESAR, SCC and TOY interfaces
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -28,6 +28,7 @@
 #ifndef ES40_PELICAN_IOCTL_H
 #define ES40_PELICAN_IOCTL_H
 
+#include "base/HostWakeEvent.h"
 #include "chipset/Am79C30A.h"
 #include "chipset/DS1287A.h"
 #include "chipset/Z85C30.h"
@@ -39,7 +40,6 @@
 #include "network/DecStationRom.h"
 #include "system/IOCTLFlash.h"
 #include <array>
-#include <condition_variable>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -120,7 +120,7 @@ private:
   VSXXXMouse mouse;
   LK401 keyboard;
   std::thread device_thread;
-  std::condition_variable_any device_wakeup;
+  CHostWakeEvent device_wakeup;
   u64 serial_clock_ns = 0;
   std::chrono::steady_clock::time_point device_sample{};
 };

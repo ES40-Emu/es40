@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X TURBOchannel Dual SCSI ASIC
+/* ES40 emulator -- DEC 3000-300 Pelican TURBOchannel Dual SCSI ASIC
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *

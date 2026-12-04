@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X system
+/* ES40 emulator -- DEC 3000-300 Pelican system
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -203,7 +203,7 @@ KeyboardInput* Pelican::keyboard_input()
   return io_control ? io_control->keyboard_input() : nullptr;
 }
 
-// Passively monitor the separate SROM port; M300 SROM writes once per serial bit (EK-D3SYS-PM, Table 3).
+// Passively monitor the separate SROM port; the M300 SROM writes once per serial bit (EK-D3SYS-PM, Table 3).
 void Pelican::observe_srom_tx(bool level)
 {
   if (srom_tx_position == 0) {
@@ -232,7 +232,7 @@ int Pelican::LoadROM()
     io_control->load_firmware(PtrToMem(system_base), PtrToMem(0x44000));
     // S889 saves R20 at 0x580c8 and reads its low longword as installed MiB at 0x6659c (EK-D3SYS-PM, §12.1).
     get_cpu(0)->set_r(20, population.bytes >> 20);
-    // HACK DUE TO MISSING SROM: REMOVE AFTER 300X SROM IMAGE IS RECOVERED
+    // HACK FOR DIRECT SRM BOOT: SUPPLY THE BANK REGISTERS NORMALLY SET BY THE M300 SROM
     unsigned bank_masks = 0;
     u64 bank_sizes = 0;
     unsigned remaining_mib = static_cast<unsigned>(population.bytes >> 20);
@@ -251,7 +251,7 @@ int Pelican::LoadROM()
   }
   const char* path = config()->get_text_value("rom.srom");
   if (!path || !*path)
-    FAILURE(Configuration, "Pelican cold boot requires a DEC 3000 Model 300X CPU serial ROM (rom.srom)");
+    FAILURE(Configuration, "DEC 3000-300 Pelican cold boot requires the M300 CPU SROM (rom.srom)");
   return 0;
 }
 

@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 Model 300X system
+/* ES40 emulator -- DEC 3000-300 Pelican system
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *

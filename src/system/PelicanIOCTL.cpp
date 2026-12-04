@@ -29,7 +29,6 @@
 #include "system/PelicanIOCTL.h"
 #include "system/System_pelican.h"
 #include "network/NetworkBackend.h"
-#include <fstream>
 #include <utility>
 
 enum PelicanIOCTLRange { DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1, DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE, DenseISDN, SparseISDN };
@@ -82,16 +81,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
       continue;
     if (++fitted > 3)
       FAILURE(Configuration, "The 300X has three 256 KiB flash devices");
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file)
-      FAILURE(Configuration, std::string("Cannot open 300X flash image: ") + path);
-    if (file.tellg() != std::streamoff(Intel28F020::capacity))
-      FAILURE(Configuration, std::string("300X flash image must be a raw 256 KiB device: ") + path);
-    std::vector<u8> image(Intel28F020::capacity);
-    file.seekg(0);
-    if (!file.read(reinterpret_cast<char*>(image.data()), Intel28F020::capacity))
-      FAILURE(IO, std::string("Cannot read 300X flash image: ") + path);
-    chips[bank].emplace(std::move(image));
+    chips[bank].emplace(path);
   }
 
   // Slot 5 maps each dense longword to an even sparse longword (EK-D3SYS-PM, Table 16 and App. A.1).
@@ -316,12 +306,8 @@ std::string PelicanIOCTL::snapshot_identity() const
     id += ':' + std::to_string(station_rom[octet]);
   for (const auto& chip : chips) {
     id += ':';
-    if (!chip)
-      continue;
-    u64 hash = U64(14695981039346656037);
-    for (u8 byte : chip->bytes())
-      hash = (hash ^ byte) * U64(1099511628211);
-    id += std::to_string(hash);
+    if (chip)
+      id += std::to_string(chip->image_hash());
   }
   return id;
 }
@@ -393,18 +379,6 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
   return chips[selected_bank()].has_value();
 }
 
-u32 PelicanIOCTL::read_word(u32 offset) const
-{
-  const auto& chip = *chips[selected_bank()];
-  // SSR<26> selects one ROM byte at SSR<25:24>, otherwise IOCTL packs four bytes (EK-D3SYS-PM, §7.2).
-  if (support & (1U << 26))
-    return chip.read(offset + ((support >> 24) & 3));
-  u32 word = 0;
-  for (unsigned lane = 0; lane < 4; ++lane)
-    word |= u32(chip.read(offset + lane)) << (lane * 8);
-  return word;
-}
-
 static u32 enabled_bytes(u32 enables)
 {
   u32 result = 0;
@@ -417,7 +391,7 @@ static u32 enabled_bytes(u32 enables)
 u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
 {
   if (index == DenseROM || index == SparseROM)
-    return read_word(offset);
+    return chips[selected_bank()]->read_word(offset, support);
   if (index == DenseESAR || index == SparseESAR)
     return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
   if (index == DenseLANCE || index == SparseLANCE)

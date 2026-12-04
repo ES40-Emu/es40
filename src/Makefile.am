@@ -197,7 +197,9 @@ noinst_HEADERS += storage/Disk.h \
        system/Flash.h \
        system/System.h \
        system/JensenFlash.h \
+       system/IOCTLFlash.h \
        system/PelicanIOCTL.h \
+       system/SandpiperIOCTL.h \
        system/PelicanTCDS.h \
        system/System_jensen.h \
        system/System_pelican.h \
@@ -398,7 +400,9 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        emu/SystemComponent.cpp \
        system/System.cpp \
        system/JensenFlash.cpp \
+       system/IOCTLFlash.cpp \
        system/PelicanIOCTL.cpp \
+       system/SandpiperIOCTL.cpp \
        system/PelicanTCDS.cpp \
        system/System_jensen.cpp \
        system/System_pelican.cpp \

@@ -35,7 +35,7 @@ class Sandpiper final : public CSystem
 {
 public:
   explicit Sandpiper(CConfigurator* cfg);
-  void attach_board_devices(CConfigurator*) override {}
+  void attach_board_devices(CConfigurator* cfg) override;
   u64 default_cpu_hz() const noexcept override { return 133000000; } // EK-SNDPR-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
   void ResetMem(unsigned int membits) override;

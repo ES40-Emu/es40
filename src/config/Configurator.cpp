@@ -765,7 +765,7 @@ static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
-static const char* const kv_sandpiper[] = { "memory.bits", "rom.srom", 0 };
+static const char* const kv_sandpiper[] = { "memory.bits", "rom.srom", "rom.flash0", "rom.flash2", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",

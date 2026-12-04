@@ -30,13 +30,13 @@
 
 #include "chipset/Am79C30A.h"
 #include "chipset/DS1287A.h"
-#include "chipset/Intel28F020.h"
 #include "chipset/Z85C30.h"
 #include "emu/SystemComponent.h"
 #include "io/LK401.h"
 #include "io/VSXXXMouse.h"
 #include "network/Am7990.h"
 #include "network/DecStationRom.h"
+#include "system/IOCTLFlash.h"
 #include <array>
 #include <condition_variable>
 #include <memory>
@@ -72,7 +72,6 @@ public:
 
 private:
   unsigned selected_bank() const noexcept;
-  u32 read_word(u32 offset) const;
   u32 read_register(int index, u32 offset, u32 lanes);
   void write_register(int index, u32 offset, u32 value, u32 mask);
   void register_scc_state(unsigned chip);
@@ -93,7 +92,7 @@ private:
   void run_devices();
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
-  std::array<std::optional<Intel28F020>, 4> chips;
+  std::array<std::optional<IOCTLFlash>, 4> chips;
   DecStationRom station_rom{};
   std::unique_ptr<CNetworkBackend> ethernet_backend;
   Am7990 lance;

@@ -27,6 +27,7 @@
 
 #include "StdAfx.h"
 #include "system/System_sandpiper.h"
+#include "system/SandpiperIOCTL.h"
 #include "config/Configurator.h"
 
 static unsigned checked_memory_bits(u64 bits)
@@ -39,6 +40,11 @@ static unsigned checked_memory_bits(u64 bits)
 Sandpiper::Sandpiper(CConfigurator* cfg)
   : CSystem(cfg, ~U64(0), checked_memory_bits(cfg->get_num_value("memory.bits", false, 25)))
 {
+}
+
+void Sandpiper::attach_board_devices(CConfigurator* cfg)
+{
+  new SandpiperIOCTL(cfg, this);
 }
 
 CSystem::Ev4SromFormat Sandpiper::ev4_srom_format(u64 bytes, size_t) const noexcept

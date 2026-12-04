@@ -574,7 +574,9 @@ list(APPEND ES40_SOURCES
     src/storage/Sym53C895.cpp
     src/system/System.cpp
     src/system/JensenFlash.cpp
+    src/system/IOCTLFlash.cpp
     src/system/PelicanIOCTL.cpp
+    src/system/SandpiperIOCTL.cpp
     src/system/PelicanTCDS.cpp
     src/system/System_jensen.cpp
     src/system/System_pelican.cpp

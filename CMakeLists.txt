@@ -566,6 +566,7 @@ list(APPEND ES40_SOURCES
     src/storage/SCSIBus.cpp
     src/storage/SCSIDevice.cpp
     src/io/Serial.cpp
+    src/io/SerialListener.cpp
     src/io/Uart.cpp
     src/StdAfx.cpp
     src/storage/AHA1742.cpp

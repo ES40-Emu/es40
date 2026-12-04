@@ -215,7 +215,6 @@
 
 #include "StdAfx.h"
 #include "Serial.h"
-#include "SerialListenAddress.h"
 #include "system/System.h"
 #include "chipset/AliM1543C.h"
 
@@ -243,7 +242,7 @@ int iCounter = 0;
  * Constructor.
  **/
 CSerial::CSerial(CConfigurator* cfg, CSystem* c, u16 number)
-	: CSystemComponent(cfg, c), uart(Uart::Model::Legacy16550), port_number(number),
+	: CSystemComponent(cfg, c), SerialListener(number), uart(Uart::Model::Legacy16550),
 	terminal_config(cfg), irq_output([this](bool level) {
 		if (isa_bridge)
 			isa_bridge->pic_set_line(0, 4 - port_number, level);
@@ -252,7 +251,7 @@ CSerial::CSerial(CConfigurator* cfg, CSystem* c, u16 number)
 }
 
 CSerial::CSerial(CConfigurator* cfg, CSystem* c, u16 number, std::function<void(bool)> irq)
-	: CSystemComponent(cfg, c), uart(Uart::Model::VL16C450B), port_number(number),
+	: CSystemComponent(cfg, c), SerialListener(number), uart(Uart::Model::VL16C450B),
 	irq_output(std::move(irq))
 {
 }
@@ -325,122 +324,7 @@ void CSerial::init()
 		return;
 	}
 
-	raw_mode = terminal_config->get_bool_value("raw_mode");
-	wait_for_connection = terminal_config->get_bool_value("wait_for_connection", !onboard);
-	listenPort = (int)terminal_config->get_num_value("port", false, 8000 + port_number);
-
-	std::vector<std::string> configured_addresses;
-	std::string address_error;
-	if (!serial_parse_listen_addresses(terminal_config->get_text_value("listen_address", ""),
-		configured_addresses, address_error))
-		FAILURE(Configuration, std::string(devid_string) + ": listen_address: " + address_error);
-
-	addrinfo* address = NULL;
-	try
-	{
-#if defined(_WIN32)
-		WSADATA wsa;
-		const int startup_error = WSAStartup(MAKEWORD(2, 2), &wsa);
-		if (startup_error != 0)
-			FAILURE_3(Configuration, "%s: serial port %d WSAStartup failed (error %d)",
-				devid_string, listenPort, startup_error);
-		winsock_started = true;
-#endif
-		const bool all_ipv4 = std::find(configured_addresses.begin(), configured_addresses.end(),
-			"0.0.0.0") != configured_addresses.end();
-		const bool all_ipv6 = std::find(configured_addresses.begin(), configured_addresses.end(),
-			"::") != configured_addresses.end();
-		const std::string port = std::to_string(listenPort);
-		listenSockets.reserve(configured_addresses.size());
-		listenAddresses.reserve(configured_addresses.size());
-		for (const std::string& host : configured_addresses)
-		{
-			const bool ipv6 = host.find(':') != std::string::npos;
-			if ((ipv6 && all_ipv6 && host != "::") || (!ipv6 && all_ipv4 && host != "0.0.0.0"))
-				continue;
-#if defined(_WIN32)
-			if (listenSockets.size() == FD_SETSIZE)
-				FAILURE(Configuration, "Too many serial listen addresses");
-#endif
-			addrinfo hints = {};
-			hints.ai_family = AF_UNSPEC;
-			hints.ai_socktype = SOCK_STREAM;
-			hints.ai_protocol = IPPROTO_TCP;
-			hints.ai_flags = AI_NUMERICHOST;
-			const int error = getaddrinfo(host.c_str(), port.c_str(), &hints, &address);
-			if (error != 0)
-				FAILURE(Configuration, std::string(devid_string) + ": cannot resolve serial address " +
-					host + " (error " + std::to_string(error) + ")");
-
-			const auto listener_failure = [this, &host](const char* operation)
-			{
-#if defined(_WIN32)
-				const int error = WSAGetLastError();
-				char text[256] = {};
-				FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-					NULL, error, 0, text, sizeof(text), NULL);
-				text[strcspn(text, "\r\n")] = '\0';
-#else
-				const int error = errno;
-				const char* text = strerror(error);
-#endif
-				FAILURE(Configuration, std::string(devid_string) + ": serial address " + host +
-					" port " + std::to_string(listenPort) + " " + operation + " failed: " + text +
-					" (error " + std::to_string(error) + ")");
-			};
-			const int64_t listener = socket(address->ai_family, SOCK_STREAM, IPPROTO_TCP);
-			if (listener == INVALID_SOCKET)
-				listener_failure("socket");
-			listenSockets.push_back(listener);
-			listenAddresses.push_back(host);
-#if !defined(_WIN32)
-			if (listener >= FD_SETSIZE)
-				FAILURE(Configuration, "Serial listener exceeds FD_SETSIZE");
-#endif
-#if defined(_WIN32)
-			u_long nonblocking = 1;
-			if (ioctlsocket(listener, FIONBIO, &nonblocking) != 0)
-#else
-			int nonblocking = 1;
-			if (ioctl(listener, FIONBIO, &nonblocking) != 0)
-#endif
-				listener_failure("nonblocking mode");
-			int optval = 1;
-#if defined(_WIN32)
-			const int reuse_option = SO_EXCLUSIVEADDRUSE;
-#else
-			const int reuse_option = SO_REUSEADDR;
-#endif
-			if (setsockopt(listener, SOL_SOCKET, reuse_option, (char*)&optval, sizeof(optval)) != 0)
-				listener_failure("setsockopt");
-			if (address->ai_family == AF_INET6 &&
-				setsockopt(listener, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&optval, sizeof(optval)) != 0)
-				listener_failure("setsockopt(IPV6_V6ONLY)");
-			if (bind(listener, address->ai_addr, (socklen_t)address->ai_addrlen) != 0)
-				listener_failure("bind");
-			if (listen(listener, 8) != 0)
-				listener_failure("listen");
-			freeaddrinfo(address);
-			address = NULL;
-			printf("%s: Listening on [%s]:%d.\n", devid_string, host.c_str(), listenPort);
-		}
-		start_connection_action();
-		if (wait_for_connection)
-		{
-			printf("%s: Waiting for connection on port %d.\n", devid_string, listenPort);
-			WaitForConnection();
-		}
-		else
-			printf("%s: Continuing without a client on port %d; disconnected output is discarded.\n",
-				devid_string, listenPort);
-	}
-	catch (...)
-	{
-		if (address)
-			freeaddrinfo(address);
-		close_sockets();
-		throw;
-	}
+	open(terminal_config, devid_string, !onboard);
 
 #if defined(IDB) && defined(LS_MASTER)
 	struct sockaddr_in  dest_addr;
@@ -515,38 +399,6 @@ CSerial::~CSerial()
 {
 	if (myThread)
 		stop_threads();
-	close_sockets();
-}
-
-void CSerial::close_connection()
-{
-	std::lock_guard<std::mutex> lock(m_connection_mutex);
-	tx_head = tx_size = 0;
-	tx_failed = false;
-	if (connectSocket == INVALID_SOCKET)
-		return;
-#if defined(_WIN32)
-	closesocket(connectSocket);
-#else
-	close(connectSocket);
-#endif
-	connectSocket = INVALID_SOCKET;
-	connection_action_started = false;
-}
-
-void CSerial::close_sockets()
-{
-	close_connection();
-	for (int64_t listener : listenSockets)
-	{
-#if defined(_WIN32)
-		closesocket(listener);
-#else
-		close(listener);
-#endif
-	}
-	listenSockets.clear();
-	listenAddresses.clear();
 #if defined(IDB) && defined(LS_MASTER)
 	if (throughSocket != INVALID_SOCKET)
 	{
@@ -555,14 +407,6 @@ void CSerial::close_sockets()
 #else
 		close(throughSocket);
 #endif
-	}
-	throughSocket = INVALID_SOCKET;
-#endif
-#if defined(_WIN32)
-	if (winsock_started)
-	{
-		WSACleanup();
-		winsock_started = false;
 	}
 #endif
 }
@@ -669,81 +513,6 @@ void CSerial::finalize_restore() noexcept
 		std::lock_guard<std::recursive_mutex> lock(m_register_mutex);
 		publish_irq(true);
 	}
-}
-
-static bool serial_io_retryable()
-{
-#if defined(_WIN32)
-	const int error = WSAGetLastError();
-	return error == WSAEWOULDBLOCK || error == WSAEINTR;
-#else
-	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
-#endif
-}
-
-// Caller holds m_connection_mutex. Overflow ends this client's session.
-void CSerial::queue_output(const char* data, size_t size)
-{
-	if (tx_failed)
-		return;
-	if (size > tx_buffer.size() - tx_size)
-	{
-		tx_failed = true;
-		return;
-	}
-	const size_t tail = (tx_head + tx_size) % tx_buffer.size();
-	const size_t first = (std::min)(size, tx_buffer.size() - tail);
-	memcpy(tx_buffer.data() + tail, data, first);
-	memcpy(tx_buffer.data(), data + first, size - first);
-	tx_size += size;
-}
-
-// Nonblocking, with at most two sends per call. Caller holds the TX lock.
-void CSerial::flush_output_locked(int64_t connection)
-{
-	if (connection == INVALID_SOCKET || tx_failed)
-		return;
-	for (int attempt = 0; attempt < 2 && tx_size != 0; ++attempt)
-	{
-		int flags = 0;
-#if defined(MSG_NOSIGNAL)
-		flags |= MSG_NOSIGNAL;
-#endif
-		const size_t size = (std::min)(tx_size, tx_buffer.size() - tx_head);
-		const int sent = send(connection, tx_buffer.data() + tx_head, (int)size, flags);
-		if (sent < 0)
-		{
-			if (!serial_io_retryable())
-				tx_failed = true;
-			return;
-		}
-		if (sent == 0)
-		{
-			tx_failed = true;
-			return;
-		}
-		tx_head = (tx_head + sent) % tx_buffer.size();
-		tx_size -= sent;
-	}
-}
-
-bool CSerial::flush_output()
-{
-	std::lock_guard<std::mutex> lock(m_connection_mutex);
-	flush_output_locked(connectSocket);
-	return !tx_failed;
-}
-
-void CSerial::write(const char* s, int dsize)
-{
-	if (disabled || null_attach || dsize <= 0)
-		return;
-	std::lock_guard<std::mutex> lock(m_connection_mutex);
-	if (connectSocket == INVALID_SOCKET || tx_failed)
-		return;
-	flush_output_locked(connectSocket);
-	queue_output(s, (size_t)dsize);
-	flush_output_locked(connectSocket);
 }
 
 void CSerial::write_cstr(const char* s)
@@ -1044,266 +813,47 @@ void CSerial::serial_menu()
 // ---------------------------------------------------------------------------
 void CSerial::execute()
 {
-	if (!flush_output())
+	if (!service_connection())
 	{
-		printf("%%SRL-W-DISCONNECT: Serial output failed or queue full on port %d.\n", port_number);
-		close_connection();
-	}
-	// Poll for clients without suspending UART processing.
-	if (connectSocket == INVALID_SOCKET)
-	{
-		start_connection_action();
-		accept_connection(0);
+		stageLen = serial_cycles = 0;
 		eval_interrupts();
 		return;
 	}
-	fd_set          readset;
-	unsigned char   raw[FIFO_SIZE + 16];
-	unsigned char   cbuffer[FIFO_SIZE + 1];
-	unsigned char*  b;
-	unsigned char*  c;
-	unsigned char*  end;
-	int             size;
-	struct timeval  tv;
-
 	drain_staging();
-
-	// ------------------------------------------------------------------
-	// Every RECV_TICKS cycles: read from the socket and cook telnet out
-	// ------------------------------------------------------------------
-	serial_cycles++;
-	if (serial_cycles >= RECV_TICKS)
+	if (++serial_cycles >= RECV_TICKS)
 	{
-		// If staging buffer still has data, don't pull more off the socket.
-		// TCP backpressure holds the rest at the OS level.
+		serial_cycles = 0;
 		{
 			std::lock_guard<std::recursive_mutex> lock(m_register_mutex);
 			if (stageLen > 0 || (uart.is_vl16c450() && uart.input_staged()))
 			{
-				serial_cycles = 0;
 				publish_irq();
 				return;
 			}
 		}
-
-		FD_ZERO(&readset);
-		FD_SET(connectSocket, &readset);
-		tv.tv_sec = 0;
-		tv.tv_usec = 0;
-#if defined(_WIN32)
-		if (select(0, &readset, NULL, NULL, &tv) > 0)
-#else
-		if (select((int)connectSocket + 1, &readset, NULL, NULL, &tv) > 0)
-#endif
+		unsigned char input[input_capacity];
+		bool got_break = false;
+		const int size = read_input(input, got_break);
+		if (got_break)
+			breakHit = true;
+		if (size && uart.is_vl16c450())
+			stage_uart_input((const char*)input, size);
+		else if (size && raw_mode)
 		{
-			unsigned char* recv_buf = raw + iac_carry_len;
-
-#if defined(_WIN32) || defined(__VMS)
-			size = recv(connectSocket, (char*)recv_buf, FIFO_SIZE, 0);
-#else
-			size = read(connectSocket, recv_buf, FIFO_SIZE);
-#endif
-
-			if (size < 0 && serial_io_retryable())
-			{
-				serial_cycles = 0;
-				eval_interrupts();
-				return;
-			}
-			extern int  got_sigint;
-			if (size <= 0 && !got_sigint)
-			{
-				printf("%%SRL-W-DISCONNECT: Write socket closed on other end for serial port %d.\n",
-					port_number);
-				printf("-SRL-I-WAITFOR: Waiting for a new connection on port %d.\n",
-					listenPort);
-				close_connection();
-				return;
-			}
-
-			if (size <= 0)
-			{
-				serial_cycles = 0;
-				eval_interrupts();
-				return;
-			}
-
-			// Prepend carryover from partial telnet sequence
-			if (iac_carry_len > 0)
-			{
-				memcpy(raw, iac_carry, iac_carry_len);
-				size += iac_carry_len;
-				iac_carry_len = 0;
-			}
-
-			// raw_mode skips telnet IAC cooking and, on the legacy UART, the staging buffer's
-			// drip-feed.  The byte stream must stay 8-bit clean and flow at line
-			// rate for windbg/kgdb, which sends arbitrary binary (including 0xff)
-			// in KD packets and times out if delivery is throttled.
-			if (raw_mode)
-			{
-				if (uart.is_vl16c450())
-				{
-					// Pace a raw socket burst into the single-byte RBR (PB22H-KB, p. 20-17).
-					stage_uart_input((const char*)raw, size);
-					serial_cycles = 0;
-					return;
-				}
-				int delivered = receive((const char*)raw, (int)size);
-				if (delivered < (int)size)
-					printf("%%SRL-W-RAWFULL: raw_mode FIFO full on port %d, dropped %d byte(s)\n",
-						port_number, (int)size - delivered);
-				serial_cycles = 0;
-				eval_interrupts();
-				return;
-			}
-
-			b = raw;
-			c = cbuffer;
-			end = raw + size;
-
-			while (b < end)
-			{
-				// ----- Subnegotiation scan (SB ... IAC SE) -----
-				if (in_subneg)
-				{
-					while (b < end)
-					{
-						if (*b == IAC)
-						{
-							if (b + 1 >= end)
-							{
-								iac_carry[0] = IAC;
-								iac_carry_len = 1;
-								b = end;
-								break;
-							}
-							if (*(b + 1) == SE)
-							{
-								b += 2;
-								in_subneg = false;
-								break;
-							}
-							else if (*(b + 1) == IAC)
-							{
-								b += 2;
-							}
-							else
-							{
-								b += 2;
-							}
-						}
-						else
-						{
-							b++;
-						}
-					}
-					continue;
-				}
-
-				// ----- Telnet IAC with bounds-safe lookahead -----
-				if (*b == IAC)
-				{
-					ssize_t remaining = end - b;
-
-					if (remaining < 2)
-					{
-						iac_carry[0] = IAC;
-						iac_carry_len = 1;
-						b = end;
-						break;
-					}
-
-					unsigned char cmd = *(b + 1);
-
-					if (cmd == IAC)
-					{
-						*c++ = 0xFF;
-						b += 2;
-						continue;
-					}
-					else if (cmd >= WILL && cmd <= DONT)
-					{
-						if (remaining < 3)
-						{
-							for (ssize_t i = 0; i < remaining; i++)
-								iac_carry[i] = b[i];
-							iac_carry_len = (int)remaining;
-							b = end;
-							break;
-						}
-						b += 3;
-						continue;
-					}
-					else if (cmd == SB)
-					{
-						in_subneg = true;
-						b += 2;
-						continue;
-					}
-					else if (cmd == BREAK)
-					{
-						breakHit = true;
-						b += 2;
-						continue;
-					}
-					else if (cmd == AYT)
-					{
-						b += 2;
-						continue;
-					}
-					else
-					{
-						b += 2;
-						continue;
-					}
-				}
-
-				// ----- Normal data byte -----
-				*c = *b;
-				c++;
-				b++;
-			}
-
-			// Move cooked data into the staging buffer.
-			// drain_staging() will drip-feed it into the FIFO at baud rate
-			// on subsequent execute() cycles.
-			if (c > cbuffer)
-			{
-				int cooked_len = (int)(c - cbuffer);
-
-				if (uart.is_vl16c450())
-					stage_uart_input((const char*)cbuffer, cooked_len);
-				else if (cooked_len <= (int)(STAGE_SIZE - stageLen))
-				{
-					memcpy(stageBuf + stageLen, cbuffer, cooked_len);
-					stageLen += cooked_len;
-				}
-				else
-				{
-					// Staging buffer full — this means the guest is severely
-					// behind.  Copy what fits; the rest is lost, but this
-					// should only happen under extreme conditions.
-					int space = STAGE_SIZE - stageLen;
-					if (space > 0)
-					{
-						memcpy(stageBuf + stageLen, cbuffer, space);
-						stageLen += space;
-					}
-#if defined(DEBUG_SERIAL)
-					printf("%%SRL-W-STAGEDROP: staging buffer full on port %d, "
-						"dropped %d bytes\n", port_number, cooked_len - space);
-#endif
-				}
-			}
+			// Raw legacy UART traffic bypasses staging for windbg/kgdb.
+			const int delivered = receive((const char*)input, size);
+			if (delivered != size)
+				printf("%%SRL-W-RAWFULL: raw_mode FIFO full on port %d, dropped %d byte(s)\n", port_number, size - delivered);
 		}
-
-		serial_cycles = 0;
+		else if (size)
+		{
+			static_assert(input_capacity <= STAGE_SIZE);
+			memcpy(stageBuf, input, size);
+			stageLen = size;
+		}
 	}
-
 	eval_interrupts();
 }
-
 
 static u32  srl_magic1 = 0x5A15A15A;
 static u32  srl_magic2 = 0x1A51A51A;
@@ -1414,225 +964,4 @@ int CSerial::RestoreState(FILE* f)
 	serial_cycles = state.serial_cycles;
 	printf("%s: %d bytes restored.\n", devid_string, (int)ss);
 	return 0;
-}
-
-void CSerial::WaitForConnection()
-{
-	// Only startup waits; preserve any existing connection.
-	if (listenSockets.empty())
-		return;
-	while (!StopThread && connectSocket == INVALID_SOCKET)
-	{
-		start_connection_action();
-		accept_connection(100000);
-	}
-}
-
-void CSerial::start_connection_action()
-{
-	if (connection_action_started || StopThread || listenSockets.empty())
-		return;
-	connection_action_started = true;
-#if !defined(LS_SLAVE)
-	char                s[1000];
-	char* nargv = s;
-	int                 i = 0;
-	char                s2[200];
-	char* argv[20];
-
-	strncpy(s, terminal_config->get_text_value("action", ""), 999);
-	s[999] = '\0';
-
-	//printf("%s: Specified : %s\n",devid_string,s);
-	if (strcmp(s, ""))
-	{
-
-		// spawn external program (telnet client)...
-		while (*nargv)
-		{
-			argv[i] = nargv;
-			if (nargv[0] == '\"')
-				nargv = strchr(nargv + 1, '\"');
-			if (nargv)
-				nargv = strchr(nargv, ' ');
-			if (!nargv)
-				break;
-			*nargv++ = '\0';
-			i++;
-			argv[i] = NULL;
-		}
-
-		argv[i + 1] = NULL;
-		strcpy(s2, argv[0]);
-		nargv = s2;
-		if (nargv[0] == '\"')
-		{
-			nargv++;
-			*(strchr(nargv, '\"')) = '\0';
-		}
-
-		//printf("%s: Starting %s\n", devid_string,nargv);
-#if defined(_WIN32)
-		if (_spawnvp(_P_NOWAIT, nargv, argv) < 0)
-			FAILURE_1(Runtime, "Exec of '%s' has failed.\n", argv[0]);
-#elif !defined(__VMS)
-		pid_t child;
-		int   status;
-		if (!(child = fork()))
-		{
-			execvp(argv[0], argv);
-			FAILURE_1(Runtime, "Exec of '%s' failed.\n", argv[0]);
-		}
-		else
-		{
-			sleep(1); // give it a chance to start up.
-			waitpid(child, &status, WNOHANG); // reap it, if needed.
-			if (kill(child, 0) < 0)
-			{ // uh oh, no kiddo.
-				FAILURE_1(Runtime, "Exec of '%s' has failed.\n", argv[0]);
-			}
-		}
-#endif
-	}
-#endif
-}
-
-bool CSerial::accept_connection(int timeout_us)
-{
-	if (connectSocket != INVALID_SOCKET)
-		return true;
-	if (listenSockets.empty() || StopThread)
-		return false;
-	fd_set          readset;
-	struct timeval  tv;
-	FD_ZERO(&readset);
-#if !defined(_WIN32)
-	int highest_socket = 0;
-#endif
-	for (int64_t listener : listenSockets)
-	{
-		FD_SET(listener, &readset);
-#if !defined(_WIN32)
-		if (listener > highest_socket)
-			highest_socket = (int)listener;
-#endif
-	}
-	tv.tv_sec = 0;
-	tv.tv_usec = timeout_us;
-#if defined(_WIN32)
-	const int ready = select(0, &readset, NULL, NULL, &tv);
-#else
-	const int ready = select(highest_socket + 1, &readset, NULL, NULL, &tv);
-#endif
-	if (ready < 0)
-	{
-#if defined(_WIN32)
-		const int error = WSAGetLastError();
-		if (error == WSAEINTR)
-#else
-		const int error = errno;
-		if (error == EINTR)
-#endif
-			return false;
-		FAILURE_2(Runtime, "%s: serial listener select failed (error %d)", devid_string, error);
-	}
-	if (ready == 0 || StopThread)
-		return false;
-	for (size_t i = 0; i < listenSockets.size(); ++i)
-	{
-		if (!FD_ISSET(listenSockets[i], &readset))
-			continue;
-		const int64_t connection = accept(listenSockets[i], NULL, NULL);
-		if (connection == INVALID_SOCKET)
-		{
-#if defined(_WIN32)
-			const int error = WSAGetLastError();
-			if (error == WSAEINTR || error == WSAEWOULDBLOCK ||
-				error == WSAECONNRESET || error == WSAECONNABORTED)
-				continue;
-#else
-			const int error = errno;
-			if (error == EINTR || error == EAGAIN || error == EWOULDBLOCK || error == ECONNABORTED)
-				continue;
-#if defined(__linux__)
-			if (error == ENETDOWN || error == EPROTO || error == ENOPROTOOPT ||
-				error == EHOSTDOWN || error == ENONET || error == EHOSTUNREACH ||
-				error == EOPNOTSUPP || error == ENETUNREACH)
-				continue;
-#endif
-#endif
-			FAILURE(Runtime, std::string(devid_string) + ": serial address " + listenAddresses[i] +
-				" accept failed (error " + std::to_string(error) + ")");
-		}
-		// Queue telnet setup ahead of guest TX before publishing the socket.
-		const auto close_pending = [connection]()
-		{
-#if defined(_WIN32)
-			closesocket(connection);
-#else
-			close(connection);
-#endif
-		};
-		try
-		{
-#if !defined(_WIN32)
-			if (connection >= FD_SETSIZE)
-				FAILURE(Runtime, "Accepted serial socket exceeds FD_SETSIZE");
-#endif
-#if defined(_WIN32)
-			u_long nonblocking = 1;
-			const int mode_error = ioctlsocket(connection, FIONBIO, &nonblocking);
-#else
-			int nonblocking = 1;
-			const int mode_error = ioctl(connection, FIONBIO, &nonblocking);
-#endif
-			if (mode_error != 0)
-				FAILURE(Runtime, "Cannot set nonblocking mode on serial connection");
-#if defined(SO_NOSIGPIPE)
-			const int no_sigpipe = 1;
-			if (setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE,
-				(const char*)&no_sigpipe, sizeof(no_sigpipe)) != 0)
-				FAILURE(Runtime, "Cannot disable SIGPIPE on serial connection");
-#endif
-			std::lock_guard<std::mutex> lock(m_connection_mutex);
-			if (StopThread || !initialize_connection(connection))
-			{
-				close_pending();
-				continue;
-			}
-			iac_carry_len = 0;
-			in_subneg = false;
-			stageLen = 0;
-			serial_cycles = 0;
-			connectSocket = connection;
-			return true;
-		}
-		catch (...)
-		{
-			close_pending();
-			throw;
-		}
-	}
-	return false;
-}
-
-bool CSerial::initialize_connection(int64_t connection)
-{
-	tx_head = tx_size = 0;
-	tx_failed = false;
-	if (port_number != 1 && !raw_mode) // skip for kgdb-default port and any raw-mode port
-	{
-		// Use explicit lengths: TELOPT_BINARY is zero.
-		const unsigned char options[] = {
-			IAC, DO, TELOPT_ECHO, IAC, DO, TELOPT_NAWS, IAC, DO, TELOPT_LFLOW,
-			IAC, WILL, TELOPT_ECHO, IAC, WILL, TELOPT_SGA,
-			IAC, DO, TELOPT_BINARY, IAC, WILL, TELOPT_BINARY
-		};
-		char banner[100];
-		snprintf(banner, sizeof(banner), "This is serial port #%d on ES40 Emulator\r\n", port_number);
-		queue_output((const char*)options, sizeof(options));
-		queue_output(banner, strlen(banner));
-		flush_output_locked(connection);
-	}
-	return !tx_failed;
 }

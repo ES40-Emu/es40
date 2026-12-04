@@ -98,7 +98,7 @@
 #define INCLUDED_SERIAL_H
 
 #include "emu/SystemComponent.h"
-#include "network/telnet.h"
+#include "SerialListener.h"
 #include "Uart.h"
 #include <functional>
 #include <array>
@@ -118,10 +118,10 @@ class CAliM1543C;
    *
    * The serial port is translated to a telnet port.
    **/
-class CSerial : public CSystemComponent, public CRunnable
+class CSerial : public CSystemComponent, public CRunnable, private SerialListener
 {
 public:
-  void          write(const char* s, int dsize);
+  using SerialListener::write;
   void          write_cstr(const char* s);
   virtual void  WriteMem(int index, u64 address, int dsize, u64 data);
   virtual u64   ReadMem(int index, u64 address, int dsize);
@@ -146,7 +146,7 @@ public:
   virtual int   SaveState(FILE* f);
   virtual int   RestoreState(FILE* f);
   void          eval_interrupts();
-  void          WaitForConnection();
+  using SerialListener::WaitForConnection;
   virtual void  run();
   void          execute();
 
@@ -155,7 +155,6 @@ public:
   virtual void  stop_threads();
 private:
   Uart uart;
-  const int port_number;
   int serial_cycles = 0;
   CConfigurator* terminal_config = nullptr;
   std::function<void(bool)> irq_output;
@@ -181,32 +180,8 @@ private:
 
   void          serial_menu();
   void          drain_staging();
-  void          close_connection();
-  void          close_sockets();
-  void          start_connection_action();
-  bool          accept_connection(int timeout_us);
-  bool          initialize_connection(int64_t connection);
-  void          queue_output(const char* data, size_t size);
-  void          flush_output_locked(int64_t connection);
-  bool          flush_output();
-
-  // Worker (or paused menu) owns RX and replacement; lock TX and publication.
-  // Timed TX may take this lock under m_register_mutex; accept waits hold neither.
-  std::mutex m_connection_mutex;
-  // Host output is bounded and belongs only to the current connection.
-  std::array<char, 64 * 1024> tx_buffer;
-  size_t tx_head = 0;
-  size_t tx_size = 0;
-  bool tx_failed = false;
-  bool connection_action_started = false;
-
   CThread* myThread = nullptr;
-  std::atomic<bool> StopThread{false};
   std::atomic<bool> breakHit{false};
-
-  unsigned char  iac_carry[8];          // Partial telnet sequence carried across recv() calls
-  int            iac_carry_len = 0;         // Number of valid bytes in iac_carry
-  bool           in_subneg = false;             // Currently inside IAC SB ... IAC SE subnegotiation
 
   char           stageBuf[STAGE_SIZE];  // Cooked data waiting for baud-rate delivery
   int            stageLen = 0;              // Number of valid bytes in stageBuf
@@ -220,17 +195,8 @@ private:
     int iNumber;
     u8 thre_pending;
   };
-  int listenPort = 0;
-  std::vector<int64_t> listenSockets;
-  std::vector<std::string> listenAddresses;
-  int64_t connectSocket = INVALID_SOCKET;
-#if defined(_WIN32)
-  bool winsock_started = false;
-#endif
   bool disabled = false;     ///< Hide the UART from the guest.
-  bool raw_mode = false;     ///< Skip telnet processing and the connection banner.
   bool null_attach = false;  ///< Provide an idle UART without a listener or client.
-  bool wait_for_connection = true; ///< Wait for the initial client.
 #if defined(IDB) && defined(LS_MASTER)
   int throughSocket = INVALID_SOCKET;
 #endif

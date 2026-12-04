@@ -217,6 +217,7 @@ noinst_HEADERS += storage/Disk.h \
        qmp/QmpKeymap.h \
        io/Port80.h \
        io/Serial.h \
+       io/SerialListener.h \
        io/Uart.h \
        io/SerialListenAddress.h \
        config/Configurator.h \
@@ -391,6 +392,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        storage/NCR53C94.cpp \
        storage/SCSIDevice.cpp \
        io/Serial.cpp \
+       io/SerialListener.cpp \
        io/Uart.cpp \
        io/SerialListenAddress.h \
        StdAfx.cpp \

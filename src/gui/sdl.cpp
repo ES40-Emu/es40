@@ -374,6 +374,10 @@ bool bx_sdl_gui_c::requires_main_thread()
 
 void bx_sdl_gui_c::main_thread_init()
 {
+	// SDL disables the host screensaver by default, which registers a GNOME
+	// idle inhibitor ("Playing a game") for as long as the emulator runs: the
+	// laptop then never locks or suspends on idle.  A console window is not a game.
+	SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
 	if (!SDL_Init(SDL_INIT_VIDEO))
 		FAILURE_1(SDL, "Unable to initialize SDL3 video subsystem: %s", SDL_GetError());
 
@@ -940,6 +944,7 @@ void bx_sdl_gui_c::specific_init_impl(unsigned x_tilesize, unsigned y_tilesize)
 {
 	// main_thread_init() has already done this; kept as a fallback so the
 	// backend still works if it ever runs without claiming main().
+	SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
 	if (!SDL_WasInit(SDL_INIT_VIDEO) && !SDL_Init(SDL_INIT_VIDEO))
 	{
 		FAILURE_1(SDL, "Unable to initialize SDL3 video subsystem: %s", SDL_GetError());

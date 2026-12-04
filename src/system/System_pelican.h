@@ -40,7 +40,7 @@ class Pelican final : public CSystem
 public:
   explicit Pelican(CConfigurator* cfg);
   void attach_board_devices(CConfigurator* cfg) override;
-  u64 default_cpu_hz() const noexcept override { return 175000000; }
+  u64 default_cpu_hz() const noexcept override { return 150000000; }
   void bind_board_devices() override;
   void finish_board_restore() override;
   void update_io_irq(bool force = false);

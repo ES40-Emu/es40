@@ -1662,6 +1662,7 @@ void CAlphaCPU::jit_run(int budget)
 	sync_cc_wallclock();
 
 	service_interval_timer(batch_now);
+	budget = cSystem->service_device_deadlines(batch_now, budget);
 
 	// Instruction-paced interval-tick envelope, for EVERY CPU.
 	// A CPU that retires the envelope before the wall-clock tick is due shall sleep until
@@ -3459,6 +3460,7 @@ void CAlphaCPU::execute()
 		sync_cc_wallclock();
 
 		service_interval_timer(now);
+		_batch_budget = cSystem->service_device_deadlines(now, _batch_budget);
 	}
 
 _next_instruction:

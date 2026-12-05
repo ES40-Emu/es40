@@ -238,6 +238,8 @@ public:
   virtual u64   interval_timer_period_ns() { return 0; }
   virtual void  interval_timer_tick() {}
   virtual u32   get_tick_seq() { return 0; }
+  // A board can service a device deadline here and shorten the next CPU dispatch.
+  virtual int   service_device_deadlines(std::chrono::steady_clock::time_point, int budget) { return budget; }
   virtual int   LoadROM() { return 0; }
   void          PrepareX86OptionROMMemory();
   u64           ReadMem(u64 address, int dsize, CSystemComponent* source);

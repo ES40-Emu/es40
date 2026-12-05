@@ -219,19 +219,25 @@ void DS1287A::load_battery(const std::string& path)
   dirty = false;
 }
 
-void DS1287A::save_battery()
+bool DS1287A::take_battery_image(BatteryImage& image)
 {
   if (battery_path.empty() || !dirty)
-    return;
+    return false;
+  image = {state, wall_time_ns()};
+  dirty = false;
+  return true;
+}
+
+void DS1287A::save_battery(const BatteryImage& image) const
+{
   CSnapshotFile file(battery_path.c_str());
-  const u64 stamp = wall_time_ns();
-  const u8 fall_back = state.fall_back;
-  if (fwrite("DSA1", 4, 1, file.get()) != 1 || fwrite(&stamp, sizeof(stamp), 1, file.get()) != 1 ||
-      fwrite(state.regs, sizeof(state.regs), 1, file.get()) != 1 ||
-      fwrite(state.visible, sizeof(state.visible), 1, file.get()) != 1 ||
-      fwrite(&state.phase_ns, sizeof(state.phase_ns), 1, file.get()) != 1 ||
+  const auto& saved = image.state;
+  const u8 fall_back = saved.fall_back;
+  if (fwrite("DSA1", 4, 1, file.get()) != 1 || fwrite(&image.stamp, sizeof(image.stamp), 1, file.get()) != 1 ||
+      fwrite(saved.regs, sizeof(saved.regs), 1, file.get()) != 1 ||
+      fwrite(saved.visible, sizeof(saved.visible), 1, file.get()) != 1 ||
+      fwrite(&saved.phase_ns, sizeof(saved.phase_ns), 1, file.get()) != 1 ||
       fwrite(&fall_back, sizeof(fall_back), 1, file.get()) != 1)
     FAILURE(IO, "Cannot save DS1287A battery image: " + battery_path);
   file.publish();
-  dirty = false;
 }

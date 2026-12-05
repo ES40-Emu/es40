@@ -835,16 +835,29 @@ void PelicanIOCTL::stop_threads()
 
 void PelicanIOCTL::flush_storage()
 {
-  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-  refresh_devices();
-  rtc.save_battery();
+  DS1287A::BatteryImage image;
+  {
+    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+    refresh_devices();
+    if (!rtc.take_battery_image(image))
+      return;
+  }
+  try {
+    rtc.save_battery(image);
+  } catch (...) {
+    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+    rtc.mark_battery_dirty();
+    throw;
+  }
 }
 
 void PelicanIOCTL::check_state()
 {
-  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-  if (listener_error)
-    std::rethrow_exception(listener_error);
+  {
+    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+    if (listener_error)
+      std::rethrow_exception(listener_error);
+  }
   flush_storage();
 }
 
@@ -895,7 +908,7 @@ int PelicanIOCTL::RestoreState(FILE* file)
 void PelicanIOCTL::finalize_restore() noexcept
 {
   lance.sync_irq();
-  rtc.restored();
+  rtc.mark_battery_dirty();
   mouse.rebase_clock(serial_clock_ns);
   keyboard.rebase_clock(serial_clock_ns);
 }

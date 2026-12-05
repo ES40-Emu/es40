@@ -44,6 +44,11 @@ public:
     bool reset_held = true;
   } state;
 
+  struct BatteryImage {
+    State state;
+    u64 stamp;
+  };
+
   DS1287A();
   u8 read(unsigned reg);
   void write(unsigned reg, u8 value);
@@ -53,8 +58,9 @@ public:
   u64 next_irq_ns() const;
   bool valid_state() const;
   void load_battery(const std::string& path);
-  void save_battery();
-  void restored() { dirty = true; }
+  bool take_battery_image(BatteryImage& image);
+  void save_battery(const BatteryImage& image) const;
+  void mark_battery_dirty() { dirty = true; }
 
 private:
   bool running() const;

@@ -32,9 +32,11 @@
 #include "graphics/Bt459.h"
 #include "graphics/SFB.h"
 #include "gui/gui.h"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
+#include <mutex>
 #include <thread>
 
 class Pelican;
@@ -46,7 +48,7 @@ public:
   ~CXTurbo() override;
   void bind_display();
   void init() override;
-  bool interrupt() const { return sfb.interrupt(); }
+  bool interrupt() const { return irq_asserted.load(); }
   void sync_retrace();
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;
@@ -63,6 +65,7 @@ private:
   u32 read_word(int index, u32 offset);
   void write_word(int index, u32 offset, u32 value);
   void run();
+  void advance_retrace();
   void set_scanout_timing();
   u8* scanout_data(unsigned width, unsigned height);
   void scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height);
@@ -79,6 +82,8 @@ private:
   u64 next_retrace_ns = 0;
   Clock::time_point resume{};
   bool dirty = true;
+  std::mutex video_mutex;
+  std::atomic<bool> irq_asserted{false};
   std::condition_variable_any wake;
   std::thread worker;
   std::exception_ptr failure;

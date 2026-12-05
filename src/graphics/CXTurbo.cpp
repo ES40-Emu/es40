@@ -57,7 +57,7 @@ CXTurbo::CXTurbo(CConfigurator* cfg, Pelican& system)
   sfb.set_save_owner(*this);
   dac.set_save_owner(*this);
   sfb.set_time_source([this] { return clock_ns(); });
-  sfb.int_cb().set([this](int) { board.update_io_irq(); });
+  sfb.int_cb().set([this](int level) { irq_asserted.store(level != 0); });
   dac.map(dac_map);
   save_item(elapsed_ns, "elapsed_ns");
   save_item(frame, "frame");
@@ -106,7 +106,7 @@ u32 CXTurbo::read_word(int index, u32 offset)
   if (index == Asic)
     return sfb.read(offset >> 2);
   if (index == Ramdac) {
-    sync_retrace();
+    advance_retrace();
     return dac_map.read_byte((offset >> 2) & 3); // Only D<7:0> connects to the Bt459 (EK-D3SYS-PM, §6.5).
   }
   if (index == Offscreen || index == OffscreenAlias)
@@ -122,7 +122,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
     return;
   }
   if (index == Asic) {
-    sync_retrace();
+    advance_retrace();
     const u64 previous = sfb.frame_period_ns();
     sfb.write(offset >> 2, value);
     const u64 period = sfb.frame_period_ns();
@@ -131,7 +131,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
       wake.notify_one();
     }
   } else if (index == Ramdac) {
-    sync_retrace();
+    advance_retrace();
     dac.set_frame_number(frame);
     dac_map.write_byte((offset >> 2) & 3, static_cast<u8>(value));
   } else if (index != Offscreen && index != OffscreenAlias) {
@@ -144,21 +144,30 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
 
 u64 CXTurbo::ReadMem(int index, u64 address, int dsize)
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
+  const bool previous_irq = interrupt();
   u64 value = read_word(index, static_cast<u32>(address));
   if (dsize == 64)
     value |= u64(read_word(index, static_cast<u32>(address) + 4)) << 32;
+  if (previous_irq != interrupt())
+    board.update_io_irq();
   return value;
 }
 
 void CXTurbo::WriteMem(int index, u64 address, int dsize, u64 value)
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
+  const bool previous_irq = interrupt();
   write_word(index, static_cast<u32>(address), static_cast<u32>(value));
   if (dsize == 64)
     write_word(index, static_cast<u32>(address) + 4, static_cast<u32>(value >> 32));
+  if (previous_irq != interrupt())
+    board.update_io_irq();
 }
 
 void CXTurbo::ResetPCI()
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
   sfb.reset();
   frame = 0;
   dac.set_frame_number(frame);
@@ -174,6 +183,7 @@ int CXTurbo::RestoreState(FILE* file)
   if (CSystemComponent::RestoreState(file) || !dac.valid_state())
     return -1;
   dirty = true;
+  irq_asserted.store(sfb.interrupt());
   return 0;
 }
 
@@ -212,6 +222,15 @@ void CXTurbo::set_scanout_timing()
 
 void CXTurbo::sync_retrace()
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
+  const bool previous_irq = interrupt();
+  advance_retrace();
+  if (previous_irq != interrupt())
+    board.update_io_irq();
+}
+
+void CXTurbo::advance_retrace()
+{
   if (!next_retrace_ns || resume == Clock::time_point{})
     return;
   const u64 now = clock_ns();
@@ -243,9 +262,10 @@ void CXTurbo::run()
     if (m_output.bound())
       m_output.initialize(X_TILESIZE, Y_TILESIZE);
     bitmap_rgb32 bitmap;
-    std::unique_lock<std::recursive_mutex> lock(board.get_device_bus_mutex());
+    std::unique_lock<std::mutex> lock(video_mutex);
     while (resume != Clock::time_point{}) {
-      sync_retrace();
+      const bool previous_irq = interrupt();
+      advance_retrace();
       // Keep host input responsive when video is blank or its programmed frame is long.
       const u64 now = clock_ns();
       const u64 delay = next_retrace_ns ? std::clamp<u64>(std::max(now, next_retrace_ns) - now, 1000000, 16000000) : 16000000;
@@ -258,7 +278,13 @@ void CXTurbo::run()
         scanout(bitmap, width, height);
       }
       dirty = false;
+      const bool irq_changed = previous_irq != interrupt();
       lock.unlock();
+      if (irq_changed) {
+        // Release the video lock before taking the bus; guest MMIO takes them in the opposite order.
+        std::lock_guard<std::recursive_mutex> bus_lock(board.get_device_bus_mutex());
+        board.update_io_irq();
+      }
       if (m_output.bound()) {
         std::lock_guard<bx_gui_c> display_lock(m_output.display());
         m_output.display().handle_events();
@@ -275,14 +301,14 @@ void CXTurbo::run()
         wake.wait_until(lock, next);
     }
   } catch (...) {
-    std::lock_guard<std::recursive_mutex> lock(board.get_device_bus_mutex());
+    std::lock_guard<std::mutex> lock(video_mutex);
     failure = std::current_exception();
   }
 }
 
 void CXTurbo::start_threads()
 {
-  std::lock_guard<std::recursive_mutex> lock(board.get_device_bus_mutex());
+  std::lock_guard<std::mutex> lock(video_mutex);
   if (!worker.joinable()) {
     resume = Clock::now();
     dirty = true;
@@ -293,7 +319,7 @@ void CXTurbo::start_threads()
 void CXTurbo::stop_threads()
 {
   {
-    std::lock_guard<std::recursive_mutex> lock(board.get_device_bus_mutex());
+    std::lock_guard<std::mutex> lock(video_mutex);
     if (resume != Clock::time_point{}) {
       elapsed_ns = clock_ns();
       resume = {};
@@ -306,7 +332,7 @@ void CXTurbo::stop_threads()
 
 void CXTurbo::check_state()
 {
-  std::lock_guard<std::recursive_mutex> lock(board.get_device_bus_mutex());
+  std::lock_guard<std::mutex> lock(video_mutex);
   if (failure)
     std::rethrow_exception(failure);
 }

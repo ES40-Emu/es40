@@ -45,6 +45,7 @@ public:
   void finish_board_restore() override;
   void update_io_irq(bool force = false);
   void update_clock_irq(bool force = false);
+  int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   CDiskController& scsi_controller();
   int LoadROM() override;
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override {
@@ -79,6 +80,7 @@ private:
   CXTurbo* graphics = nullptr;
   bool io_irq_asserted = false;
   bool clock_irq_asserted = false;
+  std::atomic<s64> clock_deadline_ns{0}; // 0 when disarmed, -1 while IRQ1 is awaiting acknowledgement.
   PelicanIOCTL* io_control = nullptr;
   PelicanTCDS* tcds = nullptr;
   const bool direct_srm;

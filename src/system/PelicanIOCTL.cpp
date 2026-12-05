@@ -746,6 +746,22 @@ void PelicanIOCTL::refresh_devices()
     scc[1].receive(Z85C30::Channel::A, byte);
 }
 
+s64 PelicanIOCTL::clock_deadline_ns() const
+{
+  if (device_sample == std::chrono::steady_clock::time_point{})
+    return 0;
+  if (rtc.interrupt())
+    return -1;
+  const u64 remaining = rtc.next_irq_ns();
+  return remaining ? std::chrono::duration_cast<std::chrono::nanoseconds>(device_sample.time_since_epoch()).count() + s64(remaining) : 0;
+}
+
+void PelicanIOCTL::service_clock()
+{
+  refresh_devices();
+  board.update_clock_irq();
+}
+
 void PelicanIOCTL::run_devices()
 {
   auto next_poll = std::chrono::steady_clock::now();
@@ -808,8 +824,8 @@ void PelicanIOCTL::stop_threads()
     if (device_sample != std::chrono::steady_clock::time_point{}) {
       refresh_devices();
       board.update_io_irq();
-      board.update_clock_irq();
       device_sample = {};
+      board.update_clock_irq();
       device_wakeup.notify();
     }
   }

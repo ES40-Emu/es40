@@ -58,6 +58,8 @@ public:
   MouseInput* mouse_input() { return &mouse; }
   bool interrupt() const;
   bool clock_interrupt() const { return rtc.interrupt(); }
+  s64 clock_deadline_ns() const;
+  void service_clock();
   void load_firmware(char* system_ram, char* io_ram) const;
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;

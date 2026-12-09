@@ -903,7 +903,9 @@ int CAlphaCPU::ieee_unpack(u64 op, UFP* r, u32 ins)
 		   can suppress it -- same idiom as the unmaskable integer-
 		   overflow trap in ieee_cvtfi(). */
 		ieee_trap(TRAP_INV, 1, AlphaIEEETrapMasking::None, ins); /* signal denormal-operand trap */
-		return m_profile.ieee_trap.stop_on_invalid_input ? UFT_INVALID : UFT_DENORM;
+		/* Always delivered, and input traps take precedence over result traps
+		   (EV68 HRM A.11, 21164 HRM A.6): stop before UNF/OVF/INE are posted. */
+		return UFT_INVALID;
 	}
 
 	if (r->exp == FPR_NAN)   /* exponent = max? */

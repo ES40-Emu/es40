@@ -1032,8 +1032,8 @@ u64 CAlphaCPU::ieee_rpack(UFP* r, u32 ins, u32 dp, bool report_inexact)
 
 	if (r->exp <= expmin[dp])
 	{ /* underflow? */
-		/* UNFD (with /S) disables the underflow trap; UNDZ separately controls
-		   flush-to-zero result. The two bits are independent per HRM 4.7.7.1. */
+		/* /S+UNFD suppresses UNF only when UNDZ is also set (HRM Table 2-14);
+		   otherwise trap so the OS can supply the denormal. */
 		ieee_trap(TRAP_UNF, ins & I_FTRP_U, AlphaIEEETrapMasking::SoftwareCompletion, ins);
 		if (report_inexact)
 			ieee_trap(TRAP_INE, Q_SUI(ins), AlphaIEEETrapMasking::SoftwareCompletion, ins);          /* set inexact */

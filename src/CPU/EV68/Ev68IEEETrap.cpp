@@ -86,10 +86,10 @@ bool ev68_ieee_denormal_input_zero(std::uint64_t fpcr)
 	return (fpcr & FPCR_DNZ) != 0;
 }
 
-std::uint64_t ev68_ieee_underflow_result(bool negative)
+std::uint64_t ev68_ieee_underflow_result(bool)
 {
-	/* Preserve sign of zero on underflow per IEEE-754 / HRM 4.7.7.3. */
-	return std::uint64_t(negative) << FPR_V_SIGN;
+	/* ARM 4.7.7.7 / HRM A.11: underflow writes a true zero (+0), even for -tiny. */
+	return 0;
 }
 
 AlphaIEEETrapResult ev68_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap,
@@ -102,7 +102,8 @@ AlphaIEEETrapResult ev68_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap,
 		if (trap & TRAP_INV) fpcrdsb |= FPCR_INVD;
 		if (trap & TRAP_DZE) fpcrdsb |= FPCR_DZED;
 		if (trap & TRAP_OVF) fpcrdsb |= FPCR_OVFD;
-		if (trap & TRAP_UNF) fpcrdsb |= FPCR_UNFD;
+		/* No hardware denormals: UNFD suppresses UNF only with UNDZ (HRM Table 2-14). */
+		if ((trap & TRAP_UNF) && (fpcr & FPCR_UNDZ)) fpcrdsb |= FPCR_UNFD;
 		if (trap & TRAP_INE) fpcrdsb |= FPCR_INED;
 	}
 

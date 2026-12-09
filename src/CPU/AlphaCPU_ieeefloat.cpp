@@ -291,7 +291,7 @@ u64 CAlphaCPU::ieee_cvtst(u64 op, u32 ins)
 	/* S-denormal conversion requires normalization and an exponent rebias
 	   to T format (ARM 4.10.14), after the family input check. */
 	if (FPR_GETEXP(op) == 0 && FPR_GETFRAC(op) != 0
-	    && !ieee_denormal_input_zero())
+	    && !ieee_denormal_input_zero(ins))
 	{
 		if (m_profile.ieee_trap.stop_on_invalid_input
 			&& ieee_unpack(op, &b, ins) == UFT_INVALID)
@@ -858,10 +858,11 @@ u64 CAlphaCPU::ieee_sqrt(u64 op, u32 ins, u32 dp)
 
  //\{
 
-bool CAlphaCPU::ieee_denormal_input_zero() const
+bool CAlphaCPU::ieee_denormal_input_zero(u32 ins) const
 {
+	/* DNZ affects only /S instructions (ARM 4.7.7.4, 4.7.7.11). */
 	const auto rule = m_profile.ieee_trap.denormal_input_zero;
-	return rule && rule(state.fpcr);
+	return (ins & I_FTRP_S) && rule && rule(state.fpcr);
 }
 
  /**
@@ -886,7 +887,7 @@ int CAlphaCPU::ieee_unpack(u64 op, UFP* r, u32 ins)
 	{
 		if (r->frac == 0)
 			return UFT_ZERO;  /* frac = 0? then true 0 */
-		if (ieee_denormal_input_zero())       /* denorms to 0? */
+		if (ieee_denormal_input_zero(ins))    /* denorms to 0? */
 		{
 			r->frac = 0;                  /* clear fraction */
 			return UFT_ZERO;
@@ -895,8 +896,8 @@ int CAlphaCPU::ieee_unpack(u64 op, UFP* r, u32 ins)
 		r->exp = 1; /* encoded exponent zero means 1 - T_BIAS (ARM 2.2.6.2) */
 		r->frac = r->frac << FPR_GUARD; /* guard fraction */
 		ieee_norm(r); /* normalize dnorm */
-		/* EV68 denormal input operands take an *unmaskable* trap when
-		   FPCR[DNZ] is clear (HRM A.11: "denormal input operands for
+		/* EV68 denormal input operands take an *unmaskable* trap unless
+		   /S and FPCR[DNZ] are both set (HRM A.11: "denormal input operands for
 		   arithmetic operations produce an unmaskable denormal trap").
 		   Select None so neither the /S qualifier nor FPCR[INVD]
 		   can suppress it -- same idiom as the unmaskable integer-

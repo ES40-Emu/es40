@@ -375,6 +375,7 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 		const int num = page_channel(port, dma_low_page_base);
 		if (num < 0) return;
 		program_page(num, 0xff00, data);
+		run_software_verify();
 #if defined(DEBUG_DMA)
 		printf("dma channel %d pagebase: %04x\n", num, (unsigned)channel(num).pagebase);
 #endif
@@ -396,6 +397,7 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 		printf("dma channel %d %s: %04x\n", num, (reg & 1) ? "count" : "base",
 			(unsigned)((reg & 1) ? channel(num).base_count : channel(num).base));
 #endif
+		run_software_verify();
 		return;
 	}
 
@@ -417,7 +419,7 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 
 	case 0x09: // request
 		set_request(ctrlr, local_channel, (data & 0x04) >> 2);
-		break;
+		return;
 
 	case 0x0a: // single mask
 		if (DMA_TRACE_CHANNEL(selected_channel))
@@ -428,7 +430,6 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 			controller.mask &= ~(1 << local_channel);
 		if (DMA_TRACE_CHANNEL(selected_channel))
 			printf("     Mask status: %x\n", (unsigned)controller.mask);
-		do_dma();
 		break;
 
 	case 0x0b: // mode register
@@ -439,7 +440,7 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 		if (DMA_TRACE_CONTROLLER(ctrlr))
 			printf("dma: flipflops cleared for dma %d\n", ctrlr);
 		controller.lobyte = true;
-		break;
+		return;
 
 	case 0x0d: // master reset
 #if defined(DEBUG_DMA)
@@ -458,7 +459,6 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 
 	case 0x0e: // master enable
 		controller.mask = 0x00;
-		do_dma();
 		break;
 
 	case 0x0f: // master mask
@@ -468,9 +468,9 @@ void CDMA::write_legacy_port(u16 port, u8 data)
 			if (data & (1 << channel))
 				release_service(ctrlr * 4 + channel);
 		}
-		do_dma();
 		break;
 	}
+	run_software_verify();
 }
 
 u8 CDMA::read_high_page_port(u16 port) const
@@ -491,6 +491,7 @@ void CDMA::write_high_page_port(u16 port, u8 data)
 	if (num < 0)
 		return;
 	program_page(num, 0x00ff, (u16)(data << 8));
+	run_software_verify();
 #if defined(DEBUG_DMA)
 	printf("dma channel %d pagebase: %04x\n", num, (unsigned)channel(num).pagebase);
 #endif
@@ -714,7 +715,7 @@ void CDMA::set_request(int num, int channel, int data) {
 		state.controller[num].request &= ~(1 << channel);
 	else if (accepts_software_request(num * 4 + channel))
 		state.controller[num].request |= (1 << channel);
-	do_dma();
+	run_software_verify();
 }
 
 /**
@@ -736,7 +737,7 @@ void CDMA::set_drq(int channel, bool asserted)
 		if (state.controller[ctrlr].demand_active & (1 << local_channel))
 			release_service(channel);
 	}
-	do_dma();
+	run_software_verify();
 }
 
 /**
@@ -933,32 +934,26 @@ void CDMA::finish_service(int channel, const SDMA_result& result, u32 requester)
 		state.cascade_active = true;
 }
 
-/**
- * Perform a DMA if one is ready.
- *
- * \todo I'm not sure what would actually trigger this, so its mostly just a
- * placeholder.
- **/
-void CDMA::do_dma()
+void CDMA::run_software_verify()
 {
-	for (int ctrlr = 0; ctrlr < 2; ctrlr++)
+	while (state.controller[0].request || state.controller[1].request)
 	{
-		if ((state.controller[ctrlr].command & 0x04) == 0 &&
-			(ctrlr != 0 || cascade_enabled()))
-		{
-			for (int chnl = 0; chnl < 4; chnl++)
-			{
-				if ((state.controller[ctrlr].mask & (1 << chnl)) == 0 ||
-					((software_requests(ctrlr) | state.controller[ctrlr].block_active) &
-					(1 << chnl)))
-				{
-					if ((get_requests(ctrlr) | state.controller[ctrlr].block_active) & (1 << chnl))
-					{
-						// Do it!
-					}
-				}
-			}
-		}
+		const int num = select_service_channel(1);
+		// Mode bits 7:6 select block service and bits 3:2 select verify.
+		if (num < 0 || (channel(num).mode & 0xcc) != 0x80)
+			return;
+		const auto& controller = state.controller[num / 4];
+		const u8 bit = 1 << (num & 3);
+		// A device keeps its accepted block until it releases service.
+		if (!(software_requests(num / 4) & bit) || (controller.block_active & bit) ||
+			!allows_autonomous_verify(num) || !dma_host.dma_transfer_enabled())
+			return;
+
+		SDMA_result result;
+		const auto properties = transfer_properties(num);
+		const size_t bytes = prepare_transfer(num, 0, properties, false, result);
+		advance_transfer(num, bytes, properties, result);
+		finish_service(num, result, 0);
 	}
 }
 
@@ -1099,6 +1094,13 @@ void CDMA::complete_transfer(int channel, SDMA_result&)
 CDMA::SDMA_result CDMA::send_data(int channel, void* data, size_t length, bool eop)
 {
 	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+	auto result = send_buffer(channel, data, length, eop);
+	run_software_verify();
+	return result;
+}
+
+CDMA::SDMA_result CDMA::send_buffer(int channel, void* data, size_t length, bool eop)
+{
 	const SDMA_transfer_properties properties = transfer_properties(channel);
 	int ctrlr = channel < 4 ? 0 : 1;
 	int local_channel = channel & 0x03;
@@ -1182,6 +1184,13 @@ CDMA::SDMA_result CDMA::send_data(int channel, void* data, size_t length, bool e
 CDMA::SDMA_result CDMA::recv_data(int channel, void* data, size_t length, bool eop)
 {
 	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+	auto result = receive_buffer(channel, data, length, eop);
+	run_software_verify();
+	return result;
+}
+
+CDMA::SDMA_result CDMA::receive_buffer(int channel, void* data, size_t length, bool eop)
+{
 	const SDMA_transfer_properties properties = transfer_properties(channel);
 	int ctrlr = channel < 4 ? 0 : 1;
 	int local_channel = channel & 0x03;
@@ -1267,11 +1276,12 @@ CDMA::SDMA_result CDMA::receive_unit(int channel, T& data, bool eop, bool arbitr
 	if ((needs_data && bytes > sizeof(T)) || (arbitrate && !service_selected(channel, requester)))
 		return {};
 	u32 buffer = 0;
-	SDMA_result result = recv_data(channel, &buffer, bytes, eop);
+	SDMA_result result = receive_buffer(channel, &buffer, bytes, eop);
 	if (result.transferred)
 		data = (T)endian_32(buffer);
 	if (arbitrate)
 		finish_service(channel, result, requester);
+	run_software_verify();
 	return result;
 }
 
@@ -1291,8 +1301,10 @@ CDMA::SDMA_result CDMA::service_send_unit(int channel, u32 data, bool eop, u32 r
 	SDMA_result result;
 	if (service_selected(channel, requester))
 	{
-		result = send_unit(channel, data, eop);
+		u32 buffer = endian_32(data);
+		result = send_buffer(channel, &buffer, unit_size(channel), eop);
 		finish_service(channel, result, requester);
+		run_software_verify();
 	}
 	return result;
 }
@@ -1331,5 +1343,6 @@ CDMA::SDMA_result CDMA::service_eop(int channel, u32 requester)
 	result.blocked = false;
 	result.external_eop = true;
 	transfer_serviced(channel, result);
+	run_software_verify();
 	return result;
 }

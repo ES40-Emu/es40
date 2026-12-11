@@ -72,6 +72,7 @@ private:
   SDMA_transfer_properties transfer_properties(int num) const override;
   bool accepts_external_eop(int num) const override;
   bool accepts_software_request(int num) const override;
+  bool allows_autonomous_verify(int num) const override;
   size_t bytes_through_stop(int num, const SDMA_transfer_properties& properties) const;
   size_t limit_transfer(int num, size_t length, size_t remaining,
     const SDMA_transfer_properties& properties, SDMA_result& result) const override;
@@ -259,9 +260,10 @@ bool Intel82357::Dma::access_port(u16 port, u8& data, bool write)
     return true;
   }
   case Register::HighCount:
-    if (write)
+    if (write) {
       program_count(decoded.channel, 0xffff, (u32)data << 16);
-    else
+      run_software_verify();
+    } else
       data = (u8)(channel(decoded.channel).count >> 16);
     return true;
   case Register::Stop: {
@@ -273,9 +275,10 @@ bool Intel82357::Dma::access_port(u16 port, u8& data, bool write)
     return true;
   }
   case Register::Chaining:
-    if (write)
+    if (write) {
       write_chaining_mode((port == dma1_chaining_mode_port ? 4 : 0) + (data & 3), data);
-    else
+      run_software_verify();
+    } else
       data = port == dma0_chaining_mode_port ? pending_chaining_irqs() : chaining_channels(dma_chain_enable);
     return true;
   case Register::Expiration:
@@ -283,6 +286,7 @@ bool Intel82357::Dma::access_port(u16 port, u8& data, bool write)
     return true;
   case Register::ExtendedMode:
     write_extended_mode((port == dma1_extended_mode_port ? 4 : 0) + (data & 3), data);
+    run_software_verify();
     return true;
   default:
     return false;
@@ -430,6 +434,12 @@ bool Intel82357::Dma::accepts_external_eop(int num) const
 bool Intel82357::Dma::accepts_software_request(int num) const
 {
   return (channel(num).mode & 0xc0) == 0x80;
+}
+
+bool Intel82357::Dma::allows_autonomous_verify(int num) const
+{
+  // Keep stop matches and chained buffer boundaries device-paced.
+  return !chaining_enabled(num) && !(state.extended_mode[num] & 0x80);
 }
 
 size_t Intel82357::Dma::bytes_through_stop(int num, const SDMA_transfer_properties& properties) const

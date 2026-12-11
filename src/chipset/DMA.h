@@ -104,6 +104,7 @@ public:
   // Even across multi-call sequences such as reading the count and transferring a buffer.
 
   // Software request register: controller 0-1, local channel 0-3.
+  // Ordinary block verifies run to terminal count when granted.
   void          set_request(int index, int channel, int data);
   // Device request line: global channel 0-3 or 5-7.
   // asserted is the logical request state, not the electrical pin level.
@@ -225,6 +226,7 @@ protected:
                   const SDMA_transfer_properties& properties);
   void          release_service(int channel);
   void          mask_channel(int channel);
+  void          run_software_verify();
 
   virtual void  program_address(int num, u16 keep, u16 bits);
   virtual void  program_count(int num, u32 keep, u32 bits);
@@ -234,6 +236,8 @@ protected:
   virtual SDMA_transfer_properties transfer_properties(int channel) const;
   virtual bool  accepts_external_eop(int) const { return true; }
   virtual bool  accepts_software_request(int) const { return true; }
+  // True when a software verify can run uninterrupted to terminal count.
+  virtual bool  allows_autonomous_verify(int) const { return true; }
   virtual size_t limit_transfer(int, size_t length, size_t, const SDMA_transfer_properties&,
                   SDMA_result&) const { return length; }
   virtual void  complete_transfer(int channel, SDMA_result& result);
@@ -254,6 +258,8 @@ private:
                   bool eop, SDMA_result& result) const;
   template<typename T>
   SDMA_result   receive_unit(int channel, T& data, bool eop, bool arbitrate, u32 requester);
+  SDMA_result   send_buffer(int channel, void* data, size_t length, bool eop);
+  SDMA_result   receive_buffer(int channel, void* data, size_t length, bool eop);
   void          transfer_memory(u32 address, u8* buffer, size_t length, bool decrement,
                   bool write, const SDMA_transfer_properties& properties);
   u8            software_requests(int ctrlr) const;
@@ -266,7 +272,6 @@ private:
   bool          service_ready(int channel, u8 transfer_type, u32 requester) const;
   void          rotate_priority(int channel);
   void          finish_service(int channel, const SDMA_result& result, u32 requester);
-  void          do_dma();
   void          advance_transfer(int channel, size_t length,
                   const SDMA_transfer_properties& properties, SDMA_result& result);
 

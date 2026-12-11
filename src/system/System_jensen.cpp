@@ -119,7 +119,7 @@ JensenHostBus::JensenHostBus(CConfigurator* cfg, Jensen* system, bool& lock_flag
     FAILURE(Configuration, "Jensen RTC and flash require separate image files");
   system->RegisterMemory(this, SparseIO, U64(0x300000000), sparse_io_size);
   system->RegisterMemory(this, SparseMemory, U64(0x200000000), U64(1) << 32); // PB22H-KB, Table 8-1.
-  system->RegisterMemory(this, HostAddressExtension, U64(0x1d0000000), 4);
+  system->RegisterMemory(this, HostAddressExtension, U64(0x1d0000000), 8);
   system->RegisterMemory(this, SystemControl, U64(0x1e0000000), 8); // PB22H-KB, Table 8-1.
   system->RegisterMemory(this, InterruptAcknowledge, U64(0x100000000), 8);
   // PB22H-KB Tables 8-1 and 8-3: CA[28:9] selects the ROM byte within each socket.
@@ -230,7 +230,7 @@ u64 JensenHostBus::ReadMem(int index, u64 address, int dsize)
 {
   if ((index == Feprom0 || index == Feprom1) && !(address & 0x1ff) && (dsize == 32 || dsize == 64))
     return feprom[index - Feprom0].read(u32(address >> 9)); // L_BUS drives the low byte (PB22H-KB, p. 8-8).
-  if (index == HostAddressExtension && !address && dsize == 32)
+  if (index == HostAddressExtension && !address && (dsize == 32 || dsize == 64))
     return hae;
   if (index == SystemControl && !address && (dsize == 32 || dsize == 64))
     return board.read_sysctl();
@@ -262,7 +262,7 @@ void JensenHostBus::WriteMem(int index, u64 address, int dsize, u64 data)
     feprom[index - Feprom0].write(u32(address >> 9), u8(data));
     return;
   }
-  if (index == HostAddressExtension && !address && dsize == 32) {
+  if (index == HostAddressExtension && !address && (dsize == 32 || dsize == 64)) {
     hae = (u8)(data & 0x7f);
     return;
   }

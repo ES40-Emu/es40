@@ -29,6 +29,7 @@
 #define ES40_CXTURBO_H
 
 #include "emu/SystemComponent.h"
+#include "chipset/TurboChannel.h"
 #include "graphics/Bt459.h"
 #include "graphics/SFB.h"
 #include "gui/gui.h"
@@ -39,12 +40,11 @@
 #include <mutex>
 #include <thread>
 
-class Pelican;
-
 class CXTurbo final : public CSystemComponent, public CDisplayOutputProvider
 {
 public:
-  CXTurbo(CConfigurator* cfg, Pelican& system);
+  enum class Mapping { DocumentedWindow, WithSlotBaseAlias };
+  CXTurbo(CConfigurator* cfg, TurboChannel::Slot connection, Mapping mapping = Mapping::DocumentedWindow);
   ~CXTurbo() override;
   void bind_display();
   void init() override;
@@ -70,7 +70,7 @@ private:
   u8* scanout_data(unsigned width, unsigned height);
   void scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height);
 
-  Pelican& board;
+  TurboChannel::Slot slot;
   decsfb_device sfb;
   bt459_device dac;
   address_map dac_map{4};

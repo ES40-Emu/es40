@@ -181,6 +181,7 @@ noinst_HEADERS += storage/Disk.h \
        chipset/DMA.h \
        chipset/ISABus.h \
        chipset/EISABus.h \
+       chipset/TurboChannel.h \
        chipset/Intel82357.h \
        chipset/Intel82357Timer.h \
        chipset/Intel28F008SA.h \
@@ -198,6 +199,7 @@ noinst_HEADERS += storage/Disk.h \
        system/System.h \
        system/JensenFlash.h \
        system/Dec3000MCR.h \
+       system/Dec3000TC.h \
        system/IOCTLFlash.h \
        system/PelicanIOCTL.h \
        system/SandpiperIOCTL.h \

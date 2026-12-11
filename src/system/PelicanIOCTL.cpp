@@ -27,7 +27,6 @@
 
 #include "StdAfx.h"
 #include "system/PelicanIOCTL.h"
-#include "system/System_pelican.h"
 #include "network/NetworkBackend.h"
 #include <utility>
 
@@ -67,7 +66,8 @@ static int isdn_dma_pointer_index(u64 offset)
   return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
 }
 
-PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemComponent(cfg, system), board(*system),
+PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, std::function<void()> clock_irq_changed)
+  : CSystemComponent(cfg, &connection.system()), tc_slot(connection), update_clock_irq(std::move(clock_irq_changed)),
   lance([this](u32 addr, u16& word, unsigned offset) { return lance_read_word(addr, word, offset); },
         [this](u32 addr, u16 word, unsigned offset) { return lance_write_word(addr, word, offset); },
         [this](bool asserted) { lance_irq = asserted; },
@@ -93,23 +93,15 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   }
 
   // Slot 5 maps each dense longword to an even sparse longword (EK-D3SYS-PM, Table 16 and App. A.1).
-  system->RegisterMemory(this, DenseROM, U64(0x1a0000000), Intel28F020::capacity);
-  system->RegisterMemory(this, SparseROM, U64(0x1b0000000), Intel28F020::capacity * 2);
-  system->RegisterMemory(this, DenseCSR, U64(0x1a0040000), 0x194);
-  system->RegisterMemory(this, SparseCSR, U64(0x1b0080000), 0x328);
-  system->RegisterMemory(this, DenseESAR, U64(0x1a0080000), station_rom.size() * 4);
-  system->RegisterMemory(this, SparseESAR, U64(0x1b0100000), station_rom.size() * 8);
+  tc_slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
+  tc_slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
+  tc_slot.map_pair(this, DenseESAR, SparseESAR, 0x80000, station_rom.size() * 4);
   // RDP and RAP occupy adjacent dense longwords (EK-D3SYS-PM, §7.5, Table 22).
-  system->RegisterMemory(this, DenseLANCE, U64(0x1a00c0000), 8);
-  system->RegisterMemory(this, SparseLANCE, U64(0x1b0180000), 16);
-  system->RegisterMemory(this, DenseSCC0, U64(0x1a0100000), 16);
-  system->RegisterMemory(this, SparseSCC0, U64(0x1b0200000), 32);
-  system->RegisterMemory(this, DenseSCC1, U64(0x1a0180000), 16);
-  system->RegisterMemory(this, SparseSCC1, U64(0x1b0300000), 32);
-  system->RegisterMemory(this, DenseTOY, U64(0x1a0200000), 64 * 4);
-  system->RegisterMemory(this, SparseTOY, U64(0x1b0400000), 64 * 8);
-  system->RegisterMemory(this, DenseISDN, U64(0x1a0240000), 8 * 4); // Eight direct registers (EK-D3SYS-PM, Table 27).
-  system->RegisterMemory(this, SparseISDN, U64(0x1b0480000), 8 * 8);
+  tc_slot.map_pair(this, DenseLANCE, SparseLANCE, 0xc0000, 8);
+  tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
+  tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
+  tc_slot.map_pair(this, DenseTOY, SparseTOY, 0x200000, 64 * 4);
+  tc_slot.map_pair(this, DenseISDN, SparseISDN, 0x240000, 8 * 4); // Eight direct registers (EK-D3SYS-PM, Table 27).
   rtc.load_battery(cfg->get_text_value("rom.toy", "pelican-toy.rom"));
   rtc.set_reset(true);
   scc[0].set_transmit([this](Z85C30::Channel channel, u8 value) {
@@ -170,6 +162,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, Pelican* system) : CSystemCompone
   register_scc_state(1);
   register_keyboard_state();
   register_clock_state();
+  tc_slot.connect_irq([this] { return interrupt(); });
 }
 
 void PelicanIOCTL::register_isdn_state()
@@ -465,9 +458,9 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
     value |= u64(high) << 32;
   }
   if (serial || codec)
-    board.update_io_irq();
+    tc_slot.irq_changed();
   if (clock) {
-    board.update_clock_irq();
+    update_clock_irq();
     if (offset == 0x30) // Reading register C acknowledges the clock interrupt (EK-D3SYS-PM, §17.5).
       device_wakeup.notify();
   }
@@ -565,8 +558,8 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
   if (!sparse && dsize == 64)
     write_register(index, offset + 4, u32(data >> 32), 0xffffffffU);
   service_scc_dma();
-  board.update_io_irq();
-  board.update_clock_irq();
+  tc_slot.irq_changed();
+  update_clock_irq();
   if (index == DenseTOY || index == SparseTOY || index == DenseISDN || index == SparseISDN)
     device_wakeup.notify();
 }
@@ -594,12 +587,12 @@ bool PelicanIOCTL::lance_read_word(u32 address, u16& value, unsigned burst_offse
   if (!(support & lance_dma_enable))
     return false;
   const u64 physical = lance_dma_address(address, burst_offset);
-  if (physical >= board.linear_ram_size()) {
+  if (physical >= cSystem->linear_ram_size()) {
     dma_interrupts |= lance_read_error;
     support &= ~lance_dma_enable;
     return false;
   }
-  value = u16(board.ReadMem(physical, 16, this));
+  value = u16(cSystem->ReadMem(physical, 16, this));
   return true;
 }
 
@@ -608,9 +601,9 @@ bool PelicanIOCTL::lance_write_word(u32 address, u16 value, unsigned burst_offse
   if (!(support & lance_dma_enable))
     return false;
   const u64 physical = lance_dma_address(address, burst_offset);
-  if (physical >= board.linear_ram_size())
+  if (physical >= cSystem->linear_ram_size())
     return false;
-  board.WriteMem(physical, 16, value, this);
+  cSystem->WriteMem(physical, 16, value, this);
   return true;
 }
 
@@ -626,15 +619,15 @@ void PelicanIOCTL::step_isdn_dma(unsigned slot)
   u32& pointer = isdn_dma_pointers[slot];
   const u64 address = ioctl_dma_address(pointer);
   const u64 physical = address & 0x3fffffffU; // Physical TURBOchannel DMA uses PA<29:0> (EK-D3SYS-PM, §9.2.1).
-  if (physical >= board.linear_ram_size()) {
+  if (physical >= cSystem->linear_ram_size()) {
     dma_interrupts |= isdn_overrun;
     support &= ~enable;
     return;
   }
   if (!slot)
-    isdn_tx_data = u32(board.ReadMem(physical, 32, this)) & 0xffffff;
+    isdn_tx_data = u32(cSystem->ReadMem(physical, 32, this)) & 0xffffff;
   else
-    board.WriteMem(physical, 32, isdn_rx_data, this);
+    cSystem->WriteMem(physical, 32, isdn_rx_data, this);
   pointer = ioctl_dma_pointer(address + 4);
   if (!((address + 4) & 0xfff)) {
     // A 4 KiB crossing consumes the queued pointer or disables the exhausted channel (EK-D3SYS-PM, §9.5.2.9).
@@ -672,8 +665,8 @@ void PelicanIOCTL::service_scc_dma()
   for (;;) {
     if ((support & receive_dma_enable) && !(dma_interrupts & receive_overrun) && controller.receive_dma_request(channel)) {
       const u64 address = ioctl_dma_address(dma_receive_pointer);
-      if (address < board.linear_ram_size()) {
-        board.WriteMem(address, 32, u32(controller.read_data(channel)) << 8, this);
+      if (address < cSystem->linear_ram_size()) {
+        cSystem->WriteMem(address, 32, u32(controller.read_data(channel)) << 8, this);
         dma_receive_pointer = ioctl_dma_pointer(address + 4);
         if (((address + 4) & 0x7ff) == 0)
           dma_interrupts |= receive_half_page; // The half-page notice is latched at both 2 KiB boundaries (EK-D3SYS-PM, §7.3.12).
@@ -686,11 +679,11 @@ void PelicanIOCTL::service_scc_dma()
         || !controller.transmit_dma_request(channel))
       return;
     const u64 address = ioctl_dma_address(dma_transmit_pointer);
-    if (address >= board.linear_ram_size()) {
+    if (address >= cSystem->linear_ram_size()) {
       dma_interrupts |= transmit_read_error;
       return;
     }
-    controller.write_data(channel, u8(board.ReadMem(address, 32, this) >> 8)); // Only byte lane 1 feeds the SCC transmitter (EK-D3SYS-PM, §9.5.2.5).
+    controller.write_data(channel, u8(cSystem->ReadMem(address, 32, this) >> 8)); // Only byte lane 1 feeds the SCC transmitter (EK-D3SYS-PM, §9.5.2.5).
     dma_transmit_pointer = ioctl_dma_pointer(address + 4);
     if (((address + 4) & 0xfff) == 0)
       dma_interrupts |= transmit_page_end;
@@ -719,7 +712,7 @@ void PelicanIOCTL::advance_lance(u64 elapsed_ns)
   }
   lance_poll_phase_ns = u32((elapsed_ns - remaining) % Am7990::poll_interval_ns);
   lance.poll();
-  board.update_io_irq();
+  tc_slot.irq_changed();
 }
 
 void PelicanIOCTL::refresh_devices()
@@ -736,7 +729,7 @@ void PelicanIOCTL::refresh_devices()
     const u32 previous_dma = dma_interrupts;
     advance_isdn(elapsed);
     if (isdn.interrupt() != codec_irq || dma_interrupts != previous_dma)
-      board.update_io_irq();
+      tc_slot.irq_changed();
     advance_lance(elapsed);
   }
   u8 byte;
@@ -759,7 +752,7 @@ s64 PelicanIOCTL::clock_deadline_ns() const
 void PelicanIOCTL::service_clock()
 {
   refresh_devices();
-  board.update_clock_irq();
+  update_clock_irq();
 }
 
 void PelicanIOCTL::run_devices()
@@ -792,8 +785,8 @@ void PelicanIOCTL::run_devices()
       service_scc_dma();
     }
     refresh_devices();
-    board.update_io_irq();
-    board.update_clock_irq();
+    tc_slot.irq_changed();
+    update_clock_irq();
     const u64 next_clock = rtc.next_irq_ns();
     u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
     if (const u32 next_poll = next_lance_poll_ns())
@@ -823,9 +816,9 @@ void PelicanIOCTL::stop_threads()
     std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
     if (device_sample != std::chrono::steady_clock::time_point{}) {
       refresh_devices();
-      board.update_io_irq();
+      tc_slot.irq_changed();
       device_sample = {};
-      board.update_clock_irq();
+      update_clock_irq();
       device_wakeup.notify();
     }
   }
@@ -881,8 +874,8 @@ void PelicanIOCTL::ResetPCI()
   mouse.rebase_clock(serial_clock_ns);
   keyboard.reset();
   keyboard.rebase_clock(serial_clock_ns);
-  board.update_io_irq();
-  board.update_clock_irq();
+  tc_slot.irq_changed();
+  update_clock_irq();
 }
 
 void PelicanIOCTL::prepare_snapshot()

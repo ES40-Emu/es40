@@ -29,6 +29,7 @@
 #define ES40_SYSTEM_PELICAN_H
 
 #include "System.h"
+#include "chipset/TurboChannel.h"
 
 class PelicanIOCTL;
 class PelicanTCDS;
@@ -39,12 +40,11 @@ class Pelican final : public CSystem
 {
 public:
   explicit Pelican(CConfigurator* cfg);
+  ~Pelican() override;
   void attach_board_devices(CConfigurator* cfg) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; }
   void bind_board_devices() override;
   void finish_board_restore() override;
-  void update_io_irq(bool force = false);
-  void update_clock_irq(bool force = false);
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   CDiskController& scsi_controller();
   int LoadROM() override;
@@ -76,7 +76,9 @@ private:
   bool lock_addresses_match(int cpuid, u64 locked, u64 address) const override;
   void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source) override;
   MemoryPopulation population;
-  u32 interrupt_reasons() const;
+  void update_io_irq(bool force = false);
+  void update_clock_irq(bool force = false);
+  TurboChannel tc;
   CXTurbo* graphics = nullptr;
   bool io_irq_asserted = false;
   bool clock_irq_asserted = false;

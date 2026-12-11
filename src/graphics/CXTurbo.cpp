@@ -27,33 +27,33 @@
 
 #include "StdAfx.h"
 #include "graphics/CXTurbo.h"
-#include "system/System_pelican.h"
 #include "es40_endian.h"
 
 enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, RangeMask = 0xf, AtSlotBase = 0x10 };
 
-CXTurbo::CXTurbo(CConfigurator* cfg, Pelican& system)
-  : CSystemComponent(cfg, &system), CDisplayOutputProvider(0), board(system),
+CXTurbo::CXTurbo(CConfigurator* cfg, TurboChannel::Slot connection, Mapping mapping)
+  : CSystemComponent(cfg, &connection.system()), CDisplayOutputProvider(0), slot(connection),
     sfb(machine_config{}, "sfb", nullptr, 25000000), dac(machine_config{}, "ramdac", nullptr, 0)
 {
-  // Onboard CXTurbo responds only in slot 6 dense space (EK-D3SYS-PM, Table 6 and §6.1).
+  // Onboard CXTurbo responds only in dense space, in slot 6 on Pelican (EK-D3SYS-PM, Tables 6–7 and §6.1).
   auto map_window = [this](u64 base, int alias) {
-    board.RegisterMemory(this, Asic | alias, base + 0x100000, 0x20000);
-    board.RegisterMemory(this, GP0 | alias, base + 0x140000, 0x40000);
-    board.RegisterMemory(this, GP1 | alias, base + 0x180000, 0x40000);
-    board.RegisterMemory(this, Ramdac | alias, base + 0x1c0000, 0x40000);
+    slot.map_dense(this, Asic | alias, base + 0x100000, 0x20000);
+    slot.map_dense(this, GP0 | alias, base + 0x140000, 0x40000);
+    slot.map_dense(this, GP1 | alias, base + 0x180000, 0x40000);
+    slot.map_dense(this, Ramdac | alias, base + 0x1c0000, 0x40000);
     for (int index = Display; index <= OffscreenAlias; ++index) {
       if (alias && (index == Offscreen || index == OffscreenAlias))
         continue;
-      board.RegisterMemory(this, index | alias, base + (index - Display + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
+      slot.map_dense(this, index | alias, base + (index - Display + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
     }
     // OSF/1 sfb_map_unmap_screen cycles eight dense display aliases at 4 MiB intervals.
     if (alias)
       for (int cycle = 1; cycle < 8; ++cycle)
-        board.RegisterMemory(this, Display | alias | (cycle << 5), base + (2 * cycle + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
+        slot.map_dense(this, Display | alias | (cycle << 5), base + (2 * cycle + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
   };
-  map_window(U64(0x1c2000000), 0); // SRM uses the window in EK-D3SYS-PM, Table 14.
-  map_window(U64(0x1c0000000), AtSlotBase); // DEC OSF/1 addresses the same SFB at KN16AA_CFB_ADDR.
+  map_window(0x2000000, 0); // SRM uses the window in EK-D3SYS-PM, Table 14.
+  if (mapping == Mapping::WithSlotBaseAlias)
+    map_window(0, AtSlotBase); // DEC OSF/1 addresses the same SFB at KN16AA_CFB_ADDR on Pelican.
   sfb.set_save_owner(*this);
   dac.set_save_owner(*this);
   sfb.set_time_source([this] { return clock_ns(); });
@@ -63,6 +63,7 @@ CXTurbo::CXTurbo(CConfigurator* cfg, Pelican& system)
   save_item(frame, "frame");
   save_item(gp_outputs, "gp_outputs");
   save_item(next_retrace_ns, "next_retrace_ns");
+  slot.connect_irq([this] { return interrupt(); });
 }
 
 CXTurbo::~CXTurbo()
@@ -96,7 +97,7 @@ u64 CXTurbo::clock_ns() const
 {
   if (resume == Clock::time_point{})
     return elapsed_ns;
-  const auto now = board.device_access_time();
+  const auto now = cSystem->device_access_time();
   return elapsed_ns + (now > resume ? std::chrono::duration_cast<std::chrono::nanoseconds>(now - resume).count() : 0);
 }
 
@@ -150,7 +151,7 @@ u64 CXTurbo::ReadMem(int index, u64 address, int dsize)
   if (dsize == 64)
     value |= u64(read_word(index, static_cast<u32>(address) + 4)) << 32;
   if (previous_irq != interrupt())
-    board.update_io_irq();
+    slot.irq_changed();
   return value;
 }
 
@@ -162,7 +163,7 @@ void CXTurbo::WriteMem(int index, u64 address, int dsize, u64 value)
   if (dsize == 64)
     write_word(index, static_cast<u32>(address) + 4, static_cast<u32>(value >> 32));
   if (previous_irq != interrupt())
-    board.update_io_irq();
+    slot.irq_changed();
 }
 
 void CXTurbo::ResetPCI()
@@ -175,7 +176,7 @@ void CXTurbo::ResetPCI()
   gp_outputs[0] = gp_outputs[1] = 0;
   next_retrace_ns = 0;
   dirty = true;
-  board.update_io_irq();
+  slot.irq_changed();
 }
 
 int CXTurbo::RestoreState(FILE* file)
@@ -226,7 +227,7 @@ void CXTurbo::sync_retrace()
   const bool previous_irq = interrupt();
   advance_retrace();
   if (previous_irq != interrupt())
-    board.update_io_irq();
+    slot.irq_changed();
 }
 
 void CXTurbo::advance_retrace()
@@ -282,8 +283,8 @@ void CXTurbo::run()
       lock.unlock();
       if (irq_changed) {
         // Release the video lock before taking the bus; guest MMIO takes them in the opposite order.
-        std::lock_guard<std::recursive_mutex> bus_lock(board.get_device_bus_mutex());
-        board.update_io_irq();
+        std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+        slot.irq_changed();
       }
       if (m_output.bound()) {
         std::lock_guard<bx_gui_c> display_lock(m_output.display());

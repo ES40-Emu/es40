@@ -33,6 +33,7 @@
 #include "chipset/DS1287A.h"
 #include "chipset/Z85C30.h"
 #include "emu/SystemComponent.h"
+#include "chipset/TurboChannel.h"
 #include "io/LK401.h"
 #include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
@@ -45,13 +46,12 @@
 #include <optional>
 #include <thread>
 
-class Pelican;
 class CNetworkBackend;
 
 class PelicanIOCTL : public CSystemComponent
 {
 public:
-  PelicanIOCTL(CConfigurator* cfg, Pelican* system);
+  PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, std::function<void()> clock_irq_changed);
   ~PelicanIOCTL() override;
   void init() override;
   KeyboardInput* keyboard_input() { return &keyboard; }
@@ -92,7 +92,8 @@ private:
   u64 lance_dma_address(u32 address, unsigned burst_offset);
   bool lance_read_word(u32 address, u16& value, unsigned burst_offset);
   bool lance_write_word(u32 address, u16 value, unsigned burst_offset);
-  Pelican& board;
+  TurboChannel::Slot tc_slot;
+  std::function<void()> update_clock_irq;
   void run_devices();
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).

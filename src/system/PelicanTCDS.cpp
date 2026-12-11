@@ -27,7 +27,6 @@
 
 #include "StdAfx.h"
 #include "system/PelicanTCDS.h"
-#include "system/System_pelican.h"
 #include "storage/Disk.h"
 #include "storage/SCSIBus.h"
 
@@ -46,13 +45,12 @@ static constexpr u32 dma_error = 1U << 22;
 static constexpr u8 read_prefetch = 0x40;
 static constexpr u8 write_memory = 0x80;
 
-PelicanTCDS::PelicanTCDS(CConfigurator* cfg, Pelican* system)
-  : CSystemComponent(cfg, system), CDiskController(1, 8), board(*system), scsi(new CSCSIBus(cfg, system)),
+PelicanTCDS::PelicanTCDS(CConfigurator* cfg, TurboChannel::Slot connection)
+  : CSystemComponent(cfg, &connection.system()), CDiskController(1, 8), slot(connection), scsi(new CSCSIBus(cfg, cSystem)),
     asc(machine_config{}, "asc", nullptr, 25000000)
 {
   // Both aliases address the onboard TCDS in slot 4 (EK-D3SYS-PM, Tables 5, 31–32).
-  board.RegisterMemory(this, Dense, U64(0x180000000), buffer_offset + 0x180);
-  board.RegisterMemory(this, Sparse, U64(0x190000000), 2 * (buffer_offset + 0x180));
+  slot.map_pair(this, Dense, Sparse, 0, buffer_offset + 0x180);
   asc.set_save_owner(*this);
   asc.set_busmd(ncr53c94_device::BUSMD_3); // The TCDS uses 16-bit NCR DMA transfers (EK-D3SYS-PM, §§8.2.6, 9.6.3).
   asc.scsi_register(0, scsi, 7);
@@ -77,6 +75,7 @@ PelicanTCDS::PelicanTCDS(CConfigurator* cfg, Pelican* system)
     save_item(channel[i].last, "dud1", i);
     save_item(channel[i].buffer, "buffer", i);
   }
+  slot.connect_irq([this] { return interrupt(); });
 }
 
 void PelicanTCDS::init()
@@ -209,7 +208,7 @@ void PelicanTCDS::ResetPCI()
   asc.reset();
   lane = buffer_index = prefetched = 0;
   first_partial = dma_active = pending_irq = false;
-  board.update_io_irq();
+  slot.irq_changed();
 }
 
 void PelicanTCDS::dma_write_byte(u8 data)
@@ -223,7 +222,7 @@ void PelicanTCDS::dma_write_byte(u8 data)
     if (!lane) word = 0;
     word |= byte;
     if (lane == 3) {
-      board.WriteMem(u64(port.address) << 2, 32, word, this);
+      cSystem->WriteMem(u64(port.address) << 2, 32, word, this);
       port.last = 0;
     } else {
       port.last = word | (((2U << lane) - 1) << 24); // DUD1 exposes the final partial longword (EK-D3SYS-PM, §8.2.6).
@@ -258,9 +257,9 @@ void PelicanTCDS::fill_read_buffer()
   const unsigned limit = (port.control & read_prefetch) ? 32 : 1; // DIC<6> enables DMA read prefetch (EK-D3SYS-PM, §8.2.4).
   for (unsigned i = 0; i < limit; ++i) {
     const u64 address = (u64(port.address) + i) << 2;
-    if (board.ram_offset(address) == ~u64{0})
+    if (cSystem->ram_offset(address) == ~u64{0})
       break;
-    port.buffer[(buffer_index + i) & 31] = u32(board.ReadMem(address, 32, this));
+    port.buffer[(buffer_index + i) & 31] = u32(cSystem->ReadMem(address, 32, this));
     ++prefetched;
   }
 }
@@ -278,7 +277,7 @@ void PelicanTCDS::service_dma()
       port.first = port.last = 0;
     }
     const u64 address = (u64(port.address) << 2) + lane;
-    if (board.ram_offset(address) == ~u64{0} || board.ram_offset(address + 1) == ~u64{0}) {
+    if (cSystem->ram_offset(address) == ~u64{0} || cSystem->ram_offset(address + 1) == ~u64{0}) {
       cir |= (imer << 16) & dma_error;
       break;
     }
@@ -306,14 +305,14 @@ void PelicanTCDS::service_dma()
       cir |= prefetch_irq;
     }
   }
-  board.update_io_irq();
+  slot.irq_changed();
 }
 
 void PelicanTCDS::refresh_controller()
 {
   if (device_sample == std::chrono::steady_clock::time_point{})
     return;
-  const auto now = board.device_access_time();
+  const auto now = cSystem->device_access_time();
   if (now > device_sample) {
     asc.advance(std::chrono::duration_cast<std::chrono::nanoseconds>(now - device_sample).count());
     device_sample = now;
@@ -323,20 +322,20 @@ void PelicanTCDS::refresh_controller()
 
 void PelicanTCDS::start_threads()
 {
-  std::lock_guard<std::recursive_mutex> guard(board.get_device_bus_mutex());
-  device_sample = board.device_access_time();
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  device_sample = cSystem->device_access_time();
 }
 
 void PelicanTCDS::stop_threads()
 {
-  std::lock_guard<std::recursive_mutex> guard(board.get_device_bus_mutex());
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   refresh_controller();
   device_sample = {};
 }
 
 void PelicanTCDS::check_state()
 {
-  std::lock_guard<std::recursive_mutex> guard(board.get_device_bus_mutex());
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   refresh_controller();
 }
 

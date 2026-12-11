@@ -29,16 +29,15 @@
 #define ES40_SANDPIPER_IOCTL_H
 
 #include "emu/SystemComponent.h"
+#include "chipset/TurboChannel.h"
 #include "system/IOCTLFlash.h"
 #include <array>
 #include <optional>
 
-class Sandpiper;
-
 class SandpiperIOCTL final : public CSystemComponent
 {
 public:
-  SandpiperIOCTL(CConfigurator* cfg, Sandpiper* system);
+  SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot);
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;

@@ -27,6 +27,7 @@
 
 #include "StdAfx.h"
 #include "system/System_sandpiper.h"
+#include "system/Dec3000TC.h"
 #include "system/Dec3000MCR.h"
 #include "system/SandpiperIOCTL.h"
 #include "config/Configurator.h"
@@ -47,7 +48,7 @@ void Sandpiper::attach_board_devices(CConfigurator* cfg)
 {
   mcr = new Dec3000MCR<4>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
-  new SandpiperIOCTL(cfg, this);
+  new SandpiperIOCTL(cfg, dec3000_tc_slot<7>(tc));
 }
 
 CSystem::Ev4SromFormat Sandpiper::ev4_srom_format(u64 bytes, size_t) const noexcept

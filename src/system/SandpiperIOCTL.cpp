@@ -27,12 +27,11 @@
 
 #include "StdAfx.h"
 #include "system/SandpiperIOCTL.h"
-#include "system/System_sandpiper.h"
 
 enum SandpiperIOCTLRange { DenseROM, SparseROM, DenseSSR, SparseSSR };
 static constexpr u32 rom_controls = 0x07000200; // Byte mode, byte address and chip select (EK-D3SYS-PM, §§7.2, 7.3.11).
 
-SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, Sandpiper* system) : CSystemComponent(cfg, system)
+SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : CSystemComponent(cfg, &slot.system())
 {
   const char* keys[] = { "rom.flash0", "rom.flash2" };
   for (size_t index = 0; index < chips.size(); ++index) {
@@ -41,10 +40,9 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, Sandpiper* system) : CSystemC
       chips[index].emplace(path);
   }
   // Slot 7 exposes the same chips in dense and sparse space (EK-D3SYS-PM, Tables 7 and 16).
-  system->RegisterMemory(this, DenseROM, U64(0x1e0000000), Intel28F020::capacity);
-  system->RegisterMemory(this, SparseROM, U64(0x1f0000000), Intel28F020::capacity * 2);
-  system->RegisterMemory(this, DenseSSR, U64(0x1e0040100), 8);
-  system->RegisterMemory(this, SparseSSR, U64(0x1f0080200), 8);
+  slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
+  slot.map_dense(this, DenseSSR, 0x40100, 8);
+  slot.map_sparse(this, SparseSSR, 0x40100, 8);
   save_item(support, "ssr");
 }
 

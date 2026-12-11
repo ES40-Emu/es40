@@ -29,6 +29,7 @@
 #define ES40_SYSTEM_SANDPIPER_H
 
 #include "System.h"
+#include "chipset/TurboChannel.h"
 
 template<unsigned Banks> class Dec3000MCR;
 
@@ -47,6 +48,7 @@ public:
 
 private:
   void refresh_memory_map();
+  TurboChannel tc{*this};
   Dec3000MCR<4>* mcr = nullptr;
   u64 bank_bytes = 0, linear_bytes = 0;
   unsigned fitted_banks = 0;

@@ -28,6 +28,7 @@
 #include "StdAfx.h"
 #include "CPU/AlphaCPU.h"
 #include "system/System_pelican.h"
+#include "system/Dec3000TC.h"
 #include "system/PelicanIOCTL.h"
 #include "system/PelicanTCDS.h"
 #include "graphics/CXTurbo.h"
@@ -41,9 +42,10 @@ public:
   Registers(CConfigurator* cfg, Pelican& system) : CSystemComponent(cfg, &system), board(system)
   {
     // MCR and LED occupy consecutive dense quadwords in slot 7 (EK-D3SYS-PM, Tables 6 and 9).
-    board.RegisterMemory(this, MemoryAndLeds, U64(0x1e0000010), 16);
-    board.RegisterMemory(this, Interrupt, U64(0x1e0000000), 8);
-    board.RegisterMemory(this, SparseInterrupt, U64(0x1f0000000), 8); // PELI_IO I21F's SCSI interrupt test reads IR via I/O descriptor 4 (offset 0x19c50).
+    const auto slot = dec3000_tc_slot<7>(board.tc);
+    slot.map_dense(this, MemoryAndLeds, 0x10, 16);
+    slot.map_dense(this, Interrupt, 0, 8);
+    slot.map_sparse(this, SparseInterrupt, 0, 8); // PELI_IO I21F's SCSI interrupt test reads IR via I/O descriptor 4 (offset 0x19c50).
     save_item(board.lit_leds, "lit_leds");
   }
 
@@ -59,7 +61,7 @@ public:
     if (index != MemoryAndLeds) {
       if (board.graphics)
         board.graphics->sync_retrace();
-      return board.interrupt_reasons(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo (EK-D3SYS-PM, §3.2.1).
+      return board.tc.interrupt_lines(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo (EK-D3SYS-PM, §3.2.1).
     }
     return board.population.size_straps;
   }
@@ -138,18 +140,27 @@ Pelican::Pelican(CConfigurator* cfg) : Pelican(cfg, MemoryPopulation::from_confi
 
 Pelican::Pelican(CConfigurator* cfg, MemoryPopulation installed)
   : CSystem(cfg, ~U64(0), installed.backing_bits()), population(installed),
-    direct_srm(cfg->get_bool_value("boot.direct_srm", false))
+    tc(*this, [this] { update_io_irq(); }), direct_srm(cfg->get_bool_value("boot.direct_srm", false))
 {
   if (direct_srm && cfg->get_text_value("rom.srom"))
     FAILURE(Configuration, "Choose either Pelican boot.direct_srm or rom.srom");
 }
 
+Pelican::~Pelican()
+{
+  if (graphics)
+    graphics->stop_threads();
+  if (io_control)
+    io_control->stop_threads();
+  destroy_components();
+}
+
 void Pelican::attach_board_devices(CConfigurator* cfg)
 {
   new Registers(cfg, *this);
-  io_control = new PelicanIOCTL(cfg, this);
-  graphics = new CXTurbo(cfg, *this);
-  tcds = new PelicanTCDS(cfg, this);
+  io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc), [this] { update_clock_irq(); });
+  graphics = new CXTurbo(cfg, dec3000_tc_slot<6, 2>(tc), CXTurbo::Mapping::WithSlotBaseAlias);
+  tcds = new PelicanTCDS(cfg, dec3000_tc_slot<4, 3>(tc));
 }
 
 CDiskController& Pelican::scsi_controller()
@@ -162,16 +173,9 @@ void Pelican::bind_board_devices()
   graphics->bind_display();
 }
 
-u32 Pelican::interrupt_reasons() const
-{
-  return (io_control && io_control->interrupt() ? 1U << 4 : 0)
-       | (tcds && tcds->interrupt() ? 1U << 3 : 0)
-       | (graphics && graphics->interrupt() ? 1U << 2 : 0);
-}
-
 void Pelican::update_io_irq(bool force)
 {
-  const bool level = interrupt_reasons() != 0;
+  const bool level = tc.interrupt_lines() != 0;
   if (get_cpu_num() && (force || level != io_irq_asserted)) {
     io_irq_asserted = level;
     get_cpu(0)->irq_h(3, level, 0); // TURBOchannel interrupt sources share IRQ3 (EK-D3SYS-PM, §§3.2.1, 17.5).

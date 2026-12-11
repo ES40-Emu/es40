@@ -1,0 +1,113 @@
+/* ES40 emulator -- TURBOchannel slot wiring
+ * Copyright (C) 2026 by gdwnldsKSC
+ * All rights reserved.
+ *
+ * WWW    : https://github.com/ES40-Emu/es40
+ *
+ * SPDX-License-Identifier: BSD-1-Clause
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#ifndef ES40_TURBOCHANNEL_H
+#define ES40_TURBOCHANNEL_H
+
+#include "system/System.h"
+#include <functional>
+#include <optional>
+#include <utility>
+#include <vector>
+
+class TurboChannel
+{
+public:
+  struct SparseWindow {
+    u64 base;
+    unsigned stride;
+  };
+
+  class Slot
+  {
+    friend class TurboChannel;
+  public:
+    CSystem& system() const { return bus.host; }
+
+    void map_dense(CSystemComponent* device, int index, u64 offset, u64 length) const
+    {
+      system().RegisterMemory(device, index, dense_base + offset, length);
+    }
+
+    void map_sparse(CSystemComponent* device, int index, u64 offset, u64 sparse_length) const
+    {
+      if (sparse)
+        system().RegisterMemory(device, index, sparse->base + sparse->stride * offset, sparse_length);
+    }
+
+    void map_pair(CSystemComponent* device, int dense_index, int sparse_index, u64 offset, u64 length) const
+    {
+      map_dense(device, dense_index, offset, length);
+      if (sparse)
+        map_sparse(device, sparse_index, offset, sparse->stride * length);
+    }
+
+    void connect_irq(std::function<bool()> source) const
+    {
+      if (bus.sources.size() <= line)
+        bus.sources.resize(line + 1);
+      if (bus.sources[line])
+        FAILURE(Configuration, "TURBOchannel interrupt line already connected");
+      bus.sources[line] = std::move(source);
+    }
+    void irq_changed() const { if (bus.changed) bus.changed(); }
+
+  private:
+    Slot(TurboChannel& host_bus, unsigned irq_line, u64 dense, std::optional<SparseWindow> sparse_window)
+      : bus(host_bus), dense_base(dense), sparse(sparse_window), line(irq_line) {}
+    TurboChannel& bus;
+    u64 dense_base;
+    std::optional<SparseWindow> sparse;
+    unsigned line;
+  };
+
+  explicit TurboChannel(CSystem& system, std::function<void()> irq_changed = {})
+    : host(system), changed(std::move(irq_changed)) {}
+
+  Slot slot(unsigned line, u64 dense_base, std::optional<SparseWindow> sparse = std::nullopt)
+  {
+    if (line >= 32)
+      FAILURE(Configuration, "TURBOchannel line exceeds the interrupt bitmap");
+    return Slot(*this, line, dense_base, sparse);
+  }
+
+  unsigned interrupt_lines() const
+  {
+    unsigned levels = 0;
+    for (unsigned line = 0; line < sources.size(); ++line)
+      if (sources[line] && sources[line]())
+        levels |= 1U << line;
+    return levels;
+  }
+
+private:
+  CSystem& host;
+  std::function<void()> changed;
+  std::vector<std::function<bool()>> sources;
+};
+
+#endif

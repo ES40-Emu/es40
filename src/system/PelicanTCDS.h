@@ -29,17 +29,17 @@
 #define ES40_PELICANTCDS_H
 
 #include "emu/SystemComponent.h"
+#include "chipset/TurboChannel.h"
 #include "storage/DiskController.h"
 #include "storage/NCR53C94.h"
 #include <chrono>
 
 class CSCSIBus;
-class Pelican;
 
 class PelicanTCDS final : public CSystemComponent, public CDiskController
 {
 public:
-  PelicanTCDS(CConfigurator* cfg, Pelican* system);
+  PelicanTCDS(CConfigurator* cfg, TurboChannel::Slot connection);
   void init() override;
   void register_disk(CDisk* disk, int bus, int id) override;
   bool interrupt() const;
@@ -69,7 +69,7 @@ private:
   u8 dma_read_byte();
   void advance_dma_address();
   void fill_read_buffer();
-  Pelican& board;
+  TurboChannel::Slot slot;
   CSCSIBus* scsi;
   ncr53c94_device asc;
   u32 cir = 0;

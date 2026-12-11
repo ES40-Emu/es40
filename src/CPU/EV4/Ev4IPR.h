@@ -214,12 +214,13 @@ constexpr AlphaIPRWriteKind ev4_describe_ipr_write(std::uint32_t instruction,
     auto kind = AlphaIPRWriteKind::Interpreter;
     switch (selector.index) {
     case 9:  kind = AlphaIPRWriteKind::Helper; break; // PS (21064 HRM 5.2.11).
-    case 13: kind = AlphaIPRWriteKind::SoftwareInterruptRequest; break;
-    case 14: kind = AlphaIPRWriteKind::AstInterruptRequest; break;
+    case 13: // SIRR
+    case 14: // ASTRR
+    case 18: // ASTER
+    case 19: // SL_CLR
+      kind = AlphaIPRWriteKind::Helper; break;
     case 16: kind = AlphaIPRWriteKind::HardwareInterruptEnable; break;
     case 17: kind = AlphaIPRWriteKind::SoftwareInterruptEnable; break;
-    case 18: kind = AlphaIPRWriteKind::AstInterruptEnable; break;
-    case 19: kind = AlphaIPRWriteKind::InterruptClear; break;
     case 22: kind = AlphaIPRWriteKind::Helper; break; // SL_XMIT (21064 HRM Table 4-7).
     default: return kind;
     }

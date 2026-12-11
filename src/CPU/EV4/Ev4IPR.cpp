@@ -218,6 +218,25 @@ void ev4_write_ipr(CAlphaCPU& cpu, u32 instruction, u64 value, AlphaIPRWriteCont
     return;
   case 0x2a: ev4_write_exception_summary(cpu.ev4_arithmetic_state(), value); return;
   case 0x2b: cpu.set_PAL_BASE(ev4_normalize_pal_base(value)); return;
+  case 0x2d:
+  case 0xad: // SIRR (21064 HRM 5.2.15).
+    cpu.state.sir = ev4_software_interrupts_from_write(value);
+    cpu.kick_int_if_pending();
+    return;
+  case 0x2e:
+  case 0xae: // ASTRR (21064 HRM 5.2.16).
+    cpu.state.astrr = ev4_ast_mask_from_write(value);
+    cpu.kick_int_if_pending();
+    return;
+  case 0x32:
+  case 0xb2: // ASTER (21064 HRM 5.2.19).
+    cpu.state.aster = ev4_ast_mask_from_write(value);
+    cpu.kick_int_if_pending();
+    return;
+  case 0x33:
+  case 0xb3: // SL_CLR (21064 HRM 5.2.6).
+    ev4_write_sl_clr(value, cpu.state.slr, cpu.state.pcr, cpu.state.crr);
+    return;
   case 0x36:
   case 0xb6:
     cpu.state.ev4_sl_xmit = (value >> 4) & 1; // TMT is the only implemented write bit (21064 HRM Fig. 5-17).

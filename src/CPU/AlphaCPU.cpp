@@ -946,21 +946,6 @@ void CAlphaCPU::write_ipr(u32 instruction, u64 value, AlphaIPRWriteContext conte
 			}
 			if (kind != AlphaIPRWriteKind::InvalidateInstructionTb) tbia(ACCESS_READ);
 			return;
-		case AlphaIPRWriteKind::InterruptClear:
-			ev4_write_sl_clr(value, state.slr, state.pcr, state.crr);
-			return;
-		case AlphaIPRWriteKind::SoftwareInterruptRequest:
-			state.sir = ev4_software_interrupts_from_write(value);
-			kick_int_if_pending();
-			return;
-		case AlphaIPRWriteKind::AstInterruptRequest:
-			state.astrr = ev4_ast_mask_from_write(value);
-			kick_int_if_pending();
-			return;
-		case AlphaIPRWriteKind::AstInterruptEnable:
-			state.aster = ev4_ast_mask_from_write(value);
-			kick_int_if_pending();
-			return;
 		case AlphaIPRWriteKind::IboxControl: {
 			if (instruction & 0x40) ev4_write_dtb_pte(value); // ABX selects DTB_PTE alongside ICCSR (21064 HRM 4.8.1).
 			const u64 iccsr = ev4_iccsr_from_write(value);

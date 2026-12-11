@@ -344,12 +344,8 @@ SafeOp classify(uint32_t ins, bool pal_block, const AlphaIPRReadPolicy& ipr_read
       switch (ipr_write.describe(ins, pal_block)) {
         case AlphaIPRWriteKind::ExceptionAddress: return OP_HW_MTPR_EXC_ADDR;
         case AlphaIPRWriteKind::PalTemp: return OP_HW_MTPR_PAL_TEMP;
-        case AlphaIPRWriteKind::InterruptClear:
         case AlphaIPRWriteKind::HardwareInterruptEnable:
         case AlphaIPRWriteKind::SoftwareInterruptEnable:
-        case AlphaIPRWriteKind::AstInterruptEnable:
-        case AlphaIPRWriteKind::SoftwareInterruptRequest:
-        case AlphaIPRWriteKind::AstInterruptRequest:
         case AlphaIPRWriteKind::Helper: return OP_HW_MTPR;
         case AlphaIPRWriteKind::AboxControl:
         case AlphaIPRWriteKind::IboxControl:

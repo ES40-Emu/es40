@@ -30,7 +30,8 @@
 #include "Intel82357.h"
 #include <algorithm>
 
-Intel82358::Intel82358(Intel82357& isp) : isp(isp), bus(isp)
+Intel82358::Intel82358(Intel82357& isp)
+  : isp(isp), bus(isp, [&isp](unsigned slot) { isp.master_granted(slot); })
 {
   bus.bind_dma(isp.dma_controller());
 }

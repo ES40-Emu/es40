@@ -31,6 +31,8 @@
 #include "ISABus.h"
 #include "DMA.h"
 #include <array>
+#include <functional>
+#include <utility>
 #include <vector>
 
 class EISABus : public CISABus
@@ -44,7 +46,8 @@ public:
     u16 lock_requests = 0;
   };
 
-  explicit EISABus(CDMAHost& host) : host(host) {}
+  explicit EISABus(CDMAHost& host, std::function<void(unsigned)> master_granted = {})
+    : host(host), master_granted(std::move(master_granted)) {}
   State& snapshot_state() noexcept { return state; }
   void reset();
   void bind_dma(CDMA& controller);
@@ -131,6 +134,7 @@ private:
     u32 address, u32 length, int max_dsize);
   bool slot_registered(unsigned slot) const noexcept;
   bool slot_allows_dma(unsigned slot, int channel) const;
+  bool grant_master(unsigned slot, size_t bytes);
   RequestLines active_requests() const noexcept;
   void update_request_lines(RequestLines previous);
   template <typename Mask>
@@ -142,6 +146,7 @@ private:
   std::vector<MemRange> mem_ranges;
   State state;
   CDMAHost& host;
+  std::function<void(unsigned)> master_granted;
   CDMA* dma = nullptr;
 };
 

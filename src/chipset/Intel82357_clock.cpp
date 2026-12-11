@@ -159,14 +159,15 @@ int Intel82357::SaveState(FILE* file)
 {
   std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
   refresh_timers();
-  if (fwrite("PIT1", 4, 1, file) != 1 || CSystemComponent::SaveState(file))
+  if (fwrite("PIT2", 4, 1, file) != 1 || CSystemComponent::SaveState(file))
     return -1;
   for (const auto& counter : timer)
     if (!counter.save(file))
       return -1;
   const u8 nmi = u8(nmi_masked) | (u8(nmi_acknowledged) << 1);
   return fwrite(clock_phase, sizeof(clock_phase), 1, file) == 1 &&
-    fputc(port_b, file) != EOF && fputc(extended_nmi, file) != EOF && fputc(nmi, file) != EOF ? 0 : -1;
+    fputc(port_b, file) != EOF && fputc(extended_nmi, file) != EOF && fputc(nmi, file) != EOF &&
+    fputc(last_master_slot, file) != EOF ? 0 : -1;
 }
 
 int Intel82357::RestoreState(FILE* file)
@@ -179,6 +180,7 @@ int Intel82357::RestoreState(FILE* file)
     // Earlier ISP snapshots contain only the PIC and INTA state.
     if (CSystemComponent::RestoreState(file))
       return -1;
+    last_master_slot = 0;
     reset_timers();
     return 0;
   }
@@ -186,7 +188,10 @@ int Intel82357::RestoreState(FILE* file)
   RegisteredState saved_pic;
   Intel82357Timer counters[5];
   u64 phases[3];
-  if (fread(tag, sizeof(tag), 1, file) != 1 || memcmp(tag, "PIT1", 4) || !read_registered_state(file, saved_pic))
+  if (fread(tag, sizeof(tag), 1, file) != 1)
+    return -1;
+  const bool has_master_slot = memcmp(tag, "PIT2", 4) == 0;
+  if ((!has_master_slot && memcmp(tag, "PIT1", 4)) || !read_registered_state(file, saved_pic))
     return -1;
   for (auto& counter : counters)
     if (!counter.restore(file))
@@ -197,7 +202,9 @@ int Intel82357::RestoreState(FILE* file)
     if (phases[i] >= clocks[i].denominator_ns)
       return -1;
   const int b = fgetc(file), ext = fgetc(file), nmi = fgetc(file);
+  const int slot = has_master_slot ? fgetc(file) : 0;
   if (b < 0 || (b & ~0x1f) || ext < 0 || (ext & ~0xa6) || nmi < 0 || nmi > 3 ||
+      slot < 0 || unsigned(slot) > master_slots ||
       counters[2].gate_high() != bool(b & 1) || counters[4].gate_high() != counters[1].output() ||
       !commit_registered_state(saved_pic))
     return -1;
@@ -205,6 +212,7 @@ int Intel82357::RestoreState(FILE* file)
   std::copy_n(phases, 3, clock_phase);
   port_b = u8(b);
   extended_nmi = u8(ext);
+  last_master_slot = u8(slot);
   nmi_masked = (nmi & 1) != 0;
   nmi_acknowledged = (nmi & 2) != 0;
   if (timer_sample != Clock::time_point{})

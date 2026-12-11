@@ -45,6 +45,7 @@ public:
   bool decodes_port(u16 port, bool write) const;
   bool read_port(u16 port, u8& data);
   bool write_port(u16 port, u8 data);
+  void master_granted(unsigned slot);
   u8 interrupt_acknowledge();
 
   void set_isa_irq(int irq, bool asserted) override;
@@ -94,6 +95,8 @@ private:
   std::thread timer_worker;
 
   CDMAHost& memory_host;
+  static constexpr unsigned master_slots = 6;
+  u8 last_master_slot = 0;
   Pic8259::State pic_state{};
   Pic8259::Acknowledge ack{};
   bool vector_pending = false;

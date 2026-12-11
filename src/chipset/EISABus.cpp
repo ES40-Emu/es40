@@ -321,10 +321,19 @@ CDMA::SDMA_result EISABus::slot_dma_eop(unsigned slot, int channel)
   return dma->service_eop(channel, slot);
 }
 
+bool EISABus::grant_master(unsigned slot, size_t bytes)
+{
+  if (!slot_enabled(slot))
+    return false;
+  if (bytes && master_granted)
+    master_granted(slot);
+  return true;
+}
+
 // The host answers a master's memory cycle as it does a DMA cycle (PB22H-KB, p. 7-2).
 bool EISABus::slot_master_read(unsigned slot, u32 address, void* dest, size_t bytes)
 {
-  if (!slot_enabled(slot))
+  if (!grant_master(slot, bytes))
     return false;
   host.dma_read_memory(address, dest, bytes);
   return true;
@@ -332,7 +341,7 @@ bool EISABus::slot_master_read(unsigned slot, u32 address, void* dest, size_t by
 
 bool EISABus::slot_master_write(unsigned slot, u32 address, const void* source, size_t bytes)
 {
-  if (!slot_enabled(slot))
+  if (!grant_master(slot, bytes))
     return false;
   host.dma_write_memory(address, source, bytes);
   return true;

@@ -30,6 +30,8 @@
 #include "system/System.h"
 #include <utility>
 
+static constexpr u16 master_status_port = 0x464;
+
 Intel82357::Intel82357(CConfigurator* cfg, CSystem* system, CDMAHost& memory_host,
   std::function<void(bool)> interrupt_output, std::function<void(bool)> nmi_output)
   : CSystemComponent(cfg, system), nmi_output(std::move(nmi_output)), memory_host(memory_host),
@@ -66,6 +68,7 @@ void Intel82357::ResetPCI()
 {
   std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
   vector_pending = false;
+  last_master_slot = 0;
   ack = {};
   pic.reset();
   reset_timers();
@@ -212,12 +215,23 @@ bool Intel82357::access_timer_port(u16 port, u8& data, bool write)
 
 bool Intel82357::decodes_port(u16 port, bool write) const
 {
-  return decode_pic_port(port) != PicPort::None || decodes_timer_port(port, write) || decodes_dma_port(port, write);
+  return (!write && port == master_status_port) || decode_pic_port(port) != PicPort::None ||
+    decodes_timer_port(port, write) || decodes_dma_port(port, write);
+}
+
+void Intel82357::master_granted(unsigned slot)
+{
+  last_master_slot = slot <= master_slots ? u8(slot) : 0;
 }
 
 bool Intel82357::read_port(u16 port, u8& data)
 {
   std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
+  if (port == master_status_port) {
+    // The last granted slot drives one bit low (82357 §4.3).
+    data = last_master_slot ? u8(~(1U << (last_master_slot - 1))) : 0xff;
+    return true;
+  }
   switch (decode_pic_port(port)) {
   case PicPort::Controller: {
     refresh_timers();

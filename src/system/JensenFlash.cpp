@@ -84,10 +84,14 @@ JensenFlash::JensenFlash(CConfigurator* cfg, CSystem& sys, unsigned bank) : syst
   }
   if (backing_path.empty())
     backing_path = seed_path + ".feprom" + std::to_string(bank) + ".nvram";
+  std::error_code error;
+  const auto destination = std::filesystem::absolute(backing_path, error);
+  if (error)
+    FAILURE(Configuration, "Cannot resolve Jensen FEPROM image: " + backing_path + ": " + error.message());
+  backing_path = destination.string();
   if (same_file(seed_path, backing_path))
     FAILURE(Configuration, key + ".nvram must be separate from its firmware image");
   vpp_high = cfg->get_bool_value((key + ".vpp").c_str(), true);
-  std::error_code error;
   const bool saved = std::filesystem::exists(backing_path, error);
   if (error)
     FAILURE(Configuration, "Cannot check Jensen FEPROM image: " + backing_path + ": " + error.message());

@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <ctime>
+#include <filesystem>
 #include <memory>
 
 namespace {
@@ -286,7 +287,11 @@ bool VL82C106::restore_lpt_cs(FILE* file)
 
 void VL82C106::load_battery()
 {
-  battery_path = myCfg->get_text_value("rom.toy", default_battery_path);
+  const std::string path = myCfg->get_text_value("rom.toy", default_battery_path);
+  std::error_code error;
+  battery_path = std::filesystem::absolute(path, error).string();
+  if (error)
+    FAILURE(Configuration, "Cannot resolve Jensen RTC battery image: " + path + ": " + error.message());
   std::unique_ptr<FILE, decltype(&fclose)> file(fopen(battery_path.c_str(), "rb"), &fclose);
   if (!file) {
     if (errno != ENOENT)

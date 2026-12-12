@@ -184,7 +184,6 @@
   **/
 #include "StdAfx.h"
 
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_SLIRP)
 #include "DEC21143.h"
 #include "system/System.h"
 #include <string.h>
@@ -2454,6 +2453,3 @@ void CDEC21143::update_irq()
 			state.irq_was_asserted = asserted;
 	}
 }
-
-
-#endif //defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_SLIRP)

@@ -27,10 +27,11 @@
 
 /**
  * \file
- * Abstract interface separating the emulated DEC 21143 and DE422 NICs from the host
+ * Abstract interface separating the emulated DEC 21143, DE422 and LANCE NICs from the host
  * networking method used to get packets on and off the wire.
  *
  * Implementations:
+ *  - CNetworkDisconnect : NIC installed without a host connection.
  *  - CNetworkPcap  : libpcap / npcap (Windows, and any Unix with libpcap).
  *  - CNetworkTap   : TAP device (Linux, FreeBSD, NetBSD).
  *  - CNetworkSlirp : Userspace NAT ("slirp") implemented in Rust; no host
@@ -48,6 +49,12 @@ class CConfigurator;
  **/
 class CNetworkBackend {
 public:
+#if defined(HAVE_PCAP)
+	static constexpr const char *default_type = "pcap";
+#else
+	static constexpr const char *default_type = "disconnect";
+#endif
+
 	virtual ~CNetworkBackend() {}
 
 	/**
@@ -107,9 +114,9 @@ public:
 
 /**
  * Factory: create the network backend selected by the "type" configuration
- * value ("pcap", the default, or "tap"). Returns nullptr (after printing a
- * diagnostic) if the requested backend isn't available in this build or on
- * this platform.
+ * value (default "pcap" if built, otherwise "disconnect"). Returns nullptr
+ * (after printing a diagnostic) if the requested backend isn't available
+ * in this build or on this platform.
  **/
 CNetworkBackend *create_network_backend(const char *devid_string, CConfigurator *cfg);
 

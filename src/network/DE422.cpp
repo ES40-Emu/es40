@@ -94,16 +94,11 @@ void DE422::ResetPCI()
 
 void DE422::init()
 {
-  if (strcasecmp(myCfg->get_text_value("type", "none"), "none") == 0) return;
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
   backend.reset(create_network_backend(devid_string, myCfg));
   if (!backend || !backend->init(devid_string, myCfg))
     FAILURE(Configuration, "Could not initialize the DE422 network backend");
   // The LANCE applies the guest's address and multicast filter to each received frame.
   backend->set_filter(nullptr, 0, true, false, false, false);
-#else
-  FAILURE(Configuration, "No host network backend is available for the DE422 in this build");
-#endif
 }
 
 void DE422::check_state()

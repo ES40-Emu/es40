@@ -26,8 +26,6 @@
 
 #include "../StdAfx.h"
 
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
-
 #include "NetworkBackend.h"
 #include "config/Configurator.h"
 
@@ -47,14 +45,25 @@
 #include "NetworkSlirp.h"
 #endif
 
+class CNetworkDisconnect final : public CNetworkBackend {
+public:
+	bool init(const char *, CConfigurator *) override { return true; }
+	int send(const u8 *, int) override { return 0; }
+	int receive(const u8 **, int *) override { return 0; }
+	void set_filter(u8 [][6], int, bool, bool, bool, bool) override {}
+	void close() override {}
+};
 
 CNetworkBackend* create_network_backend(const char *devid_string,
                                         CConfigurator *cfg)
 {
-	char *type = cfg->get_text_value("type");
+	// PCAP is the only implicit host backend; other backends require an explicit type.
+	const char *type = cfg->get_text_value("type", CNetworkBackend::default_type);
 
-	// pcap is the default when no type is specified.
-	if (!type || !strcasecmp(type, "pcap")) {
+	if (!strcasecmp(type, "disconnect"))
+		return new CNetworkDisconnect();
+
+	if (!strcasecmp(type, "pcap")) {
 #if defined(HAVE_PCAP)
 		return new CNetworkPcap();
 #else
@@ -91,10 +100,7 @@ CNetworkBackend* create_network_backend(const char *devid_string,
 	}
 
 	printf("%s: Unknown network backend type \"%s\"; expected \"pcap\", "
-	       "\"tap\", \"vmnet\", or \"slirp\".\n", devid_string, type);
+	       "\"tap\", \"vmnet\", \"slirp\", or \"disconnect\".\n", devid_string, type);
 
 	return nullptr;
-
 }
-
-#endif /* defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP) */

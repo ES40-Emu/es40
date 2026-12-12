@@ -162,9 +162,7 @@
 #include "storage/FloppyController.h"
 #include "gui/plugin.h"
 #include "network/DE422.h"
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
 #include "network/DEC21143.h"
-#endif
 #include "storage/AHA1742.h"
 #include "chipset/EISABus.h"
 #include "storage/LSI53C1020.h"
@@ -741,8 +739,6 @@ u64 CConfigurator::get_num_value(const char* n, bool decimal, u64 def)
 #define IS_GUI    256
 #define ON_GUI    512
 
-#define IS_NIC    1024
-
 #define N_P       2048  // no parent
 #define ON_ISA    4096  // also made as an ISA card; it is one when named isa<bus>.<slot>
 typedef struct
@@ -853,7 +849,7 @@ classinfo classes[] = {
   {"radeon", c_radeon, IS_PCI | ON_GUI, kv_radeon},
   {"powerstorm", c_powerstorm, IS_PCI | ON_GUI, kv_powerstorm},
   {"cirrus", c_cirrus, IS_PCI | ON_ISA | ON_GUI, kv_cirrus},
-  {"dec21143", c_dec21143, IS_PCI | IS_NIC, kv_dec21143},
+  {"dec21143", c_dec21143, IS_PCI, kv_dec21143},
   {"lsi53c1020", c_lsi53c1020, IS_PCI | HAS_DISK, kv_lsi53c1020},
   {"sym53c895", c_sym53c895, IS_PCI | HAS_DISK, kv_none},
   {"sym53c810", c_sym53c810, IS_PCI | HAS_DISK, kv_none},
@@ -1170,12 +1166,6 @@ void CConfigurator::initialize()
 #endif
 	}
 
-#if !defined(HAVE_PCAP) && !defined(HAVE_TAP_NET) && !defined(HAVE_VMNET) && !defined(HAVE_SLIRP)
-	if (myFlags & IS_NIC)
-		FAILURE_2(Configuration,
-			"Class %s for %s needs compilation with libpcap, TAP, vmnet or slirp support", myValue,
-			myName);
-#endif
 	if (myFlags & IS_PCI)
 	{
 		if (strncasecmp(myName, "pci", 3))
@@ -1464,13 +1454,10 @@ void CConfigurator::initialize()
 			pcidev);
 		break;
 
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_SLIRP)
-
 	case c_dec21143:
 		myDevice = new CDEC21143(this, (CSystem*)pParent->get_device(), pcibus,
 			pcidev);
 		break;
-#endif
 
 	case c_lsi53c1020:
 		/* For disk controllers, myDevice points to the

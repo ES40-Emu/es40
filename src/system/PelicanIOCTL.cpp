@@ -284,16 +284,9 @@ void PelicanIOCTL::init()
     FAILURE(Configuration, "Invalid Pelican Ethernet address");
   if (!ethernet)
     return;
-  const char* type = ethernet->get_text_value("type", ethernet->get_text_value("adapter") ? "pcap" : "null");
-  if (!strcasecmp(type, "null") || !strcasecmp(type, "none"))
-    return;
-#if defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
   ethernet_backend.reset(create_network_backend("onboard.net0(lance)", ethernet));
   if (!ethernet_backend || !ethernet_backend->init("onboard.net0(lance)", ethernet))
     FAILURE(Configuration, "Could not initialize the Pelican LANCE network backend");
-#else
-  FAILURE(Configuration, "No host network backend is available for the Pelican LANCE in this build");
-#endif
 }
 
 PelicanIOCTL::~PelicanIOCTL()

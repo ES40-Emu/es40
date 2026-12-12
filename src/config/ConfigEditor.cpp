@@ -38,6 +38,7 @@
 #endif
 #include "Configurator.h"
 #include "io/SerialListenAddress.h"
+#include "network/NetworkBackend.h"
 #include <cmath>
 #include <regex>
 #ifdef HAVE_PCAP
@@ -1782,11 +1783,6 @@ void edit_pcicard(
         else
         {
             char *p = !is_new_card && entry[i].name ? c->get_text_value(entry[i].name) : NULL;
-            // An existing NIC without a type uses pcap, even when this build
-            // chooses a different default for newly added cards.
-            if (!p && !is_new_card && !strcmp(type, "dec21143") &&
-                entry[i].name && !strcmp(entry[i].name, "type"))
-                p = (char *)"pcap";
             preset[i] = p ? p : (char *)entry[i].preset;
         }
     }
@@ -2022,6 +2018,7 @@ void validation_pci_dec21143_type(EditorField *field)
 #ifdef HAVE_SLIRP
     choices.push_back("slirp");
 #endif
+    choices.push_back("disconnect");
     choices.push_back(NULL);
 
     editor_choices(field, choices.data());
@@ -2085,29 +2082,15 @@ static void set_nic_values(CConfigurator *c, FormEntry_t entry[], int num_entrie
 // Form for DEC21143 PCI NIC
 void edit_pci_dec21143(const char *title, CConfigurator *c)
 {
-#if !defined(HAVE_PCAP) && !defined(HAVE_TAP_NET) && !defined(HAVE_VMNET) && !defined(HAVE_SLIRP)
-    show_text("Error", "This program has been compiled with no network support.");
-    return;
-#else
     FormEntry_t entry[] = {
         {"PCI slot", NULL, NULL,
          "Which PCI slot should the NIC be on?\n"
          "The card's current slot and free PCI slots are listed.",
          validation_pcislot},
-        {"type",
-#if defined(HAVE_PCAP)
-         "pcap",
-#elif defined(HAVE_TAP_NET)
-         "tap",
-#elif defined(HAVE_VMNET)
-         "vmnet",
-#elif defined(HAVE_SLIRP)
-         "slirp",
-#else
-         "none",
-#endif
-         "type",
+        // Existing NICs without a type use the same default as newly added cards.
+        {"type", CNetworkBackend::default_type, "type",
          "How should this NIC connect to the host network?"
+         "\n'disconnect' keeps the NIC installed without a host connection."
 #ifndef HAVE_PCAP
          "\nAn existing pcap setting can be kept, but pcap is unavailable in this build."
 #endif
@@ -2221,7 +2204,6 @@ void edit_pci_dec21143(const char *title, CConfigurator *c)
     };
 
     edit_pcicard(title, c, "dec21143", entry, ARRAY_SIZE(entry), NULL, set_nic_values);
-#endif // defined(HAVE_PCAP) || defined(HAVE_TAP_NET) || defined(HAVE_VMNET) || defined(HAVE_SLIRP)
 }
 
 void add_pci_sym53c810_disks(CConfigurator *c)

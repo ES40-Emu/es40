@@ -54,12 +54,13 @@ void NumberNineGXE::ResetPCI()
 bool NumberNineGXE::crtc_accessible() const
 {
   const unsigned index = vga.crtc.index;
-  if (index < 0x19 || index == 0x38)
+  if (index < 0x19 || index == 0x38 || index == 0x39)
     return true;
   // CR38 unlocks S3 VGA registers; CR39 unlocks the system registers (DB02-C §§7–9).
-  if (index < 0x30 || index > 0x62 || (s3.reg_lock1 & 0xcc) != 0x48)
+  // NT S3e accesses CR55 with CR38 locked and CR39 unlocked.
+  if (index < 0x30 || index > 0x62)
     return false;
-  return index < 0x40 || (s3.reg_lock2 & 0xe0) == 0xa0;
+  return index < 0x40 ? (s3.reg_lock1 & 0xcc) == 0x48 : (s3.reg_lock2 & 0xe0) == 0xa0;
 }
 
 u8 NumberNineGXE::crtc_data_r(offs_t offset)
@@ -153,7 +154,8 @@ uint32_t NumberNineGXE::screen_update(screen_device& screen, bitmap_rgb32& bitma
     const bool attribute_pixels = !(s3.extended_dac_ctrl & 8) && !(s3.cr3a & 0x10);
     const unsigned depth = attribute_pixels ? 4 : dac.bits_per_pixel();
     const unsigned bytes = depth == 24 ? 4 : depth / 8;
-    const u32 vram_mask = vram_display_mask();
+    // Only the first two MiB have a serial output to the RAMDAC.
+    constexpr u32 vram_mask = gxe_vram_size - 1;
     const int repeat = std::max(1, int(vga.crtc.maximum_scan_line) * (1 + vga.crtc.scan_doubling));
     const int split = (vga.crtc.line_compare & line_compare_mask()) + 1;
     for (int y = std::max(clip.min_y, 0); y <= std::min(clip.max_y, bitmap.height() - 1); ++y) {
@@ -211,10 +213,10 @@ u32 NumberNineGXE::read_transfer_word()
     const u32 base = (a.multifunc_misc & 0x0c) << 18;
     const u32 address = base + (y & 0xfff) * offset() + (x & 0xfff) * pixel_bits / 8;
     if (pixel_bits == 4)
-      return (vga.memory[address & vram_display_mask()] >> ((x & 1) ? 0 : 4)) & 15;
+      return (mem_linear_r(address) >> ((x & 1) ? 0 : 4)) & 15;
     u32 pixel = 0;
     for (unsigned i = 0; i < pixel_bits / 8; ++i)
-      pixel |= u32(vga.memory[(address + i) & vram_display_mask()]) << (8 * i);
+      pixel |= u32(mem_linear_r(address + i)) << (8 * i);
     return pixel;
   };
   u32 word = 0;

@@ -115,6 +115,10 @@ public:
   virtual void  stop_threads() override;
 protected:
   enum class Chip { Trio64, S3_86C928D };
+  // ISA GXE Level 12: the Bt485 scans VRAM, the drawing engine also has
+  // off-screen DRAM (GXE928.ASM, GXE_IS_NORMAL and DB02-C §12.5).
+  static constexpr u32 gxe_vram_size = 2u << 20;
+  static constexpr u32 gxe_memory_size = gxe_vram_size + (1u << 20);
   CS3Trio64(CConfigurator* cfg, CSystem* system, int bus, int slot, bx_gui_c& display, Chip chip);
   const Chip chip;
   virtual int external_clock_hz() const { return 0; }
@@ -251,16 +255,12 @@ protected:
 
   inline bool ilrt_enabled() const { return (s3.cr42 & 0x20) != 0; }
 
-  inline uint32_t vram_display_mask() const {
-    return (uint32_t)(vga.svga_intf.vram_size - 1);
-  }
-
-
 private:
   // MAME CODE HERE
   ibm8514a_device m_8514;
   void refresh_pitch_offset();
   void reset_video_registers();
+  void set_chip_id();
   // END MAME CODE - rest is es40 specific or pending removal
 
   // DB014-B 14-47/48: one setup register, selected by CR65.2, and
@@ -351,8 +351,6 @@ private:
   u8 option_rom[65536] = {};
 
   void  get_display_size(unsigned& width, unsigned& height);
-
-  inline uint32_t s3_vram_mask() const;
 
   void lfb_recalc_and_cache();  // recompute enable/base/size from COMMAND+BAR0 (and CR regs if you wish)
   bool uses_sized_linear_bar_window() const noexcept;

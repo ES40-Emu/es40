@@ -2085,7 +2085,7 @@ void CS3Trio64::init()
 	// Seed base/size from PCI config defaults; CR58/59 will override when written.
 	lfb_active = false;
 	lfb_base = chip == Chip::Trio64 ? (s3_cfg_data[4] & s3_cfg_mask[4]) : 0xa0000;
-	lfb_size = vga.svga_intf.vram_size;                        // clamp to VRAM for now
+	lfb_size = s3_lfb_size_from_cr58(s3.cr58);                 // CR58 sets the window size (DB02-C §9).
 
 	// Reset the base PCI device when present.
 	if (chip == Chip::Trio64)
@@ -2110,7 +2110,8 @@ void CS3Trio64::init()
 	}
 
 	// Use VIDEO_RAM_SIZE (in bits) to size VRAM. With 22 this is 4 MB.
-	vga.svga_intf.vram_size = chip == Chip::Trio64 ? 1u << VIDEO_RAM_SIZE : 2u << 20;
+	// The GXE has 2 MiB VRAM and 1 MiB off-screen DRAM (GXE928.ASM, GXE_IS_NORMAL).
+	vga.svga_intf.vram_size = chip == Chip::Trio64 ? 1u << VIDEO_RAM_SIZE : gxe_memory_size;
 	vga.memory = new u8[vga.svga_intf.vram_size];
 	memset(vga.memory, 0, vga.svga_intf.vram_size);
 
@@ -2122,6 +2123,27 @@ void CS3Trio64::init()
 		devid_string);
 }
 
+
+// Chip family and stepping (DB02-C §7, DB014-B §15).
+void CS3Trio64::set_chip_id()
+{
+	switch (chip) {
+	case Chip::Trio64: // 86C764 Trio64
+		s3.id_high = 0x88;
+		s3.id_low = 0x11;
+		s3.revision = 0x00;
+		s3.id_cr30 = 0xe1;
+		return;
+	case Chip::S3_86C928D:
+		// The 928 identifies itself through CR30 alone. CR2D-2F are absent.
+		s3.id_high = 0;
+		s3.id_low = 0;
+		s3.revision = 0;
+		s3.id_cr30 = 0x90;
+		return;
+	}
+	FAILURE(Configuration, "Unsupported S3 chip model");
+}
 
 void CS3Trio64::reset_video_registers()
 {
@@ -2176,8 +2198,9 @@ void CS3Trio64::reset_video_registers()
 	m_crtc_map.write_byte(0x3C, 0x00); // CR3C: IL_RTSTART defaulting
 	m_crtc_map.write_byte(0x40, chip == Chip::Trio64 ? 0x30 : 0xa4); // SYS_CNFG reset (DB014-B §16, DB02-C §8).
 	m_crtc_map.write_byte(0x42, 0x00); // Mode Control 2- can set interlace vs non
+	// Number Nine's 800x8.reg and 1280x8.reg both report CR30=90h, CR36=4Fh, CR37=13h.
 	s3.strapping = chip == Chip::Trio64 ? s3_cr36_from_memsize(vga.svga_intf.vram_size, true)
-		: 0x138f; // DB02-C §7, CR36/37: 2 MiB, ISA, byte ROM, setup on bit 4, MEMCS16.
+		: 0x134f; // DB02-C §7, CR36/37: 3 MiB, ISA, byte ROM, setup on bit 4, MEMCS16.
 	if (chip == Chip::S3_86C928D) {
 		s3.cr3a = 0xd0; // DB02-C §7, MISC_1.
 		s3.cr5a = 0x0a; // DB02-C §9, LAW_POS.
@@ -2186,10 +2209,7 @@ void CS3Trio64::reset_video_registers()
 	state.vga_mem_updated = 1;
 
 	// init MAME fields
-	s3.id_high = chip == Chip::Trio64 ? 0x88 : 0;    // 86C764 Trio64
-	s3.id_low = chip == Chip::Trio64 ? 0x11 : 0;
-	s3.revision = 0x00;
-	s3.id_cr30 = chip == Chip::Trio64 ? 0xe1 : 0x91; // Chip family and stepping (DB02-C §7, DB014-B §15).
+	set_chip_id();
 
 	// lets make it decent - redraw time
 	timing.vrefresh_hz = 60.0;
@@ -3843,8 +3863,9 @@ int CS3Trio64::RestoreState(FILE* f)
 		!s3_read_record(f, saved_accel) || !s3_read_record(f, io_state) ||
 		!s3_read_record(f, saved_scan) ||
 		fread(&vram_size, sizeof(vram_size), 1, f) != 1 ||
-		vram_size != vga.svga_intf.vram_size ||
-		saved_vga.svga_intf.vram_size != vga.svga_intf.vram_size ||
+		saved_vga.svga_intf.vram_size != vram_size ||
+		(vram_size != vga.svga_intf.vram_size &&
+		 !(chip == Chip::S3_86C928D && vram_size == gxe_vram_size && saved_s3.strapping == 0x138f)) ||
 		saved_state.memsize != state.memsize || io_state[0] > 1 ||
 		(io_state[1] & ~0x18) || (io_state[2] & ~0x01) ||
 		!std::isfinite(saved_scan.character) || saved_scan.character < 0.0 ||
@@ -3857,7 +3878,9 @@ int CS3Trio64::RestoreState(FILE* f)
 		return -1;
 	}
 
-	std::vector<u8> saved_vram(vram_size);
+	// Earlier GXE snapshots contain only the two VRAM banks. Leave the
+	// additional off-screen bank zeroed and report the new board geometry.
+	std::vector<u8> saved_vram(vga.svga_intf.vram_size);
 	if (fread(saved_vram.data(), vram_size, 1, f) != 1 ||
 		fread(&magic, sizeof(magic), 1, f) != 1 || magic != s3_magic2)
 	{
@@ -3865,11 +3888,16 @@ int CS3Trio64::RestoreState(FILE* f)
 		return -1;
 	}
 
+	if (vram_size != saved_vram.size()) {
+		saved_vga.svga_intf.vram_size = saved_vram.size();
+		saved_s3.strapping = s3.strapping;
+	}
 	saved_state.memory = state.memory;
 	saved_vga.memory = vga.memory;
 	state = saved_state;
 	vga = saved_vga;
 	s3 = saved_s3;
+	set_chip_id(); // The read-only ID belongs to the selected model, even on restore.
 	svga = saved_svga;
 	m_8514.ibm8514 = saved_accel;
 	m_ioas = io_state[0] != 0;
@@ -3880,7 +3908,7 @@ int CS3Trio64::RestoreState(FILE* f)
 	m_scan_initialized = true;
 	// Preserve whether the caller stopped the VM. Normal System restore
 	// resumes through start_threads; direct device restores remain runnable.
-	memcpy(vga.memory, saved_vram.data(), vram_size);
+	memcpy(vga.memory, saved_vram.data(), saved_vram.size());
 
 	// Rebuild host rendering caches from the restored registers. 
 	s3_define_video_mode();
@@ -3905,16 +3933,17 @@ int CS3Trio64::RestoreState(FILE* f)
  **/
 u32 CS3Trio64::mem_read(u32 address, int dsize)
 {
-	const u32 mv = s3_vram_mask();          // (memsize - 1)
-	const u32 off = address & mv;
+	// The GXE's 3 MiB cannot be wrapped with a size-minus-one mask.
+	const u32 size = (u32)vga.svga_intf.vram_size;
+	const u32 off = address % size;
 
 	switch (dsize) {
 	case 8:
 		return (u32)vga.memory[off];
 	case 16:
-		return (u32)vga.memory[off] | ((u32)vga.memory[(off + 1) & mv] << 8);
+		return (u32)vga.memory[off] | ((u32)vga.memory[(off + 1) % size] << 8);
 	case 32:
-		return (u32)vga.memory[off] | ((u32)vga.memory[(off + 1) & mv] << 8) | ((u32)vga.memory[(off + 2) & mv] << 16) | ((u32)vga.memory[(off + 3) & mv] << 24);
+		return (u32)vga.memory[off] | ((u32)vga.memory[(off + 1) % size] << 8) | ((u32)vga.memory[(off + 2) % size] << 16) | ((u32)vga.memory[(off + 3) % size] << 24);
 	default:
 		FAILURE(InvalidArgument, "Unsupported dsize");
 	}
@@ -3925,8 +3954,8 @@ u32 CS3Trio64::mem_read(u32 address, int dsize)
  **/
 void CS3Trio64::mem_write(u32 address, int dsize, u32 data)
 {
-	const u32 mv = s3_vram_mask();         // (memsize - 1)
-	const u32 off = address & mv;
+	const u32 size = (u32)vga.svga_intf.vram_size;
+	const u32 off = address % size;
 
 	// Little-endian store into VRAM
 	switch (dsize) {
@@ -3935,13 +3964,13 @@ void CS3Trio64::mem_write(u32 address, int dsize, u32 data)
 		break;
 	case 16:
 		vga.memory[off] = (u8)(data);
-		vga.memory[(off + 1) & mv] = (u8)(data >> 8);
+		vga.memory[(off + 1) % size] = (u8)(data >> 8);
 		break;
 	case 32:
 		vga.memory[off] = (u8)(data);
-		vga.memory[(off + 1) & mv] = (u8)(data >> 8);
-		vga.memory[(off + 2) & mv] = (u8)(data >> 16);
-		vga.memory[(off + 3) & mv] = (u8)(data >> 24);
+		vga.memory[(off + 1) % size] = (u8)(data >> 8);
+		vga.memory[(off + 2) % size] = (u8)(data >> 16);
+		vga.memory[(off + 3) % size] = (u8)(data >> 24);
 		break;
 	default:
 		FAILURE(InvalidArgument, "Unsupported dsize");
@@ -3952,7 +3981,7 @@ void CS3Trio64::mem_write(u32 address, int dsize, u32 data)
 	if (vga.crtc.offset) {
 		const unsigned nbytes = (dsize == 8) ? 1u : (dsize == 16 ? 2u : 4u);
 		for (unsigned i = 0; i < nbytes; ++i) {
-			const u32 p = (off + i) & mv;
+			const u32 p = (off + i) % size;
 			const u32 line = (vga.crtc.offset ? (p / vga.crtc.offset) : 0);
 			const u32 col = (vga.crtc.offset ? (p % vga.crtc.offset) : 0);
 			const unsigned xti = col / X_TILESIZE;
@@ -4582,12 +4611,6 @@ void CS3Trio64::get_display_size(unsigned& width, unsigned& height)
 	const unsigned divisor = timing.divisor > 0 ? (unsigned)timing.divisor : 1;
 	width = (vga.crtc.horz_disp_end + 1u) * char_clocks * pixels_per_clock() / divisor;
 	height = LINES;
-}
-
-inline uint32_t CS3Trio64::s3_vram_mask() const
-{
-	const uint32_t sz = vga.svga_intf.vram_size ? vga.svga_intf.vram_size : (8u * 1024u * 1024u);
-	return sz - 1u;
 }
 
 void CS3Trio64::palette_update()

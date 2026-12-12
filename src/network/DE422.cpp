@@ -158,7 +158,9 @@ bool DE422::decodes_memory_access(int index, u64 address, int dsize, bool write)
   if (index == AddressProm) return address == 0 && dsize == (write ? 16 : 8);
   if (index == NiCsr) return address + dsize / 8 <= 2;
   if (index == Rap || index == Rdp) return bus.slot_enabled(slot) && address == 0 && dsize == 16;
-  if (index != Buffer || !(nicsr & ShadowEnable) || (config & 3) == 3) return false;
+  // No optional boot ROM overlays the packet RAM (EK-DE422-OM, §A.2.1, Table A-1).
+  // NT 3.1 LANCE.SYS writes its initialization block and rings with NI CSR.SHE clear.
+  if (index != Buffer || (config & 3) == 3) return false;
   const u32 window = window_base();
   const u32 size = (config & 4) ? 0x8000 : 0x10000;
   return address >= window && address - window + dsize / 8 <= size;

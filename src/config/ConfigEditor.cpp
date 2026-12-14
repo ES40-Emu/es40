@@ -1508,6 +1508,12 @@ void edit_tsunami(const char *title)
          "This only affects the year reported to the guest.\n"
          "Select 'yes' if you are planning to run Windows OSes.",
          validation_yes_no},
+        {"Multihead graphics?", STR_NO, "graphics.multihead",
+         "Allow multiple display outputs (experimental).\n"
+         "SDL and native Win32 can show multiple displays.\n"
+         "X11 and null support only one display.\n"
+         "This setting does not select the firmware console.",
+         validation_yes_no},
         {"Exit on PAL_halt?", STR_NO, "exit_on_pal_halt",
          "Should the VM power off on the guest's request?",
          validation_yes_no}};
@@ -3151,6 +3157,52 @@ void remove_component(const char *title)
     } while (sel >= 0);
 }
 
+static bool check_graphics()
+{
+    const int displays = sys0->editor_display_count();
+    if (!displays)
+    {
+        CConfigurator *ali = sys0->find_child_myValue("ali");
+        if (ali && ali->get_bool_value("vga_console"))
+        {
+            show_text("Error", "Graphics console output is enabled in the ALI settings\n"
+                               "without a graphics card.");
+            return false;
+        }
+        return true;
+    }
+
+    CConfigurator *gui = theConfig->find_direct_child("gui");
+    if (!gui)
+    {
+        show_text("Error", "You configured a VGA card without configuring a GUI.");
+        return false;
+    }
+    if (displays == 1) return true;
+
+    bool multihead;
+    try { multihead = sys0->get_bool_value("graphics.multihead", false); }
+    catch (const CConfigurationException&)
+    {
+        show_text("Error", "Choose yes or no for Multihead graphics in Edit System settings.");
+        return false;
+    }
+    const char *backend = gui->get_myValue();
+    const bool single_display = !strcasecmp(backend, "X11") || !strcasecmp(backend, "null");
+    if (multihead && !single_display) return true;
+
+    const char *title = multihead ? "The configured GUI supports only one display" :
+                                    "Multiple displays require multihead graphics";
+    string help;
+    if (!multihead) help += "Enable Multihead graphics in Edit System settings.\n";
+    if (single_display) help += "Choose SDL or Native Windows in Edit GUI settings.\n";
+    help += "Alternatively, configure only one graphics card.";
+    MenuEntry_t entry[] = {
+        {"Return to editing", help.c_str(), NULL},
+        {"Save anyway", "Keep the current display settings.", NULL}};
+    return show_menu(title, entry, ARRAY_SIZE(entry), MENU_2ND_LEVEL) == 1;
+}
+
 /**
  * Main menu
  *
@@ -3168,7 +3220,7 @@ bool main_menu(void)
     if (tsunami)
     {
         entry.insert(entry.end(), {
-            {"Edit System settings", "", edit_tsunami},
+            {"Edit System settings", "Configure firmware, memory, time and multihead graphics.", edit_tsunami},
             {"Edit CPU settings", "", edit_ev68cb},
             {"Edit ALI 1543 settings", "", edit_ali},
             {"Edit PCI devices", "", edit_pci},
@@ -3187,7 +3239,6 @@ bool main_menu(void)
         {"Quit", "Quit the program without writing to output file", NULL},
         {"Exit", "Save the results to the output file, and exit the program", NULL}});
     const int num_entries = static_cast<int>(entry.size());
-    CConfigurator *c;
     bool save_results;
 
     bool check_failed;
@@ -3204,44 +3255,7 @@ bool main_menu(void)
                 show_text("Error", error);
                 check_failed = true;
             }
-
-            // Find any VGA card
-            CConfigurator *vgacard;
-            vgacard = sys0->find_child_myValue("s3");
-            if (vgacard == nullptr)
-                vgacard = sys0->find_child_myValue("vga");
-            if (vgacard == nullptr)
-                vgacard = sys0->find_child_myValue("gloria");
-            if (vgacard == nullptr)
-                vgacard = sys0->find_child_myValue("radeon");
-            if (vgacard == nullptr)
-                vgacard = sys0->find_child_myValue("powerstorm");
-//#if defined(HAVE_CIRRUS)
-            if (vgacard == nullptr)
-                vgacard = sys0->find_child_myValue("cirrus");
-//#endif
-
-            c = sys0->find_child_myValue("ali");
-            if (c != nullptr)
-            {
-                if (c->get_bool_value("vga_console") && vgacard == nullptr)
-                {
-                    show_text("Error",
-                              "Graphics console output is enabled (in the ALI settings)\n"
-                              "without configuring a VGA card (on the PCI bus).");
-                    check_failed = true;
-                }
-            }
-
-            if (vgacard != nullptr)
-            {
-                c = theConfig->find_direct_child("gui");
-                if (c == nullptr)
-                {
-                    show_text("Error", "You configured a VGA card without configuring a GUI.");
-                    check_failed = true;
-                }
-            }
+            else if (!check_graphics()) check_failed = true;
         }
     } while (check_failed);
 

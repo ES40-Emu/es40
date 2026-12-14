@@ -47,6 +47,11 @@ or use `es40.exe --manager`. Select Start to run a machine with display #0 insid
 the manager; additional displays open separately. `es40.exe --run es40.cfg`
 bypasses the startup setting. See the [Windows manager guide](doc/windows-manager.md).
 
+In **New machine**, choose the SRM firmware file (`cl67srmrom.exe`) or a
+programmed 2 MiB ES40 flash image (`flash.rom`). The manager copies programmed
+flash to `<machine>-flash.rom` beside the configuration. The machine boots from
+that writable copy without a separate SRM file and leaves the original unchanged.
+
 Latest VC redist may be required to run binaries, available here:  
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist  
 Latest 2017-2026 x64 redistributable is recommended.  

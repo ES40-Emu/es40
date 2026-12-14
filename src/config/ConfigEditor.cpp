@@ -39,6 +39,7 @@
 #include "Configurator.h"
 #include "io/SerialListenAddress.h"
 #include "network/NetworkBackend.h"
+#include "system/FlashImage.h"
 #include <cmath>
 #include <regex>
 #ifdef HAVE_PCAP
@@ -1415,10 +1416,24 @@ void validation_tsunami_memory(EditorField *field)
 
 bool check_tsunami(FormEntry_t entry[], int num_entries, FormValues_t values)
 {
-    if (!strcmp(values[fentry_index(entry, num_entries, "rom.srm file")], ""))
+    const int srm = fentry_index(entry, num_entries, "rom.srm file");
+    const int flash = fentry_index(entry, num_entries, "rom.flash file");
+    if (values[srm][0]) return true;
+    if (!values[flash][0])
     {
-        show_text("Error", "No ROM filename has been specified.");
+        show_text("Error", "Specify an SRM file or a programmed ES40 flash image.");
         return false;
+    }
+
+    // Check a new flash-only selection, but allow unrelated edits while the image is offline.
+    if (changed_fields[srm] || changed_fields[flash])
+    {
+        try { es40_flash::read_programmed_image(configuration_directory / values[flash]); }
+        catch (const std::exception& e)
+        {
+            show_text("Error", e.what());
+            return false;
+        }
     }
     return true;
 }
@@ -1436,8 +1451,8 @@ void edit_tsunami(const char *title)
          "rom/cl67srmrom.exe",
 #endif
          "rom.srm",
-         "Location of the SRM ROM image.\n"
-         "This file is required.",
+         "SRM firmware file (cl67srmrom.exe).\n"
+         "Leave blank to boot from programmed flash.",
          validation_file},
         {"rom.flash file",
 #if defined(_WIN32)
@@ -1448,7 +1463,8 @@ void edit_tsunami(const char *title)
          "rom/flash.rom",
 #endif
          "rom.flash",
-         "Location of the Flash ROM image",
+         "Writable 2 MiB ES40 flash image.\n"
+         "A new blank image requires a separate SRM file.",
          validation_output_file},
         {"rom.dpr file",
 #if defined(_WIN32)
@@ -1501,6 +1517,10 @@ void edit_tsunami(const char *title)
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
+    const int srm = fentry_index(entry, num_entries, "rom.srm file");
+    const int flash = fentry_index(entry, num_entries, "rom.flash file");
+    if (*sys0->get_text_value("rom.flash", "")) entry[srm].preset = "";
+
     idx = fentry_index(entry, num_entries, "memory size");
     string memory_size; // keeps the memory size preset alive until show_form() returns
     for (int i = 0; i < num_entries; ++i)
@@ -1524,12 +1544,15 @@ void edit_tsunami(const char *title)
         idx = fentry_index(entry, num_entries, "memory size");
         set_form_value(sys0, idx, "memory.bits", i2s(memory_size2bits(values[idx])).c_str());
 
+        // Persist the displayed flash path when dropping SRM, even if it was a preset.
+        const bool use_flash_preset = changed_fields[srm] && !values[srm][0] && !sys0->get_text_value("rom.flash");
+
         for (int i = 0; i < num_entries; ++i)
             if (entry[i].name != NULL)
             {
-                if (!strcmp(entry[i].name, "time") && !values[i][0])
+                if ((i == srm || !strcmp(entry[i].name, "time")) && !values[i][0])
                 { if (changed_fields[i]) sys0->remove_value((char *)entry[i].name); }
-                else set_form_value(sys0, i, entry[i].name, values[i]);
+                else set_form_value(sys0, i, entry[i].name, values[i], i == flash && use_flash_preset);
             }
 
         // Clean up

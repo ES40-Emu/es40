@@ -24,6 +24,7 @@
 #endif
 #include "win32_session.h"
 #include "win32_library.h"
+#include "system/FlashImage.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
@@ -53,6 +54,8 @@ enum win32_manager_control
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
+static constexpr wchar_t manager_flash_filter[] = L"ES40 flash images (*.rom;*.bin)\0*.rom;*.bin\0All files\0*.*\0";
+static constexpr wchar_t manager_flash_suffix[] = L"-flash.rom";
 
 static RECT manager_work_area(HWND window)
 {
@@ -99,25 +102,14 @@ static filesystem::path manager_choose_file(HWND owner, const wchar_t* title, co
     return {};
 }
 
-struct manager_graphics
+static int manager_new_choice(HWND owner, const wchar_t* instruction, const wchar_t* first,
+    const wchar_t* second, const wchar_t* fallback)
 {
-    const wchar_t* device;
-    const wchar_t* name;
-    const wchar_t* rom_prompt;
-};
-
-static const manager_graphics* manager_choose_graphics(HWND owner)
-{
-    static constexpr manager_graphics s3 = { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS" };
-    static constexpr manager_graphics vga = { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA" };
-    const TASKDIALOG_BUTTON buttons[] = {
-        { IDYES, L"S3 Trio64\nUse an S3 Trio64 video BIOS." },
-        { IDNO, L"Generic PCI VGA\nUse the open-source VGABIOS for standard VGA modes." }
-    };
+    const TASKDIALOG_BUTTON buttons[] = { { IDYES, first }, { IDNO, second } };
     TASKDIALOGCONFIG dialog = { sizeof(dialog) };
     dialog.hwndParent = owner;
     dialog.pszWindowTitle = L"New machine";
-    dialog.pszMainInstruction = L"Choose a graphics card";
+    dialog.pszMainInstruction = instruction;
     dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
     dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     dialog.cButtons = _countof(buttons);
@@ -129,9 +121,25 @@ static const manager_graphics* manager_choose_graphics(HWND owner)
         GetProcAddress(GetModuleHandleW(L"comctl32.dll"), "TaskDialogIndirect"));
     int choice = IDCANCEL;
     if (!show || FAILED(show(&dialog, &choice, nullptr, nullptr)))
-        choice = MessageBoxW(owner, L"Use S3 Trio64 graphics?\n\n"
-            L"Choose Yes for S3 Trio64 or No for Generic PCI VGA with VGABIOS.",
-            dialog.pszWindowTitle, MB_YESNOCANCEL | MB_ICONQUESTION);
+        choice = MessageBoxW(owner, fallback, dialog.pszWindowTitle, MB_YESNOCANCEL | MB_ICONQUESTION);
+    return choice;
+}
+
+struct manager_graphics
+{
+    const wchar_t* device;
+    const wchar_t* name;
+    const wchar_t* rom_prompt;
+};
+
+static const manager_graphics* manager_choose_graphics(HWND owner)
+{
+    static constexpr manager_graphics s3 = { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS" };
+    static constexpr manager_graphics vga = { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA" };
+    const int choice = manager_new_choice(owner, L"Choose a graphics card",
+        L"S3 Trio64\nUse an S3 Trio64 video BIOS.",
+        L"Generic PCI VGA\nUse the open-source VGABIOS for standard VGA modes.",
+        L"Use S3 Trio64 graphics?\n\nChoose Yes for S3 Trio64 or No for Generic PCI VGA with VGABIOS.");
     if (choice == IDYES) return &s3;
     if (choice == IDNO) return &vga;
     return nullptr;
@@ -164,7 +172,7 @@ static void manager_require_new_paths(const filesystem::path& configuration)
 {
     manager_require_unused_path(configuration);
     const wstring base = configuration.stem().wstring();
-    for (const auto* suffix : { L".img", L"-flash.rom", L"-dpr.rom", L"-toy.rom" })
+    for (const auto* suffix : { L".img", manager_flash_suffix, L"-dpr.rom", L"-toy.rom" })
     {
         const filesystem::path path = configuration.parent_path() / (base + suffix);
         if (win32_library_same_configuration(configuration, path))
@@ -196,54 +204,75 @@ static string manager_read_configuration(const filesystem::path& path)
     }
 }
 
-static void manager_write_configuration(const filesystem::path& configuration, const string& bytes, bool check_companions)
+struct manager_pending_file
 {
-    if (check_companions) manager_require_new_paths(configuration);
-    else manager_require_unused_path(configuration);
-    struct temporary_file
+    filesystem::path path;
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    bool created = false;
+    ~manager_pending_file()
     {
-        filesystem::path path;
-        HANDLE handle = INVALID_HANDLE_VALUE;
-        bool created = false;
-        ~temporary_file()
-        {
-            if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
-            if (created) DeleteFileW(path.c_str());
-        }
-    } temporary;
+        if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+        if (created) DeleteFileW(path.c_str());
+    }
+};
+
+static void manager_stage_file(manager_pending_file& temporary, const filesystem::path& target, const string& bytes)
+{
     const auto fail = [](const char* message, DWORD error)
     { throw system_error((int)error, system_category(), message); };
-    const wstring stem = configuration.filename().wstring() + L".manager-" +
+    const wstring stem = target.filename().wstring() + L".manager-" +
         to_wstring(GetCurrentProcessId()) + L"-" + to_wstring(GetTickCount64());
     for (unsigned attempt = 0; attempt < 100; ++attempt)
     {
-        temporary.path = configuration.parent_path() / (stem + L"-" + to_wstring(attempt) + L".tmp");
+        temporary.path = target.parent_path() / (stem + L"-" + to_wstring(attempt) + L".tmp");
         temporary.handle = CreateFileW(temporary.path.c_str(), GENERIC_WRITE, 0,
             nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (temporary.handle != INVALID_HANDLE_VALUE) { temporary.created = true; break; }
         const DWORD error = GetLastError();
         if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS)
-            fail("Unable to create the machine configuration", error);
+            fail("Unable to create the machine file", error);
     }
-    if (!temporary.created) throw runtime_error("Unable to choose a temporary configuration filename.");
+    if (!temporary.created) throw runtime_error("Unable to choose a temporary machine filename.");
     size_t offset = 0;
     while (offset < bytes.size())
     {
         DWORD written = 0;
         if (!WriteFile(temporary.handle, bytes.data() + offset, (DWORD)(bytes.size() - offset), &written, nullptr))
-            fail("Unable to write the machine configuration", GetLastError());
-        if (!written) fail("Unable to write the machine configuration", ERROR_WRITE_FAULT);
+            fail("Unable to write the machine file", GetLastError());
+        if (!written) fail("Unable to write the machine file", ERROR_WRITE_FAULT);
         offset += written;
     }
-    if (!FlushFileBuffers(temporary.handle)) fail("Unable to flush the machine configuration", GetLastError());
-    if (!CloseHandle(temporary.handle)) fail("Unable to close the machine configuration", GetLastError());
+    if (!FlushFileBuffers(temporary.handle)) fail("Unable to flush the machine file", GetLastError());
+    if (!CloseHandle(temporary.handle)) fail("Unable to close the machine file", GetLastError());
     temporary.handle = INVALID_HANDLE_VALUE;
+}
+
+static void manager_write_configuration(const filesystem::path& configuration, const string& bytes,
+    bool check_companions, const string& flash_image = {})
+{
+    if (check_companions) manager_require_new_paths(configuration);
+    else manager_require_unused_path(configuration);
+    manager_pending_file temporary, flash;
+    manager_stage_file(temporary, configuration, bytes);
+    filesystem::path flash_path;
+    if (!flash_image.empty())
+    {
+        flash_path = configuration.parent_path() / (configuration.stem().wstring() + manager_flash_suffix);
+        manager_stage_file(flash, flash_path, flash_image);
+    }
+
     // Recheck paths before publishing the configuration.
     if (check_companions) manager_require_new_paths(configuration);
     else manager_require_unused_path(configuration);
+    if (flash.created)
+    {
+        if (!MoveFileExW(flash.path.c_str(), flash_path.c_str(), MOVEFILE_WRITE_THROUGH))
+            throw system_error((int)GetLastError(), system_category(), "Unable to save the machine flash image");
+        flash.path.swap(flash_path); // Remove our copy if publishing the configuration fails.
+    }
     if (!MoveFileExW(temporary.path.c_str(), configuration.c_str(), MOVEFILE_WRITE_THROUGH))
-        fail("Unable to save the new machine configuration", GetLastError());
-    temporary.created = false;
+        throw system_error((int)GetLastError(), system_category(), "Unable to save the new machine configuration");
+    temporary.created = flash.created = false;
 }
 
 static wstring manager_read_log(const filesystem::path& path)
@@ -765,13 +794,23 @@ class win32_manager_window
         if (configuration.empty() || closing || !IsWindow(window)) return;
         manager_config_bytes(configuration.wstring());
         manager_require_new_paths(configuration);
-        const auto firmware = manager_choose_file(window, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
+        const int source = manager_new_choice(window, L"Choose the system firmware",
+            L"SRM firmware (cl67srmrom.exe)\nStart with blank flash and load SRM from the selected file.",
+            L"Programmed flash (flash.rom)\nCopy a raw 2 MiB ES40 flash image for this machine. No separate SRM file is needed.",
+            L"Use a separate SRM file (cl67srmrom.exe)?\n\n"
+            L"Choose Yes for an SRM file or No to copy a programmed 2 MiB ES40 flash image (flash.rom).");
+        if ((source != IDYES && source != IDNO) || closing || !IsWindow(window)) return;
+        const bool programmed = source == IDNO;
+        const auto firmware = programmed ?
+            manager_choose_file(window, L"Choose a programmed ES40 flash image (flash.rom)", manager_flash_filter) :
+            manager_choose_file(window, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
         if (firmware.empty() || closing || !IsWindow(window)) return;
+        const string flash_image = programmed ? es40_flash::read_programmed_image(firmware) : string();
         const auto* graphics = manager_choose_graphics(window);
         if (!graphics || closing || !IsWindow(window)) return;
         const auto video_rom = manager_choose_file(window, graphics->rom_prompt, manager_rom_filter);
         if (video_rom.empty() || closing || !IsWindow(window)) return;
-        if (!filesystem::is_regular_file(firmware) || !filesystem::is_regular_file(video_rom))
+        if ((!programmed && !filesystem::is_regular_file(firmware)) || !filesystem::is_regular_file(video_rom))
             throw runtime_error("A selected firmware image is no longer available.");
         const auto quote = [](const wstring& value)
         {
@@ -780,21 +819,24 @@ class win32_manager_window
             return result + L'"';
         };
         const wstring base = configuration.stem().wstring();
+        const wstring flash_name = base + manager_flash_suffix;
+        const wstring srm = programmed ? L"" : L"  rom.srm = " + quote(firmware.wstring()) + L";\r\n";
         const wstring text = L"// Created by ES40 Workstation. Paths resolve relative to this file.\r\n"
             L"gui = win32 { video.linear = true; }\r\n"
-            L"sys0 = tsunami\r\n{\r\n  memory.bits = 29;\r\n  rom.srm = " + quote(firmware.wstring()) +
-            L";\r\n  rom.flash = " + quote(base + L"-flash.rom") + L";\r\n  rom.dpr = " + quote(base + L"-dpr.rom") +
+            L"sys0 = tsunami\r\n{\r\n  memory.bits = 29;\r\n" + srm +
+            L"  rom.flash = " + quote(flash_name) + L";\r\n  rom.dpr = " + quote(base + L"-dpr.rom") +
             L";\r\n  rom.toy = " + quote(base + L"-toy.rom") +
             L";\r\n  cpu0 = ev68cb { speed = 500M; }\r\n"
             L"  pci0.7 = ali { vga_console = true; }\r\n  pci0.19 = ali_usb {}\r\n  pci0.17 = ali_pmu {}\r\n"
             L"  pci0.2 = " + graphics->device + L" { rom = " + quote(video_rom.wstring()) + L"; }\r\n"
             L"  pci0.15 = ali_ide\r\n  {\r\n    disk0.0 = file { file = " + quote(base + L".img") +
             L"; autocreate_size = 2G; }\r\n    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
-        manager_write_configuration(configuration, manager_config_bytes(text), true);
+        manager_write_configuration(configuration, manager_config_bytes(text), true, flash_image);
         if (!add_created_configuration(configuration, L"New machine")) return;
-        const wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
-            L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n"
-            L"The disk is created on first start. Use Settings to change the hardware.";
+        wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
+            L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
+        if (programmed) message += L"Programmed flash copied to " + flash_name + L".\n\n";
+        message += L"The disk is created on first start. Use Settings to change the hardware.";
         MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }
 

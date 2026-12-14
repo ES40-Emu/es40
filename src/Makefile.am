@@ -196,6 +196,7 @@ noinst_HEADERS += storage/Disk.h \
        chipset/Pic8259.h \
        system/DPR.h \
        system/Flash.h \
+       system/FlashImage.h \
        system/System.h \
        system/JensenFlash.h \
        system/Dec3000MCR.h \

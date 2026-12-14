@@ -114,10 +114,6 @@ static const u32 flash_magic1 = 0xFF3E3FF3;
 static const u32 flash_snapshot_magic1 = 0x464c5331;
 static const u32 flash_snapshot_magic2 = 0x464c5332;
 
-// SRM partition CPQ signature offsets within a real ES40 flash image.
-static const u32 srm_partition_offset = 0x00010000;
-static const u32 cpq_sig_offset = 0x14;
-
 extern CAlphaCPU* cpu[4];
 
 /**
@@ -163,11 +159,7 @@ CFlash::~CFlash()
 
 bool CFlash::HasBootFirmware() const
 {
-	// A real ES40 flash carries a partitioned layout (TIG/SRM/ABIOS/SROM) with
-	// a CPQ header at the start of the SRM partition. Treat that signature as
-	// the sole marker for "this flash holds bootable firmware".
-	const u8* const p = state.Flash + srm_partition_offset + cpq_sig_offset;
-	return p[0] == 'C' && p[1] == 'P' && p[2] == 'Q' && p[3] == 0;
+	return es40_flash::has_boot_firmware(state.Flash, sizeof(state.Flash));
 }
 
 const u8* CFlash::GetFlashBytes() const

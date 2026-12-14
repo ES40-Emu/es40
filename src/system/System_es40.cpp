@@ -259,7 +259,7 @@ int Tsunami::LoadROM()
 			config()->get_text_value("rom.flash", "flash.rom"));
 
 		const u8* flash = theSROM->GetFlashBytes();
-		const u32 srm_off = 0x00010000;
+		const u32 srm_off = es40_flash::srm_offset;
 		const u32 srm_len = 0x000E0000;
 
 		printf("%%SYS-I-DECOMP: Decompressing SRM image from flash.\n0%%");

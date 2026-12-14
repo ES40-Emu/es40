@@ -70,12 +70,12 @@
 #define INCLUDED_FLASH_H
 
 #include "emu/SystemComponent.h"
+#include "FlashImage.h"
 
   /**
    * \brief Emulated flash memory.
    *
-   * Flash memory is only used for storing configuration data (such as SRM console variables),
-   * it is not used for firmware.
+   * Flash stores console variables and may also contain boot firmware.
    **/
 class CFlash : public CSystemComponent
 {
@@ -105,7 +105,7 @@ protected:
 
   struct SFlash_state
   {
-    u8  Flash[2 * 1024 * 1024];
+    u8  Flash[es40_flash::image_size];
     int mode;
   } state;
 };

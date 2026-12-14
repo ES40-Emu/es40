@@ -1136,7 +1136,7 @@ void edit_gui_keyboard(const char *title)
     CConfigurator *c;
     FormValues_t preset;
 
-    c = theConfig->find_child("gui");
+    c = theConfig->find_direct_child("gui");
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     for (int i = 0; i < num_entries; ++i)
@@ -1197,7 +1197,7 @@ void edit_gui_mouse(const char *title)
     CConfigurator *c;
     FormValues_t preset;
 
-    c = theConfig->find_child("gui");
+    c = theConfig->find_direct_child("gui");
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     for (int i = 0; i < num_entries; ++i)
@@ -1279,7 +1279,7 @@ void edit_gui_video(const char *title)
     CConfigurator *c;
     FormValues_t preset;
 
-    c = theConfig->find_child("gui");
+    c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
         entry.push_back({"workstation on startup", "disable", "workstation",
                          "enable opens ES40 Workstation before emulation starts.\n"
@@ -1326,7 +1326,7 @@ static void edit_gui_settings(const char *title, const char *backend)
         {"Edit mouse settings", "Edit mouse settings.", edit_gui_mouse},
         {"Edit video settings", "Edit video settings.", edit_gui_video}};
     const int num_entries = ARRAY_SIZE(entry);
-    edit_node(theConfig, theConfig->find_child("gui"), "gui", backend);
+    edit_node(theConfig, theConfig->find_direct_child("gui"), "gui", backend);
 
     show_menu(title, entry, num_entries, MENU_3RD_LEVEL);
 }
@@ -1369,7 +1369,7 @@ void edit_gui(const char *title)
     const int num_entries = ARRAY_SIZE(choices);
     while (true)
     {
-        CConfigurator *current = theConfig->find_child("gui");
+        CConfigurator *current = theConfig->find_direct_child("gui");
         const char *backend = current ? current->get_myValue() : NULL;
         bool available = false;
         vector<string> labels(num_entries);
@@ -1392,7 +1392,7 @@ void edit_gui(const char *title)
         if (choices[sel].settings)
             choices[sel].settings(choices[sel].label);
         else
-            edit_node(theConfig, theConfig->find_child("gui"), "gui", choices[sel].backend);
+            edit_node(theConfig, current, "gui", choices[sel].backend);
     }
 }
 
@@ -3134,7 +3134,7 @@ void remove_component(const char *title)
         vector<MenuEntry_t> choices;
         vector<CConfigurator *> configs;
 
-        CConfigurator *theGui = theConfig->find_child("gui");
+        CConfigurator *theGui = theConfig->find_direct_child("gui");
         if (theGui != nullptr)
             remove_component_add_choice(choices, configs, theGui, "");
         remove_component_add_choice(choices, configs, sys0, "");
@@ -3158,38 +3158,46 @@ void remove_component(const char *title)
  **/
 bool main_menu(void)
 {
-    MenuEntry_t entry[] = {
-        {"Edit GUI settings",
-         "Select 'null' for headless graphics without a window.",
-         edit_gui},
-        {"Edit System settings", "", edit_tsunami},
-        {"Edit CPU settings", "", edit_ev68cb},
-        {"Edit ALI 1543 settings", "", edit_ali},
-        {"Edit PCI devices", "", edit_pci},
-        {"Edit ISA devices", "", edit_isa},
-        {"Edit Serial devices", "", edit_serial},
-        {"Edit Floppy devices", "", edit_floppy},
-        {"Edit IDE devices", "", edit_ide},
-        {"Remove components",
-         "Remove system components from the configuration.\n"
-         "You can not remove the entries for sys0 or cpu0.",
-         remove_component},
+    // Editor documents populate sys0 without initializing the emulated hardware.
+    const bool tsunami = !strcasecmp(sys0->get_myValue(), "tsunami");
+    string gui_help = "Select 'null' for headless graphics without a window.";
+    if (!tsunami)
+        gui_help = string("Only GUI settings can be edited for sys0 = ") + sys0->get_myValue() + ".\n" + gui_help;
+
+    vector<MenuEntry_t> entry = {{"Edit GUI settings", gui_help.c_str(), edit_gui}};
+    if (tsunami)
+    {
+        entry.insert(entry.end(), {
+            {"Edit System settings", "", edit_tsunami},
+            {"Edit CPU settings", "", edit_ev68cb},
+            {"Edit ALI 1543 settings", "", edit_ali},
+            {"Edit PCI devices", "", edit_pci},
+            {"Edit ISA devices", "", edit_isa},
+            {"Edit Serial devices", "", edit_serial},
+            {"Edit Floppy devices", "", edit_floppy},
+            {"Edit IDE devices", "", edit_ide},
+            {"Remove components",
+             "Remove system components from the configuration.\n"
+             "You can not remove the entries for sys0 or cpu0.",
+             remove_component}});
+    }
+    entry.insert(entry.end(), {
         {NULL, NULL, NULL},
         {"Help", "Help with program usage", show_help},
         {"Quit", "Quit the program without writing to output file", NULL},
-        {"Exit", "Save the results to the output file, and exit the program", NULL}};
-    int num_entries = ARRAY_SIZE(entry);
+        {"Exit", "Save the results to the output file, and exit the program", NULL}});
+    const int num_entries = static_cast<int>(entry.size());
     CConfigurator *c;
     bool save_results;
 
     bool check_failed;
     do
     {
-        int sel = show_menu("Main menu", entry, num_entries, MENU_1ST_LEVEL);
+        int sel = show_menu("Main menu", entry.data(), num_entries, MENU_1ST_LEVEL);
 
         check_failed = false;
         save_results = (sel == MENU_SEL_EXIT || sel == num_entries - 1);
-        if (save_results)
+        if (save_results && tsunami)
         {
             if (const char *error = theConfig->isa_config_error())
             {
@@ -3227,7 +3235,7 @@ bool main_menu(void)
 
             if (vgacard != nullptr)
             {
-                c = theConfig->find_child("gui");
+                c = theConfig->find_direct_child("gui");
                 if (c == nullptr)
                 {
                     show_text("Error", "You configured a VGA card without configuring a GUI.");
@@ -3330,7 +3338,7 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
         configuration_document.reset(new ConfigDocument(""));
         configuration_document->bind(theConfig);
     }
-    sys0 = theConfig->find_child("sys0");
+    sys0 = theConfig->find_direct_child("sys0");
     if (sys0 == nullptr)
     {
         fprintf(stderr, "No 'sys0' in the configuration.\n");

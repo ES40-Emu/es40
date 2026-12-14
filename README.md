@@ -1,26 +1,45 @@
 # "ES40" DEC Alpha Virtualization System  
   
 ## Supported Machines:  
-- ES40 (Primary, fully supported)
-- DECpc AXP 150 (Windows NT 3.1 Alpha)
-- DEC 3000-300 (OpenVMS 1.5-1H1, DECwindows on 1.5-1H1 needs 3.3 not 7 fw)
+- ES40 (Primary, fully supported)  
+- DECpc AXP 150 (Windows NT 3.1 Alpha)  
+- DEC 3000-300 (OpenVMS 1.5-1H1, DECwindows on 1.5-1H1 needs 3.3 not 7 fw)  
+  
+## MCP Server  
+A purely AI written MCP server is available, that is kept out of the main  
+repo for code continuity/cleanliness purposes. It is available at  
+https://github.com/ES40-Emu/es40-mcp and utilizes the QMP interface and screen  
+output functionality that allows automation to drive the emulator.  
+As it is entirely AI written, it is not guaranteed to be correct or functional,  
+but PRs will be accepted on that repo to improve it, regardless of source.  
+  
+It is the stance of the ES40 project that due to the dubious copyright nature  
+of AI generated code, that it cannot be, except for minor changes, safely merged  
+into the main ES40 project as you cannot license code you do not have copyright  
+control or ownership over.  
+  
+If this is clarified by legal rulings in the future, then this will change.  
+  
+Until then, we'll err on the side of caution, and only accept minor AI-assisted  
+fixes into the repo that are 'negligible' or from a legal standpoint aren't  
+copyrightable due to the minor nature of them.  
+  
+## Build/Release notes  
+  
+es40 is free software; see the License section below.  
+  
+For building and installation instructions please see below.  
+  
+For release sources, download `es40-<version>-source.zip` or  
+`es40-<version>-source.tar.gz` from the release assets. These packages include the  
+pinned third-party submodules; GitHub's automatic "Source code" downloads omit  
+them. When cloning instead, use `git clone --recurse-submodules`.  
 
-## Build/Release notes
-
-es40 is free software; see the License section below.
-
-For building and installation instructions please see below.
-
-For release sources, download `es40-<version>-source.zip` or
-`es40-<version>-source.tar.gz` from the release assets. These packages include the
-pinned third-party submodules; GitHub's automatic "Source code" downloads omit
-them. When cloning instead, use `git clone --recurse-submodules`.
-
-Windows 11 with VS2026 and X64 builds only is the main development environment.
+Windows 11 with VS2026 and X64 builds only is the main development environment.  
 
 Npcap provides bridged networking; the Rust SLIRP backend provides userspace NAT.
-macOS VMnet support exists as well as TAP networking support for non-windows hosts.
-Use "NN" builds if you do not need networking.
+macOS VMnet support exists as well as TAP networking support for non-windows hosts.  
+Use "NN" builds if you do not need networking.  
 
 On Windows, `gui = win32` keeps the traditional emulator window. Add
 `workstation = enable;` inside that GUI block to open ES40 Workstation on startup,

@@ -25,6 +25,7 @@
 #include "ConfigDocument.h"
 #include "Configurator.h"
 #include <algorithm>
+#include <cstring>
 #include <fcntl.h>
 #include <random>
 #include <set>
@@ -54,6 +55,11 @@ struct ConfigDocumentEntry
 };
 struct ConfigDocumentPatch { size_t begin, end; std::string text; };
 
+static size_t content_start(const std::string& text)
+{
+    return text.compare(0, 3, "\xef\xbb\xbf") == 0 ? 3 : 0;
+}
+
 static bool bare(const std::string& value)
 {
     return !value.empty() && std::all_of(value.begin(), value.end(), [](unsigned char c)
@@ -71,6 +77,25 @@ static std::string encode_value(const std::string& value)
         if (c == '"') result += c;
     }
     return result + "\"";
+}
+// Only new settings need a quoting decision. Existing values keep their original style.
+static bool plain_setting(const char *value)
+{
+    if (!strcasecmp(value, "true") || !strcasecmp(value, "false") ||
+        !strcasecmp(value, "yes") || !strcasecmp(value, "no")) return true;
+
+    // get_num_value accepts decimal numbers and compound sizes such as 2G512M.
+    if (!*value) return false;
+    while (*value)
+    {
+        const size_t digits = std::strspn(value, "0123456789");
+        if (!digits) return false;
+        value += digits;
+        if (!*value) break;
+        if (!std::strchr("KkMmGgTt", *value)) return false;
+        ++value;
+    }
+    return true;
 }
 static std::string replacement(const ConfigDocumentToken& old, const std::string& value, const std::string& source)
 {
@@ -176,10 +201,7 @@ class ConfigDocumentParser
         }
     }
 public:
-    explicit ConfigDocumentParser(const std::string& text) : source(text)
-    {
-        if (source.compare(0, 3, "\xef\xbb\xbf") == 0) pos = 3;
-    }
+    explicit ConfigDocumentParser(const std::string& text) : source(text), pos(content_start(text)) {}
     ConfigDocumentEntry parse()
     {
         ConfigDocumentEntry root; root.block = true; root.close = root.end = source.size();
@@ -287,10 +309,15 @@ struct ConfigDocument::Impl
         newline = pos == std::string::npos ? "\n" :
             (text[pos] == '\r' ? (text.compare(pos, 2, "\r\n") == 0 ? "\r\n" : "\r") : "\n");
     }
+    size_t line_start(size_t position) const
+    {
+        if (!position) return 0;
+        const size_t previous = text.find_last_of("\r\n", position - 1);
+        return previous == std::string::npos ? content_start(text) : previous + 1;
+    }
     std::string indent(size_t position) const
     {
-        size_t start = text.find_last_of("\r\n", position ? position - 1 : 0);
-        start = start == std::string::npos ? 0 : start + 1;
+        const size_t start = line_start(position);
         size_t end = start; while (end < position && (text[end] == ' ' || text[end] == '\t')) ++end;
         return text.substr(start, end - start);
     }
@@ -303,21 +330,39 @@ struct ConfigDocument::Impl
         }
         return &entry == &root ? "" : indent(entry.name.begin) + "  ";
     }
+    std::string setting(CConfigurator *node, int index, const std::string& padding) const
+    {
+        const char *value = node->editor_value(index);
+        return padding + node->editor_value_name(index) + " = " +
+            (plain_setting(value) ? value : encode_value(value)) + ";" + newline;
+    }
     std::string serialize(CConfigurator *node, const std::string& padding) const
     {
         std::string value = node->get_myValue();
         std::string result = padding + node->get_myName() + " = " + (bare(value) ? value : encode_value(value)) + newline + padding + "{" + newline;
         for (int i = 0; i < node->editor_value_count(); ++i)
-            result += padding + "  " + node->editor_value_name(i) + " = " + encode_value(node->editor_value(i)) + ";" + newline;
+            result += setting(node, i, padding + "  ");
         for (int i = 0; i < node->editor_child_count(); ++i) result += serialize(node->editor_child(i), padding + "  ");
         return result + padding + "}" + newline;
+    }
+    ConfigDocumentPatch removal(const ConfigDocumentEntry& entry) const
+    {
+        // Keep comments and neighboring entries on shared lines, including their spacing.
+        const size_t line = line_start(entry.name.begin);
+        const size_t next = text.find_first_not_of(" \t", entry.end);
+        if (text.find_first_not_of(" \t", line) != entry.name.begin ||
+            (next != std::string::npos && text[next] != '\r' && text[next] != '\n'))
+            return {entry.name.begin, entry.end, ""};
+
+        // Consume exactly one line ending, leaving any intentional blank lines intact.
+        if (next == std::string::npos) return {line, text.size(), ""};
+        return {line, next + (text.compare(next, 2, "\r\n") == 0 ? 2 : 1), ""};
     }
     void insert(const ConfigDocumentEntry& entry, const std::string& content, std::vector<ConfigDocumentPatch>& patches) const
     {
         if (content.empty()) return;
         size_t position = entry.close;
-        size_t line = text.find_last_of("\r\n", position ? position - 1 : 0);
-        line = line == std::string::npos ? 0 : line + 1;
+        const size_t line = line_start(position);
         bool own_line = std::all_of(text.begin() + line, text.begin() + position, [](char c) { return c == ' ' || c == '\t'; });
         if (&entry != &root && own_line) position = line;
         std::string added = content;
@@ -343,7 +388,7 @@ struct ConfigDocument::Impl
                 int match = -1;
                 for (int i = 0; i < node->editor_value_count(); ++i)
                     if (!values.count(i) && child.name.value == node->editor_value_name(i)) { match = i; break; }
-                if (match < 0) patches.push_back({child.name.begin, child.end, ""});
+                if (match < 0) patches.push_back(removal(child));
                 else
                 {
                     values.insert(match);
@@ -359,14 +404,14 @@ struct ConfigDocument::Impl
                 if (match < 0)
                     for (int i = 0; i < node->editor_child_count(); ++i)
                         if (!children.count(i) && !original_children.count(node->editor_child(i)) && child.name.value == node->editor_child(i)->get_myName()) { match = i; break; }
-                if (match < 0) patches.push_back({child.name.begin, child.end, ""});
+                if (match < 0) patches.push_back(removal(child));
                 else { children.insert(match); render(child, node->editor_child(match), patches); }
             }
         }
         std::string added;
         const auto padding = child_indent(entry);
         for (int i = 0; i < node->editor_value_count(); ++i)
-            if (!values.count(i)) added += padding + node->editor_value_name(i) + " = " + encode_value(node->editor_value(i)) + ";" + newline;
+            if (!values.count(i)) added += setting(node, i, padding);
         std::vector<int> order;
         for (int i = 0; i < node->editor_child_count(); ++i) order.push_back(i);
         if (&entry == &root)

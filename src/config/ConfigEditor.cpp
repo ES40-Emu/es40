@@ -581,25 +581,40 @@ void validation_disk_autocreate_format(EditorField *field)
 
 static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t values, bool is_floppy)
 {
-    int idx = fentry_index(entry, num_entries, "Type");
-    char *disk_type = values[idx];
-
-    const bool floppy_file = is_floppy && !strcasecmp(disk_type, "file");
+    const char *disk_type = values[fentry_index(entry, num_entries, "Type")];
+    const bool file = !strcasecmp(disk_type, "file");
+    const bool floppy_file = is_floppy && file;
     const char *floppy_media = is_floppy ? values[fentry_index(entry, num_entries, "Media")] : "";
     // Only the explicit empty-drive choice leaves a floppy without media.
-    const bool removable_file = !strcasecmp(disk_type, "file") &&
+    const bool removable_file = file &&
         (is_floppy ? !strcmp(floppy_media, "Empty drive") :
          !strcmp(values[fentry_index(entry, num_entries, "Harddisk or CD-ROM")], "cd-rom"));
-    idx = fentry_index(entry, num_entries, "File / Device name");
-    if ((!strcasecmp(disk_type, "file") || !strcasecmp(disk_type, "device")) &&
-        !strcmp(values[idx], "") && !removable_file)
+    const char *path = values[fentry_index(entry, num_entries, "File / Device name")];
+    if ((file || !strcasecmp(disk_type, "device")) && !path[0] && !removable_file)
     {
         string msg = string("No ") + disk_type + " name has been specified.";
         show_text("Error", msg.c_str());
         return false;
     }
 
-    idx = fentry_index(entry, num_entries, "Autocreate size");
+    const bool file_disk = file && !is_floppy && !removable_file;
+    if (!is_floppy)
+    {
+        const int overlay = fentry_index(entry, num_entries, "QCOW2 overlay file");
+        // Converting a disk drops its old overlay. Reject a newly supplied incompatible path.
+        if (values[overlay][0] && !file_disk && changed_fields[overlay])
+        {
+            show_text("Error", "A QCOW2 overlay requires a file-backed hard disk.");
+            return false;
+        }
+        if (file_disk && !strcmp(values[overlay], path))
+        {
+            show_text("Error", "The QCOW2 overlay and base image must be different files.");
+            return false;
+        }
+    }
+
+    const int idx = fentry_index(entry, num_entries, "Autocreate size");
     if (floppy_file && !strcmp(floppy_media, "Create a new image") && !values[idx][0])
     {
         show_text("Error", "Choose a capacity for the new floppy image.");
@@ -614,8 +629,7 @@ static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t
     const char *format = values[fentry_index(entry, num_entries, "Image format (auto, raw, qcow2)")];
     const char *create_format = values[fentry_index(entry, num_entries, "Autocreate format (raw, qcow2)")];
     const bool non_raw = (strcmp(format, "auto") && strcmp(format, "raw")) || strcmp(create_format, "raw");
-    if (non_raw && (is_floppy || strcasecmp(disk_type, "file") ||
-        !strcmp(values[fentry_index(entry, num_entries, "Harddisk or CD-ROM")], "cd-rom")))
+    if (non_raw && !file_disk)
     {
         show_text("Error", "Non-raw image formats require a file-backed hard disk.");
         return false;
@@ -713,9 +727,16 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
          NULL},
         {"Serial number", "", "serial_number",
          "Would you like to set a serial number?",
-         NULL}};
+         NULL},
+        {"QCOW2 overlay file", "", "overlay_file",
+         "Optional for file-backed hard disks. Leave blank to use the image directly.\n"
+         "Guest writes go to the overlay and leave the raw or QCOW2 base unchanged.\n"
+         "A missing overlay is created at the base image's size on first use.\n"
+         "An existing overlay must already refer to this base image.",
+         validation_file}};
+    // Floppies use the first field (media), IDE and SCSI drives the last (overlay).
     FormEntry_t *entry = all_entries + (is_floppy ? 0 : 1);
-    int num_entries = ARRAY_SIZE(all_entries) - (is_floppy ? 0 : 1);
+    const int num_entries = ARRAY_SIZE(all_entries) - 1;
     CConfigurator *c;
     FormValues_t values, preset;
     int idx;
@@ -764,8 +785,7 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
             if (!strcmp(entry[i].label, "File / Device name"))
             {
                 if (!strcasecmp(disk_type, "file") || !strcasecmp(disk_type, "device"))
-                    preset[i] = c->get_text_value(disk_type,
-                        !strcasecmp(disk_type, "file") && (is_floppy || c->get_bool_value("cdrom")) ? "" : "?");
+                    preset[i] = c->get_text_value(disk_type, !strcasecmp(disk_type, "file") ? "" : "?");
                 else
                     preset[i] = (char *)entry[i].preset;
                 continue;
@@ -822,16 +842,12 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
             values[idx] = strdup(STR_YES);
         }
 
-        // Preserve a manually configured overlay without exposing it in the form.
-        const std::string overlay_file = c ? c->get_text_value("overlay_file", "") : "";
         const bool type_changed = c && strcasecmp(c->get_myValue(), disk_type);
         c = edit_node(parent, c, disk_name, disk_type);
         if (type_changed)
             for (const char *key : {"file", "device", "size", "autocreate_size", "format", "autocreate_format"})
                 c->remove_value((char *)key);
-        if (strcasecmp(disk_type, "file") || is_cdrom || is_floppy) c->remove_value((char *)"overlay_file");
-        if (!overlay_file.empty() && !strcasecmp(disk_type, "file") && !is_cdrom && !is_floppy)
-            c->set_value(strdup("overlay_file"), strdup(overlay_file.c_str()));
+        if (is_floppy) c->remove_value((char *)"overlay_file");
 
         for (int i = 0; i < num_entries; ++i)
         {
@@ -846,6 +862,14 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
 
             if (entry[i].name != NULL)
             {
+                if (!strcmp(entry[i].name, "overlay_file"))
+                {
+                    if (is_cdrom || strcasecmp(disk_type, "file") || (changed_fields[i] && !values[i][0]))
+                        c->remove_value((char *)entry[i].name);
+                    else if (values[i][0])
+                        set_form_value(c, i, entry[i].name, values[i], type_changed);
+                    continue;
+                }
                 if ((!strcmp(entry[i].name, "format") ||
                      !strcmp(entry[i].name, "autocreate_format")) &&
                     strcasecmp(disk_type, "file"))
@@ -920,6 +944,7 @@ static string disk_menu_summary(CConfigurator *disk, bool floppy, size_t limit =
         string kind = floppy ? "Floppy" : cdrom ? "CD-ROM" : "Hard disk";
         if (!file) kind += " (host device)";
         if (!cdrom && disk->get_bool_value("read_only")) kind += " [RO]";
+        if (file && !floppy && !cdrom && *disk->get_text_value("overlay_file", "")) kind += " [overlay]";
         const string path = disk->get_text_value(file ? "file" : "device", "");
         if (path.empty())
             summary = kind + (file && (floppy || cdrom) ? " - no media" :
@@ -964,6 +989,8 @@ static int show_disk_menu(const char *title, CConfigurator *controller,
             help += string("\nImage format: ") + disk->get_text_value("format", "auto");
             if (*disk->get_text_value("autocreate_size", ""))
                 help += string("\nCreate format: ") + disk->get_text_value("autocreate_format", "raw");
+            const char *overlay = disk->get_text_value("overlay_file", "");
+            if (*overlay) help += string("\nQCOW2 overlay: ") + overlay;
         }
         descriptions.push_back(help);
     }

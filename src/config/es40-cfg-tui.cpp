@@ -182,7 +182,7 @@ WINDOW *create_window(
 
     if (nLines > scrh)
         nLines = scrh - 2;
-    if (nCols > scrw)
+    if (nCols + 2 > scrw)
         nCols = scrw - 2;
 
     if (begin_y == -1 && begin_x == -1)
@@ -221,15 +221,13 @@ void tui_text(const char *title, const char *text)
     char *linebuffer = strdup(text);
     char *p, *q;
 
-    if (strchr(linebuffer, '\n') == NULL)
-        set_min_width(&nCols, linebuffer);
-    else
-        for (p = linebuffer; (q = strchr(p, '\n')) != NULL; p = q + 1)
-        {
-            ++nLines;
-            *q = '\0';
-            set_min_width(&nCols, p);
-        }
+    for (p = linebuffer; (q = strchr(p, '\n')) != NULL; p = q + 1)
+    {
+        ++nLines;
+        *q = '\0';
+        set_min_width(&nCols, p);
+    }
+    set_min_width(&nCols, p);
 
     WINDOW *my_win = create_window(nLines, nCols, -1, -1, title, helptext);
     PANEL *my_panel = new_panel(my_win);
@@ -426,10 +424,18 @@ int tui_menu(
 bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& fields)
 {
     const int count = (int)fields.size();
-    int nLines = count * 2;
-    int nCols = scrw - 20;
+    // Keep long forms usable on a 24-line terminal by putting labels beside the fields.
+    const bool compact = count * 2 + 2 > scrh;
+    const int nLines = compact ? count : count * 2;
+    const int nCols = scrw - (compact ? 4 : 20);
+    int field_x = 1;
+    if (compact)
+        for (int i = 0; i < count; ++i)
+            set_min_width(&field_x, entry[i].label);
     if (nLines + 2 > scrh)
         FAILURE_1(Runtime, "Screen is too small for form, need %d lines", nLines + 2);
+    if (field_x >= nCols)
+        FAILURE_1(Runtime, "Screen is too narrow for form, need %d columns", scrw - nCols + field_x + 1);
     WINDOW *win = create_window(nLines, nCols + 1, -1, -1, title,
                                "F1: help, F2: apply, F3: cancel");
     PANEL *panel = new_panel(win);
@@ -439,10 +445,11 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     for (int i = 0; i < count; ++i)
     {
         auto& rule = fields[i];
-        FIELD *f = native[i] = new_field(1, nCols - 1, 2 * i + 1, 1, 0, 0);
-        set_field_buffer(f, 0, rule.value.c_str());
+        FIELD *f = native[i] = new_field(1, nCols - field_x, compact ? i : 2 * i + 1, field_x, 0, 0);
+        // Allow scrolling before loading a path wider than the visible field.
         field_opts_off(f, O_AUTOSKIP | O_STATIC);
-        set_max_field(f, 256);
+        set_max_field(f, (std::max)(256, (int)rule.value.size()));
+        set_field_buffer(f, 0, rule.value.c_str());
         set_field_pad(f, ' ');
         switch (rule.type)
         {
@@ -474,7 +481,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     set_form_sub(form, sub);
     post_form(form);
     for (int i = 0; i < count; ++i)
-        mvwprintw(win, 2 * i + 1, 1, "%s", entry[i].label);
+        mvwprintw(win, (compact ? i : 2 * i) + 1, 1, "%s", entry[i].label);
     form_driver(form, REQ_FIRST_FIELD);
     form_driver(form, REQ_END_FIELD);
     auto cycle_editable_choice = [&](int idx, int direction)

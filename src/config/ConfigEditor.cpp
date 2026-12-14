@@ -1569,17 +1569,155 @@ void edit_tsunami(const char *title)
     free(preset);
 }
 
-/**
- * EV68 CPU configuration
- **/
-
-void validation_ev68cb_cpuspeed(EditorField *field)
+static void validation_cpu_speed(EditorField *field)
 {
     // Preceeding and trailing optional blanks added for trimming the field,
     // see form_field_validation(3X) manpage
     // (..)? to allow leaving field empty
     editor_number(field, EditorField::Type::Integer, 2, 10, 1250);
 }
+
+static void validation_pelican_pairs(EditorField *field)
+{
+    // Populate up to four SIMM pairs, largest first (EK-PELCN-OG, p. 2-34).
+    const char *choices[] = {
+        "16", "16,16", "16,16,16", "16,16,16,16",
+        "64", "64,16", "64,16,16", "64,16,16,16",
+        "64,64", "64,64,16", "64,64,16,16",
+        "64,64,64", "64,64,64,16", "64,64,64,64", nullptr};
+    editor_choices(field, choices);
+    if (!sys0->get_text_value("memory.pairs"))
+    {
+        const char *layouts[] = {"16", "16,16", "64", "64,64", "64,64,64,64"};
+        const auto bits = sys0->get_num_value("memory.bits", false, 25);
+        if (bits >= 24 && bits <= 28) field->value = layouts[bits - 24];
+    }
+    else
+        field->value = regex_replace(field->value, regex("[[:space:]]+"), "");
+}
+
+static void validation_pelican_w2(EditorField *field)
+{
+    const char *choices[] = {"graphics", "serial", "srom", nullptr};
+    editor_choices(field, choices);
+}
+
+static void edit_pelican(const char *title)
+{
+    enum { direct, srom, flash0, flash1, flash2, flash3, toy, pairs, w2 };
+    FormEntry_t entry[] = {
+        {"Direct SRM boot?", STR_NO, "boot.direct_srm",
+         "Bypass the M300 SROM for V7.0 I21F/S889 only.\n"
+         "Selecting yes removes rom.srom.", validation_yes_no},
+        {"CPU SROM", "", "rom.srom", "Raw 8 KiB M300 SROM dump for cold boot.", validation_file},
+        {"I/O flash 0", "", "rom.flash0", "Raw 256 KiB PELI_IO image (I21F for direct SRM).", validation_file},
+        {"Flash 1", "", "rom.flash1", "Optional 256 KiB flash image. Fit at most three chips.", validation_file},
+        {"System flash 2", "", "rom.flash2", "Raw 256 KiB PELI_SYS image (S889 for direct SRM).", validation_file},
+        {"Flash 3", "", "rom.flash3", "Optional 256 KiB flash image. Fit at most three chips.", validation_file},
+        {"RTC battery", "pelican-toy.rom", "rom.toy",
+         "DS1287A clock and NVRAM image. Leave blank to disable persistence.", validation_output_file},
+        {"SIMM pairs (MiB)", "", "memory.pairs",
+         "Capacity of each fitted pair, largest first. For example, 64,16 gives 80 MiB.", validation_pelican_pairs},
+        {"W2 console", "graphics", "jumper.w2",
+         "Select graphics, SCC0 channel B (serial), or the SROM mini-console (input not emulated).",
+         validation_pelican_w2}};
+
+    auto check = [](FormEntry_t fields[], int, FormValues_t values) {
+        const bool bypass = !strcmp(values[direct], STR_YES);
+        if (!bypass && !*values[srom])
+        {
+            show_text("Error", "Cold boot requires the M300 CPU SROM.");
+            return false;
+        }
+        if (bypass && *values[srom] && (!changed_fields[direct] || changed_fields[srom]))
+        {
+            show_text("Error", "Disable direct SRM boot to use the CPU SROM.");
+            return false;
+        }
+        if (bypass && (!*values[flash0] || !*values[flash2]))
+        {
+            show_text("Error", "Direct SRM boot requires I/O flash 0 and system flash 2.");
+            return false;
+        }
+        if (*values[flash0] && *values[flash1] && *values[flash2] && *values[flash3])
+        {
+            show_text("Error", "The DEC 3000-300 accepts at most three flash devices.");
+            return false;
+        }
+        // Allow unrelated edits while the machine's firmware files are offline.
+        for (int index = srom; index <= flash3; ++index)
+        {
+            const bool boot_flash = bypass && (index == flash0 || index == flash2);
+            if (!*values[index] || (bypass && index == srom)) continue;
+            if (!changed_fields[index] && !(boot_flash && changed_fields[direct])) continue;
+            ifstream image(configuration_directory / values[index], ios::binary | ios::ate);
+            if (!image || image.tellg() != (index == srom ? 8 : 256) * 1024)
+            {
+                string error = string(fields[index].label) + " requires a readable raw " +
+                    (index == srom ? "8 KiB" : "256 KiB") + " image.";
+                show_text("Error", error.c_str());
+                return false;
+            }
+            if (boot_flash)
+            {
+                // Check the V7 module and ROM object edit for EV4 pass 3 (EK-D3SYS-PM, §13.3).
+                u8 header[0x40];
+                const char *expected = index == flash0 ? "V7.0    DEC     PELI_IO " : "V7.0    DEC     PELI_SYS";
+                if (!image.seekg(0).read(reinterpret_cast<char *>(header), sizeof(header)) ||
+                    memcmp(header + 8, expected, 24) || get_le32(header + 0x3c) != (index == flash0 ? 0x21fU : 0x889U))
+                {
+                    show_text("Error", "Direct SRM boot requires V7.0 PELI_IO I21F and PELI_SYS S889.");
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    char *preset[ARRAY_SIZE(entry)];
+    for (int index = 0; index < ARRAY_SIZE(entry); ++index)
+        preset[index] = sys0->get_text_value(entry[index].name);
+    FormValues_t values = show_form(title, entry, preset, ARRAY_SIZE(entry), check);
+    if (!values) return;
+
+    if (changed_fields[pairs]) sys0->remove_value((char *)"memory.bits");
+    const bool bypass = !strcmp(values[direct], STR_YES);
+    for (int index = 0; index < ARRAY_SIZE(entry); ++index)
+    {
+        if ((index == srom && bypass) ||
+            (index >= flash0 && index <= flash3 && changed_fields[index] && !*values[index]))
+            sys0->remove_value((char *)entry[index].name);
+        else
+            set_form_value(sys0, index, entry[index].name, values[index]);
+        free(values[index]);
+    }
+    free(values);
+}
+
+static void edit_pelican_cpu(const char *title)
+{
+    const auto cpus = sys0->find_children_myValue("ev4");
+    if (cpus.size() != 1)
+    {
+        show_text("Error", "Pelican requires exactly one EV4 CPU.");
+        return;
+    }
+    CConfigurator *cpu = cpus.front();
+    string speed = to_string(cpu->get_num_value("speed", true, 150000000) / 1000000);
+    FormEntry_t entry[] = {
+        {"EV4 speed (MHz)", speed.c_str(), "speed",
+         "DEC 3000-300 CPU frequency in MHz. The M300 defaults to 150 MHz.", validation_cpu_speed}};
+    FormValues_t values = show_form(title, entry, nullptr, ARRAY_SIZE(entry), nullptr);
+    if (!values) return;
+    speed = to_string(atoi(values[0])) + "M";
+    set_form_value(cpu, 0, "speed", speed.c_str());
+    free(values[0]);
+    free(values);
+}
+
+/**
+ * EV68 CPU configuration
+ **/
 
 void validation_ev68cb_max_ticks(EditorField *field)
 {
@@ -1609,7 +1747,7 @@ void edit_ev68cb(const char *title)
         entry.push_back({strdup(speed.c_str()), "500", "speed",
                          "The CPU speed reported to the guest platform (in MHz, ranging from 10 to 1250).\n"
                          "This does not affect the speed of the emulation.",
-                         validation_ev68cb_cpuspeed});
+                         validation_cpu_speed});
 #ifndef ES40_JIT
         const string nohle = cpu + ".palcode.vms.nohle?";
         entry.push_back({strdup(nohle.c_str()), STR_NO, "palcode.vms.nohle",
@@ -3212,8 +3350,9 @@ bool main_menu(void)
 {
     // Editor documents populate sys0 without initializing the emulated hardware.
     const bool tsunami = !strcasecmp(sys0->get_myValue(), "tsunami");
+    const bool pelican = !strcasecmp(sys0->get_myValue(), "pelican");
     string gui_help = "Select 'null' for headless graphics without a window.";
-    if (!tsunami)
+    if (!tsunami && !pelican)
         gui_help = string("Only GUI settings can be edited for sys0 = ") + sys0->get_myValue() + ".\n" + gui_help;
 
     vector<MenuEntry_t> entry = {{"Edit GUI settings", gui_help.c_str(), edit_gui}};
@@ -3232,6 +3371,12 @@ bool main_menu(void)
              "Remove system components from the configuration.\n"
              "You can not remove the entries for sys0 or cpu0.",
              remove_component}});
+    }
+    else if (pelican)
+    {
+        entry.insert(entry.end(), {
+            {"Edit System settings", "Configure DEC 3000-300 firmware, SIMM pairs and W2 console.", edit_pelican},
+            {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu}});
     }
     entry.insert(entry.end(), {
         {NULL, NULL, NULL},

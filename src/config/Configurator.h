@@ -118,6 +118,7 @@ typedef enum
   c_ali_ide,
   c_ali_usb,
   c_ali_pmu,
+  c_vga,
   c_s3,
   c_gloria,
   c_cirrus,

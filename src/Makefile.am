@@ -313,6 +313,8 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        AlphaSim.cpp \
        graphics/Cirrus.cpp \
        graphics/Cirrus.h \
+       graphics/GenericVGA.cpp \
+       graphics/GenericVGA.h \
        config/Configurator.cpp \
        network/Am7990.cpp \
        network/DE422.cpp \

@@ -1819,6 +1819,27 @@ void show_pcislots(const char *title)
     show_text(title, lines.c_str());
 }
 
+bool check_pci_vga_generic(FormEntry_t entry[], int num_entries, FormValues_t values)
+{
+    return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
+}
+
+void edit_pci_vga_generic(const char *title, CConfigurator *c)
+{
+    FormEntry_t entry[] = {
+        {"PCI slot", NULL, NULL,
+         "Which PCI slot should the generic VGA card be on?\n"
+         "Use bus 0 for a firmware graphics console.",
+         validation_pcislot},
+        {"rom file", "vgabios.bin", "rom",
+         "Path to the standard VGABIOS image, such as\n"
+         "VGABIOS-lgpl-latest.bin. The debug image also logs BIOS calls.",
+         validation_file}
+    };
+
+    edit_pcicard(title, c, "vga", entry, ARRAY_SIZE(entry), check_pci_vga_generic);
+}
+
 bool check_pci_vga_s3(FormEntry_t entry[], int num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
@@ -2391,6 +2412,7 @@ struct PciCardEditor
 
 static const PciCardEditor pci_card_editors[] = {
     {"s3", "S3 Trio64 VGA", "S3 Trio64 graphics card.", edit_pci_vga_s3},
+    {"vga", "Generic PCI VGA", "Standard VGA with firmware from the VGABIOS project.", edit_pci_vga_generic},
     {"gloria", "ELSA GLoria Synergy VGA", "ELSA GLoria Synergy (Permedia 2) graphics card.", edit_pci_vga_gloria},
     {"radeon", "ATI Radeon 7500 VGA", "ATI Radeon 7500 (RV200) graphics card.", edit_pci_vga_radeon},
     {"powerstorm", "Digital PowerStorm 300/350 VGA", "Digital PowerStorm 300/350 (REALimage 2100) graphics card.", edit_pci_vga_powerstorm},
@@ -3075,6 +3097,8 @@ bool main_menu(void)
             // Find any VGA card
             CConfigurator *vgacard;
             vgacard = sys0->find_child_myValue("s3");
+            if (vgacard == nullptr)
+                vgacard = sys0->find_child_myValue("vga");
             if (vgacard == nullptr)
                 vgacard = sys0->find_child_myValue("gloria");
             if (vgacard == nullptr)

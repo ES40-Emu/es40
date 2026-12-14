@@ -493,6 +493,7 @@ list(APPEND ES40_SOURCES
     src/CPU/EV68/Ev68LLSC.h
     src/AlphaSim.cpp
     src/graphics/Cirrus.cpp
+    src/graphics/GenericVGA.cpp
     src/config/Configurator.cpp
     src/network/Am7990.cpp
     src/network/DE422.cpp

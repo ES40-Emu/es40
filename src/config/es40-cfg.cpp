@@ -1206,6 +1206,7 @@ int main(int argc, char* argv[])
 		vga_q.setExplanation("Functionality of the different cards is pretty much the same; some OS'es seem to have a preference, though.");
 		vga_q.setDefault("S3");
 		vga_q.addAnswer("none", "", "No graphics card");
+		vga_q.addAnswer("VGA", "vga", "Generic PCI VGA (VGABIOS)");
 		vga_q.addAnswer("Cirrus", "cirrus", "Cirrus Logic / Acumos VGA");
 		vga_q.addAnswer("S3", "s3", "S3 Trio 64");
 		vga_q.addAnswer("Gloria", "gloria", "ELSA GLoria Synergy (Permedia 2)");
@@ -1229,6 +1230,12 @@ int main(int argc, char* argv[])
 #else
 		rom_q.setDefault("rom/CHANGE_ME_TO_CORRECT_VGA_BIOS_FOR_SELECTED_CARD_NOT_VGABIOS-0.6a.bin");
 #endif
+
+		if (vga_q.getAnswer() == "vga")
+		{
+			rom_q.setExplanation("Use the standard VGABIOS image, such as VGABIOS-lgpl-latest.bin.");
+			rom_q.setDefault("vgabios.bin");
+		}
 
 		os << "  " << pci_q.ask() << " = " << vga_q.getAnswer() << "\n";
 		os << "  {\n";

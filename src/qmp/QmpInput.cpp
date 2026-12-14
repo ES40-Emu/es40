@@ -51,7 +51,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <initializer_list>
+#include <optional>
 
 namespace {
 using Json = picojson::value;
@@ -269,6 +271,7 @@ struct QmpClient {
     CKeyboard& keyboard;
     const size_t source;
     bool negotiated = false;
+    std::optional<std::chrono::steady_clock::time_point> quit_deadline;
     std::string pending, frame, nesting, output;
     char quote = 0;
     bool escape = false;
@@ -422,6 +425,16 @@ struct QmpClient {
                 reply("\"return\":{}", id);
             } else if (!negotiated || command == "qmp_capabilities") {
                 error("CommandNotFound", "Command is not available in this negotiation state", id);
+            } else if (command == "system_reset") {
+                fields(args, {});
+                system.RequestSystemReset();
+                reply("\"return\":{}", id);
+            } else if (command == "quit") {
+                fields(args, {});
+                reply("\"return\":{}", id);
+                // Drain the acknowledgement before teardown, but don't let a
+                // client that stops reading hold the emulator open forever.
+                quit_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
             } else if (command == "input-send-event") {
                 reply("\"return\":" + input(args), id);
             } else if (command == "__es40-input-send-event") {
@@ -444,7 +457,7 @@ struct QmpClient {
                 reply(R"("return":[{"name":"ES40 PS/2 mouse","index":0,"current":true,"absolute":false}])", id);
             } else if (command == "query-commands") {
                 fields(args, {});
-                reply(R"("return":[{"name":"qmp_capabilities"},{"name":"query-version"},{"name":"query-status"},{"name":"query-commands"},{"name":"query-mice"},{"name":"input-send-event"},{"name":"__es40-input-send-event"},{"name":"__es40-query-input"}])", id);
+                reply(R"("return":[{"name":"qmp_capabilities"},{"name":"query-version"},{"name":"query-status"},{"name":"query-commands"},{"name":"query-mice"},{"name":"system_reset"},{"name":"quit"},{"name":"input-send-event"},{"name":"__es40-input-send-event"},{"name":"__es40-query-input"}])", id);
             } else error("CommandNotFound", "Command is not supported", id);
         } catch (const QmpError& e) {
             error(e.type, e.text, id);
@@ -503,12 +516,17 @@ struct QmpClient {
         const int n = (int)send(client, output.data(), (int)std::min<size_t>(output.size(), 16384), flags);
         if (n > 0) output.erase(0, (size_t)n);
         else if (n == 0 || !would_block()) disconnect();
+        // A disconnect also empties output. An accepted quit still takes effect.
+        if (quit_deadline && (output.empty() || std::chrono::steady_clock::now() >= *quit_deadline)) {
+            quit_deadline.reset();
+            system.RequestShutdown();
+        }
     }
 
     void poll()
     {
         flush();
-        if (client == no_socket) return;
+        if (client == no_socket || quit_deadline || system.IsShutdownRequested()) return;
         if (pending.size() < 4096 && output.size() < output_limit / 2) {
             char buffer[4096];
             const int n = (int)recv(client, buffer, sizeof buffer, 0);
@@ -517,7 +535,7 @@ struct QmpClient {
         }
         size_t consumed = 0;
         unsigned messages = 0;
-        while (consumed < pending.size() && messages < 32
+        while (!quit_deadline && consumed < pending.size() && messages < 32
             && client != no_socket && output.size() < output_limit / 2) {
             const char c = pending[consumed++];
             if (consume(c)) ++messages;

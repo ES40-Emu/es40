@@ -99,6 +99,44 @@ static filesystem::path manager_choose_file(HWND owner, const wchar_t* title, co
     return {};
 }
 
+struct manager_graphics
+{
+    const wchar_t* device;
+    const wchar_t* name;
+    const wchar_t* rom_prompt;
+};
+
+static const manager_graphics* manager_choose_graphics(HWND owner)
+{
+    static constexpr manager_graphics s3 = { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS" };
+    static constexpr manager_graphics vga = { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA" };
+    const TASKDIALOG_BUTTON buttons[] = {
+        { IDYES, L"S3 Trio64\nUse an S3 Trio64 video BIOS." },
+        { IDNO, L"Generic PCI VGA\nUse the open-source VGABIOS for standard VGA modes." }
+    };
+    TASKDIALOGCONFIG dialog = { sizeof(dialog) };
+    dialog.hwndParent = owner;
+    dialog.pszWindowTitle = L"New machine";
+    dialog.pszMainInstruction = L"Choose a graphics card";
+    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    dialog.cButtons = _countof(buttons);
+    dialog.pButtons = buttons;
+    dialog.nDefaultButton = IDYES;
+
+    // Builds without a Common Controls 6 manifest may lack task dialogs.
+    const auto show = reinterpret_cast<decltype(&TaskDialogIndirect)>(
+        GetProcAddress(GetModuleHandleW(L"comctl32.dll"), "TaskDialogIndirect"));
+    int choice = IDCANCEL;
+    if (!show || FAILED(show(&dialog, &choice, nullptr, nullptr)))
+        choice = MessageBoxW(owner, L"Use S3 Trio64 graphics?\n\n"
+            L"Choose Yes for S3 Trio64 or No for Generic PCI VGA with VGABIOS.",
+            dialog.pszWindowTitle, MB_YESNOCANCEL | MB_ICONQUESTION);
+    if (choice == IDYES) return &s3;
+    if (choice == IDNO) return &vga;
+    return nullptr;
+}
+
 static string manager_config_bytes(const wstring& text)
 {
     if (text.empty()) return {};
@@ -729,7 +767,9 @@ class win32_manager_window
         manager_require_new_paths(configuration);
         const auto firmware = manager_choose_file(window, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
         if (firmware.empty() || closing || !IsWindow(window)) return;
-        const auto video_rom = manager_choose_file(window, L"Choose the S3 VGA BIOS", manager_rom_filter);
+        const auto* graphics = manager_choose_graphics(window);
+        if (!graphics || closing || !IsWindow(window)) return;
+        const auto video_rom = manager_choose_file(window, graphics->rom_prompt, manager_rom_filter);
         if (video_rom.empty() || closing || !IsWindow(window)) return;
         if (!filesystem::is_regular_file(firmware) || !filesystem::is_regular_file(video_rom))
             throw runtime_error("A selected firmware image is no longer available.");
@@ -747,14 +787,15 @@ class win32_manager_window
             L";\r\n  rom.toy = " + quote(base + L"-toy.rom") +
             L";\r\n  cpu0 = ev68cb { speed = 500M; }\r\n"
             L"  pci0.7 = ali { vga_console = true; }\r\n  pci0.19 = ali_usb {}\r\n  pci0.17 = ali_pmu {}\r\n"
-            L"  pci0.2 = s3 { rom = " + quote(video_rom.wstring()) + L"; }\r\n"
+            L"  pci0.2 = " + graphics->device + L" { rom = " + quote(video_rom.wstring()) + L"; }\r\n"
             L"  pci0.15 = ali_ide\r\n  {\r\n    disk0.0 = file { file = " + quote(base + L".img") +
             L"; autocreate_size = 2G; }\r\n    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
         manager_write_configuration(configuration, manager_config_bytes(text), true);
         if (!add_created_configuration(configuration, L"New machine")) return;
-        MessageBoxW(window, L"Machine created: one CPU, 512 MB RAM, S3 graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n"
-            L"The disk is created on first start. Use Settings to change the hardware.",
-            L"New machine", MB_OK | MB_ICONINFORMATION);
+        const wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
+            L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n"
+            L"The disk is created on first start. Use Settings to change the hardware.";
+        MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }
 
     void copy_configuration()

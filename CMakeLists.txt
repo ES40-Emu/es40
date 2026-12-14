@@ -367,7 +367,7 @@ if (WIN32)
     set_target_properties(es40_cfg_win32 PROPERTIES OUTPUT_NAME "es40-cfg-win32")
     target_compile_definitions(es40_cfg_win32 PRIVATE WINVER=0x0601 _WIN32_WINNT=0x0601)
     target_link_libraries(es40_cfg_win32 PRIVATE es40_config_editor
-        user32 gdi32 comctl32 shell32)
+        user32 gdi32 comctl32 comdlg32 shell32)
     if (MSVC AND ES40_HAVE_PCAP)
         target_link_libraries(es40_cfg_win32 PRIVATE delayimp)
         target_link_options(es40_cfg_win32 PRIVATE "/DELAYLOAD:wpcap.dll")
@@ -389,6 +389,9 @@ endif()
 if (ES40_ENABLE_CFG_SDL AND NOT ES40_DISABLE_SDL)
     add_executable(es40_cfg_sdl src/config/es40-cfg-sdl.cpp)
     target_link_libraries(es40_cfg_sdl PRIVATE es40_config_editor SDL3::SDL3)
+    if (WIN32)
+        target_link_libraries(es40_cfg_sdl PRIVATE comdlg32)
+    endif()
 endif()
 
 ############################### ES40 ###############################

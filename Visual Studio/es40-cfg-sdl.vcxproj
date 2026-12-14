@@ -171,7 +171,7 @@
       <AdditionalLibraryDirectories>$(Es40SDLRoot)\VisualC\x64\$(Es40SDLConfig);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SDL3.lib;winmm.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SDL3.lib;comdlg32.lib;winmm.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <!-- Feature defines track the emulator configuration the editor ships beside. -->
@@ -238,6 +238,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\config\ConfigEditor.h" />
+    <ClInclude Include="..\src\config\Win32FileDialog.h" />
     <ClInclude Include="..\src\config\ConfigDocument.h" />
     <ClInclude Include="..\src\config\Configurator.h" />
     <ClInclude Include="..\src\config\ISASlot.h" />

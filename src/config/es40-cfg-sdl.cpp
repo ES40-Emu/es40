@@ -30,12 +30,18 @@
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
+#ifdef _WIN32
+#include "Win32FileDialog.h"
+#else
+#include <atomic>
+#include <exception>
+#endif
 
 static constexpr int WIDTH = 1100, HEIGHT = 760;
 static constexpr int TOP = 88, BOTTOM = 560, ROW = 36, FORM_ROW = 64;
 static constexpr SDL_Color BACKGROUND{18, 24, 35, 255}, PANEL{28, 37, 52, 255};
 static constexpr SDL_Color INK{228, 234, 244, 255}, MUTED{157, 174, 195, 255};
-static constexpr SDL_Color ACCENT{67, 123, 186, 255}, INPUT{12, 19, 30, 255};
+static constexpr SDL_Color ACCENT{67, 123, 186, 255}, FIELD_BACKGROUND{12, 19, 30, 255};
 
 static size_t previous_char(const std::string& value, size_t pos)
 {
@@ -70,6 +76,32 @@ static std::vector<std::string> wrap_text(const std::string& body, size_t width)
     } while (start <= body.size());
     return lines;
 }
+
+#ifndef _WIN32
+struct EditorFileResult
+{
+    std::atomic<bool> ready{false};
+    std::string path, error;
+    std::exception_ptr failure;
+};
+
+// SDL may invoke this on a worker thread. Only the form loop touches the draft.
+static void SDLCALL editor_file_callback(void *data, const char *const *files, int)
+{
+    auto& result = *static_cast<EditorFileResult *>(data);
+    try
+    {
+        if (!files)
+        {
+            result.error = SDL_GetError();
+            if (result.error.empty()) result.error = "Unable to open the file chooser.";
+        }
+        else if (*files && **files) result.path = *files;
+    }
+    catch (...) { result.failure = std::current_exception(); }
+    result.ready.store(true, std::memory_order_release);
+}
+#endif
 
 class ES40SdlConfigEditorUI final : public EditorUI
 {
@@ -134,6 +166,43 @@ class ES40SdlConfigEditorUI final : public EditorUI
             throw EditorClosed{};
         SDL_ConvertEventToRenderCoordinates(renderer, &event);
         return event;
+    }
+    std::filesystem::path choose_file(const char *title, const std::filesystem::path& initial, bool allow_new)
+    {
+#ifdef _WIN32
+        const auto properties = SDL_GetWindowProperties(window);
+        auto owner = static_cast<HWND>(SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+        const std::wstring caption = L"Choose " + std::wstring(title, title + std::strlen(title));
+        return win32_choose_editor_file(owner, caption, initial, allow_new);
+#else
+        EditorFileResult result;
+        const std::string caption = std::string("Choose ") + title;
+        const auto props = SDL_CreateProperties();
+        require(props != 0);
+        const bool configured = SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window) &&
+            SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_LOCATION_STRING, initial.c_str()) &&
+            SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, caption.c_str()) &&
+            SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_ACCEPT_STRING, "Select");
+        if (configured)
+            SDL_ShowFileDialogWithProperties(allow_new ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE,
+                                             editor_file_callback, &result, props);
+        SDL_DestroyProperties(props);
+        require(configured);
+
+        // Keep pumping events for the native dialog, even when closing the editor.
+        bool closing = false;
+        while (!result.ready.load(std::memory_order_acquire))
+        {
+            SDL_Event event;
+            if (SDL_WaitEventTimeout(&event, 25) &&
+                (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED))
+                closing = true;
+        }
+        if (closing) throw EditorClosed{};
+        if (result.failure) std::rethrow_exception(result.failure);
+        if (!result.error.empty()) throw std::runtime_error(result.error);
+        return result.path;
+#endif
     }
     static void visible(int current, int& first, int count, int rows)
     {
@@ -272,6 +341,7 @@ public:
     {
         int current = 0, first = 0;
         const int count = int(fields.size()), rows = (BOTTOM - TOP) / FORM_ROW;
+        constexpr int browse_width = 120, browse_x = WIDTH - 26 - browse_width;
         size_t cursor = fields[0].value.size();
         bool selected = true;
         struct TextInputScope
@@ -281,6 +351,31 @@ public:
         } input_scope{window};
         require(SDL_StartTextInput(window));
         auto focus = [&](int idx) { current = idx; cursor = fields[current].value.size(); selected = true; };
+        auto browse = [&](int i)
+        {
+            auto& field = fields[i];
+            if (field.file == EditorField::File::None) return;
+            SDL_StopTextInput(window);
+            try
+            {
+                const bool allow_new = editor_file_can_create(field.file, entry, fields.size(),
+                    [&](size_t index) { return fields[index].value; });
+                const auto path = choose_file(entry[i].label, editor_file_location(field.value), allow_new);
+                if (!path.empty())
+                {
+                    const auto value = editor_file_selection(path, field.file);
+                    const auto draft = value.string();
+                    if (std::filesystem::path(draft) != value)
+                        throw std::runtime_error("This path cannot be represented in the configuration.");
+                    if (draft.find_first_of("\r\n") != std::string::npos)
+                        throw std::runtime_error("Configuration paths cannot contain line breaks.");
+                    field.value = draft;
+                    focus(i);
+                }
+            }
+            catch (const std::exception& error) { text("Choose file", error.what()); }
+            require(SDL_StartTextInput(window));
+        };
         auto cycle = [&](int direction)
         {
             auto& field = fields[current];
@@ -295,33 +390,45 @@ public:
         {
             auto& field = fields[current];
             if (!field.is_editable()) return;
+            const size_t limit = field.file == EditorField::File::None ? 256 : 32767;
+            if ((selected ? 0 : field.value.size()) + value.size() > limit ||
+                value.find_first_of("\r\n\t") != std::string::npos) return;
             if (selected) { field.value.clear(); cursor = 0; selected = false; }
-            // Match the terminal frontend's 256-byte field limit without splitting UTF-8.
-            if (field.value.size() + value.size() <= 256 && value.find_first_of("\r\n\t") == std::string::npos)
-            { field.value.insert(cursor, value); cursor += value.size(); }
+            field.value.insert(cursor, value); cursor += value.size();
         };
         for (;;)
         {
             visible(current, first, count, rows);
-            frame(title, "Up / Down: field    Tab / Left / Right: choice    F1: help");
+            frame(title, fields[current].file != EditorField::File::None ?
+                "Up / Down: field    F4: Browse    F1: help" :
+                "Up / Down: field    Tab / Left / Right: choice    F1: help");
             label(940, 38, std::to_string(current + 1) + " / " + std::to_string(count), MUTED, 13);
             for (int i = first; i < count && i < first + rows; ++i)
             {
                 float y = TOP + float(i - first) * FORM_ROW;
                 label(26, y, entry[i].label, i == current ? INK : MUTED);
-                rectangle(26, y + 24, WIDTH - 52, 30, i == current ? ACCENT : INPUT);
                 const auto& field = fields[i];
+                const bool file = field.file != EditorField::File::None;
+                const int right = file ? browse_x - 8 : WIDTH - 26;
+                rectangle(26, y + 24, float(right - 26), 30, i == current ? ACCENT : FIELD_BACKGROUND);
+                if (file)
+                {
+                    rectangle(browse_x, y + 24, browse_width, 30, i == current ? ACCENT : PANEL);
+                    label(browse_x + 15, y + 29, "Browse...");
+                }
+                const int columns = (right - 50) / 10 - (field.is_choice() ? 4 : 0) -
+                                    (i == current && selected && field.is_editable() ? 11 : 0);
                 size_t offset = 0;
                 if (i == current)
-                    while (cursor - offset > 96) offset = next_char(field.value, offset);
-                label(38, y + 29, field.value.substr(offset), INK, 98);
+                    while (cursor - offset > size_t(columns - 1)) offset = next_char(field.value, offset);
+                label(38, y + 29, field.value.substr(offset), INK, columns);
                 if (field.is_choice()) label(WIDTH - 58, y + 29, "<>");
                 if (field.is_editable() && i == current)
                 {
                     int column = 0;
                     for (size_t pos = offset; pos < cursor; pos = next_char(field.value, pos)) ++column;
                     rectangle(38 + float(column) * 10, y + 49, 10, 2, INK);
-                    if (selected) label(WIDTH - 188, y + 29, "[replace]", MUTED, 9);
+                    if (selected) label(float(right - (field.is_choice() ? 142 : 102)), y + 29, "[replace]", MUTED, 9);
                 }
             }
             description(entry[current].description);
@@ -342,7 +449,11 @@ public:
                 if (idx < count)
                 {
                     focus(idx);
-                    if (fields[idx].is_choice() && (!fields[idx].is_editable() || event.button.x >= WIDTH - 76))
+                    const float y = TOP + float(idx - first) * FORM_ROW;
+                    if (fields[idx].file != EditorField::File::None && event.button.x >= browse_x &&
+                        event.button.y >= y + 24 && event.button.y < y + 54)
+                        browse(idx);
+                    else if (fields[idx].is_choice() && (!fields[idx].is_editable() || event.button.x >= WIDTH - 76))
                         cycle(1);
                 }
             }
@@ -373,6 +484,7 @@ public:
             {
             case SDLK_F1: text(entry[current].label, entry[current].description); break;
             case SDLK_F2: return true;
+            case SDLK_F4: if (!event.key.repeat) browse(current); break;
             case SDLK_F3: case SDLK_ESCAPE: return false;
             case SDLK_UP: focus((current + count - 1) % count); break;
             case SDLK_DOWN: case SDLK_RETURN: case SDLK_KP_ENTER: focus((current + 1) % count); break;

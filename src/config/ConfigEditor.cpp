@@ -82,6 +82,7 @@ const int MAX_PCI_SLOT[MAX_PCI_BUS] = {4, 6};
 static EditorUI *editor_ui;
 static std::unique_ptr<ConfigDocument> configuration_document;
 static std::optional<ConfigFileSnapshot> input_snapshot, output_snapshot;
+static std::filesystem::path configuration_directory;
 static std::vector<bool> changed_fields;
 static std::set<CConfigurator *> existing_form_nodes;
 
@@ -472,7 +473,42 @@ void validation_optional_datetime(EditorField *field)
 
 void validation_file(EditorField *field)
 {
-    /* NYI */
+    field->file = EditorField::File::Input;
+}
+
+static void validation_output_file(EditorField *field)
+{
+    field->file = EditorField::File::Output;
+}
+
+static void validation_program_file(EditorField *field)
+{
+    field->file = EditorField::File::Program;
+}
+
+std::filesystem::path editor_file_location(const std::filesystem::path& draft)
+{
+    namespace fs = std::filesystem;
+    const auto path = configuration_directory / draft;
+    std::error_code error;
+    if (fs::is_directory(path, error)) return path / "";
+    if (!draft.empty() && fs::is_directory(path.parent_path(), error)) return path;
+    return configuration_directory / "";
+}
+
+std::filesystem::path editor_file_selection(const std::filesystem::path& path, EditorField::File file)
+{
+    namespace fs = std::filesystem;
+    if (path.empty()) return {};
+    const auto absolute = fs::absolute(path);
+    // The manager runs each machine in its configuration directory. Standalone
+    // launches can use another working directory, and programs use the host search path.
+    if (file != EditorField::File::Program && fs::current_path() == configuration_directory)
+    {
+        const auto relative = absolute.lexically_relative(configuration_directory);
+        if (!relative.empty() && *relative.begin() != "..") return relative;
+    }
+    return absolute;
 }
 
 void validation_mac(EditorField *field)
@@ -530,8 +566,7 @@ void validation_disk_type(EditorField *field)
 
 void validation_disk_file(EditorField *field)
 {
-    // Can be a filename, device name, or empty for ramdisks and file-backed removable media.
-    /* NYI */
+    field->file = EditorField::File::Disk;
 }
 
 void validation_disk_hd_cd(EditorField *field)
@@ -577,6 +612,24 @@ void validation_disk_autocreate_format(EditorField *field)
 {
     const char *choices[] = {"raw", "qcow2", NULL};
     editor_choices(field, choices);
+}
+
+bool editor_file_can_create(EditorField::File file, const FormEntry_t entries[], size_t count,
+                            const std::function<std::string(size_t)>& value)
+{
+    if (file != EditorField::File::Disk) return file == EditorField::File::Output;
+
+    // Use the current form values, including changes that have not been applied yet.
+    bool create = false;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto rule = entries[i].validation_callback;
+        if (rule == validation_disk_type && strcasecmp(value(i).c_str(), "file")) return false;
+        if (rule == validation_disk_hd_cd && !strcasecmp(value(i).c_str(), "cd-rom")) return false;
+        if (rule == validation_floppy_media) create = value(i) == "Create a new image";
+        if (rule == validation_disk_autocreate_size) create = !value(i).empty();
+    }
+    return create;
 }
 
 static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t values, bool is_floppy)
@@ -733,7 +786,7 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
          "Guest writes go to the overlay and leave the raw or QCOW2 base unchanged.\n"
          "A missing overlay is created at the base image's size on first use.\n"
          "An existing overlay must already refer to this base image.",
-         validation_file}};
+         validation_output_file}};
     // Floppies use the first field (media), IDE and SCSI drives the last (overlay).
     FormEntry_t *entry = all_entries + (is_floppy ? 0 : 1);
     const int num_entries = ARRAY_SIZE(all_entries) - 1;
@@ -1396,7 +1449,7 @@ void edit_tsunami(const char *title)
 #endif
          "rom.flash",
          "Location of the Flash ROM image",
-         validation_file},
+         validation_output_file},
         {"rom.dpr file",
 #if defined(_WIN32)
          "rom\\dpr.rom",
@@ -1407,7 +1460,7 @@ void edit_tsunami(const char *title)
 #endif
          "rom.dpr",
          "Location of the DPR EEPROM image.",
-         validation_file},
+         validation_output_file},
         {"rom.toy file",
 #if defined(_WIN32)
          "rom\\toy.rom",
@@ -1421,7 +1474,7 @@ void edit_tsunami(const char *title)
          "Preserves SRM CMOS settings (such as heap_expand)\n"
          "across emulator restarts, like the battery-backed\n"
          "CMOS on real hardware.",
-         validation_file},
+         validation_output_file},
         {"memory size", "256M", NULL, // "memory.bits"
          "Amount of RAM memory.\n"
          "Your system should have enough free memory\n"
@@ -1671,7 +1724,7 @@ void edit_ali(const char *title)
          "Where would you like printer output to go?\n"
          "Output from the printer port will be saved to this file.\n"
          "Leave blank if not wanted.",
-         validation_file},
+         validation_output_file},
         {"M7101 PMU enabled?", STR_YES, NULL,
          "Enable the M7101 power-management / ACPI device at PCI 0:17?",
          validation_yes_no},
@@ -2353,7 +2406,7 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
          "Where should the LSI card flash image be stored?\n"
          "Use a different 512 KiB backing file for each emulated controller.\n"
          "An existing image always takes precedence over seed files.",
-         validation_file},
+         validation_output_file},
         {"initial LSI BIOS and IOC firmware images?", STR_NO, NULL,
          "These files seed the card only when no persistent flash imagehas been loaded.\n"
          "They are not reapplied on later starts, so changes made by firmware or\n"
@@ -2752,7 +2805,7 @@ void edit_serial(const char *title)
             "No double quotes are allowed in the path.\n"
             "Set to an empty value to establish the connection manually.\n"
             "In that case, the arguments parameter is ignored.",
-            validation_file};
+            validation_program_file};
 
         const string arguments_value = "telnet://localhost:" + port_value;
         entry[num_attr * i + 6] = {
@@ -3279,6 +3332,8 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
     int result = 0;
     try
     {
+        configuration_directory = !strcmp(out_filename, "-") ? filesystem::current_path() :
+            filesystem::absolute(out_filename).lexically_normal().parent_path();
         initialized = true;
         ui.initialize();
         ui.banner();

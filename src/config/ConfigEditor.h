@@ -23,6 +23,8 @@
 
 #pragma once
 
+#include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,7 +32,9 @@
 struct EditorField
 {
     enum class Type { Text, Choice, Integer, Number, Pattern, EditableChoice };
+    enum class File { None, Input, Output, Disk, Program };
     Type type = Type::Text;
+    File file = File::None;
     std::string value;
     std::vector<std::string> choices;
     std::string pattern;
@@ -76,6 +80,12 @@ public:
     // true applies the fields; false cancels. Field values survive validation retries.
     virtual bool form(const char *title, FormEntry_t[], std::vector<EditorField>&) = 0;
 };
+
+// Browsing only proposes a value. Applying the form still performs the usual checks.
+std::filesystem::path editor_file_location(const std::filesystem::path& draft);
+std::filesystem::path editor_file_selection(const std::filesystem::path& path, EditorField::File file);
+bool editor_file_can_create(EditorField::File file, const FormEntry_t entries[], size_t count,
+                            const std::function<std::string(size_t)>& value);
 
 EditorField prepare_editor_field(const FormEntry_t&, const char *preset);
 bool validate_editor_field(EditorField&);

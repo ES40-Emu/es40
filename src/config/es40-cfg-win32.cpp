@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 #include "ConfigEditor.h"
+#include "Win32FileDialog.h"
 
 #if defined(_MSC_VER)
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -51,7 +52,7 @@
 constexpr wchar_t editor_window_class[] = L"ES40.ConfigEditor.Win32";
 constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 // Stable control IDs also permit testing the real frontend with Win32 messages.
-constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_field = 2000;
+constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_field = 2000, id_browse = 4000;
 constexpr int pending_action = INT_MIN, help_action = 10;
 
 static std::wstring wide(const std::string& text)
@@ -202,7 +203,13 @@ class Win32EditorUI final : public EditorUI
             const std::wstring draft = edit ? window_text(edit) : L"";
             DWORD start = 0, end = 0;
             if (edit) SendMessageW(edit, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
-            MoveWindow(active->inputs[i], px(12), top + px(26), std::max(1, (int)bounds.right - px(28)), choice ? px(280) : px(28), TRUE);
+            int width = (int)bounds.right - px(28);
+            if (HWND browse = GetDlgItem(viewport, id_browse + (int)i))
+            {
+                width -= px(108);
+                MoveWindow(browse, px(20) + width, top + px(26), px(100), px(28), TRUE);
+            }
+            MoveWindow(active->inputs[i], px(12), top + px(26), std::max(1, width), choice ? px(280) : px(28), TRUE);
             // Resizing a combo can replace typed text with a case-insensitive match.
             if (edit && window_text(edit) != draft)
             {
@@ -317,6 +324,8 @@ class Win32EditorUI final : public EditorUI
                     SendMessageW(input, CB_SETMINVISIBLE, 12, 0);
                 }
                 else SendMessageW(input, EM_SETLIMITTEXT, 32767, 0);
+                if (field.file != EditorField::File::None)
+                    add_control(viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + (int)i);
             }
         }
         description = add_control(window, L"EDIT", current.type == kind::text ? control_text(current.body.c_str()) : L"",
@@ -349,6 +358,29 @@ class Win32EditorUI final : public EditorUI
                 active->drafts[i] = window_text(combo_edit(active->inputs[i]));
     }
 
+    void browse_file(int index)
+    {
+        try
+        {
+            const auto file = (*active->fields)[index].file;
+            const bool allow_new = editor_file_can_create(file, active->form_entries, active->drafts.size(),
+                [&](size_t i) { return narrow(active->drafts[i]); });
+            const auto initial = editor_file_location(active->drafts[index]);
+            const auto title = L"Choose " + wide(active->form_entries[index].label);
+            const auto path = win32_choose_editor_file(window, title, initial, allow_new);
+            if (closed || path.empty()) return;
+            const auto value = editor_file_selection(path, file);
+            narrow(value.native()); // Reject lossy conversions before replacing the draft.
+            SetWindowTextW(active->inputs[index], value.c_str());
+            SendMessageW(active->inputs[index], EM_SETSEL, 0, -1);
+        }
+        catch (const std::exception& error)
+        {
+            MessageBoxW(window, wide(error.what()).c_str(), L"Choose file", MB_OK | MB_ICONWARNING);
+        }
+        if (!closed) SetFocus(active->inputs[index]);
+    }
+
     void apply_form()
     {
         if (!active || !active->fields) return;
@@ -377,7 +409,14 @@ class Win32EditorUI final : public EditorUI
         switch (message)
         {
         case WM_CLOSE: closed = true; return 0;
-        case WM_SIZE: if (hwnd == window) layout(); else if (hwnd == viewport) form_layout(); return 0;
+        case WM_SIZE:
+            if (hwnd == window)
+            {
+                layout();
+                if (!building && viewport && IsChild(viewport, GetFocus())) reveal_field(active->current);
+            }
+            else if (hwnd == viewport) form_layout();
+            return 0;
         case WM_GETMINMAXINFO:
             if (hwnd == window) reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = { px(780), px(600) };
             return 0;
@@ -385,6 +424,13 @@ class Win32EditorUI final : public EditorUI
         {
             if (!active || building) return 0;
             const int id = LOWORD(wparam), notification = HIWORD(wparam);
+            if (active->type == kind::form && id >= id_browse && id < id_browse + (int)active->inputs.size())
+            {
+                const int index = id - id_browse;
+                if (notification == BN_SETFOCUS) reveal_field(index);
+                if (notification == BN_CLICKED) browse_file(index);
+                return 0;
+            }
             if (id >= id_field && active->type == kind::form && id < id_field + (int)active->drafts.size())
             {
                 const int index = id - id_field;
@@ -479,6 +525,10 @@ class Win32EditorUI final : public EditorUI
                     if (message.wParam == VK_F1 && current.type != kind::text) { current.action = help_action; continue; }
                     if (message.wParam == VK_F2) { SendMessageW(window, WM_COMMAND, current.type == kind::menu ? IDCANCEL : IDOK, 0); continue; }
                     if (message.wParam == VK_F3) { closed = true; continue; }
+                    if (message.wParam == VK_F4 && current.type == kind::form &&
+                        GetFocus() == current.inputs[current.current] &&
+                        (*current.fields)[current.current].file != EditorField::File::None)
+                    { browse_file(current.current); continue; }
                     if (message.wParam == VK_ESCAPE && !dropdown)
                     { current.action = current.type == kind::menu && current.main_menu ? MENU_SEL_QUIT : MENU_SEL_EXIT; continue; }
                     if (message.wParam == VK_RETURN && !dropdown && GetFocus() == list)

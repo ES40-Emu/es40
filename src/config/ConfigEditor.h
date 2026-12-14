@@ -60,6 +60,7 @@ struct FormEntry_t
     const char *name;
     const char *description;
     ValidationFuncPtr validation_callback;
+    const std::vector<std::string> *choices = nullptr;
 };
 using FormValues_t = char **;
 using FormCheckFuncPtr = bool (*)(FormEntry_t[], int, FormValues_t);

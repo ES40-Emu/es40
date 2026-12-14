@@ -119,6 +119,11 @@ EditorField prepare_editor_field(const FormEntry_t& entry, const char *preset)
 {
     EditorField field;
     field.value = preset ? preset : (entry.preset ? entry.preset : "");
+    if (entry.choices)
+    {
+        field.type = EditorField::Type::Choice;
+        field.choices = *entry.choices;
+    }
     if (entry.validation_callback) entry.validation_callback(&field);
     if (field.type == EditorField::Type::Choice && field.choices == vector<string>{STR_NO, STR_YES})
     {
@@ -584,7 +589,7 @@ void validation_disk_autocreate_size(EditorField *field)
     // Preceeding and trailing optional blanks added for trimming the field,
     // see form_field_validation(3X) manpage
     // (..)? to allow leaving field empty
-    editor_pattern(field, "^ *([0-9]+[KkMmGg])? *$");
+    editor_pattern(field, "^ *([0-9]+[KkMmGg]?)? *$");
 }
 
 static void validation_floppy_media(EditorField *field)
@@ -702,24 +707,38 @@ static bool check_add_floppy_disks(FormEntry_t entry[], int num_entries, FormVal
     return check_disk_values(entry, num_entries, values, true);
 }
 
-static CConfigurator *disk_in_slot(CConfigurator *controller, const char *name)
+struct DiskMenuSlot
 {
-    if (controller)
-        for (int i = 0; i < controller->editor_child_count(); ++i)
-        {
-            CConfigurator *child = controller->editor_child(i);
-            if (!strcasecmp(child->get_myName(), name)) return child;
-        }
+    int bus, device;
+    string label;
+    string details = "";
+
+    string name() const { return "disk" + i2s(bus) + "." + i2s(device); }
+};
+
+static CConfigurator *disk_in_slot(CConfigurator *controller, const DiskMenuSlot& slot)
+{
+    if (!controller) return nullptr;
+    for (int i = 0; i < controller->editor_child_count(); ++i)
+    {
+        CConfigurator *child = controller->editor_child(i);
+        const char *name = child->get_myName();
+        // The emulator interprets the bus and device as numbers, including leading zeroes.
+        int bus, device;
+        char extra;
+        if (!strncasecmp(name, "disk", 4) && sscanf(name + 4, "%d.%d%c", &bus, &device, &extra) == 2 &&
+            bus == slot.bus && device == slot.device)
+            return child;
+    }
     return nullptr;
 }
 
-/**
- * Add disk 'disk_name' to the controller 'parent' of the configuration.
- **/
-void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
+static void edit_disk(const char *title, CConfigurator *parent, const vector<DiskMenuSlot>& slots, int sel)
 {
+    const DiskMenuSlot& current = slots[sel];
+    CConfigurator *c = disk_in_slot(parent, current);
     const bool is_floppy = !strcasecmp(parent->get_myName(), "fdc0");
-    FormEntry_t all_entries[] = {
+    vector<FormEntry_t> entries = {
         {"Media", "Empty drive", NULL,
          "Empty drive: keep the drive attached with no disk inserted.\n"
          "Use an existing image: use the named file without creating it.\n"
@@ -760,9 +779,9 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
          "For type 'file': Do you want the program to create it? And in what size?\n"
          "Leave blank to not autocreate the file.\n"
          "For type 'ramdisk': Required to be non-empty.\n"
-         "For type 'device': Ignored."
+         "For type 'device': Ignored.\n"
          "The file/ramdisk will be created the first time the emulator runs.\n"
-         "Format: number followed by K (kilo), M (mega), or G (giga)",
+         "Format: bytes, or a number followed by K (KiB), M (MiB), or G (GiB).",
          is_floppy ? validation_floppy_capacity : validation_disk_autocreate_size},
         {"Read-only?", STR_NO, "read_only",
          "Should the disk be set to read-only?\n"
@@ -789,14 +808,25 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
          "An existing overlay must already refer to this base image.",
          validation_output_file}};
     // Floppies use the first field (media), IDE and SCSI drives the last (overlay).
-    FormEntry_t *entry = all_entries + (is_floppy ? 0 : 1);
-    const int num_entries = ARRAY_SIZE(all_entries) - 1;
-    CConfigurator *c;
+    if (is_floppy) entries.pop_back();
+    else entries.erase(entries.begin());
+
+    vector<string> positions;
+    if (c)
+        for (const auto& slot : slots)
+            if (&slot == &current || !disk_in_slot(parent, slot))
+                positions.push_back(slot.label);
+    if (positions.size() > 1)
+        entries.insert(entries.begin(), {"Position", current.label.c_str(), NULL,
+            "Move this drive to a free position on the same controller.\n"
+            "The drive settings and image files are kept.", NULL, &positions});
+
+    FormEntry_t *entry = entries.data();
+    const int num_entries = static_cast<int>(entries.size());
+    const int position = positions.size() > 1 ? fentry_index(entry, num_entries, "Position") : -1;
     FormValues_t values, preset;
     int idx;
     char *disk_type;
-
-    c = disk_in_slot(parent, disk_name);
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
@@ -805,7 +835,7 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
 
     for (int i = 0; i < num_entries; ++i)
     {
-        if (i == idx)
+        if (i == idx || i == position)
             continue;
 
         if (is_floppy && !strcmp(entry[i].label, "Media"))
@@ -847,7 +877,7 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
             if (!strcmp(entry[i].label, "Autocreate size"))
             {
                 if (!strcasecmp(disk_type, "ramdisk"))
-                    preset[i] = c->get_text_value("size", "?");
+                    preset[i] = c->get_text_value("size", "512M");
                 else if (!strcasecmp(disk_type, "file"))
                     preset[i] = c->get_text_value("autocreate_size", "");
                 else
@@ -861,13 +891,27 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
         preset[i] = (char *)entry[i].preset;
     }
 
-    values = show_form(title, entry, preset, num_entries,
+    const string subtitle = string(title) + ": " + current.label;
+    values = show_form(subtitle.c_str(), entry, preset, num_entries,
                        is_floppy ? check_add_floppy_disks : check_add_disks);
 
-    if (values != NULL)
+    free(preset);
+    if (!values) return;
+
+    // Rename the existing block in place. A move alone must leave all settings intact.
+    string disk_name = c ? c->get_myName() : current.name();
+    bool move_only = false;
+    if (position >= 0 && changed_fields[position])
     {
-        idx = fentry_index(entry, num_entries, "Type");
-        disk_type = values[idx];
+        for (const auto& slot : slots)
+            if (slot.label == values[position]) disk_name = slot.name();
+        move_only = count(changed_fields.begin(), changed_fields.end(), true) == 1;
+    }
+    disk_type = values[fentry_index(entry, num_entries, "Type")];
+    const bool type_changed = c && strcasecmp(c->get_myValue(), disk_type);
+    c = edit_node(parent, c, disk_name, disk_type);
+    if (!move_only)
+    {
         bool is_ramdisk = !strcasecmp(disk_type, "ramdisk");
         const bool floppy_file = is_floppy && !strcasecmp(disk_type, "file");
         const int media_idx = is_floppy ? fentry_index(entry, num_entries, "Media") : -1;
@@ -896,8 +940,6 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
             values[idx] = strdup(STR_YES);
         }
 
-        const bool type_changed = c && strcasecmp(c->get_myValue(), disk_type);
-        c = edit_node(parent, c, disk_name, disk_type);
         if (type_changed)
             for (const char *key : {"file", "device", "size", "autocreate_size", "format", "autocreate_format"})
                 c->remove_value((char *)key);
@@ -957,21 +999,12 @@ void add_disks(const char *title, const char *disk_name, CConfigurator *parent)
                 }
             }
         }
-
-        // Clean up
-        for (int i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
     }
 
-    free(preset);
+    for (int i = 0; i < num_entries; ++i)
+        free(values[i]);
+    free(values);
 }
-
-struct DiskMenuSlot
-{
-    string name, label;
-    string details = "";
-};
 
 static string short_menu_text(string text, size_t limit)
 {
@@ -982,6 +1015,28 @@ static string short_menu_text(string text, size_t limit)
     // Do not cut a UTF-8 character in the middle.
     while (end && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
     return text.substr(0, end) + "...";
+}
+
+static bool confirm_removal(const string& target, bool has_children = false)
+{
+    const string title = "Remove " + short_menu_text(target, 42) +
+                         (has_children ? " and its devices?" : "?");
+    MenuEntry_t entry[] = {
+        {"Cancel", "Keep the current configuration.", NULL},
+        {"Remove", "Remove from the configuration when you save.\n"
+                   "Image and overlay files are kept.", NULL}};
+    return show_menu(title.c_str(), entry, ARRAY_SIZE(entry), MENU_2ND_LEVEL) == 1;
+}
+
+static bool remove_drives(CConfigurator *controller, const vector<DiskMenuSlot>& slots, const char *target)
+{
+    vector<CConfigurator *> drives;
+    for (const auto& slot : slots)
+        if (auto *disk = disk_in_slot(controller, slot)) drives.push_back(disk);
+    if (drives.empty()) return true;
+    if (!confirm_removal(target)) return false;
+    for (auto *disk : drives) controller->remove_child(disk->get_myName());
+    return true;
 }
 
 static string disk_menu_summary(CConfigurator *disk, bool floppy, size_t limit = 0)
@@ -1033,10 +1088,10 @@ static int show_disk_menu(const char *title, CConfigurator *controller,
     vector<string> labels, descriptions;
     for (const auto& slot : slots)
     {
-        CConfigurator *disk = disk_in_slot(controller, slot.name.c_str());
+        CConfigurator *disk = disk_in_slot(controller, slot);
         const string prefix = slot.label + ": ";
         labels.push_back(prefix + disk_menu_summary(disk, floppy, 68 - prefix.size()));
-        string help = slot.label + " (" + slot.name + ")\n" + disk_menu_summary(disk, floppy);
+        string help = slot.label + " (" + slot.name() + ")\n" + disk_menu_summary(disk, floppy);
         if (!slot.details.empty()) help += "\n" + slot.details;
         if (disk && !strcasecmp(disk->get_myValue(), "file"))
         {
@@ -1060,16 +1115,19 @@ static int show_disk_menu(const char *title, CConfigurator *controller,
  **/
 void add_scsi_disks(const char *title, const int max_scsi_id, CConfigurator *parent)
 {
-    vector<DiskMenuSlot> slots;
-    for (int i = 0; i < max_scsi_id; ++i)
-        slots.push_back({"disk0." + i2s(i), "Target " + i2s(i)});
     while (true)
     {
+        vector<DiskMenuSlot> slots;
+        for (int i = 0; i < max_scsi_id; ++i)
+        {
+            DiskMenuSlot slot{0, i, "Target " + i2s(i)};
+            // ID 7 belongs to the initiator. Allow an existing drive there to be moved off it.
+            if (i != 7 || disk_in_slot(parent, slot)) slots.push_back(slot);
+        }
         const int sel = show_disk_menu(title, parent, slots, false,
             "Done", "Finish configuring drives.", MENU_4TH_LEVEL);
         if (sel < 0 || sel >= static_cast<int>(slots.size())) break;
-        const string subtitle = string(title) + ": " + slots[sel].label;
-        add_disks(subtitle.c_str(), slots[sel].name.c_str(), parent);
+        edit_disk(title, parent, slots, sel);
     }
 }
 
@@ -1715,6 +1773,53 @@ static void edit_pelican_cpu(const char *title)
     free(values);
 }
 
+static void edit_pelican_scsi(const char *title)
+{
+    CConfigurator *controller = sys0->find_direct_child("scsi0");
+    const bool new_controller = !controller;
+    if ((controller && strcasecmp(controller->get_myValue(), "tcds")) ||
+        sys0->find_children_myValue("tcds").size() != (controller ? 1U : 0U))
+    {
+        show_text("Error", "Pelican accepts one onboard SCSI controller named scsi0 = tcds.");
+        return;
+    }
+
+    vector<DiskMenuSlot> slots;
+    for (int target = 0; target < 7; ++target)
+        slots.push_back({0, target, "DKA" + i2s(target * 100), "SCSI target " + i2s(target)});
+
+    while (true)
+    {
+        vector<DiskMenuSlot> attached;
+        for (const auto& slot : slots)
+            if (controller && controller->find_direct_child(slot.name().c_str()))
+                attached.push_back(slot);
+        if (controller && controller->editor_child_count() != static_cast<int>(attached.size()))
+        {
+            show_text("Error", "Use each Pelican target disk0.0 through disk0.6 only once. ID 7 is the host.");
+            return;
+        }
+
+        const int sel = show_disk_menu(title, controller, slots, false,
+            attached.empty() ? "Done" : "Remove a drive...",
+            attached.empty() ? "Finish configuring drives." : "Detach a SCSI drive. Image and overlay files are kept.",
+            MENU_2ND_LEVEL);
+        if (sel < 0) break;
+        if (sel == static_cast<int>(slots.size()))
+        {
+            if (attached.empty()) break;
+            const int drive = show_disk_menu("Remove a SCSI drive", controller, attached, false,
+                "Cancel", "Keep all drives.", MENU_3RD_LEVEL);
+            if (drive >= 0 && drive < static_cast<int>(attached.size()))
+                remove_drives(controller, {attached[drive]}, attached[drive].label.c_str());
+            continue;
+        }
+        if (!controller) controller = edit_node(sys0, nullptr, "scsi0", "tcds");
+        edit_disk(title, controller, slots, sel);
+    }
+    if (new_controller && controller && !controller->editor_child_count()) sys0->remove_child("scsi0");
+}
+
 /**
  * EV68 CPU configuration
  **/
@@ -1820,7 +1925,21 @@ void edit_ev68cb(const char *title)
     CConfigurator *original_cpus[MAX_CPUS];
     for (int i = 0; i < MAX_CPUS; ++i)
         original_cpus[i] = sys0->find_child(("cpu" + i2s(i)).c_str());
-    FormValues_t values = show_form(title, entry.data(), preset, num_entries, NULL);
+    // Confirm before applying any edits or renumbering the remaining CPUs.
+    auto check = [](FormEntry_t[], int count, FormValues_t values) {
+        string disabled;
+        for (int i = 1; i < MAX_CPUS; ++i)
+        {
+            const int enabled = i * (count / MAX_CPUS);
+            if (changed_fields[enabled] && !strcmp(values[enabled], STR_NO))
+            {
+                if (!disabled.empty()) disabled += ", ";
+                disabled += "cpu" + i2s(i);
+            }
+        }
+        return disabled.empty() || confirm_removal(disabled);
+    };
+    FormValues_t values = show_form(title, entry.data(), preset, num_entries, check);
 
     if (values != NULL)
     {
@@ -1933,7 +2052,17 @@ void edit_ali(const char *title)
     idx = fentry_index(entry, num_entries, "USB controller enabled?");
     preset[idx] = (char *)(c ? (sys0->find_child(PCI_SLOT_USB) ? STR_YES : STR_NO) : entry[idx].preset);
 
-    FormValues_t values = show_form(title, entry, preset, num_entries, NULL);
+    auto check = [](FormEntry_t fields[], int count, FormValues_t values) {
+        const bool pmu = !strcmp(values[fentry_index(fields, count, "M7101 PMU enabled?")], STR_NO) &&
+                         sys0->find_direct_child(PCI_SLOT_PMU);
+        const bool usb = !strcmp(values[fentry_index(fields, count, "USB controller enabled?")], STR_NO) &&
+                         sys0->find_direct_child(PCI_SLOT_USB);
+        if (pmu && usb) return confirm_removal("M7101 PMU and USB controller");
+        if (pmu) return confirm_removal("M7101 PMU");
+        if (usb) return confirm_removal("USB controller");
+        return true;
+    };
+    FormValues_t values = show_form(title, entry, preset, num_entries, check);
 
     if (values != NULL)
     {
@@ -3137,24 +3266,24 @@ void edit_serial(const char *title)
 void edit_floppy(const char *title)
 {
     const vector<DiskMenuSlot> slots = {
-        {"disk0.0", "Drive A", "SRM device: DVA0:"},
-        {"disk0.1", "Drive B", "SRM device: DVA1:"}};
+        {0, 0, "Drive A", "SRM device: DVA0:"},
+        {0, 1, "Drive B", "SRM device: DVA1:"}};
     while (true)
     {
-        CConfigurator *c = disk_in_slot(sys0, "fdc0");
+        CConfigurator *c = sys0->find_direct_child("fdc0");
         const int sel = show_disk_menu(title, c, slots, true, "Remove all floppy drives",
             "Remove all drives from the floppy controller. Image files are kept.\n"
+            "The emulator supplies an empty drive A if it is not configured.\n"
             "To keep a drive attached without media, configure it and choose Empty drive.", MENU_2ND_LEVEL);
         if (sel < 0) break;
         if (sel == static_cast<int>(slots.size()))
         {
-            if (c) c->remove_all_children();
-            break;
+            if (remove_drives(c, slots, "all floppy drives")) break;
+            continue;
         }
         const bool new_controller = !c;
         if (new_controller) c = new CConfigurator(sys0, (char *)"fdc0", (char *)"floppy");
-        const string subtitle = string(title) + ": " + slots[sel].label;
-        add_disks(subtitle.c_str(), slots[sel].name.c_str(), c);
+        edit_disk(title, c, slots, sel);
         if (new_controller && !c->editor_child_count()) sys0->remove_child("fdc0");
     }
 }
@@ -3208,23 +3337,22 @@ void edit_ide_settings(const char *title)
 void edit_ide_disks(const char *title)
 {
     const vector<DiskMenuSlot> slots = {
-        {"disk0.0", "Primary master"}, {"disk0.1", "Primary slave"},
-        {"disk1.0", "Secondary master"}, {"disk1.1", "Secondary slave"}};
+        {0, 0, "Primary master"}, {0, 1, "Primary slave"},
+        {1, 0, "Secondary master"}, {1, 1, "Secondary slave"}};
     while (true)
     {
-        CConfigurator *c = disk_in_slot(sys0, PCI_SLOT_IDE);
+        CConfigurator *c = sys0->find_direct_child(PCI_SLOT_IDE);
         const int sel = show_disk_menu(title, c, slots, false, "Remove all IDE drives",
             "Remove all drives from the IDE controller. Image files are kept.", MENU_3RD_LEVEL);
         if (sel < 0) break;
         if (sel == static_cast<int>(slots.size()))
         {
-            if (c) c->remove_all_children();
-            break;
+            if (remove_drives(c, slots, "all IDE drives")) break;
+            continue;
         }
         const bool new_controller = !c;
         if (new_controller) c = new CConfigurator(sys0, (char *)PCI_SLOT_IDE, (char *)"ali_ide");
-        const string subtitle = string(title) + ": " + slots[sel].label;
-        add_disks(subtitle.c_str(), slots[sel].name.c_str(), c);
+        edit_disk(title, c, slots, sel);
         if (new_controller && !c->editor_child_count()) sys0->remove_child(PCI_SLOT_IDE);
     }
 }
@@ -3286,7 +3414,16 @@ void remove_component(const char *title)
         sel = show_menu(title, choices.data(), choices.size(), MENU_2ND_LEVEL);
 
         if (sel >= 0 && configs[sel] != nullptr)
-            configs[sel]->get_myParent()->remove_child(configs[sel]->get_myName());
+        {
+            CConfigurator *component = configs[sel];
+            CConfigurator *parent = component->get_myParent();
+            string target;
+            if (parent != sys0 && parent != theConfig)
+                target = string(parent->get_myName()) + " / ";
+            target += string(component->get_myName()) + "=" + component->get_myValue();
+            if (confirm_removal(target, component->editor_child_count() != 0))
+                parent->remove_child(component->get_myName());
+        }
 
         for (int i = 0; i < choices.size(); ++i)
             free((char*)choices[i].text);
@@ -3376,7 +3513,8 @@ bool main_menu(void)
     {
         entry.insert(entry.end(), {
             {"Edit System settings", "Configure DEC 3000-300 firmware, SIMM pairs and W2 console.", edit_pelican},
-            {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu}});
+            {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu},
+            {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }
     entry.insert(entry.end(), {
         {NULL, NULL, NULL},

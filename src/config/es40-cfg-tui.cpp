@@ -278,14 +278,19 @@ int tui_menu(
     const char *helptext = MYKEY_HELP_STR ": help, " MYKEY_EXIT_STR ": exit";
     char dashes[80] = "";
 
-    int nLines = num_entries;
+    // Leave room for the border even with a full SCSI bus or a long component list.
+    const int nLines = (std::min)(num_entries, scrh - 2);
     int nCols = 0;
 
+    set_min_width(&nCols, title);
     set_min_width(&nCols, helptext);
     for (int i = 0; i < num_entries; ++i)
         set_min_width(&nCols, entry[i].text);
 
-    WINDOW *my_win = create_window(nLines, nCols, begin_x, begin_y, title, helptext);
+    nCols = (std::min)(nCols, scrw - 2);
+    begin_y = (std::min)(begin_y, scrh - nLines - 2);
+    begin_x = (std::min)(begin_x, scrw - nCols - 2);
+    WINDOW *my_win = create_window(nLines, nCols, begin_y, begin_x, title, helptext);
     PANEL *my_panel = new_panel(my_win);
     update_panels();
 
@@ -312,11 +317,8 @@ int tui_menu(
     set_menu_grey(my_menu, A_NORMAL); // No multi-select, but unselectable items
     set_menu_win(my_menu, my_win);
     set_menu_sub(my_menu, derwin(my_win, nLines, nCols, 1, 1));
-#if defined(_WIN32)
-    // NetBSD libmenu defaults to 16 rows and blank-fills rows past the items; with a shorter
-    // subwindow the failed wmove() makes those blanks overwrite the first items.
+    // Scroll longer lists and keep NetBSD libmenu from blank-filling past the subwindow.
     set_menu_format(my_menu, nLines, 1);
-#endif
     post_menu(my_menu);
     update_panels();
     doupdate();

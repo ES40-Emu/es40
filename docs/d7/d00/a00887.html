@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: Todo List</title>
+<title>ES40: network/DecStationRom.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -108,35 +108,156 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d7/d00/a00887.
 </div>
 </div>
 
-<div><div class="header">
-  <div class="headertitle"><div class="title">Todo List </div></div>
+<div class="header">
+  <div class="headertitle"><div class="title">DecStationRom.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><dl class="reflist">
-<dt>Class <a class="el" href="../../da/d00/a01160.html">CAliM1543C_usb</a>  </dt>
-<dd><a class="anchor" id="_todo000001"></a>This device is just a stub. Not functional yet. </dd>
-<dt>Global <a class="el" href="../../da/d00/a02280.html#a426e10f6af92fae37732288bf84a7259">CDisk::scsi_xfer_done_me</a>  (int bus)</dt>
-<dd><a class="anchor" id="_todo000004"></a>Handle disconnect/reconnect properly.  </dd>
-<dt>Global <a class="el" href="../../d6/d00/a01172.html#a31355be34d5e3c1dcd78240959c2a24a">CDMA::do_dma</a>  ()</dt>
-<dd><a class="anchor" id="_todo000002"></a>I'm not sure what would actually trigger this, so its mostly just a placeholder.  </dd>
-<dt>Global <a class="el" href="../../d5/d00/a02420.html#ab8fecc9683848600b067fc8176658e53">CSym53C810::write_b_scntl1</a>  (<a class="el" href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> value)</dt>
-<dd><a class="anchor" id="_todo000005"></a>: Implement real reset of the SCSI bus.  </dd>
-<dt>Global <a class="el" href="../../dd/d00/a02436.html#a11359df93d5f6aa6a69f5390ed8efc77">CSym53C895::write_b_scntl1</a>  (<a class="el" href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> value)</dt>
-<dd><a class="anchor" id="_todo000006"></a>: Implement real reset of the SCSI bus.  </dd>
-<dt>Global <a class="el" href="../../d6/d00/a02492.html#a290f605edaae856e7f9680b5876512d8">CSystem::PCI_Phys</a>  (int pcibus, <a class="el" href="../../d5/d00/a00461.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> address)</dt>
-<dd><p class="startdd"><a class="anchor" id="_todo000007"></a>The documentation mentions a PTP bit set for a window, but the register descriptions don't show a PTP bit in one of the three registers (WSBA, WSM and TBA). So, for now, we can only do peer-to-peer through a scatter-gather PTE.</p>
-<p class="enddd"><a class="anchor" id="_todo000008"></a>Dual-Acces-Cycle (DAC) access from the PCI bus is not supported. If a device is ever added that uses this, we should probably support it.  </p>
-</dd>
-<dt>File <a class="el" href="../../dd/d00/a02639.html">vga.h</a>  </dt>
-<dd><a class="anchor" id="_todo000003"></a>Split this out for the different VGA cards.</dd>
-</dl>
-</div></div><!-- contents -->
-</div><!-- PageDoc -->
+<div class="textblock"><code>#include &quot;<a class="el" href="../../d0/d00/a00566_source.html">datatypes.h</a>&quot;</code><br />
+<code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;array&gt;</code><br />
+<code>#include &lt;charconv&gt;</code><br />
+<code>#include &lt;cstring&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for DecStationRom.h:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00888.png" border="0" usemap="#anetwork_2_dec_station_rom_8h" loading="lazy" alt=""/></div>
+<map name="anetwork_2_dec_station_rom_8h" id="anetwork_2_dec_station_rom_8h">
+<area shape="rect" title=" " alt="" coords="154,5,330,32"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="5,80,95,107"/>
+<area shape="poly" title=" " alt="" coords="210,35,99,77,97,72,208,30"/>
+<area shape="rect" title=" " alt="" coords="118,80,192,107"/>
+<area shape="poly" title=" " alt="" coords="229,32,183,72,180,68,224,33"/>
+<area shape="rect" title=" " alt="" coords="217,80,267,107"/>
+<area shape="poly" title=" " alt="" coords="244,31,244,66,240,63,240,34"/>
+<area shape="rect" title=" " alt="" coords="292,80,366,107"/>
+<area shape="poly" title=" " alt="" coords="258,30,305,70,300,70,256,35"/>
+<area shape="rect" title=" " alt="" coords="390,80,451,107"/>
+<area shape="poly" title=" " alt="" coords="274,30,379,74,373,74,273,35"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../de/d00/a00889.png" border="0" usemap="#anetwork_2_dec_station_rom_8hdep" loading="lazy" alt=""/></div>
+<map name="anetwork_2_dec_station_rom_8hdep" id="anetwork_2_dec_station_rom_8hdep">
+<area shape="rect" title=" " alt="" coords="256,5,431,32"/>
+<area shape="rect" href="../../dc/d00/a00872.html" title=" " alt="" coords="193,80,315,107"/>
+<area shape="poly" title=" " alt="" coords="318,41,271,82,268,77,314,43"/>
+<area shape="rect" href="../../d3/d00/a01100.html" title=" " alt="" coords="354,80,515,107"/>
+<area shape="poly" title=" " alt="" coords="372,39,421,80,416,79,370,44"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="5,155,162,181"/>
+<area shape="poly" title=" " alt="" coords="213,114,114,157,112,152,208,113"/>
+<area shape="rect" href="../../d3/d00/a00869.html" title=" " alt="" coords="186,155,322,181"/>
+<area shape="poly" title=" " alt="" coords="256,121,256,156,252,153,252,124"/>
+<area shape="rect" href="../../d1/d00/a01097.html" title=" " alt="" coords="346,155,522,181"/>
+<area shape="poly" title=" " alt="" coords="436,121,436,156,432,153,432,124"/>
+<area shape="rect" href="../../d1/d00/a01136.html" title=" " alt="" coords="546,155,733,181"/>
+<area shape="poly" title=" " alt="" coords="485,110,606,154,601,154,484,115"/>
+</map>
+</div>
+</div>
+<p><a href="../../d7/d00/a00887_source.html">Go to the source code of this file.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
+Typedefs</h2></td></tr>
+<tr class="memitem:a019c2f7c3aca4d98ef7498669faa4437" id="r_a019c2f7c3aca4d98ef7498669faa4437"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a019c2f7c3aca4d98ef7498669faa4437">DecStationRom</a> = std::array&lt;<a class="el" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a>, 32&gt;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a388a01ddf878f2a1d7d2f39bc8074c03" id="r_a388a01ddf878f2a1d7d2f39bc8074c03"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a388a01ddf878f2a1d7d2f39bc8074c03">build_dec_station_rom</a> (<a class="el" href="#a019c2f7c3aca4d98ef7498669faa4437">DecStationRom</a> &amp;prom, std::array&lt; <a class="el" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a>, 6 &gt; station, const char *mac)</td></tr>
+</table>
+<a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
+<a id="a019c2f7c3aca4d98ef7498669faa4437" name="a019c2f7c3aca4d98ef7498669faa4437"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a019c2f7c3aca4d98ef7498669faa4437">&#9670;&#160;</a></span>DecStationRom</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#a019c2f7c3aca4d98ef7498669faa4437">DecStationRom</a> = std::array&lt;<a class="el" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a>, 32&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d7/d00/a00887_source.html#l00037">37</a> of file <a class="el" href="../../d7/d00/a00887_source.html">DecStationRom.h</a>.</p>
+
+</div>
+</div>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a388a01ddf878f2a1d7d2f39bc8074c03" name="a388a01ddf878f2a1d7d2f39bc8074c03"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a388a01ddf878f2a1d7d2f39bc8074c03">&#9670;&#160;</a></span>build_dec_station_rom()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool build_dec_station_rom </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a019c2f7c3aca4d98ef7498669faa4437">DecStationRom</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>prom</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::array&lt; <a class="el" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a>, 6 &gt;</td>          <td class="paramname"><span class="paramname"><em>station</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>mac</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d7/d00/a00887_source.html#l00039">39</a> of file <a class="el" href="../../d7/d00/a00887_source.html">DecStationRom.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d7/d00/a00887_source.html#l00039">build_dec_station_rom()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d7/d00/a00887_source.html#l00039">build_dec_station_rom()</a>, and <a class="el" href="../../d1/d00/a01097_source.html#l00275">PelicanIOCTL::init()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_cgraph.png" border="0" usemap="#ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_cgraph" loading="lazy" alt=""/></div>
+<map name="ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_cgraph" id="ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,157,56"/>
+<area shape="poly" title=" " alt="" coords="54,28,50,21,53,11,64,5,81,3,99,5,110,14,105,14,98,10,81,8,66,10,57,14,55,20,60,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_icgraph.png" border="0" usemap="#ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_icgraph" loading="lazy" alt=""/></div>
+<map name="ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_icgraph" id="ad7/d00/a00887_a388a01ddf878f2a1d7d2f39bc8074c03_icgraph">
+<area shape="rect" title=" " alt="" coords="182,29,333,56"/>
+<area shape="poly" title=" " alt="" coords="288,14,278,10,257,8,238,10,227,15,225,20,230,30,225,28,220,21,223,11,236,5,257,3,280,5,293,14"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a904cb084e7f9724c74f381ac1a0f3c0d" title=" " alt="" coords="5,29,134,56"/>
+<area shape="poly" title=" " alt="" coords="163,43,134,45,134,40,169,42"/>
+</map>
+</div>
+
+</div>
+</div>
+</div><!-- contents -->
 </div><!-- doc-content -->
+<div id="page-nav" class="page-nav-panel">
+<div id="page-nav-resize-handle"></div>
+<div id="page-nav-tree">
+<div id="page-nav-contents">
+</div><!-- page-nav-contents -->
+</div><!-- page-nav-tree -->
+</div><!-- page-nav -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
+    <li class="navelem"><a href="../../dir_c901c14b65aa229498a52b725b3d4a2c.html">network</a></li><li class="navelem"><a href="../../d7/d00/a00887.html">DecStationRom.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

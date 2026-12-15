@@ -1,7 +1,8 @@
 var searchData=
 [
-  ['sampleformat_0',['SampleFormat',['../de/d00/a00891.html#ac3486c8e7411e90c98ae3e18f38b90ad',1,'host_audio']]],
-  ['serviceresult_1',['ServiceResult',['../df/d00/a00912.html#a5db0826550234ecd06d217d928119c99',1,'CES1370::ServiceResult'],['../d7/d00/a00940.html#ae5d2acd4ddfd94fcc0107a10d7d1865e',1,'CES1371::ServiceResult']]],
-  ['sharedreadpolicy_2',['SharedReadPolicy',['../d6/d00/a02492.html#a4c99645e9406c389b794a1b7fad447c6',1,'CSystem']]],
-  ['state_3',['State',['../d4/d00/a02476.html#abd0bcbcbbbf23ec5feb61949e2a2b413',1,'Eeprom24C02']]]
+  ['pciiowritedispatch_0',['PciIoWriteDispatch',['../d4/d00/a02173.html#a99b7593d22606a58722e491bc59ff459',1,'CSystemComponent']]],
+  ['pelicanioctlrange_1',['PelicanIOCTLRange',['../d1/d00/a01097.html#a25d35beb1e827a279067926a439d7296',1,'PelicanIOCTL.cpp']]],
+  ['phase_2',['Phase',['../db/d00/a02265.html#a63f0ad8c451ed31067ca30c3d12578bf',1,'Icd2061A']]],
+  ['picport_3',['PicPort',['../d7/d00/a00143.html#ab705741e4fc02537fa159aea9f432e4f',1,'Intel82357.cpp']]],
+  ['priority_4',['Priority',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769',1,'CThread']]]
 ];

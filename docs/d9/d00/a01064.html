@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CWin32Exception Class Reference</title>
+<title>ES40: system/DPR.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,64 +109,251 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d9/d00/a01064.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">CWin32Exception Class Reference</div></div>
+  <div class="headertitle"><div class="title">DPR.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
-<p><code>#include &lt;<a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a>&gt;</code></p>
-<div class="dynheader">
-Inheritance diagram for CWin32Exception:</div>
+<p>Contains the code for the emulated Dual Port Ram and RMC devices.  
+<a href="#details">More...</a></p>
+<div class="textblock"><code>#include &quot;<a class="el" href="../../df/d00/a00962_source.html">StdAfx.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d2/d00/a01067_source.html">DPR.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../de/d00/a01151_source.html">System_tsunami.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d3/d00/a00836_source.html">io/Serial.h</a>&quot;</code><br />
+<code>#include &lt;time.h&gt;</code><br />
+<code>#include &quot;<a class="el" href="../../d6/d00/a00287_source.html">CPU/AlphaCPU.h</a>&quot;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for DPR.cpp:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../de/d00/a01063.png" border="0" usemap="#a_c_win32_exception_inherit__map" loading="lazy" alt="Inheritance graph"/></div>
-<map name="a_c_win32_exception_inherit__map" id="a_c_win32_exception_inherit__map">
-<area shape="rect" title=" " alt="" coords="5,155,132,181"/>
-<area shape="rect" href="../../d7/d00/a01000.html" title=" " alt="" coords="24,80,113,107"/>
-<area shape="poly" title=" " alt="" coords="70,121,71,155,66,153,67,124"/>
-<area shape="rect" title=" " alt="" coords="17,5,120,32"/>
-<area shape="poly" title=" " alt="" coords="69,45,71,80,66,79,68,50"/>
+<div class="center"><img src="../../d0/d00/a01065.png" border="0" usemap="#asystem_2_d_p_r_8cpp" loading="lazy" alt=""/></div>
+<map name="asystem_2_d_p_r_8cpp" id="asystem_2_d_p_r_8cpp">
+<area shape="rect" title="Contains the code for the emulated Dual Port Ram and RMC devices." alt="" coords="1986,5,2109,32"/>
+<area shape="rect" href="../../df/d00/a00962.html" title="Standard includes." alt="" coords="734,80,806,107"/>
+<area shape="poly" title=" " alt="" coords="1986,26,822,92,822,86,1987,21"/>
+<area shape="rect" href="../../d2/d00/a01067.html" title="Contains the definitions for the emulated Dual Port Ram and RMC devices." alt="" coords="2052,80,2113,107"/>
+<area shape="poly" title=" " alt="" coords="2055,30,2072,67,2067,65,2052,35"/>
+<area shape="rect" href="../../de/d00/a01151.html" title=" " alt="" coords="2137,80,2268,107"/>
+<area shape="poly" title=" " alt="" coords="2075,30,2164,73,2159,73,2074,35"/>
+<area shape="rect" href="../../d3/d00/a00836.html" title="Contains the definitions for the emulated Serial Port devices." alt="" coords="1975,155,2054,181"/>
+<area shape="poly" title=" " alt="" coords="2047,31,2022,141,2019,138,2043,34"/>
+<area shape="rect" title=" " alt="" coords="2291,80,2348,107"/>
+<area shape="poly" title=" " alt="" coords="2099,30,2279,79,2273,79,2099,35"/>
+<area shape="rect" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="1496,80,1623,107"/>
+<area shape="poly" title=" " alt="" coords="1983,30,1639,83,1638,78,1988,29"/>
+<area shape="rect" href="../../d9/d00/a00272.html" title=" " alt="" coords="669,155,778,181"/>
+<area shape="poly" title=" " alt="" coords="764,106,741,144,738,140,760,109"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1283,304,1372,331"/>
+<area shape="poly" title=" " alt="" coords="804,105,1118,227,1286,298,1281,297,1116,232,803,110"/>
+<area shape="rect" title=" " alt="" coords="2843,304,2911,331"/>
+<area shape="poly" title=" " alt="" coords="807,93,1345,109,1750,126,2168,152,2524,180,2755,204,2834,216,2872,227,2881,241,2886,257,2885,290,2881,287,2881,258,2877,243,2869,231,2833,221,2754,209,2523,185,2167,157,1750,132,1345,114,807,98"/>
+<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="1465,229,1588,256"/>
+<area shape="poly" title=" " alt="" coords="807,99,1210,179,1453,227,1447,227,1208,184,807,105"/>
+<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="326,229,426,256"/>
+<area shape="poly" title=" " alt="" coords="731,96,654,103,555,113,463,130,427,142,403,157,393,169,386,183,378,216,374,212,381,182,388,166,399,153,425,137,461,125,554,108,653,98,737,95"/>
+<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="460,229,564,256"/>
+<area shape="poly" title=" " alt="" coords="780,105,798,142,800,164,792,183,764,197,709,211,579,234,578,229,708,205,762,192,788,180,795,163,793,144,778,110"/>
+<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="5,304,93,331"/>
+<area shape="poly" title=" " alt="" coords="731,97,590,104,396,116,217,133,153,144,118,157,91,185,73,221,61,258,54,290,49,288,56,256,68,219,87,182,116,152,152,139,216,128,395,111,589,99,736,95"/>
+<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="689,229,820,256"/>
+<area shape="poly" title=" " alt="" coords="792,105,812,120,829,138,840,159,840,171,837,183,819,206,797,223,794,219,816,202,832,180,835,170,834,161,825,141,808,124,791,110"/>
+<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="224,155,338,181"/>
+<area shape="poly" title=" " alt="" coords="732,102,357,157,354,158,353,153,357,152,735,98"/>
+<area shape="rect" href="../../d0/d00/a00605.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="412,155,515,181"/>
+<area shape="poly" title=" " alt="" coords="731,104,531,154,529,148,736,102"/>
+<area shape="rect" href="../../d4/d00/a00608.html" title="Contains byte&#45;order conversion helpers." alt="" coords="539,155,644,181"/>
+<area shape="poly" title=" " alt="" coords="742,106,638,151,636,146,737,108"/>
+<area shape="rect" title=" " alt="" coords="1488,304,1565,331"/>
+<area shape="poly" title=" " alt="" coords="1528,255,1528,290,1524,287,1524,258"/>
+<area shape="rect" title=" " alt="" coords="1598,304,1652,331"/>
+<area shape="poly" title=" " alt="" coords="1544,254,1598,296,1593,294,1543,259"/>
+<area shape="rect" title=" " alt="" coords="1112,304,1170,331"/>
+<area shape="poly" title=" " alt="" coords="426,250,448,253,545,263,629,268,771,271,915,277,999,286,1099,304,1094,304,998,292,914,283,771,277,628,273,545,268,447,259,426,256"/>
+<area shape="rect" title=" " alt="" coords="878,304,938,331"/>
+<area shape="poly" title=" " alt="" coords="426,250,448,253,563,267,654,274,746,282,865,304,860,304,745,288,654,279,562,272,447,259,426,255"/>
+<area shape="rect" title=" " alt="" coords="116,304,174,331"/>
+<area shape="poly" title=" " alt="" coords="338,257,189,305,188,300,333,256"/>
+<area shape="rect" title=" " alt="" coords="198,304,254,331"/>
+<area shape="poly" title=" " alt="" coords="352,256,267,299,265,294,347,257"/>
+<area shape="rect" title=" " alt="" coords="279,304,358,331"/>
+<area shape="poly" title=" " alt="" coords="368,255,339,294,336,290,363,258"/>
+<area shape="poly" title=" " alt="" coords="564,245,677,253,931,263,1128,264,1326,272,1441,283,1577,301,1585,305,1580,305,1577,307,1441,289,1325,278,1128,270,931,268,677,259,564,251"/>
+<area shape="poly" title=" " alt="" coords="564,245,829,269,978,285,1099,304,1094,304,978,290,828,274,564,251"/>
+<area shape="poly" title=" " alt="" coords="565,250,865,304,859,304,564,256"/>
+<area shape="poly" title=" " alt="" coords="460,256,190,306,189,301,459,250"/>
+<area shape="poly" title=" " alt="" coords="462,256,270,306,269,301,456,256"/>
+<area shape="poly" title=" " alt="" coords="481,256,367,301,366,296,475,257"/>
+<area shape="rect" title=" " alt="" coords="1728,304,1788,331"/>
+<area shape="poly" title=" " alt="" coords="564,245,677,253,955,267,1171,273,1387,281,1664,301,1716,310,1710,309,1663,307,1386,287,1171,278,954,272,677,259,564,251"/>
+<area shape="rect" title=" " alt="" coords="664,304,732,331"/>
+<area shape="poly" title=" " alt="" coords="545,254,654,298,649,298,544,259"/>
+<area shape="rect" title=" " alt="" coords="962,304,1088,331"/>
+<area shape="poly" title=" " alt="" coords="565,248,949,303,944,304,564,253"/>
+<area shape="rect" title=" " alt="" coords="2659,304,2727,331"/>
+<area shape="poly" title=" " alt="" coords="564,246,677,253,972,264,1221,268,1644,266,1849,265,2068,269,2317,280,2611,301,2646,308,2641,308,2610,307,2316,285,2068,274,1849,271,1644,271,1221,274,971,270,677,259,565,251"/>
+<area shape="rect" title=" " alt="" coords="757,304,853,331"/>
+<area shape="poly" title=" " alt="" coords="563,254,744,300,739,301,563,259"/>
+<area shape="poly" title=" " alt="" coords="457,253,439,259,274,281,108,306,108,301,274,276,438,253,462,252"/>
+<area shape="rect" title=" " alt="" coords="382,304,457,331"/>
+<area shape="poly" title=" " alt="" coords="498,256,448,297,446,292,493,257"/>
+<area shape="rect" title=" " alt="" coords="482,304,549,331"/>
+<area shape="poly" title=" " alt="" coords="514,255,516,290,512,287,511,258"/>
+<area shape="rect" title=" " alt="" coords="573,304,640,331"/>
+<area shape="poly" title=" " alt="" coords="529,254,581,295,575,294,527,259"/>
+<area shape="poly" title=" " alt="" coords="820,250,945,271,1100,304,1094,304,944,276,820,256"/>
+<area shape="poly" title=" " alt="" coords="782,254,870,297,864,297,780,259"/>
+<area shape="poly" title=" " alt="" coords="691,253,548,276,373,306,372,301,547,271,686,253"/>
+<area shape="poly" title=" " alt="" coords="802,254,966,300,960,299,801,259"/>
+<area shape="poly" title=" " alt="" coords="298,179,350,220,345,220,297,184"/>
+<area shape="poly" title=" " alt="" coords="338,174,450,194,514,209,577,227,605,240,634,254,695,271,745,280,797,288,865,304,859,303,796,293,745,285,694,276,632,258,603,245,575,232,513,214,449,199,339,180"/>
+<area shape="poly" title=" " alt="" coords="272,182,169,294,165,290,267,182"/>
+<area shape="poly" title=" " alt="" coords="279,181,238,291,234,288,274,183"/>
+<area shape="poly" title=" " alt="" coords="286,180,314,290,309,288,282,184"/>
+<area shape="poly" title=" " alt="" coords="338,173,401,179,518,183,664,184,1004,183,1178,185,1342,192,1486,205,1547,215,1600,227,1637,240,1673,257,1732,296,1727,294,1670,262,1635,245,1599,232,1546,220,1485,210,1341,197,1178,190,1004,188,664,189,518,188,401,184,339,178"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="2561,229,2734,256"/>
+<area shape="poly" title=" " alt="" coords="2114,101,2126,104,2183,113,2232,118,2317,120,2401,126,2449,135,2505,152,2569,183,2622,220,2617,219,2566,188,2503,157,2448,141,2400,131,2316,125,2232,123,2182,119,2124,109,2113,107"/>
+<area shape="poly" title=" " alt="" coords="2688,254,2831,301,2826,300,2687,259"/>
+<area shape="poly" title=" " alt="" coords="2563,252,2498,259,2293,265,2038,268,1444,270,1138,272,847,278,586,289,373,307,373,301,586,284,846,273,1138,267,1444,265,2038,263,2293,260,2498,253,2558,252"/>
+<area shape="poly" title=" " alt="" coords="2657,254,2679,292,2675,289,2654,259"/>
+<area shape="rect" title=" " alt="" coords="2521,304,2598,331"/>
+<area shape="poly" title=" " alt="" coords="2635,256,2587,297,2586,292,2630,257"/>
+<area shape="rect" title=" " alt="" coords="2240,304,2298,331"/>
+<area shape="poly" title=" " alt="" coords="2584,256,2313,310,2313,305,2579,257"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="2078,155,2156,181"/>
+<area shape="poly" title=" " alt="" coords="2190,106,2144,147,2142,142,2185,108"/>
+<area shape="rect" href="../../d7/d00/a00590.html" title="Contains the definitions for the PCI Device base class." alt="" coords="2581,155,2706,181"/>
+<area shape="poly" title=" " alt="" coords="2268,103,2569,154,2563,154,2268,108"/>
+<area shape="rect" href="../../dd/d00/a01082.html" title=" " alt="" coords="2758,229,2836,256"/>
+<area shape="poly" title=" " alt="" coords="2268,102,2280,104,2377,111,2503,116,2627,128,2679,138,2720,152,2740,165,2757,181,2784,218,2780,216,2753,185,2736,169,2717,157,2678,143,2626,133,2503,121,2377,116,2279,109,2268,108"/>
+<area shape="poly" title=" " alt="" coords="2080,178,2067,184,1992,196,1933,203,1875,211,1803,232,1778,244,1753,258,1666,300,1665,295,1750,254,1775,239,1801,227,1874,206,1932,197,1991,191,2066,179,2075,179"/>
+<area shape="poly" title=" " alt="" coords="2080,179,2067,184,1973,195,1894,199,1757,196,1692,195,1622,199,1544,210,1454,232,1428,244,1402,258,1344,277,1286,292,1186,312,1185,307,1285,287,1343,272,1400,254,1426,240,1452,227,1543,205,1622,194,1691,190,1757,191,1893,194,1973,190,2066,179,2075,180"/>
+<area shape="poly" title=" " alt="" coords="2081,179,2067,184,1986,188,1851,188,1490,185,1302,187,1135,194,1006,208,962,219,935,231,924,243,917,258,910,291,906,287,912,256,920,240,931,227,960,214,1005,203,1134,189,1302,182,1490,180,1851,183,1986,183,2066,179,2075,180"/>
+<area shape="poly" title=" " alt="" coords="2102,181,2046,220,1974,258,1885,290,1804,310,1803,304,1883,284,1972,254,2043,216,2097,183"/>
+<area shape="poly" title=" " alt="" coords="2156,169,2554,197,2756,214,2821,221,2849,227,2858,243,2857,257,2847,270,2832,280,2789,298,2743,310,2742,304,2788,292,2829,276,2844,266,2852,255,2853,244,2846,231,2820,226,2755,219,2553,202,2156,174"/>
+<area shape="poly" title=" " alt="" coords="2156,172,2548,228,2543,227,2156,177"/>
+<area shape="poly" title=" " alt="" coords="2128,179,2157,214,2195,254,2242,295,2237,294,2191,258,2153,218,2126,184"/>
+<area shape="poly" title=" " alt="" coords="2646,180,2648,215,2644,212,2643,184"/>
+<area shape="poly" title=" " alt="" coords="2781,256,2724,297,2723,292,2776,257"/>
+<area shape="poly" title=" " alt="" coords="2760,253,2747,259,2624,278,2502,294,2313,315,2313,309,2502,289,2623,273,2746,253,2755,254"/>
+<area shape="poly" title=" " alt="" coords="1977,178,1759,232,1702,263,1653,297,1652,291,1699,258,1757,227,1972,179"/>
+<area shape="poly" title=" " alt="" coords="1977,179,1963,184,1865,195,1781,199,1638,196,1570,195,1497,199,1416,210,1320,232,1280,245,1240,263,1174,298,1173,293,1238,258,1278,240,1319,227,1415,205,1497,194,1570,190,1639,191,1781,194,1865,190,1962,179,1971,180"/>
+<area shape="poly" title=" " alt="" coords="1977,179,1963,184,1776,189,1419,195,1066,207,945,218,908,224,891,231,884,244,883,258,894,292,889,289,878,259,879,242,887,227,906,219,944,213,1066,202,1419,190,1775,184,1962,179,1972,180"/>
+<area shape="poly" title=" " alt="" coords="2009,181,1981,220,1962,241,1940,258,1906,277,1870,292,1804,311,1803,305,1869,287,1904,272,1937,254,1958,237,1977,217,2004,183"/>
+<area shape="poly" title=" " alt="" coords="1977,179,1963,184,1854,197,1760,201,1601,199,1525,198,1443,201,1352,212,1244,232,1194,246,1145,264,1063,300,1062,294,1143,259,1193,241,1243,227,1351,206,1443,196,1525,193,1601,194,1760,196,1853,191,1962,179,1971,180"/>
+<area shape="poly" title=" " alt="" coords="2055,176,2067,179,2200,198,2304,207,2408,214,2543,227,2548,230,2543,230,2542,232,2408,220,2304,212,2199,203,2066,184,2054,182"/>
+<area shape="poly" title=" " alt="" coords="2055,176,2067,179,2162,186,2287,190,2410,201,2461,211,2500,227,2516,240,2530,255,2551,291,2546,288,2526,259,2513,244,2497,232,2459,216,2409,206,2287,196,2162,191,2066,184,2054,182"/>
+<area shape="poly" title=" " alt="" coords="2036,179,2165,254,2236,297,2231,295,2162,258,2035,184"/>
+<area shape="rect" href="../../d7/d00/a00845.html" title=" " alt="" coords="1815,229,1926,256"/>
+<area shape="poly" title=" " alt="" coords="1992,181,1910,224,1909,219,1987,183"/>
+<area shape="rect" title=" " alt="" coords="1917,304,1968,331"/>
+<area shape="poly" title=" " alt="" coords="2013,180,2002,217,1985,257,1962,294,1959,289,1980,255,1997,215,2009,183"/>
+<area shape="rect" href="../../df/d00/a00851.html" title=" " alt="" coords="1332,229,1390,256"/>
+<area shape="poly" title=" " alt="" coords="1977,179,1963,184,1807,202,1686,207,1564,213,1409,232,1405,233,1405,227,1409,227,1564,207,1685,202,1807,197,1962,179,1971,180"/>
+<area shape="poly" title=" " alt="" coords="1830,256,1667,306,1666,301,1825,257"/>
+<area shape="poly" title=" " alt="" coords="1817,250,1185,314,1185,309,1812,250"/>
+<area shape="poly" title=" " alt="" coords="1853,256,1791,298,1790,293,1848,257"/>
+<area shape="poly" title=" " alt="" coords="1927,252,2228,308,2222,308,1926,257"/>
+<area shape="poly" title=" " alt="" coords="1884,254,1922,294,1917,292,1882,259"/>
+<area shape="poly" title=" " alt="" coords="1357,255,1341,292,1338,288,1353,258"/>
+<area shape="poly" title=" " alt="" coords="1493,101,1354,123,1288,138,1244,157,1211,186,1185,222,1166,259,1152,291,1148,287,1161,256,1181,219,1207,183,1241,152,1287,133,1353,118,1498,100"/>
+<area shape="poly" title=" " alt="" coords="1493,100,1293,120,1033,149,908,167,800,187,720,209,694,220,679,231,649,259,624,272,608,274,610,268,632,264,679,266,754,276,865,304,860,303,753,281,678,271,633,270,613,272,612,271,622,267,646,255,675,227,691,215,718,204,799,182,907,162,1033,144,1293,115,1498,99"/>
+<area shape="poly" title=" " alt="" coords="1493,96,1193,104,776,115,398,133,272,144,233,151,213,157,186,185,167,220,156,257,150,290,145,287,151,256,162,218,182,182,210,152,231,145,271,139,398,128,776,110,1193,99,1498,95"/>
+<area shape="poly" title=" " alt="" coords="1493,98,1428,107,1356,117,1293,134,1270,144,1255,156,1250,168,1255,180,1268,190,1285,199,1329,209,1383,214,1443,215,1562,214,1613,217,1651,227,1677,240,1700,257,1739,293,1734,292,1697,261,1674,245,1649,232,1612,223,1562,219,1443,220,1383,219,1328,215,1283,204,1265,195,1251,183,1245,168,1251,153,1267,140,1291,129,1355,112,1427,101,1498,98"/>
+<area shape="poly" title=" " alt="" coords="1624,94,1903,112,2084,128,2265,152,2441,186,2590,225,2584,225,2440,192,2265,157,2083,134,1903,117,1624,100"/>
+<area shape="poly" title=" " alt="" coords="1624,97,1817,117,2066,154,2060,154,1816,122,1624,103"/>
+<area shape="rect" href="../../df/d00/a00062.html" title=" " alt="" coords="945,229,1105,256"/>
+<area shape="poly" title=" " alt="" coords="1493,94,1421,100,1331,109,1235,127,1142,157,1091,187,1049,221,1047,216,1088,182,1140,152,1234,122,1331,104,1421,95,1498,94"/>
+<area shape="rect" href="../../d0/d00/a00542.html" title=" " alt="" coords="1265,155,1361,181"/>
+<area shape="poly" title=" " alt="" coords="1519,107,1371,152,1370,147,1514,108"/>
+<area shape="rect" href="../../d5/d00/a00374.html" title="Contains some macro definitions and some inline functions for the Alpha CPU." alt="" coords="1385,155,1470,181"/>
+<area shape="poly" title=" " alt="" coords="1539,106,1465,150,1463,144,1534,108"/>
+<area shape="rect" href="../../de/d00/a00290.html" title=" " alt="" coords="1494,155,1625,181"/>
+<area shape="poly" title=" " alt="" coords="1561,105,1562,141,1558,137,1558,109"/>
+<area shape="rect" href="../../d1/d00/a00407.html" title=" " alt="" coords="1650,155,1819,181"/>
+<area shape="poly" title=" " alt="" coords="1591,105,1692,149,1687,148,1590,110"/>
+<area shape="rect" href="../../d8/d00/a00410.html" title=" " alt="" coords="2358,229,2486,256"/>
+<area shape="poly" title=" " alt="" coords="1623,92,1735,95,1881,103,2044,121,2127,135,2207,152,2305,184,2387,222,2381,222,2303,189,2206,157,2126,140,2043,127,1880,109,1735,100,1624,97"/>
+<area shape="rect" href="../../d3/d00/a00419.html" title=" " alt="" coords="2204,229,2334,256"/>
+<area shape="poly" title=" " alt="" coords="1624,93,1753,98,1911,109,2061,126,2123,138,2169,152,2193,165,2215,182,2252,219,2247,217,2212,186,2190,170,2167,157,2121,143,2061,131,1910,114,1752,104,1624,99"/>
+<area shape="rect" href="../../d3/d00/a00446.html" title=" " alt="" coords="1843,155,1951,181"/>
+<area shape="poly" title=" " alt="" coords="1619,105,1831,152,1826,152,1619,110"/>
+<area shape="poly" title=" " alt="" coords="1046,254,1110,296,1105,295,1044,259"/>
+<area shape="poly" title=" " alt="" coords="1007,256,942,298,940,293,1002,257"/>
+<area shape="poly" title=" " alt="" coords="1027,255,1027,290,1023,287,1023,258"/>
+<area shape="poly" title=" " alt="" coords="2398,256,2310,299,2309,294,2393,257"/>
+<area shape="poly" title=" " alt="" coords="2271,255,2271,290,2267,287,2267,258"/>
 </map>
-<center><span class="legend">[<a target="top" href="../../graph_legend.html">legend</a>]</span></center></div>
-<div class="dynheader">
-Collaboration diagram for CWin32Exception:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d4/d00/a01062.png" border="0" usemap="#a_c_win32_exception_coll__map" loading="lazy" alt="Collaboration graph"/></div>
-<map name="a_c_win32_exception_coll__map" id="a_c_win32_exception_coll__map">
-<area shape="rect" title=" " alt="" coords="5,155,132,181"/>
-<area shape="rect" href="../../d7/d00/a01000.html" title=" " alt="" coords="24,80,113,107"/>
-<area shape="poly" title=" " alt="" coords="70,121,71,155,66,153,67,124"/>
-<area shape="rect" title=" " alt="" coords="17,5,120,32"/>
-<area shape="poly" title=" " alt="" coords="69,45,71,80,66,79,68,50"/>
-</map>
-<center><span class="legend">[<a target="top" href="../../graph_legend.html">legend</a>]</span></center></div>
+</div>
+</div>
+<p><a href="../../d9/d00/a01064_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
-Public Member Functions</h2></td></tr>
-<tr class="memitem:a129f60e31a71797fbcba60767b5853e5" id="r_a129f60e31a71797fbcba60767b5853e5"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a129f60e31a71797fbcba60767b5853e5">CWin32Exception</a> (int code=0)</td></tr>
-<tr class="memitem:abd70246c44f51d9a1854cdaaa454b514" id="r_abd70246c44f51d9a1854cdaaa454b514"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#abd70246c44f51d9a1854cdaaa454b514">CWin32Exception</a> (const std::string &amp;msg, int code=0)</td></tr>
-<tr class="memitem:a928b733fe3798b4f9bc33ef7cf38a8cc" id="r_a928b733fe3798b4f9bc33ef7cf38a8cc"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a928b733fe3798b4f9bc33ef7cf38a8cc">CWin32Exception</a> (const std::string &amp;msg, const std::string &amp;arg, int code=0)</td></tr>
-<tr class="memitem:aa414fba58478419d1602f01c29921ae9" id="r_aa414fba58478419d1602f01c29921ae9"><td class="memItemLeft">const char *&#160;</td><td class="memItemRight"><a class="el" href="#aa414fba58478419d1602f01c29921ae9">name</a> () const noexcept override</td></tr>
-<tr class="inherit_header pub_methods_a01000"><td colspan="2">Public Member Functions inherited from <a class="el" href="../../d7/d00/a01000.html">CException</a></td></tr>
-<tr class="memitem:a947b1b444c8587e9781ca93f41dc12aa pub_methods_a01000" id="r_a947b1b444c8587e9781ca93f41dc12aa"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#a947b1b444c8587e9781ca93f41dc12aa">CException</a> (const std::string &amp;msg, int code=0)</td></tr>
-<tr class="memitem:a4fa0cd8bfaa59be1c3bf9e2b3310c39d pub_methods_a01000" id="r_a4fa0cd8bfaa59be1c3bf9e2b3310c39d"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#a4fa0cd8bfaa59be1c3bf9e2b3310c39d">CException</a> (const std::string &amp;msg, const std::string &amp;arg, int code=0)</td></tr>
-<tr class="memitem:aba07bf76827e8594fab6676f76d0a741 pub_methods_a01000" id="r_aba07bf76827e8594fab6676f76d0a741"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#aba07bf76827e8594fab6676f76d0a741">CException</a> (const <a class="el" href="../../d7/d00/a01000.html">CException</a> &amp;other)</td></tr>
-<tr class="memitem:a5c43a08b1a8302b7863336d274ac7f02 pub_methods_a01000" id="r_a5c43a08b1a8302b7863336d274ac7f02"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#a5c43a08b1a8302b7863336d274ac7f02">~CException</a> () noexcept override</td></tr>
-<tr class="memitem:aa52550c39e43229b4487575ae13ae30c pub_methods_a01000" id="r_aa52550c39e43229b4487575ae13ae30c"><td class="memItemLeft"><a class="el" href="../../d7/d00/a01000.html">CException</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#aa52550c39e43229b4487575ae13ae30c">operator=</a> (const <a class="el" href="../../d7/d00/a01000.html">CException</a> &amp;other)</td></tr>
-<tr class="memitem:a07b5e388ef0deeb7804f9778a77caa45 pub_methods_a01000" id="r_a07b5e388ef0deeb7804f9778a77caa45"><td class="memItemLeft">const char *&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#a07b5e388ef0deeb7804f9778a77caa45">what</a> () const noexcept override</td></tr>
-<tr class="memitem:adfcabf400c62ad42f0f4ac2d89fd256a pub_methods_a01000" id="r_adfcabf400c62ad42f0f4ac2d89fd256a"><td class="memItemLeft">const std::string &amp;&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#adfcabf400c62ad42f0f4ac2d89fd256a">message</a> () const noexcept</td></tr>
-<tr class="memitem:a5da38e77adfd1dd37b00506c5a618deb pub_methods_a01000" id="r_a5da38e77adfd1dd37b00506c5a618deb"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#a5da38e77adfd1dd37b00506c5a618deb">code</a> () const noexcept</td></tr>
-<tr class="memitem:aa7330dfcfcd119e8b934be57d22311b4 pub_methods_a01000" id="r_aa7330dfcfcd119e8b934be57d22311b4"><td class="memItemLeft">std::string&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#aa7330dfcfcd119e8b934be57d22311b4">displayText</a> () const</td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:a4721c7ecd24b545f92bcbfbb0ed9f463" id="r_a4721c7ecd24b545f92bcbfbb0ed9f463"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a4721c7ecd24b545f92bcbfbb0ed9f463">ToBCD</a>(x)</td></tr>
 </table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-inherited" class="groupheader"><a id="inherited" name="inherited"></a>
-Additional Inherited Members</h2></td></tr>
-<tr class="inherit_header pro_methods_a01000"><td colspan="2">Protected Member Functions inherited from <a class="el" href="../../d7/d00/a01000.html">CException</a></td></tr>
-<tr class="memitem:ad827dfd4fca1ff02515645ec57ed44e9 pro_methods_a01000" id="r_ad827dfd4fca1ff02515645ec57ed44e9"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a01000.html#ad827dfd4fca1ff02515645ec57ed44e9">CException</a> (int code=0)</td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:a4f9a415ffbc2e434e001499a88283ca1" id="r_a4f9a415ffbc2e434e001499a88283ca1"><td class="memItemLeft"><a class="el" href="../../d5/d00/a02697.html">CSerial</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a4f9a415ffbc2e434e001499a88283ca1">srl</a> [2]</td></tr>
+<tr class="memitem:a77be6944c924c2506cb413967113d846" id="r_a77be6944c924c2506cb413967113d846"><td class="memItemLeft">static <a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&#160;</td><td class="memItemRight"><a class="el" href="#a77be6944c924c2506cb413967113d846">dpr_magic1</a> = 0x18A7B92D</td></tr>
+<tr class="memitem:a1922993bc44da1cbdef7f24f0f032f0e" id="r_a1922993bc44da1cbdef7f24f0f032f0e"><td class="memItemLeft">static <a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&#160;</td><td class="memItemRight"><a class="el" href="#a1922993bc44da1cbdef7f24f0f032f0e">dpr_magic2</a> = 0xD29B7A81</td></tr>
+<tr class="memitem:a872e87bc655edce06e62807ebaab70da" id="r_a872e87bc655edce06e62807ebaab70da"><td class="memItemLeft"><a class="el" href="../../d1/d00/a03045.html">CDPR</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a872e87bc655edce06e62807ebaab70da">theDPR</a> = 0</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock">
-<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00059_source.html#l00088">88</a> of file <a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a>.</p>
-</div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
-<a id="a129f60e31a71797fbcba60767b5853e5" name="a129f60e31a71797fbcba60767b5853e5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a129f60e31a71797fbcba60767b5853e5">&#9670;&#160;</a></span>CWin32Exception() <span class="overload">[1/3]</span></h2>
+<div class="textblock"><p>Contains the code for the emulated Dual Port Ram and RMC devices. </p>
+<p>$Id$</p>
+<p>X-1.23 Camiel Vanderhoeven 12-JUN-2008 Implement DPR mechanism for starting secondary cpu's.</p>
+<p>X-1.22 Brian Wheeler 09-APR-2008 Correct RMC ROM versions.</p>
+<p>X-1.21 Camiel Vanderhoeven 17-MAR-2008 Always set volatile DPR rom contents.</p>
+<p>X-1.20 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
+<p>X-1.19 Camiel Vanderhoeven 14-MAR-2008</p><ol type="1">
+<li>More meaningful exceptions replace throwing (int) 1.</li>
+<li>U64 macro replaces X64 macro.</li>
+</ol>
+<p>X-1.18 Camiel Vanderhoeven 13-MAR-2008 Create init(), start_threads() and stop_threads() functions.</p>
+<p>X-1.17 Camiel Vanderhoeven 05-MAR-2008 Multi-threading version.</p>
+<p>X-1.16 Brian Wheeler 29-FEB-2008 Fix psu and temperature status so Tru64 likes it.</p>
+<p>X-1.15 Camiel Vanderhoeven 30-DEC-2007 Print file id on initialization.</p>
+<p>X-1.14 Camiel Vanderhoeven 28-DEC-2007 Throw exceptions rather than just exiting when errors occur.</p>
+<p>X-1.13 Camiel Vanderhoeven 17-DEC-2007 SaveState file format 2.1</p>
+<p>X-1.12 Camiel Vanderhoeven 10-DEC-2007 Changes to make the TraceEngine work again after recent changes.</p>
+<p>X-1.11 Camiel Vanderhoeven 10-DEC-2007 Use configurator.</p>
+<p>X-1.10 Camiel Vanderhoeven 31-MAR-2007 Added old changelog comments.</p>
+<p>X-1.9 Camiel Vanderhoeven 16-FEB-2007 Added functions SaveStateF and RestoreStateF.</p>
+<p>X-1.8 Brian Wheeler 13-FEB-2007 Formatting.</p>
+<p>X-1.7 Camiel Vanderhoeven 12-FEB-2007 Added comments.</p>
+<p>X-1.6 Camiel Vanderhoeven 9-FEB-2007 Added comments.</p>
+<p>X-1.5 Camiel Vanderhoeven 7-FEB-2007 Calls to trace_dev now use the TRC_DEVx macro's.</p>
+<p>X-1.4 Brian Wheeler 3-FEB-2007 Formatting.</p>
+<p>X-1.3 Brian Wheeler 3-FEB-2007 64-bit literals made compatible with Linux/GCC/glibc.</p>
+<p>X-1.2 Brian Wheeler 3-FEB-2007 Includes are now case-correct (necessary on Linux)</p>
+<p>X-1.1 Camiel Vanderhoeven 19-JAN-2007 Initial version in CVS.</p>
+<dl class="section author"><dt>Author</dt><dd>Camiel Vanderhoeven </dd></dl>
+
+<p class="definition">Definition in file <a class="el" href="../../d9/d00/a01064_source.html">DPR.cpp</a>.</p>
+</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="a4721c7ecd24b545f92bcbfbb0ed9f463" name="a4721c7ecd24b545f92bcbfbb0ed9f463"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4721c7ecd24b545f92bcbfbb0ed9f463">&#9670;&#160;</a></span>ToBCD</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define ToBCD</td>
+          <td>(</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>x</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line">(((x) / 10 &lt;&lt; 4) | ((x) % 10))</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a01064_source.html#l00112">112</a> of file <a class="el" href="../../d9/d00/a01064_source.html">DPR.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a01064_source.html#l00130">CDPR::init()</a>.</p>
+
+</div>
+</div>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="a77be6944c924c2506cb413967113d846" name="a77be6944c924c2506cb413967113d846"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a77be6944c924c2506cb413967113d846">&#9670;&#160;</a></span>dpr_magic1</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -175,56 +362,24 @@ Additional Inherited Members</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">CWin32Exception::CWin32Exception </td>
-          <td>(</td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>code</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span></td><td>)</td>
-          <td></td>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> dpr_magic1 = 0x18A7B92D</td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00059_source.html#l00088">88</a> of file <a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a01064_source.html#l00721">721</a> of file <a class="el" href="../../d9/d00/a01064_source.html">DPR.cpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d00/a00056_source.html#l00031">CException::CException()</a>, <a class="el" href="../../d3/d00/a00059_source.html#l00088">CWin32Exception()</a>, and <a class="el" href="../../d3/d00/a00059_source.html#l00058">ES40_DECLARE_EXCEPTION</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d3/d00/a00059_source.html#l00088">CWin32Exception()</a>, <a class="el" href="../../d4/d00/a00017_source.html#l00131">host_audio::fail()</a>, and <a class="el" href="../../d9/d00/a00056_source.html#l00079">name()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_cgraph.png" border="0" usemap="#ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_cgraph" loading="lazy" alt=""/></div>
-<map name="ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_cgraph" id="ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,245,56"/>
-<area shape="poly" title=" " alt="" coords="83,29,75,21,81,11,97,5,125,3,155,5,172,15,167,14,154,10,125,8,99,10,84,15,81,20,88,29"/>
-<area shape="rect" href="../../d7/d00/a01000.html#a947b1b444c8587e9781ca93f41dc12aa" title=" " alt="" coords="293,29,458,56"/>
-<area shape="poly" title=" " alt="" coords="245,40,280,43,274,43,245,45"/>
-<area shape="rect" href="../../d7/d00/a01000.html#a5da38e77adfd1dd37b00506c5a618deb" title=" " alt="" coords="506,29,631,56"/>
-<area shape="poly" title=" " alt="" coords="459,40,493,43,488,43,459,45"/>
-</map>
-</div>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_icgraph.png" border="0" usemap="#ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_icgraph" loading="lazy" alt=""/></div>
-<map name="ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_icgraph" id="ad9/d00/a01064_a129f60e31a71797fbcba60767b5853e5_icgraph">
-<area shape="rect" title=" " alt="" coords="220,55,459,81"/>
-<area shape="poly" title=" " alt="" coords="381,40,368,36,339,33,313,35,298,40,295,45,302,55,297,53,290,46,295,36,312,30,339,28,370,31,387,40"/>
-<area shape="rect" href="../../de/d00/a00891.html#a11630b4d1b0916d57cc68f4adab674f5" title=" " alt="" coords="34,29,143,56"/>
-<area shape="poly" title=" " alt="" coords="202,55,144,51,144,46,207,54"/>
-<area shape="rect" href="../../d9/d00/a01064.html#aa414fba58478419d1602f01c29921ae9" title=" " alt="" coords="5,80,172,107"/>
-<area shape="poly" title=" " alt="" coords="201,82,173,88,172,82,206,81"/>
-<area shape="poly" title=" " alt="" coords="131,15,117,10,88,8,62,10,48,15,44,20,51,28,46,29,39,21,44,11,61,5,89,3,119,5,136,14"/>
-</map>
-</div>
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a01064_source.html#l00742">CDPR::RestoreState()</a>, and <a class="el" href="../../d9/d00/a01064_source.html#l00727">CDPR::SaveState()</a>.</p>
 
 </div>
 </div>
-<a id="abd70246c44f51d9a1854cdaaa454b514" name="abd70246c44f51d9a1854cdaaa454b514"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abd70246c44f51d9a1854cdaaa454b514">&#9670;&#160;</a></span>CWin32Exception() <span class="overload">[2/3]</span></h2>
+<a id="a1922993bc44da1cbdef7f24f0f032f0e" name="a1922993bc44da1cbdef7f24f0f032f0e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1922993bc44da1cbdef7f24f0f032f0e">&#9670;&#160;</a></span>dpr_magic2</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -233,29 +388,24 @@ Here is the caller graph for this function:</div>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">CWin32Exception::CWin32Exception </td>
-          <td>(</td>
-          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>msg</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>code</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;)</td>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> dpr_magic2 = 0xD29B7A81</td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00059_source.html#l00088">88</a> of file <a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a01064_source.html#l00722">722</a> of file <a class="el" href="../../d9/d00/a01064_source.html">DPR.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a01064_source.html#l00742">CDPR::RestoreState()</a>, and <a class="el" href="../../d9/d00/a01064_source.html#l00727">CDPR::SaveState()</a>.</p>
 
 </div>
 </div>
-<a id="a928b733fe3798b4f9bc33ef7cf38a8cc" name="a928b733fe3798b4f9bc33ef7cf38a8cc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a928b733fe3798b4f9bc33ef7cf38a8cc">&#9670;&#160;</a></span>CWin32Exception() <span class="overload">[3/3]</span></h2>
+<a id="a4f9a415ffbc2e434e001499a88283ca1" name="a4f9a415ffbc2e434e001499a88283ca1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4f9a415ffbc2e434e001499a88283ca1">&#9670;&#160;</a></span>srl</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -264,83 +414,36 @@ Here is the caller graph for this function:</div>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">CWin32Exception::CWin32Exception </td>
-          <td>(</td>
-          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>msg</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>arg</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>code</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;)</td>
+          <td class="memname"><a class="el" href="../../d5/d00/a02697.html">CSerial</a>* srl[2]</td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+<span class="mlabels"><span class="mlabel extern">extern</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00059_source.html#l00088">88</a> of file <a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a>.</p>
-
 </div>
 </div>
-<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="aa414fba58478419d1602f01c29921ae9" name="aa414fba58478419d1602f01c29921ae9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa414fba58478419d1602f01c29921ae9">&#9670;&#160;</a></span>name()</h2>
+<a id="a872e87bc655edce06e62807ebaab70da" name="a872e87bc655edce06e62807ebaab70da"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a872e87bc655edce06e62807ebaab70da">&#9670;&#160;</a></span>theDPR</h2>
 
 <div class="memitem">
 <div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">const char * CWin32Exception::name </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
+          <td class="memname"><a class="el" href="../../d1/d00/a03045.html">CDPR</a>* theDPR = 0</td>
         </tr>
       </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span><span class="mlabel noexcept">noexcept</span></span>  </td>
-  </tr>
-</table>
 </div><div class="memdoc">
 
-<p>Reimplemented from <a class="el" href="../../d7/d00/a01000.html#aee465d122ea9ae75c8e5b85ab824b028">CException</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a01064_source.html#l00807">807</a> of file <a class="el" href="../../d9/d00/a01064_source.html">DPR.cpp</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00056_source.html#l00079">79</a> of file <a class="el" href="../../d9/d00/a00056_source.html">Exception.cpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d3/d00/a00059_source.html#l00088">CWin32Exception()</a>, and <a class="el" href="../../d3/d00/a00059_source.html#l00068">ES40_IMPLEMENT_EXCEPTION</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d9/d00/a01064_aa414fba58478419d1602f01c29921ae9_cgraph.png" border="0" usemap="#ad9/d00/a01064_aa414fba58478419d1602f01c29921ae9_cgraph" loading="lazy" alt=""/></div>
-<map name="ad9/d00/a01064_aa414fba58478419d1602f01c29921ae9_cgraph" id="ad9/d00/a01064_aa414fba58478419d1602f01c29921ae9_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,172,56"/>
-<area shape="rect" href="../../d9/d00/a01064.html#a129f60e31a71797fbcba60767b5853e5" title=" " alt="" coords="220,29,459,56"/>
-<area shape="poly" title=" " alt="" coords="172,40,207,43,201,43,172,45"/>
-<area shape="poly" title=" " alt="" coords="297,28,290,21,295,11,312,5,339,3,370,5,387,15,381,14,368,10,339,8,313,10,298,15,295,20,302,30"/>
-<area shape="rect" href="../../d7/d00/a01000.html#a947b1b444c8587e9781ca93f41dc12aa" title=" " alt="" coords="507,29,672,56"/>
-<area shape="poly" title=" " alt="" coords="459,40,494,43,489,43,459,45"/>
-<area shape="rect" href="../../d7/d00/a01000.html#a5da38e77adfd1dd37b00506c5a618deb" title=" " alt="" coords="720,29,846,56"/>
-<area shape="poly" title=" " alt="" coords="673,40,708,43,702,43,673,45"/>
-</map>
-</div>
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a01064_source.html#l00119">CDPR::CDPR()</a>, <a class="el" href="../../d7/d00/a00002_source.html#l00308">main()</a>, <a class="el" href="../../d9/d00/a00560_source.html#l00886">CTraceEngine::parse()</a>, <a class="el" href="../../d7/d00/a00002_source.html#l00588">run_emulator()</a>, and <a class="el" href="../../d9/d00/a01064_source.html#l00434">CDPR::~CDPR()</a>.</p>
 
 </div>
 </div>
-<hr/>The documentation for this class was generated from the following files:<ul>
-<li>base/<a class="el" href="../../d3/d00/a00059_source.html">Exception.h</a></li>
-<li>base/<a class="el" href="../../d9/d00/a00056_source.html">Exception.cpp</a></li>
-</ul>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -354,7 +457,7 @@ Here is the call graph for this function:</div>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../d9/d00/a01064.html">CWin32Exception</a></li>
+    <li class="navelem"><a href="../../dir_e8522150b400a43ebfdbd1fed060b8e2.html">system</a></li><li class="navelem"><a href="../../d9/d00/a01064.html">DPR.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

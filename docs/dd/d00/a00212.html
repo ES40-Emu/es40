@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/AlphaCPUState.h File Reference</title>
+<title>ES40: config/Configurator.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,84 +109,171 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dd/d00/a00212.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">AlphaCPUState.h File Reference</div></div>
+  <div class="headertitle"><div class="title">Configurator.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &lt;cstdint&gt;</code><br />
-<code>#include &lt;optional&gt;</code><br />
+
+<p>Contains the definitions for the configuration file interpreter.  
+<a href="#details">More...</a></p>
+<div class="textblock"><code>#include &lt;string&gt;</code><br />
+<code>#include &lt;vector&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for AlphaCPUState.h:</div>
+Include dependency graph for Configurator.h:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d1/d00/a00213.png" border="0" usemap="#a_c_p_u_2_alpha_c_p_u_state_8h" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_alpha_c_p_u_state_8h" id="a_c_p_u_2_alpha_c_p_u_state_8h">
-<area shape="rect" title=" " alt="" coords="5,5,164,32"/>
-<area shape="rect" title=" " alt="" coords="10,80,71,107"/>
-<area shape="poly" title=" " alt="" coords="79,31,58,68,54,65,75,34"/>
-<area shape="rect" title=" " alt="" coords="95,80,162,107"/>
-<area shape="poly" title=" " alt="" coords="93,30,116,67,110,67,91,35"/>
+<div class="center"><img src="../../d1/d00/a00213.png" border="0" usemap="#aconfig_2_configurator_8h" loading="lazy" alt=""/></div>
+<map name="aconfig_2_configurator_8h" id="aconfig_2_configurator_8h">
+<area shape="rect" title="Contains the definitions for the configuration file interpreter." alt="" coords="5,5,148,32"/>
+<area shape="rect" title=" " alt="" coords="10,80,63,107"/>
+<area shape="poly" title=" " alt="" coords="72,31,53,68,49,65,67,34"/>
+<area shape="rect" title=" " alt="" coords="88,80,145,107"/>
+<area shape="poly" title=" " alt="" coords="85,30,105,66,100,66,82,35"/>
 </map>
 </div>
 </div><div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a00214.png" border="0" usemap="#a_c_p_u_2_alpha_c_p_u_state_8hdep" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_alpha_c_p_u_state_8hdep" id="a_c_p_u_2_alpha_c_p_u_state_8hdep">
-<area shape="rect" title=" " alt="" coords="196,5,354,32"/>
-<area shape="rect" href="../../d3/d00/a00209.html" title=" " alt="" coords="285,80,450,107"/>
-<area shape="poly" title=" " alt="" coords="304,39,354,79,349,80,303,44"/>
-<area shape="rect" href="../../de/d00/a00362.html" title=" " alt="" coords="106,80,261,107"/>
-<area shape="poly" title=" " alt="" coords="246,44,201,82,197,78,250,40"/>
-<area shape="rect" href="../../d5/d00/a00206.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="1781,155,1908,181"/>
-<area shape="poly" title=" " alt="" coords="465,97,1781,161,1780,166,465,102"/>
-<area shape="rect" href="../../d6/d00/a00356.html" title=" " alt="" coords="196,155,357,181"/>
-<area shape="poly" title=" " alt="" coords="342,115,294,157,291,152,338,118"/>
-<area shape="rect" href="../../de/d00/a00203.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="2817,229,2958,256"/>
-<area shape="poly" title=" " alt="" coords="1924,169,2304,188,2553,204,2805,227,2819,231,2813,230,2804,232,2553,210,2304,193,1924,175"/>
-<area shape="rect" href="../../d3/d00/a00215.html" title="Contains IEEE floating point code for the Alpha CPU." alt="" coords="2982,229,3179,256"/>
-<area shape="poly" title=" " alt="" coords="1924,169,2369,189,2667,205,2970,227,2984,230,2979,230,2970,232,2667,211,2369,194,1924,175"/>
-<area shape="rect" href="../../dc/d00/a00218.html" title="Contains VAX floating point code for the Alpha CPU." alt="" coords="3204,229,3398,256"/>
-<area shape="poly" title=" " alt="" coords="1924,168,2455,186,2820,203,3192,227,3206,230,3200,230,3191,232,2820,208,2455,191,1924,174"/>
-<area shape="rect" href="../../dd/d00/a00221.html" title="Contains routines that replace parts of the VMS PALcode for the emulated DecChip 21264CB EV68 Alpha p..." alt="" coords="3422,229,3612,256"/>
-<area shape="poly" title=" " alt="" coords="1924,168,2540,182,2970,200,3410,227,3424,230,3419,230,3410,232,2970,205,2540,188,1924,173"/>
-<area shape="rect" href="../../d5/d00/a00224.html" title=" " alt="" coords="3636,229,3829,256"/>
-<area shape="poly" title=" " alt="" coords="1924,167,2203,171,2622,180,3117,198,3624,227,3639,230,3633,230,3623,232,3116,203,2622,185,2203,176,1924,173"/>
-<area shape="rect" href="../../db/d00/a00350.html" title=" " alt="" coords="3853,229,4047,256"/>
-<area shape="poly" title=" " alt="" coords="1924,167,2233,169,2705,178,3265,196,3556,209,3841,227,3855,230,3850,230,3840,232,3556,215,3265,201,2705,183,2233,175,1924,172"/>
-<area shape="rect" href="../../d4/d00/a00359.html" title=" " alt="" coords="5,229,175,256"/>
-<area shape="poly" title=" " alt="" coords="1763,170,1503,176,1114,185,655,202,186,232,176,233,175,228,186,227,655,197,1113,179,1503,170,1768,170"/>
-<area shape="rect" href="../../d6/d00/a00371.html" title=" " alt="" coords="380,229,534,256"/>
-<area shape="poly" title=" " alt="" coords="1763,171,1252,188,902,206,546,232,534,233,534,228,546,227,902,201,1252,183,1768,170"/>
-<area shape="rect" href="../../d8/d00/a00410.html" title=" " alt="" coords="558,229,691,256"/>
-<area shape="poly" title=" " alt="" coords="1763,171,1314,189,1011,206,704,232,691,233,691,228,703,227,1011,201,1314,184,1768,171"/>
-<area shape="rect" href="../../da/d00/a00383.html" title=" " alt="" coords="716,229,846,256"/>
-<area shape="poly" title=" " alt="" coords="1763,172,1375,192,1118,208,858,232,847,233,846,228,858,227,1118,203,1375,186,1768,172"/>
-<area shape="rect" href="../../db/d00/a00395.html" title=" " alt="" coords="870,229,1073,256"/>
-<area shape="poly" title=" " alt="" coords="1768,175,1466,200,1085,232,1073,233,1073,228,1084,227,1466,195,1763,175"/>
-<area shape="rect" href="../../d9/d00/a00404.html" title=" " alt="" coords="1097,229,1254,256"/>
-<area shape="poly" title=" " alt="" coords="1768,177,1266,232,1255,233,1254,228,1266,227,1763,177"/>
-<area shape="rect" href="../../d3/d00/a00419.html" title=" " alt="" coords="1278,229,1419,256"/>
-<area shape="poly" title=" " alt="" coords="1769,181,1420,234,1420,228,1763,181"/>
-<area shape="rect" href="../../dc/d00/a00425.html" title=" " alt="" coords="1443,229,1577,256"/>
-<area shape="poly" title=" " alt="" coords="1774,185,1569,231,1568,226,1768,185"/>
-<area shape="rect" href="../../df/d00/a00431.html" title=" " alt="" coords="1600,229,1745,256"/>
-<area shape="poly" title=" " alt="" coords="1804,187,1703,231,1702,226,1798,188"/>
-<area shape="rect" href="../../dd/d00/a00455.html" title="Contains the code for the CPU tracing engine." alt="" coords="1768,229,1921,256"/>
-<area shape="poly" title=" " alt="" coords="1847,195,1847,231,1843,227,1843,199"/>
-<area shape="rect" href="../../d1/d00/a00128.html" title="Contains the code for the configuration file interpreter." alt="" coords="198,229,355,256"/>
-<area shape="poly" title=" " alt="" coords="1763,170,1528,177,1183,186,779,204,368,232,355,233,355,228,367,227,779,198,1183,181,1528,171,1768,170"/>
-<area shape="rect" href="../../d0/d00/a00857.html" title="Contains the code for the emulated Dual Port Ram and RMC devices." alt="" coords="1945,229,2067,256"/>
-<area shape="poly" title=" " alt="" coords="1887,185,1980,229,1975,228,1886,191"/>
-<area shape="rect" href="../../d7/d00/a00863.html" title="Contains the code for the emulated Flash ROM devices." alt="" coords="2091,229,2217,256"/>
-<area shape="poly" title=" " alt="" coords="1914,183,2102,229,2097,229,1913,188"/>
-<area shape="rect" href="../../d1/d00/a00875.html" title="Contains the code for the emulated Typhoon Chipset devices." alt="" coords="2241,229,2379,256"/>
-<area shape="poly" title=" " alt="" coords="1924,179,2243,231,2238,230,1924,184"/>
-<area shape="rect" href="../../df/d00/a00881.html" title="ES40 (Clipper) board: TIGbus registers and DIMM topology." alt="" coords="2403,229,2577,256"/>
-<area shape="poly" title=" " alt="" coords="1924,175,2392,227,2406,231,2400,231,2391,232,1924,180"/>
-<area shape="rect" href="../../dd/d00/a00884.html" title="Tsunami/Typhoon chipset (Cchip, Dchip, Pchip) CSRs, interrupt delivery and PCI window translation." alt="" coords="2601,229,2792,256"/>
-<area shape="poly" title=" " alt="" coords="1924,172,2217,194,2589,227,2603,231,2598,230,2588,232,2216,200,1924,178"/>
-<area shape="poly" title=" " alt="" coords="279,195,279,230,275,227,275,199"/>
-<area shape="poly" title=" " alt="" coords="170,120,100,230,96,227,165,120"/>
-<area shape="poly" title=" " alt="" coords="212,114,263,154,258,155,211,119"/>
+<div class="center"><img src="../../d3/d00/a00214.png" border="0" usemap="#aconfig_2_configurator_8hdep" loading="lazy" alt=""/></div>
+<map name="aconfig_2_configurator_8hdep" id="aconfig_2_configurator_8hdep">
+<area shape="rect" title="Contains the definitions for the configuration file interpreter." alt="" coords="2806,5,2948,32"/>
+<area shape="rect" href="../../d1/d00/a00434.html" title=" " alt="" coords="5,304,231,331"/>
+<area shape="poly" title=" " alt="" coords="2787,20,2208,24,1359,32,936,39,571,50,303,64,219,73,175,82,150,96,133,110,121,129,110,155,101,196,102,238,109,276,116,305,111,303,104,277,97,239,96,196,105,154,116,127,129,107,147,91,173,78,218,67,303,59,570,44,936,34,1359,26,2208,19,2792,20"/>
+<area shape="rect" href="../../d1/d00/a00092.html" title="Contains the definitions for the emulated Ali M1543C IDE chipset part." alt="" coords="1575,229,1741,256"/>
+<area shape="poly" title=" " alt="" coords="2825,37,2555,123,2345,184,2180,208,2051,216,1921,220,1754,232,1742,233,1742,228,1754,227,1920,215,2050,211,2180,203,2344,179,2554,118,2820,38"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="1160,304,1316,331"/>
+<area shape="poly" title=" " alt="" coords="2787,22,1524,41,805,58,542,70,386,83,306,88,239,91,209,96,182,107,155,127,128,156,117,176,115,191,121,204,133,216,171,235,219,253,262,260,351,268,618,284,1162,312,1157,314,618,290,351,273,261,266,217,259,169,240,130,220,117,207,110,192,112,174,124,153,151,123,179,103,208,91,238,85,305,83,386,77,541,64,805,53,1524,35,2792,20"/>
+<area shape="rect" href="../../da/d00/a00188.html" title=" " alt="" coords="230,229,406,256"/>
+<area shape="poly" title=" " alt="" coords="2787,21,2197,33,1329,55,900,73,530,96,381,109,263,123,181,140,156,148,143,157,135,169,134,180,141,189,153,199,191,214,238,228,233,229,189,220,150,203,137,193,129,181,129,167,139,153,154,143,180,134,262,118,380,103,530,90,900,68,1329,50,2197,28,2793,21"/>
+<area shape="rect" href="../../de/d00/a00197.html" title=" " alt="" coords="1968,80,2151,107"/>
+<area shape="poly" title=" " alt="" coords="2788,27,2511,51,2164,83,2151,84,2151,79,2163,77,2511,46,2793,26"/>
+<area shape="rect" href="../../de/d00/a00203.html" title=" " alt="" coords="2175,80,2333,107"/>
+<area shape="poly" title=" " alt="" coords="2793,29,2352,83,2333,85,2333,80,2351,77,2787,30"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="1430,80,1603,107"/>
+<area shape="poly" title=" " alt="" coords="2787,25,1604,90,1604,85,2792,24"/>
+<area shape="rect" href="../../dd/d00/a00719.html" title="Contains code for the bx_gui_c base class used for interfacing with SDL and other device interfaces." alt="" coords="3510,229,3595,256"/>
+<area shape="poly" title=" " alt="" coords="2963,18,3128,23,3321,32,3488,50,3545,62,3565,70,3577,78,3589,96,3594,117,3595,138,3591,160,3578,200,3562,231,3559,227,3573,198,3586,158,3589,138,3589,117,3584,98,3573,82,3562,74,3544,67,3487,55,3320,38,3128,28,2963,24"/>
+<area shape="rect" href="../../dd/d00/a00752.html" title="Contains the code for the bx_sdl_gui_c class used for interfacing with SDL." alt="" coords="3350,229,3435,256"/>
+<area shape="poly" title=" " alt="" coords="2945,34,3100,79,3189,113,3275,152,3335,191,3381,230,3376,228,3332,195,3273,157,3187,118,3098,85,2944,39"/>
+<area shape="rect" href="../../d3/d00/a01142.html" title=" " alt="" coords="3532,304,3733,331"/>
+<area shape="poly" title=" " alt="" coords="2963,24,3078,38,3221,63,3375,100,3452,124,3526,152,3591,179,3615,197,3636,228,3643,248,3644,269,3638,305,3635,301,3639,268,3638,249,3632,231,3611,201,3588,183,3524,157,3450,129,3374,105,3220,68,3078,44,2963,30"/>
+<area shape="rect" href="../../db/d00/a00641.html" title=" " alt="" coords="2214,229,2395,256"/>
+<area shape="poly" title=" " alt="" coords="2850,40,2741,112,2670,151,2596,184,2493,214,2395,233,2395,228,2492,209,2594,179,2668,146,2738,108,2845,42"/>
+<area shape="rect" href="../../d8/d00/a00671.html" title=" " alt="" coords="2419,229,2612,256"/>
+<area shape="poly" title=" " alt="" coords="2861,43,2800,114,2759,151,2714,184,2650,213,2586,231,2585,226,2648,208,2711,179,2756,147,2796,110,2856,46"/>
+<area shape="rect" href="../../dc/d00/a00677.html" title=" " alt="" coords="2636,229,2808,256"/>
+<area shape="poly" title=" " alt="" coords="2871,45,2845,112,2826,149,2803,183,2774,211,2745,231,2743,226,2771,206,2799,180,2822,146,2840,110,2866,48"/>
+<area shape="rect" href="../../d6/d00/a01091.html" title=" " alt="" coords="2832,229,2999,256"/>
+<area shape="poly" title=" " alt="" coords="2883,45,2915,230,2911,227,2880,49"/>
+<area shape="rect" href="../../d8/d00/a00725.html" title=" " alt="" coords="3452,80,3563,107"/>
+<area shape="poly" title=" " alt="" coords="2964,25,3177,47,3433,77,3454,83,3448,83,3432,83,3177,52,2964,31"/>
+<area shape="rect" href="../../dc/d00/a00740.html" title="Contains the definitions for the bx_keymap_c class used for keyboard interfacing with SDL and other d..." alt="" coords="3038,155,3137,181"/>
+<area shape="poly" title=" " alt="" coords="2908,39,3072,155,3067,154,2906,44"/>
+<area shape="rect" href="../../d0/d00/a00842.html" title=" " alt="" coords="3638,80,3777,107"/>
+<area shape="poly" title=" " alt="" coords="2963,23,3255,44,3620,77,3640,82,3635,82,3619,83,3254,49,2963,28"/>
+<area shape="rect" href="../../da/d00/a00905.html" title=" " alt="" coords="3801,80,3998,107"/>
+<area shape="poly" title=" " alt="" coords="2963,22,3323,43,3789,77,3804,81,3798,81,3788,83,3323,48,2963,27"/>
+<area shape="rect" href="../../d7/d00/a00911.html" title=" " alt="" coords="4021,80,4196,107"/>
+<area shape="poly" title=" " alt="" coords="2963,20,3412,38,3709,55,4010,77,4023,81,4018,81,4010,83,3708,60,3411,43,2963,25"/>
+<area shape="rect" href="../../d0/d00/a01124.html" title=" " alt="" coords="4221,80,4415,107"/>
+<area shape="poly" title=" " alt="" coords="2963,19,3490,37,3846,54,4209,77,4223,81,4218,81,4208,83,3846,59,3490,42,2964,25"/>
+<area shape="rect" href="../../d0/d00/a00302.html" title="Contains routines that replace parts of the VMS PALcode for the emulated DecChip 21264CB EV68 Alpha p..." alt="" coords="1416,304,1606,331"/>
+<area shape="poly" title=" " alt="" coords="1622,263,1538,306,1536,301,1616,264"/>
+<area shape="rect" href="../../db/d00/a00089.html" title="Contains the code for the emulated Ali M1543C IDE chipset part." alt="" coords="1900,304,2080,331"/>
+<area shape="poly" title=" " alt="" coords="1731,257,1935,304,1929,303,1731,262"/>
+<area shape="poly" title=" " alt="" coords="1572,259,1312,306,1311,301,1567,259"/>
+<area shape="rect" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="593,229,720,256"/>
+<area shape="poly" title=" " alt="" coords="1412,96,1093,102,684,112,489,119,325,129,207,142,171,149,155,157,149,168,155,180,175,190,216,200,335,217,474,229,595,238,590,239,473,234,335,222,215,206,174,195,151,183,144,168,151,153,170,144,206,137,324,124,489,114,683,106,1092,97,1417,95"/>
+<area shape="rect" href="../../d4/d00/a00008.html" title=" " alt="" coords="1181,229,1295,256"/>
+<area shape="poly" title=" " alt="" coords="1469,112,1371,157,1307,196,1256,231,1254,226,1304,191,1369,152,1464,113"/>
+<area shape="rect" href="../../d2/d00/a00014.html" title=" " alt="" coords="1044,229,1157,256"/>
+<area shape="poly" title=" " alt="" coords="1412,98,1177,107,893,119,650,136,571,146,547,151,536,157,531,168,536,179,1046,234,1041,237,532,183,525,168,532,153,545,146,570,141,649,131,893,114,1177,102,1417,97"/>
+<area shape="rect" href="../../d5/d00/a00044.html" title=" " alt="" coords="1650,155,1748,181"/>
+<area shape="poly" title=" " alt="" coords="1563,110,1670,154,1665,154,1562,115"/>
+<area shape="rect" href="../../d4/d00/a00116.html" title="Contains the definitions for the emulated DMA controller." alt="" coords="1049,155,1158,181"/>
+<area shape="poly" title=" " alt="" coords="1431,109,1170,157,1158,159,1157,154,1170,152,1425,110"/>
+<area shape="rect" href="../../d7/d00/a01013.html" title="Contains the definitions for the emulated Floppy Controller devices." alt="" coords="795,229,969,256"/>
+<area shape="poly" title=" " alt="" coords="1411,97,1136,104,792,115,493,133,395,144,366,150,352,157,347,168,352,180,366,191,384,201,431,215,488,222,552,225,679,225,777,227,797,231,792,231,776,232,679,230,552,231,488,228,430,220,382,206,363,196,348,183,341,168,348,153,364,145,394,139,492,127,791,110,1136,99,1417,96"/>
+<area shape="rect" href="../../d7/d00/a00590.html" title="Contains the definitions for the PCI Device base class." alt="" coords="1182,155,1307,181"/>
+<area shape="poly" title=" " alt="" coords="1457,111,1293,157,1292,151,1452,112"/>
+<area shape="rect" href="../../d2/d00/a00593.html" title="Contains code for the base class for devices that connect to the chipset." alt="" coords="1766,229,1953,256"/>
+<area shape="poly" title=" " alt="" coords="1619,99,1833,119,1923,134,1953,143,1971,153,1978,165,1977,178,1971,189,1961,200,1931,217,1899,231,1897,226,1929,213,1957,195,1967,186,1972,176,1972,167,1967,157,1951,148,1922,139,1832,124,1619,104"/>
+<area shape="rect" href="../../d7/d00/a00584.html" title=" " alt="" coords="2031,155,2170,181"/>
+<area shape="poly" title=" " alt="" coords="1619,104,2013,152,2033,157,2028,157,2012,157,1619,109"/>
+<area shape="rect" href="../../d4/d00/a00632.html" title=" " alt="" coords="2195,155,2332,181"/>
+<area shape="poly" title=" " alt="" coords="1619,99,1875,121,2182,152,2197,156,2191,156,2182,157,1874,126,1619,105"/>
+<area shape="rect" href="../../d8/d00/a00812.html" title="Contains the definitions for the emulated Keyboard and mouse devices and controller." alt="" coords="3161,155,3262,181"/>
+<area shape="poly" title=" " alt="" coords="1619,95,2452,121,2893,137,3149,152,3163,156,3157,156,3148,157,2893,142,2452,126,1619,100"/>
+<area shape="rect" href="../../d9/d00/a00830.html" title="Contains the definitions for the emulated Port 80 device." alt="" coords="1541,155,1626,181"/>
+<area shape="poly" title=" " alt="" coords="1539,116,1574,155,1569,153,1538,121"/>
+<area shape="rect" href="../../d3/d00/a00836.html" title="Contains the definitions for the emulated Serial Port devices." alt="" coords="1472,229,1551,256"/>
+<area shape="poly" title=" " alt="" coords="1619,96,1684,104,1739,120,1759,131,1771,145,1773,163,1762,183,1552,235,1551,229,1759,179,1768,162,1766,147,1756,135,1737,125,1682,110,1619,101"/>
+<area shape="rect" href="../../dc/d00/a00872.html" title=" " alt="" coords="165,155,287,181"/>
+<area shape="poly" title=" " alt="" coords="1412,97,935,114,623,132,306,157,288,159,287,154,306,152,622,126,935,109,1417,96"/>
+<area shape="rect" href="../../d7/d00/a00968.html" title=" " alt="" coords="1382,155,1518,181"/>
+<area shape="poly" title=" " alt="" coords="1497,117,1463,157,1460,152,1492,119"/>
+<area shape="rect" href="../../d2/d00/a01037.html" title="Contains definitions for the SCSI bus class." alt="" coords="1823,155,1957,181"/>
+<area shape="poly" title=" " alt="" coords="1597,108,1827,154,1822,154,1597,113"/>
+<area shape="rect" href="../../d2/d00/a01067.html" title="Contains the definitions for the emulated Dual Port Ram and RMC devices." alt="" coords="362,155,471,181"/>
+<area shape="poly" title=" " alt="" coords="1412,98,1009,117,751,133,490,157,472,160,471,154,490,152,751,128,1009,111,1417,97"/>
+<area shape="rect" href="../../d5/d00/a01058.html" title=" " alt="" coords="2028,229,2190,256"/>
+<area shape="poly" title=" " alt="" coords="1619,96,2054,117,2252,133,2316,142,2346,153,2353,168,2347,183,2324,195,2281,208,2176,231,2175,226,2280,203,2322,190,2343,180,2348,168,2343,157,2315,148,2251,139,2053,123,1619,101"/>
+<area shape="rect" href="../../d9/d00/a01073.html" title="Contains the definitions for the emulated Flash ROM devices." alt="" coords="546,155,658,181"/>
+<area shape="poly" title=" " alt="" coords="1412,99,1083,119,876,135,669,157,659,159,658,153,668,152,876,130,1082,114,1417,98"/>
+<area shape="rect" href="../../d3/d00/a01100.html" title=" " alt="" coords="681,155,843,181"/>
+<area shape="poly" title=" " alt="" coords="1412,103,1160,127,854,157,844,159,843,153,854,152,1160,122,1417,102"/>
+<area shape="rect" href="../../da/d00/a01106.html" title=" " alt="" coords="866,155,1026,181"/>
+<area shape="poly" title=" " alt="" coords="1412,108,1037,157,1026,159,1026,153,1036,152,1417,107"/>
+<area shape="rect" href="../../d0/d00/a01112.html" title=" " alt="" coords="3336,155,3513,181"/>
+<area shape="poly" title=" " alt="" coords="1618,95,2446,120,2924,137,3274,152,3339,159,3333,159,3274,157,2923,142,2446,125,1619,100"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="2458,155,2583,181"/>
+<area shape="poly" title=" " alt="" coords="1618,96,1981,115,2210,131,2440,152,2461,157,2455,157,2439,157,2209,136,1981,120,1618,101"/>
+<area shape="poly" title=" " alt="" coords="578,257,213,306,212,301,577,252"/>
+<area shape="poly" title=" " alt="" coords="735,249,784,253,1418,308,1413,309,783,259,735,254"/>
+<area shape="poly" title=" " alt="" coords="736,253,740,253,1162,307,1157,307,739,259,736,258"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="490,304,631,331"/>
+<area shape="poly" title=" " alt="" coords="631,265,578,306,576,301,626,266"/>
+<area shape="rect" href="../../db/d00/a00296.html" title="Contains IEEE floating point code for the Alpha CPU." alt="" coords="655,304,853,331"/>
+<area shape="poly" title=" " alt="" coords="686,263,740,304,735,303,685,268"/>
+<area shape="poly" title=" " alt="" coords="1240,270,1240,305,1236,302,1236,274"/>
+<area shape="poly" title=" " alt="" coords="1139,261,1217,304,1211,303,1137,266"/>
+<area shape="poly" title=" " alt="" coords="1638,183,1537,210,1460,232,1434,245,1408,258,1279,306,1278,301,1406,254,1432,240,1458,227,1536,205,1632,184"/>
+<area shape="poly" title=" " alt="" coords="1069,189,1050,206,1035,222,1029,238,1034,254,1052,269,1083,281,1163,304,1158,303,1082,286,1050,273,1029,258,1023,238,1031,219,1046,202,1064,191"/>
+<area shape="poly" title=" " alt="" coords="1053,186,921,231,920,226,1048,187"/>
+<area shape="poly" title=" " alt="" coords="960,257,1178,303,1173,303,959,262"/>
+<area shape="poly" title=" " alt="" coords="1323,180,1588,229,1583,229,1323,186"/>
+<area shape="poly" title=" " alt="" coords="1244,195,1241,231,1237,227,1240,199"/>
+<area shape="poly" title=" " alt="" coords="1209,188,1127,231,1125,226,1203,189"/>
+<area shape="poly" title=" " alt="" coords="3278,174,3379,194,3422,209,3449,228,3456,243,3449,258,3419,266,3351,272,3119,283,2432,297,1405,307,1317,312,1317,307,1405,301,2432,292,3119,278,3350,267,3418,261,3446,254,3451,243,3445,231,3420,214,3377,199,3277,180"/>
+<area shape="poly" title=" " alt="" coords="3278,181,3513,232,3507,232,3277,186"/>
+<area shape="poly" title=" " alt="" coords="3257,185,3363,229,3358,228,3257,190"/>
+<area shape="rect" href="../../dd/d00/a00809.html" title="Contains the code for the emulated Keyboard and mouse devices and controller." alt="" coords="3160,229,3276,256"/>
+<area shape="poly" title=" " alt="" coords="3216,195,3219,231,3215,227,3212,199"/>
+<area shape="poly" title=" " alt="" coords="1532,186,1416,232,1363,258,1265,306,1263,301,1361,254,1414,227,1527,187"/>
+<area shape="poly" title=" " alt="" coords="1513,270,1513,305,1509,302,1509,274"/>
+<area shape="poly" title=" " alt="" coords="1459,258,1286,306,1285,301,1454,259"/>
+<area shape="poly" title=" " alt="" coords="303,175,562,204,733,227,759,240,784,254,884,279,985,296,1080,306,1162,314,1157,314,1079,312,984,301,882,284,782,258,757,245,732,232,561,209,303,180"/>
+<area shape="poly" title=" " alt="" coords="1422,189,1257,306,1255,301,1417,191"/>
+<area shape="poly" title=" " alt="" coords="1838,186,1699,231,1698,226,1833,187"/>
+<area shape="poly" title=" " alt="" coords="2205,253,2593,280,2971,297,3534,315,3529,315,2971,303,2593,285,2205,259"/>
+<area shape="poly" title=" " alt="" coords="3528,182,3572,200,3609,227,3622,246,3630,267,3635,305,3630,302,3624,268,3617,248,3605,231,3569,204,3527,187"/>
+<area shape="poly" title=" " alt="" coords="2446,176,2184,205,2070,220,2017,232,2004,247,1997,267,1991,306,1988,302,1992,266,2000,245,2014,227,2069,214,2183,200,2441,176"/>
+<area shape="poly" title=" " alt="" coords="2440,175,2345,184,1849,203,1463,211,1077,218,581,232,406,240,406,234,581,227,1077,212,1463,206,1849,198,2345,179,2446,175"/>
+<area shape="poly" title=" " alt="" coords="2440,175,2345,184,1906,200,1564,205,1222,211,784,232,721,237,720,232,783,227,1222,206,1564,199,1906,195,2345,179,2446,175"/>
+<area shape="poly" title=" " alt="" coords="2446,175,2345,184,1295,241,1295,236,2345,179,2440,175"/>
+<area shape="poly" title=" " alt="" coords="2440,175,2345,184,2014,196,1756,198,1498,205,1347,215,1169,232,1158,233,1157,228,1168,227,1347,210,1498,199,1756,192,2014,190,2345,179,2446,175"/>
+<area shape="poly" title=" " alt="" coords="2445,178,1954,234,1953,228,2440,178"/>
+<area shape="poly" title=" " alt="" coords="2599,172,2901,194,3288,227,3353,236,3347,236,3287,232,2900,199,2599,177"/>
+<area shape="poly" title=" " alt="" coords="2599,172,2844,193,3149,227,3162,231,3157,231,3148,232,2844,198,2598,178"/>
+<area shape="poly" title=" " alt="" coords="2446,183,2181,231,2181,226,2440,183"/>
+<area shape="poly" title=" " alt="" coords="2471,186,2343,231,2342,226,2466,187"/>
+<area shape="poly" title=" " alt="" coords="2521,195,2518,231,2514,227,2517,199"/>
+<area shape="poly" title=" " alt="" coords="2570,184,2689,229,2684,228,2569,190"/>
+<area shape="rect" href="../../dd/d00/a00737.html" title="Contains the code for the bx_keymap_c class used for keyboard interfacing with SDL and other device i..." alt="" coords="3023,229,3136,256"/>
+<area shape="poly" title=" " alt="" coords="2598,175,2787,197,3012,227,3025,231,3020,231,3011,232,2786,202,2598,180"/>
+<area shape="poly" title=" " alt="" coords="2598,181,2849,229,2843,229,2598,186"/>
+<area shape="poly" title=" " alt="" coords="3152,182,3238,205,3272,217,3289,228,3296,243,3289,258,3271,266,3236,274,3122,286,2776,303,2385,313,2080,318,2080,313,2384,308,2776,298,3121,281,3235,268,3269,261,3285,254,3290,243,3285,231,3269,222,3236,210,3152,187"/>
+<area shape="poly" title=" " alt="" coords="3153,182,3353,231,3347,231,3152,187"/>
+<area shape="poly" title=" " alt="" coords="3124,187,3198,229,3192,228,3123,192"/>
+<area shape="poly" title=" " alt="" coords="3086,195,3083,231,3079,227,3082,199"/>
 </map>
 </div>
 </div>
@@ -194,10 +281,187 @@ This graph shows which files directly or indirectly include this file:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Data Structures</h2></td></tr>
-<tr class="memitem:AlphaJitVerifyPolicy" id="r_AlphaJitVerifyPolicy"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d9/d00/a01360.html">AlphaJitVerifyPolicy</a></td></tr>
-<tr class="memitem:AlphaCPUSnapshotSignature" id="r_AlphaCPUSnapshotSignature"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../de/d00/a01364.html">AlphaCPUSnapshotSignature</a></td></tr>
-<tr class="memitem:AlphaCPUStatePolicy" id="r_AlphaCPUStatePolicy"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../dd/d00/a01368.html">AlphaCPUStatePolicy</a></td></tr>
+<tr class="memitem:CConfigurator" id="r_CConfigurator"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../d2/d00/a01677.html">CConfigurator</a></td></tr>
+<tr class="memitem:CConfigurator_3A_3ASCfg_5FValue" id="r_CConfigurator_3A_3ASCfg_5FValue"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../df/d00/a01681.html">CConfigurator::SCfg_Value</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:a9e4b15856c5b7125d730771228ac1cbd" id="r_a9e4b15856c5b7125d730771228ac1cbd"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9e4b15856c5b7125d730771228ac1cbd">CFG_MAX_CHILDREN</a>&#160;&#160;&#160;25</td></tr>
+<tr class="memitem:ae95bf5de84faf510ad3c96fe84e48250" id="r_ae95bf5de84faf510ad3c96fe84e48250"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae95bf5de84faf510ad3c96fe84e48250">CFG_MAX_VALUES</a>&#160;&#160;&#160;50</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:a89f25b52ad6e937437ba0b4585d05d78" id="r_a89f25b52ad6e937437ba0b4585d05d78"><td class="memItemLeft">enum &#160;</td><td class="memItemRight"><a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78">classid</a> { <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ad17363e03acfb84b492f642930e872bb">c_none</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a6a06a51666a0f4f1faac9f6ad6dfedc4">c_tsunami</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78af792531f6538f5464f6137353e7107af">c_jensen</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a4b7067de3511ff91f50b8d5c22439edf">c_pelican</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78adfd0c06f2000ee2af6890f3bd0f072ef">c_ev68cb</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78af89c37aa9e3c8e81461ad383195c88d7">c_ev4</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a6a380bb72ab3d28f2af12a01ec8ee992">c_serial</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a20bc8a84fbbf7e2719fe7d4afa36b659">c_floppy</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a9b4dfe7abdeced7a557a1a14e9b01c3d">c_mpu401</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ab7c74c61f986cc8e7c41eae39e7a4705">c_wss</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a3d281255cd5272387e5812c74cb9278d">c_aha1742</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ac9110d487907df9ba893f936eff9a0f1">c_de422</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ad91d1def95d07273341acd21c92ae7e6">c_number9_gxe</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78afec9307848c76c8cb0f89c02e7ecde00">c_ali</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ae4e258ee47ec7746d921ca5bf254b544">c_ali_ide</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a309b0ac1a51e4a39665ca89fcd843916">c_ali_usb</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78af2622a1125274a96ddf4ca435ecb71f4">c_ali_pmu</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ac1df234c102cb1aa6ba868fe935e4529">c_vga</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a56508c5b1470372a32984b3dbf22fd66">c_s3</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a89e0c343816a833fafe7a3f5a667d290">c_gloria</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78aea964c160b9af5f3f28ee85650171935">c_cirrus</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a339761a9dc6d943c103a8af84b14cb5e">c_radeon</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a6ee070aa05d1cd2e39b2a97ca4137c88">c_powerstorm</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a1c0baeada57079cf2794bcc8792f0e5e">c_dec21143</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a89046cfeb9d3e9ce9d9be69014007514">c_lsi53c1020</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a4635c459189e858b783ad607df3d1efa">c_sym53c895</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a568b6903213bf76cf2929189db4ff91a">c_sym53c810</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a038be3af052d42ffe593358c12584af8">c_es1370</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78afa4f9dfda3125ea2fe9822b8919867cf">c_es1371</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ab9a1a0dc1602a2140a393de93a0cff8a">c_file</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a2269e5684b570e29b898c895e775d489">c_device</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ae0e0cfb9a99b311957430659fdd41dfc">c_ramdisk</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a609c9506e57e8ba7728eb3f1b736aab1">c_gui_null</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a852eb387e5eea8ca50565cf232285b0b">c_sdl</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a0ac42c5cbf5c2d7b82c2ca2b8126c117">c_win32</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a9b0d390668d361bcb43d441704548ae6">c_x11</a>
+, <br />
+&#160;&#160;<a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ae8fda685ababfa3e75021afc58084091">c_tcds</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a4917622a87df32a82f12f0bb993ca13a">c_lance</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78a501f6c6f0b6d1f5424434883a95a41e8">c_sandpiper</a>
+, <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78ae94ea8b9bd261f37ded09241b5e6fc71">c_flamingo</a>
+<br />
+ }</td></tr>
 </table>
+<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
+<div class="textblock"><p>Contains the definitions for the configuration file interpreter. </p>
+<p>$Id$</p>
+<p>X-1.17 Camiel Vanderhoeven 29-APR-2008 Added floppy configuration.</p>
+<p>X-1.16 Camiel Vanderhoeven 26-MAR-2008 Fix compiler warnings.</p>
+<p>X-1.15 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
+<p>X-1.14 Camiel Vanderhoeven 13-MAR-2008 Create init() start_threads() and stop_threads() functions.</p>
+<p>X-1.13 Camiel Vanderhoeven 05-MAR-2008 Multi-threading version.</p>
+<p>X-1.12 Pepito Grillo 02-MAR-2008 Avoid compiler warnings.</p>
+<p>X-1.11 Camiel Vanderhoeven 02-MAR-2008 Natural way to specify large numeric values ("10M") in the config file.</p>
+<p>X-1.10 Camiel Vanderhoeven 26-FEB-2008 Moved DMA code into it's own class (<a class="el" href="../../da/d00/a01457.html" title="Emulated DMA controller.">CDMA</a>)</p>
+<p>X-1.9 Camiel Vanderhoeven 16-FEB-2008 Added Symbios 53C810 controller.</p>
+<p>X-1.8 Camiel Vanderhoeven 20-JAN-2008 Added X11 GUI.</p>
+<p>X-1.7 Camiel Vanderhoeven 19-JAN-2008 Added win32 GUI.</p>
+<p>X-1.6 Camiel Vanderhoeven 05-JAN-2008 Added <a class="el" href="../../d5/d00/a02905.html" title="Emulated disk that uses a raw device.">CDiskDevice</a> class.</p>
+<p>X-1.5 Camiel Vanderhoeven 02-JAN-2008 Better handling of configuration errors.</p>
+<p>X-1.4 Camiel Vanderhoeven 28-DEC-2007 Keep the compiler happy.</p>
+<p>X-1.3 Camiel Vanderhoeven 14-DEC-2007 Add support for Symbios SCSI controller.</p>
+<p>X-1.2 Camiel Vanderhoeven 12-DEC-2007 Add support for file- and RAM-disk.</p>
+<p>X-1.1 Camiel Vanderhoeven 10-DEC-2007 Initial version in CVS. </p>
+
+<p class="definition">Definition in file <a class="el" href="../../dd/d00/a00212_source.html">Configurator.h</a>.</p>
+</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="a9e4b15856c5b7125d730771228ac1cbd" name="a9e4b15856c5b7125d730771228ac1cbd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9e4b15856c5b7125d730771228ac1cbd">&#9670;&#160;</a></span>CFG_MAX_CHILDREN</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define CFG_MAX_CHILDREN&#160;&#160;&#160;25</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00212_source.html#l00091">91</a> of file <a class="el" href="../../dd/d00/a00212_source.html">Configurator.h</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d3/d00/a00209_source.html#l00194">CConfigurator::CConfigurator()</a>, <a class="el" href="../../de/d00/a00197_source.html#l00176">ConfigDocumentParser::entries()</a>, and <a class="el" href="../../d3/d00/a00209_source.html#l00975">CConfigurator::initialize()</a>.</p>
+
+</div>
+</div>
+<a id="ae95bf5de84faf510ad3c96fe84e48250" name="ae95bf5de84faf510ad3c96fe84e48250"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae95bf5de84faf510ad3c96fe84e48250">&#9670;&#160;</a></span>CFG_MAX_VALUES</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define CFG_MAX_VALUES&#160;&#160;&#160;50</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00212_source.html#l00092">92</a> of file <a class="el" href="../../dd/d00/a00212_source.html">Configurator.h</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../de/d00/a00197_source.html#l00176">ConfigDocumentParser::entries()</a>.</p>
+
+</div>
+</div>
+<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
+<a id="a89f25b52ad6e937437ba0b4585d05d78" name="a89f25b52ad6e937437ba0b4585d05d78"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a89f25b52ad6e937437ba0b4585d05d78">&#9670;&#160;</a></span>classid</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum <a class="el" href="#a89f25b52ad6e937437ba0b4585d05d78">classid</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ad17363e03acfb84b492f642930e872bb" name="a89f25b52ad6e937437ba0b4585d05d78ad17363e03acfb84b492f642930e872bb"></a>c_none&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a6a06a51666a0f4f1faac9f6ad6dfedc4" name="a89f25b52ad6e937437ba0b4585d05d78a6a06a51666a0f4f1faac9f6ad6dfedc4"></a>c_tsunami&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78af792531f6538f5464f6137353e7107af" name="a89f25b52ad6e937437ba0b4585d05d78af792531f6538f5464f6137353e7107af"></a>c_jensen&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a4b7067de3511ff91f50b8d5c22439edf" name="a89f25b52ad6e937437ba0b4585d05d78a4b7067de3511ff91f50b8d5c22439edf"></a>c_pelican&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78adfd0c06f2000ee2af6890f3bd0f072ef" name="a89f25b52ad6e937437ba0b4585d05d78adfd0c06f2000ee2af6890f3bd0f072ef"></a>c_ev68cb&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78af89c37aa9e3c8e81461ad383195c88d7" name="a89f25b52ad6e937437ba0b4585d05d78af89c37aa9e3c8e81461ad383195c88d7"></a>c_ev4&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a6a380bb72ab3d28f2af12a01ec8ee992" name="a89f25b52ad6e937437ba0b4585d05d78a6a380bb72ab3d28f2af12a01ec8ee992"></a>c_serial&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a20bc8a84fbbf7e2719fe7d4afa36b659" name="a89f25b52ad6e937437ba0b4585d05d78a20bc8a84fbbf7e2719fe7d4afa36b659"></a>c_floppy&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a9b4dfe7abdeced7a557a1a14e9b01c3d" name="a89f25b52ad6e937437ba0b4585d05d78a9b4dfe7abdeced7a557a1a14e9b01c3d"></a>c_mpu401&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ab7c74c61f986cc8e7c41eae39e7a4705" name="a89f25b52ad6e937437ba0b4585d05d78ab7c74c61f986cc8e7c41eae39e7a4705"></a>c_wss&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a3d281255cd5272387e5812c74cb9278d" name="a89f25b52ad6e937437ba0b4585d05d78a3d281255cd5272387e5812c74cb9278d"></a>c_aha1742&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ac9110d487907df9ba893f936eff9a0f1" name="a89f25b52ad6e937437ba0b4585d05d78ac9110d487907df9ba893f936eff9a0f1"></a>c_de422&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ad91d1def95d07273341acd21c92ae7e6" name="a89f25b52ad6e937437ba0b4585d05d78ad91d1def95d07273341acd21c92ae7e6"></a>c_number9_gxe&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78afec9307848c76c8cb0f89c02e7ecde00" name="a89f25b52ad6e937437ba0b4585d05d78afec9307848c76c8cb0f89c02e7ecde00"></a>c_ali&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ae4e258ee47ec7746d921ca5bf254b544" name="a89f25b52ad6e937437ba0b4585d05d78ae4e258ee47ec7746d921ca5bf254b544"></a>c_ali_ide&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a309b0ac1a51e4a39665ca89fcd843916" name="a89f25b52ad6e937437ba0b4585d05d78a309b0ac1a51e4a39665ca89fcd843916"></a>c_ali_usb&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78af2622a1125274a96ddf4ca435ecb71f4" name="a89f25b52ad6e937437ba0b4585d05d78af2622a1125274a96ddf4ca435ecb71f4"></a>c_ali_pmu&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ac1df234c102cb1aa6ba868fe935e4529" name="a89f25b52ad6e937437ba0b4585d05d78ac1df234c102cb1aa6ba868fe935e4529"></a>c_vga&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a56508c5b1470372a32984b3dbf22fd66" name="a89f25b52ad6e937437ba0b4585d05d78a56508c5b1470372a32984b3dbf22fd66"></a>c_s3&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a89e0c343816a833fafe7a3f5a667d290" name="a89f25b52ad6e937437ba0b4585d05d78a89e0c343816a833fafe7a3f5a667d290"></a>c_gloria&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78aea964c160b9af5f3f28ee85650171935" name="a89f25b52ad6e937437ba0b4585d05d78aea964c160b9af5f3f28ee85650171935"></a>c_cirrus&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a339761a9dc6d943c103a8af84b14cb5e" name="a89f25b52ad6e937437ba0b4585d05d78a339761a9dc6d943c103a8af84b14cb5e"></a>c_radeon&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a6ee070aa05d1cd2e39b2a97ca4137c88" name="a89f25b52ad6e937437ba0b4585d05d78a6ee070aa05d1cd2e39b2a97ca4137c88"></a>c_powerstorm&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a1c0baeada57079cf2794bcc8792f0e5e" name="a89f25b52ad6e937437ba0b4585d05d78a1c0baeada57079cf2794bcc8792f0e5e"></a>c_dec21143&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a89046cfeb9d3e9ce9d9be69014007514" name="a89f25b52ad6e937437ba0b4585d05d78a89046cfeb9d3e9ce9d9be69014007514"></a>c_lsi53c1020&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a4635c459189e858b783ad607df3d1efa" name="a89f25b52ad6e937437ba0b4585d05d78a4635c459189e858b783ad607df3d1efa"></a>c_sym53c895&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a568b6903213bf76cf2929189db4ff91a" name="a89f25b52ad6e937437ba0b4585d05d78a568b6903213bf76cf2929189db4ff91a"></a>c_sym53c810&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a038be3af052d42ffe593358c12584af8" name="a89f25b52ad6e937437ba0b4585d05d78a038be3af052d42ffe593358c12584af8"></a>c_es1370&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78afa4f9dfda3125ea2fe9822b8919867cf" name="a89f25b52ad6e937437ba0b4585d05d78afa4f9dfda3125ea2fe9822b8919867cf"></a>c_es1371&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ab9a1a0dc1602a2140a393de93a0cff8a" name="a89f25b52ad6e937437ba0b4585d05d78ab9a1a0dc1602a2140a393de93a0cff8a"></a>c_file&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a2269e5684b570e29b898c895e775d489" name="a89f25b52ad6e937437ba0b4585d05d78a2269e5684b570e29b898c895e775d489"></a>c_device&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ae0e0cfb9a99b311957430659fdd41dfc" name="a89f25b52ad6e937437ba0b4585d05d78ae0e0cfb9a99b311957430659fdd41dfc"></a>c_ramdisk&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a609c9506e57e8ba7728eb3f1b736aab1" name="a89f25b52ad6e937437ba0b4585d05d78a609c9506e57e8ba7728eb3f1b736aab1"></a>c_gui_null&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a852eb387e5eea8ca50565cf232285b0b" name="a89f25b52ad6e937437ba0b4585d05d78a852eb387e5eea8ca50565cf232285b0b"></a>c_sdl&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a0ac42c5cbf5c2d7b82c2ca2b8126c117" name="a89f25b52ad6e937437ba0b4585d05d78a0ac42c5cbf5c2d7b82c2ca2b8126c117"></a>c_win32&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a9b0d390668d361bcb43d441704548ae6" name="a89f25b52ad6e937437ba0b4585d05d78a9b0d390668d361bcb43d441704548ae6"></a>c_x11&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ae8fda685ababfa3e75021afc58084091" name="a89f25b52ad6e937437ba0b4585d05d78ae8fda685ababfa3e75021afc58084091"></a>c_tcds&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a4917622a87df32a82f12f0bb993ca13a" name="a89f25b52ad6e937437ba0b4585d05d78a4917622a87df32a82f12f0bb993ca13a"></a>c_lance&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78a501f6c6f0b6d1f5424434883a95a41e8" name="a89f25b52ad6e937437ba0b4585d05d78a501f6c6f0b6d1f5424434883a95a41e8"></a>c_sandpiper&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a89f25b52ad6e937437ba0b4585d05d78ae94ea8b9bd261f37ded09241b5e6fc71" name="a89f25b52ad6e937437ba0b4585d05d78ae94ea8b9bd261f37ded09241b5e6fc71"></a>c_flamingo&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00212_source.html#l00094">94</a> of file <a class="el" href="../../dd/d00/a00212_source.html">Configurator.h</a>.</p>
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -211,7 +475,7 @@ Data Structures</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dd/d00/a00212.html">AlphaCPUState.h</a></li>
+    <li class="navelem"><a href="../../dir_9f351d46ce3cc29445a41dc3a31e6919.html">config</a></li><li class="navelem"><a href="../../dd/d00/a00212.html">Configurator.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

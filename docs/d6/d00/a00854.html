@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: storage/Sym53C895.h File Reference</title>
+<title>ES40: io/VSXXXMouse.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,100 +109,171 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d6/d00/a00854.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Sym53C895.h File Reference</div></div>
+  <div class="headertitle"><div class="title">VSXXXMouse.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p>Contains the definitions for the emulated Symbios SCSI controller.  
-<a href="#details">More...</a></p>
-<div class="textblock"><code>#include &quot;<a class="el" href="../../d6/d00/a00485_source.html">emu/PCIDevice.h</a>&quot;</code><br />
-<code>#include &quot;<a class="el" href="../../d4/d00/a00791_source.html">DiskController.h</a>&quot;</code><br />
-<code>#include &quot;<a class="el" href="../../d0/d00/a00842_source.html">SCSIDevice.h</a>&quot;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="../../d0/d00/a00857_source.html">VSXXXMouse.h</a>&quot;</code><br />
+<code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;cstdlib&gt;</code><br />
+<code>#include &lt;limits&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for Sym53C895.h:</div>
+Include dependency graph for VSXXXMouse.cpp:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../da/d00/a00855.png" border="0" usemap="#astorage_2_sym53_c895_8h" loading="lazy" alt=""/></div>
-<map name="astorage_2_sym53_c895_8h" id="astorage_2_sym53_c895_8h">
-<area shape="rect" title="Contains the definitions for the emulated Symbios SCSI controller." alt="" coords="460,5,611,32"/>
-<area shape="rect" href="../../d6/d00/a00485.html" title="Contains the definitions for the PCI Device base class." alt="" coords="328,80,454,107"/>
-<area shape="poly" title=" " alt="" coords="508,34,431,75,429,70,512,31"/>
-<area shape="rect" href="../../d4/d00/a00791.html" title="Contains definitions for the disk controller base class." alt="" coords="478,80,593,107"/>
-<area shape="poly" title=" " alt="" coords="537,30,537,66,533,63,534,35"/>
-<area shape="rect" href="../../d0/d00/a00842.html" title="Contains definitions for the SCSI device base class." alt="" coords="617,80,722,107"/>
-<area shape="poly" title=" " alt="" coords="559,30,635,72,630,72,558,35"/>
-<area shape="rect" href="../../d6/d00/a00491.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="319,155,463,181"/>
-<area shape="poly" title=" " alt="" coords="393,105,394,140,389,138,390,109"/>
-<area shape="rect" href="../../d7/d00/a00131.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="5,229,148,256"/>
-<area shape="poly" title=" " alt="" coords="335,184,147,228,146,223,337,179"/>
-<area shape="rect" title=" " alt="" coords="141,304,198,331"/>
-<area shape="poly" title=" " alt="" coords="316,180,263,200,236,214,212,231,191,259,178,291,174,287,186,257,208,227,233,209,261,195,321,178"/>
-<area shape="rect" title=" " alt="" coords="222,229,299,256"/>
-<area shape="poly" title=" " alt="" coords="371,181,298,224,296,219,366,183"/>
-<area shape="rect" title=" " alt="" coords="324,229,376,256"/>
-<area shape="poly" title=" " alt="" coords="386,180,366,218,363,214,382,183"/>
-<area shape="rect" title=" " alt="" coords="400,229,468,256"/>
-<area shape="poly" title=" " alt="" coords="400,179,421,217,416,215,397,184"/>
-<area shape="rect" title=" " alt="" coords="492,229,570,256"/>
-<area shape="poly" title=" " alt="" coords="416,179,496,222,490,222,415,184"/>
-<area shape="rect" title=" " alt="" coords="594,229,676,256"/>
-<area shape="poly" title=" " alt="" coords="434,179,582,224,577,225,433,185"/>
-<area shape="rect" title=" " alt="" coords="700,229,768,256"/>
-<area shape="poly" title=" " alt="" coords="460,179,688,228,682,229,459,185"/>
-<area shape="rect" title=" " alt="" coords="50,304,103,331"/>
-<area shape="poly" title=" " alt="" coords="78,255,79,289,74,288,75,259"/>
-<area shape="poly" title=" " alt="" coords="94,254,144,294,139,295,92,259"/>
-</map>
-</div>
-</div><div class="textblock"><div class="dynheader">
-This graph shows which files directly or indirectly include this file:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../da/d00/a00856.png" border="0" usemap="#astorage_2_sym53_c895_8hdep" loading="lazy" alt=""/></div>
-<map name="astorage_2_sym53_c895_8hdep" id="astorage_2_sym53_c895_8hdep">
-<area shape="rect" title="Contains the definitions for the emulated Symbios SCSI controller." alt="" coords="100,5,251,32"/>
-<area shape="rect" href="../../d1/d00/a00128.html" title="Contains the code for the configuration file interpreter." alt="" coords="5,80,162,107"/>
-<area shape="poly" title=" " alt="" coords="150,41,101,82,98,77,145,42"/>
-<area shape="rect" href="../../df/d00/a00851.html" title="Contains the code for the emulated Symbios SCSI controller." alt="" coords="186,80,352,107"/>
-<area shape="poly" title=" " alt="" coords="205,39,255,80,250,80,203,44"/>
+<div class="center"><img src="../../da/d00/a00855.png" border="0" usemap="#aio_2_v_s_x_x_x_mouse_8cpp" loading="lazy" alt=""/></div>
+<map name="aio_2_v_s_x_x_x_mouse_8cpp" id="aio_2_v_s_x_x_x_mouse_8cpp">
+<area shape="rect" title=" " alt="" coords="286,5,430,32"/>
+<area shape="rect" href="../../d0/d00/a00857.html" title=" " alt="" coords="135,80,251,107"/>
+<area shape="poly" title=" " alt="" coords="327,34,237,76,235,71,332,31"/>
+<area shape="rect" title=" " alt="" coords="276,80,350,107"/>
+<area shape="poly" title=" " alt="" coords="352,31,331,69,327,65,348,34"/>
+<area shape="rect" title=" " alt="" coords="374,80,433,107"/>
+<area shape="poly" title=" " alt="" coords="367,30,390,67,385,66,365,35"/>
+<area shape="rect" title=" " alt="" coords="457,80,510,107"/>
+<area shape="poly" title=" " alt="" coords="381,30,451,72,446,72,379,35"/>
+<area shape="rect" title=" " alt="" coords="5,155,66,181"/>
+<area shape="poly" title=" " alt="" coords="166,110,78,150,76,145,164,105"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="90,155,179,181"/>
+<area shape="poly" title=" " alt="" coords="185,106,156,145,152,140,180,108"/>
+<area shape="rect" href="../../d8/d00/a00824.html" title=" " alt="" coords="203,155,303,181"/>
+<area shape="poly" title=" " alt="" coords="204,105,236,143,230,142,202,110"/>
+<area shape="rect" title=" " alt="" coords="327,155,384,181"/>
+<area shape="poly" title=" " alt="" coords="222,105,316,147,310,148,221,110"/>
 </map>
 </div>
 </div>
 <p><a href="../../d6/d00/a00854_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
-Data Structures</h2></td></tr>
-<tr class="memitem:CSym53C895" id="r_CSym53C895"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../dd/d00/a02436.html">CSym53C895</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Symbios Sym53C895 SCSI disk controller.  <a href="../../dd/d00/a02436.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CSym53C895_3A_3ASSym_5Fstate" id="r_CSym53C895_3A_3ASSym_5Fstate"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../db/d00/a02440.html">CSym53C895::SSym_state</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The state structure contains all elements that need to be saved to the statefile.  <a href="../../db/d00/a02440.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CSym53C895_3A_3ASSym_5Fstate_3A_3AUSym_5Fregs" id="r_CSym53C895_3A_3ASSym_5Fstate_3A_3AUSym_5Fregs"><td class="memItemLeft">union &#160;</td><td class="memItemRight"><a class="el" href="../../d4/d00/a02444.html">CSym53C895::SSym_state::USym_regs</a></td></tr>
-<tr class="memitem:CSym53C895_3A_3ASSym_5Fstate_3A_3ASSym_5Falu" id="r_CSym53C895_3A_3ASSym_5Fstate_3A_3ASSym_5Falu"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d0/d00/a02448.html">CSym53C895::SSym_state::SSym_alu</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a1cb448af70f32cc519880ba34984fc3e" id="r_a1cb448af70f32cc519880ba34984fc3e"><td class="memItemLeft">static <a class="el" href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a>&#160;</td><td class="memItemRight"><a class="el" href="#a1cb448af70f32cc519880ba34984fc3e">add_motion</a> (<a class="el" href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a> previous, int delta)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:a35e448476c3e20cba5e19540a68d76d8" id="r_a35e448476c3e20cba5e19540a68d76d8"><td class="memItemLeft">static constexpr <a class="el" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a>&#160;</td><td class="memItemRight"><a class="el" href="#a35e448476c3e20cba5e19540a68d76d8">stream_interval_ns</a> = 1000000000ULL / 55</td></tr>
 </table>
-<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Contains the definitions for the emulated Symbios SCSI controller. </p>
-<p>$Id$</p>
-<p>X-1.20 Camiel Vanderhoeven 31-MAY-2008 Changes to include parts of Poco.</p>
-<p>X-1.19 Camiel Vanderhoeven 29-APR-2008 <a class="el" href="../../df/d00/a02320.html" title="Abstract base class for disk controllers (uses CDisk&#39;s).">CDiskController</a> is no longer a <a class="el" href="../../d0/d00/a01704.html" title="Abstract base class for devices on the PCI-bus.">CPCIDevice</a>. devices that are both should multiple inherit both.</p>
-<p>X-1.18 Camiel Vanderhoeven 25-MAR-2008 Separate functions for different instructions.</p>
-<p>X-1.17 Camiel Vanderhoeven 25-MAR-2008 Separate <a class="el" href="../../dd/d00/a02436.html#adb534daa10237a6fd8bb959bbdaef29a" title="Check SCSI Bus Phase.">CSym53C895::check_phase()</a> function.</p>
-<p>X-1.16 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
-<p>X-1.15 Camiel Vanderhoeven 13-MAR-2008 Create init(), start_threads() and stop_threads() functions.</p>
-<p>X-1.14 Camiel Vanderhoeven 11-MAR-2008 Named, debuggable mutexes.</p>
-<p>X-1.13 Camiel Vanderhoeven 05-MAR-2008 Multi-threading version.</p>
-<p>X-1.12 Camiel Vanderhoeven 17-FEB-2008 Comments.</p>
-<p>X-1.11 Camiel Vanderhoeven 12-JAN-2008 Use disk's SCSI engine.</p>
-<p>X-1.10 Camiel Vanderhoeven 06-JAN-2008 Leave changing the blocksize to the disk itself.</p>
-<p>X-1.9 Camiel Vanderhoeven 02-JAN-2008 Comments.</p>
-<p>X-1.8 Camiel Vanderhoeven 28-DEC-2007 Keep the compiler happy.</p>
-<p>X-1.7 Camiel Vanderhoeven 20-DEC-2007 Do reselection on read commands.</p>
-<p>X-1.6 Camiel Vanderhoeven 19-DEC-2007 Allow for different blocksizes.</p>
-<p>X-1.5 Camiel Vanderhoeven 18-DEC-2007 Selection timeout occurs after the phase is checked the first time.</p>
-<p>X-1.4 Camiel Vanderhoeven 17-DEC-2007 Added general timer.</p>
-<p>X-1.3 Camiel Vanderhoeven 17-DEC-2007 SaveState file format 2.1</p>
-<p>X-1.2 Camiel Vanderhoeven 16-DEC-2007 Changed register structure.</p>
-<p>X-1.1 Camiel Vanderhoeven 14-DEC-2007 Initial version in CVS </p>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a1cb448af70f32cc519880ba34984fc3e" name="a1cb448af70f32cc519880ba34984fc3e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1cb448af70f32cc519880ba34984fc3e">&#9670;&#160;</a></span>add_motion()</h2>
 
-<p class="definition">Definition in file <a class="el" href="../../d6/d00/a00854_source.html">Sym53C895.h</a>.</p>
-</div></div><!-- contents -->
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a> add_motion </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a></td>          <td class="paramname"><span class="paramname"><em>previous</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>delta</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d6/d00/a00854_source.html#l00035">35</a> of file <a class="el" href="../../d6/d00/a00854_source.html">VSXXXMouse.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d6/d00/a00854_source.html#l00035">add_motion()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d6/d00/a00854_source.html#l00035">add_motion()</a>, <a class="el" href="../../d6/d00/a00854_source.html#l00064">VSXXXMouse::collect_motion()</a>, and <a class="el" href="../../d6/d00/a00854_source.html#l00052">VSXXXMouse::mouse_motion()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_cgraph.png" border="0" usemap="#ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_cgraph" loading="lazy" alt=""/></div>
+<map name="ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_cgraph" id="ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,94,56"/>
+<area shape="poly" title=" " alt="" coords="33,28,32,12,39,5,50,3,61,5,68,14,62,14,58,10,49,8,41,10,37,14,38,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_icgraph.png" border="0" usemap="#ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_icgraph" loading="lazy" alt=""/></div>
+<map name="ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_icgraph" id="ad6/d00/a00854_a1cb448af70f32cc519880ba34984fc3e_icgraph">
+<area shape="rect" title=" " alt="" coords="1166,227,1254,253"/>
+<area shape="poly" title=" " alt="" coords="1241,211,1231,208,1210,205,1190,207,1180,212,1177,217,1182,227,1177,225,1172,218,1176,208,1189,202,1210,200,1233,203,1247,212"/>
+<area shape="rect" href="../../dd/d00/a02729.html#a38cec20f3537acb475a3ff75576af45b" title=" " alt="" coords="943,189,1094,232"/>
+<area shape="poly" title=" " alt="" coords="1148,231,1095,225,1095,220,1153,231"/>
+<area shape="rect" href="../../dd/d00/a02729.html#a92595edd317a0e058395c209d45662e8" title=" " alt="" coords="920,256,1118,283"/>
+<area shape="poly" title=" " alt="" coords="1153,249,1110,258,1110,253,1148,249"/>
+<area shape="rect" href="../../dd/d00/a02729.html#a56d036e9df633a41bc08789e04950fa5" title=" " alt="" coords="701,117,872,144"/>
+<area shape="poly" title=" " alt="" coords="945,183,871,159,836,147,836,142,873,153,950,184"/>
+<area shape="rect" href="../../dd/d00/a02729.html#a364fc6c0bcbd75f78b637d5e4fc809e8" title=" " alt="" coords="701,168,872,195"/>
+<area shape="poly" title=" " alt="" coords="925,199,872,195,872,189,930,199"/>
+<area shape="rect" href="../../dd/d00/a02729.html#a022b3a307afe60aa065cdcdfb1b0239d" title=" " alt="" coords="708,219,865,261"/>
+<area shape="poly" title=" " alt="" coords="931,222,866,233,865,227,925,222"/>
+<area shape="rect" href="../../dd/d00/a02729.html#aff04f5cb03d36b1dba99d5cecb92476a" title=" " alt="" coords="715,285,858,312"/>
+<area shape="poly" title=" " alt="" coords="936,237,921,246,897,261,873,276,842,287,841,282,871,271,894,257,918,242,931,239"/>
+<area shape="rect" href="../../d5/d00/a03081.html#abcf2756fa7f45273a810eed8b3f29667" title=" " alt="" coords="493,152,644,195"/>
+<area shape="poly" title=" " alt="" coords="683,178,645,179,645,173,688,177"/>
+<area shape="rect" href="../../d5/d00/a03081.html#acc42c11008f0cc6fa1e3c846faa1a106" title=" " alt="" coords="276,5,415,48"/>
+<area shape="poly" title=" " alt="" coords="534,141,489,102,435,62,413,51,413,46,437,58,493,97,539,141"/>
+<area shape="rect" href="../../d5/d00/a03081.html#acf80b6301f7ee3ab42c61665fed0333d" title=" " alt="" coords="260,72,431,99"/>
+<area shape="poly" title=" " alt="" coords="510,145,435,113,402,102,401,97,437,108,516,145"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a184daf74efda5f1523eba315bc8b4124" title=" " alt="" coords="255,189,436,216"/>
+<area shape="poly" title=" " alt="" coords="475,186,437,193,436,188,480,185"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a8fb3ee8170b6bfad3906476575d0284d" title=" " alt="" coords="269,240,422,283"/>
+<area shape="poly" title=" " alt="" coords="500,200,485,209,437,230,408,242,406,237,435,226,483,204,495,202"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a7d8cb010cf90fbdd5a8ccf1d794ff3f9" title=" " alt="" coords="277,123,414,165"/>
+<area shape="poly" title=" " alt="" coords="475,162,414,156,414,150,481,161"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a788d4c8ac2fa29574b5712be7cdc58fb" title=" " alt="" coords="260,307,430,333"/>
+<area shape="poly" title=" " alt="" coords="490,202,486,209,470,230,463,252,456,275,438,297,418,309,416,304,434,293,451,272,458,251,465,228,482,205,485,205"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a25c54298a25b02b4a1a6c191a1729290" title=" " alt="" coords="33,5,179,48"/>
+<area shape="poly" title=" " alt="" coords="258,28,181,29,179,24,263,25"/>
+<area shape="rect" href="../../d5/d00/a03081.html#aa13b857b035e899e5d8248febe699543" title=" " alt="" coords="5,76,207,103"/>
+<area shape="poly" title=" " alt="" coords="259,51,161,78,159,73,263,47"/>
+<area shape="rect" href="../../d5/d00/a03081.html#a83a968237ef0acd89ddaf5269c1d729d" title=" " alt="" coords="37,181,175,224"/>
+<area shape="poly" title=" " alt="" coords="237,204,176,205,174,200,242,202"/>
+<area shape="rect" href="../../d1/d00/a03189.html#a42b5f2d23a898409a3249c50a3aa862c" title=" " alt="" coords="26,248,186,291"/>
+<area shape="poly" title=" " alt="" coords="251,265,187,269,186,264,256,264"/>
+<area shape="poly" title=" " alt="" coords="260,126,168,106,167,101,264,124"/>
+<area shape="rect" href="../../d1/d00/a03189.html#a00a752fa2ff7779c0dbfc8df0d66b8a7" title=" " alt="" coords="44,131,168,157"/>
+<area shape="poly" title=" " alt="" coords="259,146,169,147,168,141,264,142"/>
+<area shape="rect" href="../../d5/d00/a03081.html#af7e13a1911e8afef166bbeb8d2b78553" title=" " alt="" coords="492,219,646,261"/>
+<area shape="poly" title=" " alt="" coords="690,240,646,243,646,237,695,240"/>
+<area shape="rect" href="../../d5/d00/a03081.html#aeb5e21fb2673ce942724bb32239a9206" title=" " alt="" coords="484,285,653,312"/>
+<area shape="poly" title=" " alt="" coords="697,299,654,301,654,296,702,299"/>
+</map>
+</div>
+
+</div>
+</div>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="a35e448476c3e20cba5e19540a68d76d8" name="a35e448476c3e20cba5e19540a68d76d8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a35e448476c3e20cba5e19540a68d76d8">&#9670;&#160;</a></span>stream_interval_ns</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a> stream_interval_ns = 1000000000ULL / 55</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d6/d00/a00854_source.html#l00033">33</a> of file <a class="el" href="../../d6/d00/a00854_source.html">VSXXXMouse.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d6/d00/a00854_source.html#l00129">VSXXXMouse::next_byte()</a>, and <a class="el" href="../../d6/d00/a00854_source.html#l00163">VSXXXMouse::valid_state()</a>.</p>
+
+</div>
+</div>
+</div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
 <div id="page-nav-resize-handle"></div>
@@ -215,7 +286,7 @@ Data Structures</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_70f20ecf11358dff00a0daf546d3147e.html">storage</a></li><li class="navelem"><a href="../../d6/d00/a00854.html">Sym53C895.h</a></li>
+    <li class="navelem"><a href="../../dir_bc161955dc3a3d2485839eba21420d01.html">io</a></li><li class="navelem"><a href="../../d6/d00/a00854.html">VSXXXMouse.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

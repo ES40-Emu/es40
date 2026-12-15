@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: config/ShrinkingChoiceQuestion.h Source File</title>
+<title>ES40: chipset/Intel82358.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,57 +109,91 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d6/d00/a00161_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">ShrinkingChoiceQuestion.h</div></div>
+  <div class="headertitle"><div class="title">Intel82358.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d6/d00/a00161.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span></div>
-<div class="foldopen" id="foldopen00043" data-start="{" data-end="};">
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno"><a class="line" href="../../d4/d00/a01316.html">   43</a></span><span class="keyword">class </span><a class="code hl_class" href="../../d4/d00/a01316.html">ShrinkingChoiceQuestion</a> : <span class="keyword">public</span> <a class="code hl_class" href="../../d6/d00/a01304.html">MultipleChoiceQuestion</a></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>{</div>
-<div class="foldopen" id="foldopen00049" data-start="{" data-end="}">
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno"><a class="line" href="../../d4/d00/a01316.html#a17071f21b6f8c17d92ba09ab5fa18c99">   49</a></span>  <span class="keyword">virtual</span> <span class="keywordtype">void</span> <a class="code hl_function" href="../../d4/d00/a01316.html#a17071f21b6f8c17d92ba09ab5fa18c99">haveChosen</a>(<span class="keywordtype">string</span> choice)</div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>  {</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>    <a class="code hl_function" href="../../d6/d00/a01304.html#a0229dcf7f41643b75a1e5598b5dfe260">dropChoice</a>(choice);</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  }</div>
+<a href="../../d6/d00/a00161.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- Intel 82358 EISA Bus Controller</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#ifndef ES40_INTEL82358_H</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#define ES40_INTEL82358_H</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &quot;<a class="code" href="../../d1/d00/a00128.html">EISABus.h</a>&quot;</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="keyword">class </span><a class="code hl_class" href="../../db/d00/a01529.html">Intel82357</a>;</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
+<div class="foldopen" id="foldopen00035" data-start="{" data-end="};">
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno"><a class="line" href="../../de/d00/a01553.html">   35</a></span><span class="keyword">class </span><a class="code hl_function" href="../../de/d00/a01553.html#a06c9071627a509b6533ff776ba2bee89">Intel82358</a></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>{</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="keyword">public</span>:</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>  <span class="keyword">explicit</span> <a class="code hl_function" href="../../de/d00/a01553.html#a06c9071627a509b6533ff776ba2bee89">Intel82358</a>(<a class="code hl_class" href="../../db/d00/a01529.html">Intel82357</a>&amp; <a class="code hl_variable" href="../../de/d00/a01553.html#a1a8031de4a41399d092fd4e131504f8d">isp</a>);</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno"><a class="line" href="../../de/d00/a01553.html#a1dd70840ffe37c7a43561006745c8800">   39</a></span>  <a class="code hl_class" href="../../db/d00/a01497.html">EISABus</a>&amp; <a class="code hl_function" href="../../de/d00/a01553.html#a1dd70840ffe37c7a43561006745c8800">eisa_bus</a>() noexcept { <span class="keywordflow">return</span> <a class="code hl_variable" href="../../de/d00/a01553.html#ad4b61735e0f69588528dfa7c519c1e8c">bus</a>; }</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a80f3419716c4565803ef1c7289bcd930">read_port</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a>&amp; data);</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno"><a class="line" href="../../de/d00/a01553.html#a99c82a1381afeb185436694bb6cb3285">   41</a></span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a99c82a1381afeb185436694bb6cb3285">write_port</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> data) { <span class="keywordflow">return</span> <a class="code hl_function" href="../../de/d00/a01553.html#a99c82a1381afeb185436694bb6cb3285">write_port</a>(port, 8, data); }</div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a80f3419716c4565803ef1c7289bcd930">read_port</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <span class="keywordtype">int</span> dsize, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a>&amp; data);</div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a80f3419716c4565803ef1c7289bcd930">read_port</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <span class="keywordtype">int</span> dsize, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&amp; data);</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a99c82a1381afeb185436694bb6cb3285">write_port</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <span class="keywordtype">int</span> dsize, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> data);</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a8a387c0b8c0b5d318c17e7ccf38d4c5a">read_mem</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> address, <span class="keywordtype">int</span> dsize, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&amp; data);</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#ae7d181f29eeeaf75170f55b85d35e24d">write_mem</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> address, <span class="keywordtype">int</span> dsize, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> data);</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#afed1e1f3571df62479bc55f3e915fd1d">slot_io_cycle</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a> port, <span class="keywordtype">int</span> dsize, <span class="keywordtype">bool</span> write) <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>  <span class="comment">// Runs one cycle per slave-sized unit, lowest address first; true if any unit was claimed.</span></div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  <span class="keyword">template</span> &lt;<span class="keyword">typename</span> Cycle&gt;</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../de/d00/a01553.html#a84e86e9f02b31f9c185868a08654a11d">split_cycle</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> address, <span class="keywordtype">int</span> dsize, <span class="keywordtype">int</span> unit, Cycle cycle);</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno"><a class="line" href="../../de/d00/a01553.html#a1a8031de4a41399d092fd4e131504f8d">   53</a></span>  <a class="code hl_class" href="../../db/d00/a01529.html">Intel82357</a>&amp; <a class="code hl_variable" href="../../de/d00/a01553.html#a1a8031de4a41399d092fd4e131504f8d">isp</a>;</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="../../de/d00/a01553.html#ad4b61735e0f69588528dfa7c519c1e8c">   54</a></span>  <a class="code hl_class" href="../../db/d00/a01497.html">EISABus</a> <a class="code hl_variable" href="../../de/d00/a01553.html#ad4b61735e0f69588528dfa7c519c1e8c">bus</a>;</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>};</div>
 </div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>};</div>
-</div>
-<div class="ttc" id="aa01304_html"><div class="ttname"><a href="../../d6/d00/a01304.html">MultipleChoiceQuestion</a></div><div class="ttdoc">Question class implementing a multiple choice question.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d00/a00152_source.html#l00106">MultipleChoiceQuestion.h:107</a></div></div>
-<div class="ttc" id="aa01304_html_a0229dcf7f41643b75a1e5598b5dfe260"><div class="ttname"><a href="../../d6/d00/a01304.html#a0229dcf7f41643b75a1e5598b5dfe260">MultipleChoiceQuestion::dropChoice</a></div><div class="ttdeci">void dropChoice(string choice)</div><div class="ttdoc">Remove one answer from the answer set.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d00/a00152_source.html#l00214">MultipleChoiceQuestion.h:214</a></div></div>
-<div class="ttc" id="aa01316_html"><div class="ttname"><a href="../../d4/d00/a01316.html">ShrinkingChoiceQuestion</a></div><div class="ttdoc">Question class implementing a &quot;Shrinking Choice&quot; question.</div><div class="ttdef"><b>Definition</b> <a href="#l00043">ShrinkingChoiceQuestion.h:44</a></div></div>
-<div class="ttc" id="aa01316_html_a17071f21b6f8c17d92ba09ab5fa18c99"><div class="ttname"><a href="../../d4/d00/a01316.html#a17071f21b6f8c17d92ba09ab5fa18c99">ShrinkingChoiceQuestion::haveChosen</a></div><div class="ttdeci">virtual void haveChosen(string choice)</div><div class="ttdoc">Overridden to remove the answer that was given from the allowed answer set.</div><div class="ttdef"><b>Definition</b> <a href="#l00049">ShrinkingChoiceQuestion.h:49</a></div></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span> </div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa00128_html"><div class="ttname"><a href="../../d1/d00/a00128.html">EISABus.h</a></div></div>
+<div class="ttc" id="aa00566_html_a6dbf9516e516c901604625282c174aa4"><div class="ttname"><a href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a></div><div class="ttdeci">uint16_t u16</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00124">datatypes.h:124</a></div></div>
+<div class="ttc" id="aa00566_html_a70c1fcc1a4e96af8f6580f708657cd41"><div class="ttname"><a href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a></div><div class="ttdeci">uint32_t u32</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00125">datatypes.h:125</a></div></div>
+<div class="ttc" id="aa00566_html_a987e4d6cf789cb59dbb390728271e4d6"><div class="ttname"><a href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a></div><div class="ttdeci">uint8_t u8</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00123">datatypes.h:123</a></div></div>
+<div class="ttc" id="aa01497_html"><div class="ttname"><a href="../../db/d00/a01497.html">EISABus</a></div><div class="ttdef"><b>Definition</b> <a href="../../d1/d00/a00128_source.html#l00038">EISABus.h:39</a></div></div>
+<div class="ttc" id="aa01529_html"><div class="ttname"><a href="../../db/d00/a01529.html">Intel82357</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00146_source.html#l00038">Intel82357.h:39</a></div></div>
+<div class="ttc" id="aa01553_html_a06c9071627a509b6533ff776ba2bee89"><div class="ttname"><a href="../../de/d00/a01553.html#a06c9071627a509b6533ff776ba2bee89">Intel82358::Intel82358</a></div><div class="ttdeci">Intel82358(Intel82357 &amp;isp)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00033">Intel82358.cpp:33</a></div></div>
+<div class="ttc" id="aa01553_html_a1a8031de4a41399d092fd4e131504f8d"><div class="ttname"><a href="../../de/d00/a01553.html#a1a8031de4a41399d092fd4e131504f8d">Intel82358::isp</a></div><div class="ttdeci">Intel82357 &amp; isp</div><div class="ttdef"><b>Definition</b> <a href="#l00053">Intel82358.h:53</a></div></div>
+<div class="ttc" id="aa01553_html_a1dd70840ffe37c7a43561006745c8800"><div class="ttname"><a href="../../de/d00/a01553.html#a1dd70840ffe37c7a43561006745c8800">Intel82358::eisa_bus</a></div><div class="ttdeci">EISABus &amp; eisa_bus() noexcept</div><div class="ttdef"><b>Definition</b> <a href="#l00039">Intel82358.h:39</a></div></div>
+<div class="ttc" id="aa01553_html_a80f3419716c4565803ef1c7289bcd930"><div class="ttname"><a href="../../de/d00/a01553.html#a80f3419716c4565803ef1c7289bcd930">Intel82358::read_port</a></div><div class="ttdeci">bool read_port(u16 port, u8 &amp;data)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00039">Intel82358.cpp:39</a></div></div>
+<div class="ttc" id="aa01553_html_a84e86e9f02b31f9c185868a08654a11d"><div class="ttname"><a href="../../de/d00/a01553.html#a84e86e9f02b31f9c185868a08654a11d">Intel82358::split_cycle</a></div><div class="ttdeci">bool split_cycle(u32 address, int dsize, int unit, Cycle cycle)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00062">Intel82358.cpp:62</a></div></div>
+<div class="ttc" id="aa01553_html_a8a387c0b8c0b5d318c17e7ccf38d4c5a"><div class="ttname"><a href="../../de/d00/a01553.html#a8a387c0b8c0b5d318c17e7ccf38d4c5a">Intel82358::read_mem</a></div><div class="ttdeci">bool read_mem(u32 address, int dsize, u32 &amp;data)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00128">Intel82358.cpp:128</a></div></div>
+<div class="ttc" id="aa01553_html_a99c82a1381afeb185436694bb6cb3285"><div class="ttname"><a href="../../de/d00/a01553.html#a99c82a1381afeb185436694bb6cb3285">Intel82358::write_port</a></div><div class="ttdeci">bool write_port(u16 port, u8 data)</div><div class="ttdef"><b>Definition</b> <a href="#l00041">Intel82358.h:41</a></div></div>
+<div class="ttc" id="aa01553_html_ad4b61735e0f69588528dfa7c519c1e8c"><div class="ttname"><a href="../../de/d00/a01553.html#ad4b61735e0f69588528dfa7c519c1e8c">Intel82358::bus</a></div><div class="ttdeci">EISABus bus</div><div class="ttdef"><b>Definition</b> <a href="#l00054">Intel82358.h:54</a></div></div>
+<div class="ttc" id="aa01553_html_ae7d181f29eeeaf75170f55b85d35e24d"><div class="ttname"><a href="../../de/d00/a01553.html#ae7d181f29eeeaf75170f55b85d35e24d">Intel82358::write_mem</a></div><div class="ttdeci">bool write_mem(u32 address, int dsize, u32 data)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00146">Intel82358.cpp:146</a></div></div>
+<div class="ttc" id="aa01553_html_afed1e1f3571df62479bc55f3e915fd1d"><div class="ttname"><a href="../../de/d00/a01553.html#afed1e1f3571df62479bc55f3e915fd1d">Intel82358::slot_io_cycle</a></div><div class="ttdeci">bool slot_io_cycle(u16 port, int dsize, bool write) const</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00158_source.html#l00048">Intel82358.cpp:48</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_9f351d46ce3cc29445a41dc3a31e6919.html">config</a></li><li class="navelem"><a href="../../d6/d00/a00161.html">ShrinkingChoiceQuestion.h</a></li>
+    <li class="navelem"><a href="../../dir_88cc136c961c47108c264e4aa641465d.html">chipset</a></li><li class="navelem"><a href="../../d6/d00/a00161.html">Intel82358.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/cpu_vax.h File Reference</title>
+<title>ES40: CPU/AlphaHWLoad.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,73 +109,468 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dd/d00/a00320.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">cpu_vax.h File Reference</div></div>
+  <div class="headertitle"><div class="title">AlphaHWLoad.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p>Contains code macros for the processor VAX compatibility instructions.  
-<a href="#details">More...</a></p>
-<div class="textblock"><div class="dynheader">
+<div class="textblock"><code>#include &lt;cstdint&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for AlphaHWLoad.h:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../db/d00/a00321.png" border="0" usemap="#a_c_p_u_2_alpha_h_w_load_8h" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_h_w_load_8h" id="a_c_p_u_2_alpha_h_w_load_8h">
+<area shape="rect" title=" " alt="" coords="5,5,155,32"/>
+<area shape="rect" title=" " alt="" coords="50,80,110,107"/>
+<area shape="poly" title=" " alt="" coords="82,31,83,65,77,64,78,35"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../de/d00/a00322.png" border="0" usemap="#a_c_p_u_2cpu__vax_8hdep" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2cpu__vax_8hdep" id="a_c_p_u_2cpu__vax_8hdep">
-<area shape="rect" title="Contains code macros for the processor VAX compatibility instructions." alt="" coords="19,5,133,32"/>
-<area shape="rect" href="../../de/d00/a00203.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="5,80,147,107"/>
-<area shape="poly" title=" " alt="" coords="78,46,79,80,73,79,74,50"/>
+<div class="center"><img src="../../de/d00/a00322.png" border="0" usemap="#a_c_p_u_2_alpha_h_w_load_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_h_w_load_8hdep" id="a_c_p_u_2_alpha_h_w_load_8hdep">
+<area shape="rect" title=" " alt="" coords="2778,5,2928,32"/>
+<area shape="rect" href="../../de/d00/a00290.html" title=" " alt="" coords="2771,80,2935,107"/>
+<area shape="poly" title=" " alt="" coords="2855,46,2855,81,2851,78,2851,50"/>
+<area shape="rect" href="../../dc/d00/a00425.html" title=" " alt="" coords="4254,155,4422,181"/>
+<area shape="poly" title=" " alt="" coords="2943,26,4256,158,4251,159,2943,32"/>
+<area shape="rect" href="../../db/d00/a00482.html" title=" " alt="" coords="2564,80,2747,107"/>
+<area shape="poly" title=" " alt="" coords="2807,37,2691,82,2689,77,2801,38"/>
+<area shape="rect" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="2789,155,2916,181"/>
+<area shape="poly" title=" " alt="" coords="2855,121,2855,156,2851,152,2851,124"/>
+<area shape="rect" href="../../d5/d00/a00461.html" title=" " alt="" coords="2557,155,2754,181"/>
+<area shape="poly" title=" " alt="" coords="2807,112,2691,157,2690,151,2801,113"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="5146,237,5288,264"/>
+<area shape="poly" title=" " alt="" coords="2932,167,3362,168,3999,175,4337,182,4654,193,4928,207,5135,227,5175,237,5169,236,5134,232,4928,213,4654,198,4336,187,3999,180,3362,173,2932,172"/>
+<area shape="rect" href="../../db/d00/a00296.html" title="Contains IEEE floating point code for the Alpha CPU." alt="" coords="5312,237,5509,264"/>
+<area shape="poly" title=" " alt="" coords="2932,167,3389,170,4075,179,4781,197,5077,210,5300,227,5353,237,5347,237,5299,232,5076,216,4780,202,4075,185,3389,175,2932,172"/>
+<area shape="rect" href="../../df/d00/a00299.html" title="Contains VAX floating point code for the Alpha CPU." alt="" coords="121,237,315,264"/>
+<area shape="poly" title=" " alt="" coords="2771,181,2766,184,2395,206,2081,212,1804,208,1546,199,1288,192,1012,191,698,202,521,214,328,232,278,239,277,234,327,227,521,209,697,197,1012,185,1288,186,1546,194,1804,203,2081,207,2395,201,2766,179,2776,180"/>
+<area shape="rect" href="../../d0/d00/a00302.html" title="Contains routines that replace parts of the VMS PALcode for the emulated DecChip 21264CB EV68 Alpha p..." alt="" coords="339,237,529,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2428,204,2141,210,1889,207,1653,200,1418,193,1166,193,880,204,542,232,493,239,492,234,542,227,880,199,1166,188,1418,188,1653,194,1889,202,2141,205,2428,199,2766,179,2771,181"/>
+<area shape="rect" href="../../d3/d00/a00305.html" title=" " alt="" coords="554,237,746,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2461,203,2202,209,1974,207,1761,200,1549,195,1321,196,1063,206,758,232,709,239,708,234,758,227,1063,201,1321,190,1549,190,1762,195,1974,201,2202,204,2461,198,2766,179,2771,181"/>
+<area shape="rect" href="../../df/d00/a00416.html" title=" " alt="" coords="771,237,948,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2492,201,2259,207,2054,205,1863,199,1672,195,1467,196,1235,207,961,232,915,239,914,234,961,227,1234,202,1467,191,1672,190,1863,194,2054,199,2259,201,2492,196,2766,179,2771,181"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="5,395,162,421"/>
+<area shape="poly" title=" " alt="" coords="2771,181,2766,184,1431,192,955,197,537,205,236,216,147,223,110,232,96,249,86,269,77,316,78,360,83,395,78,394,73,361,71,315,81,268,91,246,107,227,147,218,236,211,537,199,955,192,1431,186,2766,179,2776,180"/>
+<area shape="rect" href="../../d0/d00/a00443.html" title=" " alt="" coords="1149,237,1303,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2545,198,2358,203,2039,198,1885,195,1721,197,1534,208,1315,232,1274,239,1273,234,1314,227,1534,203,1721,192,1885,190,2039,192,2358,198,2545,193,2766,179,2771,181"/>
+<area shape="rect" href="../../d1/d00/a00434.html" title=" " alt="" coords="1327,237,1552,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2584,197,2429,204,2165,206,1902,209,1747,217,1565,232,1509,239,1509,234,1565,227,1747,211,1902,204,2165,201,2429,199,2583,192,2766,179,2771,181"/>
+<area shape="rect" href="../../d1/d00/a00452.html" title=" " alt="" coords="973,237,1125,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2518,200,2308,204,2123,202,1950,196,1778,193,1593,194,1384,206,1137,232,1097,239,1096,234,1136,227,1383,201,1593,189,1778,187,1950,191,2123,196,2308,199,2518,194,2766,179,2771,181"/>
+<area shape="rect" href="../../dd/d00/a00455.html" title=" " alt="" coords="1576,237,1807,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2622,196,2500,202,2292,207,2084,212,1962,219,1818,232,1763,239,1763,234,1818,227,1962,214,2084,206,2292,201,2500,197,2622,190,2766,179,2771,181"/>
+<area shape="rect" href="../../d2/d00/a00464.html" title=" " alt="" coords="1830,237,2036,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2564,200,2407,206,2249,213,2048,232,1998,239,1998,234,2047,227,2249,208,2406,201,2564,195,2766,179,2771,181"/>
+<area shape="rect" href="../../d9/d00/a00476.html" title=" " alt="" coords="2059,237,2249,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2766,184,2625,198,2514,206,2404,215,2263,232,2217,239,2217,234,2262,227,2403,210,2514,201,2624,193,2766,179,2771,181"/>
+<area shape="rect" href="../../dc/d00/a00515.html" title=" " alt="" coords="2274,237,2442,264"/>
+<area shape="poly" title=" " alt="" coords="2776,180,2456,232,2418,239,2417,234,2455,227,2771,181"/>
+<area shape="rect" href="../../d4/d00/a00488.html" title=" " alt="" coords="2467,237,2633,264"/>
+<area shape="poly" title=" " alt="" coords="2793,185,2598,239,2598,234,2788,186"/>
+<area shape="rect" href="../../de/d00/a00500.html" title=" " alt="" coords="2657,229,2838,272"/>
+<area shape="poly" title=" " alt="" coords="2827,190,2775,231,2774,226,2822,192"/>
+<area shape="rect" href="../../df/d00/a00509.html" title=" " alt="" coords="2863,237,3056,264"/>
+<area shape="poly" title=" " alt="" coords="2882,188,2946,238,2940,236,2881,193"/>
+<area shape="rect" href="../../d9/d00/a00524.html" title=" " alt="" coords="3080,237,3258,264"/>
+<area shape="poly" title=" " alt="" coords="2917,183,3122,237,3116,236,2917,188"/>
+<area shape="rect" href="../../da/d00/a00530.html" title=" " alt="" coords="3282,237,3451,264"/>
+<area shape="poly" title=" " alt="" coords="2932,177,3089,198,3271,227,3311,237,3306,237,3270,232,3088,203,2932,182"/>
+<area shape="rect" href="../../d4/d00/a00536.html" title=" " alt="" coords="3475,237,3655,264"/>
+<area shape="poly" title=" " alt="" coords="2932,172,3170,192,3317,208,3464,227,3509,237,3503,237,3463,232,3316,213,3170,197,2932,177"/>
+<area shape="rect" href="../../d9/d00/a00560.html" title="Contains the code for the CPU tracing engine." alt="" coords="3679,237,3832,264"/>
+<area shape="poly" title=" " alt="" coords="2932,169,3255,184,3461,201,3668,227,3709,237,3703,237,3667,232,3460,207,3254,190,2932,174"/>
+<area shape="rect" href="../../d9/d00/a01064.html" title="Contains the code for the emulated Dual Port Ram and RMC devices." alt="" coords="3856,237,3978,264"/>
+<area shape="poly" title=" " alt="" coords="2932,166,3099,168,3326,175,3584,194,3715,208,3844,227,3879,237,3874,236,3843,232,3715,213,3583,199,3325,181,3099,173,2932,171"/>
+<area shape="rect" href="../../d5/d00/a01070.html" title="Contains the code for the emulated Flash ROM devices." alt="" coords="4002,237,4128,264"/>
+<area shape="poly" title=" " alt="" coords="2932,169,3468,188,3770,205,3895,215,3991,227,4027,237,4021,237,3990,232,3895,220,3770,210,3468,193,2932,174"/>
+<area shape="rect" href="../../df/d00/a01115.html" title="Contains the code for the emulated Typhoon Chipset devices." alt="" coords="4152,237,4290,264"/>
+<area shape="poly" title=" " alt="" coords="2932,168,3539,187,3886,204,4030,215,4140,227,4179,237,4174,237,4139,232,4030,220,3886,209,3539,192,2932,174"/>
+<area shape="rect" href="../../dd/d00/a01121.html" title="ES40 (Clipper) board: TIGbus registers, DIMM topology and SRM console loading." alt="" coords="4314,237,4488,264"/>
+<area shape="poly" title=" " alt="" coords="2932,168,3615,187,4012,205,4177,215,4303,227,4349,237,4344,237,4302,232,4177,220,4011,210,3614,193,2932,174"/>
+<area shape="rect" href="../../d0/d00/a01130.html" title=" " alt="" coords="4512,237,4695,264"/>
+<area shape="poly" title=" " alt="" coords="2932,168,3707,186,4164,203,4355,214,4500,227,4549,237,4544,237,4499,232,4355,220,4164,209,3706,191,2932,173"/>
+<area shape="rect" href="../../d1/d00/a01136.html" title=" " alt="" coords="4720,237,4906,264"/>
+<area shape="poly" title=" " alt="" coords="2932,168,3804,184,4325,202,4543,213,4708,227,4758,237,4752,237,4707,232,4543,218,4325,207,3804,189,2933,173"/>
+<area shape="rect" href="../../db/d00/a01148.html" title="Tsunami/Typhoon chipset (Cchip, Dchip, Pchip) CSRs, interrupt delivery and PCI window translation." alt="" coords="4930,237,5122,264"/>
+<area shape="poly" title=" " alt="" coords="2932,167,3325,172,3900,182,4487,200,4733,212,4918,227,4970,237,4964,237,4918,232,4732,217,4487,205,3900,188,3325,177,2932,173"/>
+<area shape="rect" href="../../da/d00/a00413.html" title=" " alt="" coords="862,320,1046,347"/>
+<area shape="poly" title=" " alt="" coords="887,272,942,320,937,319,885,277"/>
+<area shape="poly" title=" " alt="" coords="847,346,163,403,162,397,847,341"/>
+<area shape="poly" title=" " alt="" coords="1025,273,970,322,967,317,1020,275"/>
+<area shape="poly" title=" " alt="" coords="2538,170,1951,176,1134,186,737,194,401,204,164,217,95,224,66,232,54,249,48,270,47,293,50,316,64,360,79,394,74,394,59,362,45,317,42,293,43,269,49,247,63,227,94,219,163,211,400,199,737,189,1133,181,1951,171,2544,170"/>
+<area shape="poly" title=" " alt="" coords="4438,168,4720,174,5070,184,5375,202,5476,213,5506,220,5523,227,5531,239,5533,251,5531,263,5522,274,5471,282,5343,289,4895,301,3509,319,2010,330,1046,334,1046,329,2010,324,3509,314,4895,296,5343,284,5471,277,5519,270,5526,260,5528,251,5526,241,5519,231,5505,225,5475,218,5375,207,5070,190,4720,179,4438,173"/>
+<area shape="poly" title=" " alt="" coords="2657,121,2657,156,2654,153,2654,124"/>
 </map>
 </div>
 </div>
 <p><a href="../../dd/d00/a00320_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
-Macros</h2></td></tr>
-<tr class="memitem:a2a40ebecce29bfab4513ee523bbe57f8" id="r_a2a40ebecce29bfab4513ee523bbe57f8"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a2a40ebecce29bfab4513ee523bbe57f8">DO_RC</a></td></tr>
-<tr class="memitem:a29b69fb50938eb7555c3e37acba60608" id="r_a29b69fb50938eb7555c3e37acba60608"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a29b69fb50938eb7555c3e37acba60608">DO_RS</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:AlphaHWLoadDescriptor" id="r_AlphaHWLoadDescriptor"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a></td></tr>
+<tr class="memitem:AlphaHWLoadPolicy" id="r_AlphaHWLoadPolicy"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d4/d00/a01817.html">AlphaHWLoadPolicy</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:aa3ad26f561afb9009c452480177375e7" id="r_aa3ad26f561afb9009c452480177375e7"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#aa3ad26f561afb9009c452480177375e7">AlphaHWLoadAddress</a> { <a class="el" href="#aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b">Invalid</a>
+, <a class="el" href="#aa3ad26f561afb9009c452480177375e7ace898d62ed9ca7653a01fe0c781e97e9">Physical</a>
+, <a class="el" href="#aa3ad26f561afb9009c452480177375e7a615e6f9baca5553d44683a098d342b70">Virtual</a>
+ }</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a443860ab83551bf77dad9bf4efcaa6b7" id="r_a443860ab83551bf77dad9bf4efcaa6b7"><td class="memItemLeft">constexpr bool&#160;</td><td class="memItemRight"><a class="el" href="#a443860ab83551bf77dad9bf4efcaa6b7">alpha_hw_load_valid</a> (const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;load)</td></tr>
+<tr class="memitem:a7187fb36cd6b9bab1a96611f696057a2" id="r_a7187fb36cd6b9bab1a96611f696057a2"><td class="memItemLeft">constexpr bool&#160;</td><td class="memItemRight"><a class="el" href="#a7187fb36cd6b9bab1a96611f696057a2">alpha_hw_load_compilable</a> (const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;load)</td></tr>
+<tr class="memitem:ad1fcda88834d9f5833f242c633615daf" id="r_ad1fcda88834d9f5833f242c633615daf"><td class="memItemLeft">constexpr <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ad1fcda88834d9f5833f242c633615daf">alpha_hw_load_translation_address</a> (const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;load, <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> va)</td></tr>
+<tr class="memitem:a49822d70c34b3143f691d658e1d66c28" id="r_a49822d70c34b3143f691d658e1d66c28"><td class="memItemLeft">constexpr <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a49822d70c34b3143f691d658e1d66c28">alpha_hw_load_helper_descriptor</a> (const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;load)</td></tr>
+<tr class="memitem:a39e6fb8b9481dd0277a58ffa8fddcbd9" id="r_a39e6fb8b9481dd0277a58ffa8fddcbd9"><td class="memItemLeft">constexpr <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a>&#160;</td><td class="memItemRight"><a class="el" href="#a39e6fb8b9481dd0277a58ffa8fddcbd9">alpha_decode_hw_load</a> (const <a class="el" href="../../d4/d00/a01817.html">AlphaHWLoadPolicy</a> &amp;policy, <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:ab5d448a1451ac8654d3731cd63e57279" id="r_ab5d448a1451ac8654d3731cd63e57279"><td class="memItemLeft">constexpr <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ab5d448a1451ac8654d3731cd63e57279">kAlphaHWLoadAlignBeforeTranslation</a> = 0x800u</td></tr>
 </table>
-<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Contains code macros for the processor VAX compatibility instructions. </p>
-<p>X-1.3 Camiel Vanderhoeven 11-APR-2007 Moved all data that should be saved to a state file to a structure "state".</p>
-<p>X-1.2 Camiel Vanderhoeven 30-MAR-2007 Added old changelog comments.</p>
-<p>X-1.1 Camiel Vanderhoeven 18-FEB-2007 File created. Contains code previously found in <a class="el" href="../../d5/d00/a00206.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.">AlphaCPU.h</a></p>
-<dl class="section author"><dt>Author</dt><dd>Camiel Vanderhoeven </dd></dl>
-
-<p class="definition">Definition in file <a class="el" href="../../dd/d00/a00320_source.html">cpu_vax.h</a>.</p>
-</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
-<a id="a2a40ebecce29bfab4513ee523bbe57f8" name="a2a40ebecce29bfab4513ee523bbe57f8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2a40ebecce29bfab4513ee523bbe57f8">&#9670;&#160;</a></span>DO_RC</h2>
+<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
+<a id="aa3ad26f561afb9009c452480177375e7" name="aa3ad26f561afb9009c452480177375e7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa3ad26f561afb9009c452480177375e7">&#9670;&#160;</a></span>AlphaHWLoadAddress</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">#define DO_RC</td>
+          <td class="memname">enum class <a class="el" href="#aa3ad26f561afb9009c452480177375e7">AlphaHWLoadAddress</a></td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
-<b>Value:</b><div class="fragment"><div class="line">state.r[<a class="code hl_define" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.bIntrFlag ? 1 : 0; \</div>
-<div class="line">state.bIntrFlag = <span class="keyword">false</span>;</div>
-<div class="ttc" id="aa00293_html_a3cc7326bd3140cc269e686fc46179a21"><div class="ttname"><a href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a></div><div class="ttdeci">#define REG_1</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00803">cpu_defs.h:803</a></div></div>
-</div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00042">42</a> of file <a class="el" href="../../dd/d00/a00320_source.html">cpu_vax.h</a>.</p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b" name="aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b"></a>Invalid&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa3ad26f561afb9009c452480177375e7ace898d62ed9ca7653a01fe0c781e97e9" name="aa3ad26f561afb9009c452480177375e7ace898d62ed9ca7653a01fe0c781e97e9"></a>Physical&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa3ad26f561afb9009c452480177375e7a615e6f9baca5553d44683a098d342b70" name="aa3ad26f561afb9009c452480177375e7a615e6f9baca5553d44683a098d342b70"></a>Virtual&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00032">32</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
 
 </div>
 </div>
-<a id="a29b69fb50938eb7555c3e37acba60608" name="a29b69fb50938eb7555c3e37acba60608"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a29b69fb50938eb7555c3e37acba60608">&#9670;&#160;</a></span>DO_RS</h2>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a39e6fb8b9481dd0277a58ffa8fddcbd9" name="a39e6fb8b9481dd0277a58ffa8fddcbd9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a39e6fb8b9481dd0277a58ffa8fddcbd9">&#9670;&#160;</a></span>alpha_decode_hw_load()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">#define DO_RS</td>
+          <td class="memname"><a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> alpha_decode_hw_load </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d4/d00/a01817.html">AlphaHWLoadPolicy</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>policy</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span>&#160;)</td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
-<b>Value:</b><div class="fragment"><div class="line">state.r[<a class="code hl_define" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.bIntrFlag ? 1 : 0; \</div>
-<div class="line">state.bIntrFlag = <span class="keyword">true</span>;</div>
-</div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00045">45</a> of file <a class="el" href="../../dd/d00/a00320_source.html">cpu_vax.h</a>.</p>
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00087">87</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../dd/d00/a00320_source.html#l00087">alpha_decode_hw_load()</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00084">AlphaHWLoadPolicy::decode</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00087">alpha_decode_hw_load()</a>, and <a class="el" href="../../db/d00/a00284_source.html#l03405">CAlphaCPU::execute()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_cgraph.png" border="0" usemap="#add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_cgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_cgraph" id="add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,162,56"/>
+<area shape="poly" title=" " alt="" coords="56,28,52,21,55,11,66,5,84,3,102,5,114,14,108,14,101,10,83,8,67,10,59,15,57,20,61,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_icgraph.png" border="0" usemap="#add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_icgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_icgraph" id="add/d00/a00320_a39e6fb8b9481dd0277a58ffa8fddcbd9_icgraph">
+<area shape="rect" title=" " alt="" coords="1145,56,1301,83"/>
+<area shape="poly" title=" " alt="" coords="1256,40,1245,37,1223,35,1202,37,1191,41,1188,47,1193,57,1189,54,1183,47,1187,38,1201,31,1223,29,1247,32,1261,41"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a64999b9a0ad5d81bef72e6be67e423aa" title="Called each clock&#45;cycle." alt="" coords="949,56,1097,83"/>
+<area shape="poly" title=" " alt="" coords="1126,69,1097,72,1097,67,1132,69"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a266adde24b8ec06d267522055eefb53c" title="Produce disassembly&#45;listing with marker." alt="" coords="760,5,895,32"/>
+<area shape="poly" title=" " alt="" coords="951,51,882,35,882,30,956,52"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a920854ec4029c667ee80ec021d526065" title=" " alt="" coords="768,56,887,83"/>
+<area shape="poly" title=" " alt="" coords="931,69,888,72,887,67,937,69"/>
+<area shape="rect" href="../../d0/d00/a03105.html#a6f662062bc316b82491050ba08a60df0" title="Do one clock tick." alt="" coords="754,107,901,133"/>
+<area shape="poly" title=" " alt="" coords="956,87,882,109,882,103,951,88"/>
+<area shape="rect" href="../../db/d00/a02077.html#ad0519606483dddcd3a7964f55d8d053f" title="Parse an IDB command." alt="" coords="562,69,706,96"/>
+<area shape="poly" title=" " alt="" coords="738,103,706,99,707,94,743,103"/>
+<area shape="rect" href="../../dd/d00/a01121.html#abd5e968a4201d6c14e21977fe4ea280e" title="Run one progress chunk of the SRM self&#45;decompressor on CPU 0." alt="" coords="565,144,703,171"/>
+<area shape="poly" title=" " alt="" coords="743,137,704,147,703,141,738,137"/>
+<area shape="rect" href="../../db/d00/a02077.html#a0baf94f44b4686e2dadfd9401009a121" title="Run an IDB script, or prompt user for input." alt="" coords="344,69,514,96"/>
+<area shape="poly" title=" " alt="" coords="543,92,514,94,514,89,549,91"/>
+<area shape="poly" title=" " alt="" coords="529,71,564,74,559,74,529,76"/>
+<area shape="rect" href="../../d7/d00/a00002.html#a103d46ddda22631adbfcee6fe3b9e48d" title="Run the emulator, and clean up after it terminates." alt="" coords="200,69,296,96"/>
+<area shape="poly" title=" " alt="" coords="326,83,297,85,296,80,331,82"/>
+<area shape="poly" title=" " alt="" coords="267,54,261,50,248,48,236,50,230,54,228,60,231,70,226,68,223,60,225,51,234,45,248,43,263,45,272,54"/>
+<area shape="rect" href="../../d7/d00/a00002.html#a0ddf1224851353fc92bfbff6f499fa97" title="Entry point for the application." alt="" coords="103,69,152,96"/>
+<area shape="poly" title=" " alt="" coords="182,84,153,85,152,80,187,82"/>
+<area shape="poly" title=" " alt="" coords="142,54,137,50,127,48,118,50,113,54,112,60,114,69,109,68,106,60,108,51,116,45,127,43,140,45,147,54"/>
+<area shape="rect" href="../../d3/d00/a00215.html#a3c04138a5bfe5d72780bb7e82a18e627" title=" " alt="" coords="5,69,55,96"/>
+<area shape="poly" title=" " alt="" coords="85,84,56,85,54,80,89,81"/>
+<area shape="poly" title=" " alt="" coords="665,128,655,125,634,123,614,125,603,129,600,135,605,145,601,142,595,135,599,126,612,119,634,117,657,120,671,129"/>
+<area shape="rect" href="../../d6/d00/a03201.html#a8f1d0cfb616efbd8711fd19a17c2c94d" title="Load ROM contents from file." alt="" coords="360,144,498,171"/>
+<area shape="poly" title=" " alt="" coords="546,157,498,160,498,155,551,157"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a7187fb36cd6b9bab1a96611f696057a2" name="a7187fb36cd6b9bab1a96611f696057a2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7187fb36cd6b9bab1a96611f696057a2">&#9670;&#160;</a></span>alpha_hw_load_compilable()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool alpha_hw_load_compilable </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>load</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00061">61</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../dd/d00/a00320_source.html#l00061">alpha_hw_load_compilable()</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00054">alpha_hw_load_valid()</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00049">AlphaHWLoadDescriptor::compilable</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00048">AlphaHWLoadDescriptor::locked</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00061">alpha_hw_load_compilable()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_cgraph.png" border="0" usemap="#add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_cgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_cgraph" id="add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,182,56"/>
+<area shape="poly" title=" " alt="" coords="58,29,52,21,56,11,71,5,94,3,118,5,133,14,127,14,117,10,93,8,72,10,60,15,57,20,63,29"/>
+<area shape="rect" href="../../dd/d00/a00320.html#a443860ab83551bf77dad9bf4efcaa6b7" title=" " alt="" coords="230,29,371,56"/>
+<area shape="poly" title=" " alt="" coords="182,40,217,43,211,43,182,45"/>
+<area shape="poly" title=" " alt="" coords="265,28,259,21,263,11,277,5,300,3,325,5,340,14,334,14,323,10,300,8,279,10,267,15,264,20,270,30"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_icgraph.png" border="0" usemap="#add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_icgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_icgraph" id="add/d00/a00320_a7187fb36cd6b9bab1a96611f696057a2_icgraph">
+<area shape="rect" title=" " alt="" coords="5,29,182,56"/>
+<area shape="poly" title=" " alt="" coords="122,14,113,10,93,8,75,10,65,15,63,20,68,29,63,28,58,21,62,11,74,5,94,3,115,5,127,14"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a49822d70c34b3143f691d658e1d66c28" name="a49822d70c34b3143f691d658e1d66c28"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a49822d70c34b3143f691d658e1d66c28">&#9670;&#160;</a></span>alpha_hw_load_helper_descriptor()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> alpha_hw_load_helper_descriptor </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>load</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00075">75</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../dd/d00/a00320_source.html#l00051">AlphaHWLoadDescriptor::align_before_translation</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00075">alpha_hw_load_helper_descriptor()</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00046">AlphaHWLoadDescriptor::alternate</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00073">kAlphaHWLoadAlignBeforeTranslation</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00043">AlphaHWLoadDescriptor::size_bits</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00045">AlphaHWLoadDescriptor::vpte</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00047">AlphaHWLoadDescriptor::write_check</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00075">alpha_hw_load_helper_descriptor()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a49822d70c34b3143f691d658e1d66c28_cgraph.png" border="0" usemap="#add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_cgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_cgraph" id="add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,155,72"/>
+<area shape="poly" title=" " alt="" coords="51,28,50,19,54,11,65,5,80,3,96,5,108,14,102,14,95,10,80,8,66,10,58,14,55,20,56,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a49822d70c34b3143f691d658e1d66c28_icgraph.png" border="0" usemap="#add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_icgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_icgraph" id="add/d00/a00320_a49822d70c34b3143f691d658e1d66c28_icgraph">
+<area shape="rect" title=" " alt="" coords="5,29,155,72"/>
+<area shape="poly" title=" " alt="" coords="102,14,95,10,80,8,66,10,58,14,55,20,56,29,51,28,50,19,54,11,65,5,80,3,96,5,108,14"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ad1fcda88834d9f5833f242c633615daf" name="ad1fcda88834d9f5833f242c633615daf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad1fcda88834d9f5833f242c633615daf">&#9670;&#160;</a></span>alpha_hw_load_translation_address()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> alpha_hw_load_translation_address </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>load</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>va</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00066">66</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../dd/d00/a00320_source.html#l00051">AlphaHWLoadDescriptor::align_before_translation</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00066">alpha_hw_load_translation_address()</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00043">AlphaHWLoadDescriptor::size_bits</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00066">alpha_hw_load_translation_address()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_ad1fcda88834d9f5833f242c633615daf_cgraph.png" border="0" usemap="#add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_cgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_cgraph" id="add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,180,72"/>
+<area shape="poly" title=" " alt="" coords="59,28,57,19,63,10,75,5,93,3,111,5,124,14,119,14,110,10,92,8,76,10,67,14,63,20,64,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_ad1fcda88834d9f5833f242c633615daf_icgraph.png" border="0" usemap="#add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_icgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_icgraph" id="add/d00/a00320_ad1fcda88834d9f5833f242c633615daf_icgraph">
+<area shape="rect" title=" " alt="" coords="5,29,180,72"/>
+<area shape="poly" title=" " alt="" coords="119,14,110,10,92,8,76,10,67,14,63,20,64,29,59,28,57,19,63,10,75,5,93,3,111,5,124,14"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a443860ab83551bf77dad9bf4efcaa6b7" name="a443860ab83551bf77dad9bf4efcaa6b7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a443860ab83551bf77dad9bf4efcaa6b7">&#9670;&#160;</a></span>alpha_hw_load_valid()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool alpha_hw_load_valid </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d1/d00/a01813.html">AlphaHWLoadDescriptor</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>load</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00054">54</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../dd/d00/a00320_source.html#l00042">AlphaHWLoadDescriptor::address</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00054">alpha_hw_load_valid()</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00035">Physical</a>, <a class="el" href="../../dd/d00/a00320_source.html#l00043">AlphaHWLoadDescriptor::size_bits</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00036">Virtual</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00061">alpha_hw_load_compilable()</a>, and <a class="el" href="../../dd/d00/a00320_source.html#l00054">alpha_hw_load_valid()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_cgraph.png" border="0" usemap="#add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_cgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_cgraph" id="add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,147,56"/>
+<area shape="poly" title=" " alt="" coords="51,28,47,21,50,11,60,5,76,3,93,5,104,14,98,14,91,10,76,8,62,10,54,14,52,20,56,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../dd/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_icgraph.png" border="0" usemap="#add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_icgraph" loading="lazy" alt=""/></div>
+<map name="add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_icgraph" id="add/d00/a00320_a443860ab83551bf77dad9bf4efcaa6b7_icgraph">
+<area shape="rect" title=" " alt="" coords="230,29,371,56"/>
+<area shape="poly" title=" " alt="" coords="334,14,323,10,300,8,279,10,267,15,264,20,270,30,265,28,259,21,263,11,277,5,300,3,325,5,340,14"/>
+<area shape="rect" href="../../dd/d00/a00320.html#a7187fb36cd6b9bab1a96611f696057a2" title=" " alt="" coords="5,29,182,56"/>
+<area shape="poly" title=" " alt="" coords="211,43,182,45,182,40,217,43"/>
+<area shape="poly" title=" " alt="" coords="127,14,117,10,93,8,72,10,60,15,57,20,63,29,58,29,52,21,56,11,71,5,94,3,118,5,133,14"/>
+</map>
+</div>
+
+</div>
+</div>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="ab5d448a1451ac8654d3731cd63e57279" name="ab5d448a1451ac8654d3731cd63e57279"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab5d448a1451ac8654d3731cd63e57279">&#9670;&#160;</a></span>kAlphaHWLoadAlignBeforeTranslation</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> kAlphaHWLoadAlignBeforeTranslation = 0x800u</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../dd/d00/a00320_source.html#l00073">73</a> of file <a class="el" href="../../dd/d00/a00320_source.html">AlphaHWLoad.h</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d00/a00320_source.html#l00075">alpha_hw_load_helper_descriptor()</a>.</p>
 
 </div>
 </div>
@@ -192,7 +587,7 @@ Macros</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dd/d00/a00320.html">cpu_vax.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dd/d00/a00320.html">AlphaHWLoad.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

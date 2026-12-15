@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev4IEEETrap.h Source File</title>
+<title>ES40: CPU/AlphaInstructionSource.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,10 +109,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dc/d00/a00338_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev4IEEETrap.h</div></div>
+  <div class="headertitle"><div class="title">AlphaInstructionSource.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../dc/d00/a00338.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV4 IEEE exceptions</span></div>
+<a href="../../dc/d00/a00338.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- bounded instruction sources</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
 <div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
@@ -136,82 +136,117 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dc/d00/a00338_
 <div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
 <div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
 <div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_EV4IEEETRAP_H)</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_EV4IEEETRAP_H</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_ALPHAINSTRUCTIONSOURCE_H)</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_ALPHAINSTRUCTIONSOURCE_H</span></div>
 <div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="../../dd/d00/a00248.html">AlphaIEEETrap.h</a>&quot;</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
-<div class="foldopen" id="foldopen00030" data-start="{" data-end="}">
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno"><a class="line" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653">   30</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653">ev4_ieee_divide</a>(std::uint32_t instruction)</div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>{</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>  <span class="keyword">const</span> <span class="keyword">auto</span> function = (instruction &gt;&gt; 5) &amp; 0x3f;</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>  <span class="keywordflow">return</span> (instruction &gt;&gt; 26) == 0x16 &amp;&amp; (function == 0x03 || function == 0x23);</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>}</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;cassert&gt;</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &lt;cstddef&gt;</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment">// One contiguous family-approved instruction span, beginning at the queried PC.</span></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment">// Bytes are little endian and need not be host-aligned. </span></div>
+<div class="foldopen" id="foldopen00034" data-start="{" data-end="};">
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html">   34</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>{</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">   36</a></span>  <span class="keyword">const</span> std::uint8_t* <a class="code hl_variable" href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">bytes</a> = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#aa9d7c6ef5ea9cd74408debf3bd5897b0">   37</a></span>  std::uint64_t <a class="code hl_variable" href="../../d5/d00/a01865.html#aa9d7c6ef5ea9cd74408debf3bd5897b0">identity</a> = 0; <span class="comment">// Stable start-source key; EV68 uses its physical PC.</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#acb3f29b781cc0c6576a99bed39275bc5">   38</a></span>  std::uint32_t <a class="code hl_variable" href="../../d5/d00/a01865.html#acb3f29b781cc0c6576a99bed39275bc5">word_count</a> = 0;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#af98749850f91ea04daac0b42d17f1a72">   39</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="../../d5/d00/a01865.html#af98749850f91ea04daac0b42d17f1a72">asm_global</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="foldopen" id="foldopen00041" data-start="{" data-end="}">
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#ac81e7432d49a3b7b853dcf46b50bc806">   41</a></span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d5/d00/a01865.html#ac81e7432d49a3b7b853dcf46b50bc806">contains</a>(std::uint32_t count)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">bytes</a> &amp;&amp; count != 0 &amp;&amp; count &lt;= <a class="code hl_variable" href="../../d5/d00/a01865.html#acb3f29b781cc0c6576a99bed39275bc5">word_count</a>;</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  }</div>
 </div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span> </div>
-<div class="foldopen" id="foldopen00036" data-start="{" data-end="}">
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="../../dc/d00/a00338.html#aa501fc87afd38c1789e319244e93ebfe">   36</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a> <a class="code hl_function" href="../../dc/d00/a00338.html#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a>(std::uint64_t fpcr, std::uint64_t trap,</div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>    std::uint32_t instruction_enable, <a class="code hl_enumeration" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a>, std::uint32_t instruction)</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>{</div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>  <span class="keyword">const</span> <span class="keyword">auto</span> flags = trap &amp; 0x7e;</div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  <span class="comment">// Original 21064 DIV never sets FPCR.INE (HRM 2.6/2.7).</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  <span class="keyword">const</span> <span class="keyword">auto</span> sticky = <a class="code hl_function" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653">ev4_ieee_divide</a>(instruction) ? flags &amp; ~std<a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">::uint64_t</a>(0x20) : flags;</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  fpcr |= sticky &lt;&lt; 51;</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  <span class="keywordflow">if</span> (instruction_enable &amp;&amp; flags)</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>    <span class="keywordflow">return</span> {<span class="keyword">true</span>, flags | ((instruction &amp; 0x8000) ? 1u : 0u), fpcr};</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  <span class="keywordflow">return</span> {<span class="keyword">false</span>, 0, fpcr};</div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>}</div>
-</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
-<div class="foldopen" id="foldopen00048" data-start="{" data-end="}">
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno"><a class="line" href="../../dc/d00/a00338.html#a4a511b3aabc8c0864c96d0566d29d08e">   48</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a> <a class="code hl_function" href="../../dc/d00/a00338.html#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a>(std::uint32_t instruction)</div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>{</div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>  <span class="keywordflow">return</span> <a class="code hl_function" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653">ev4_ieee_divide</a>(instruction) ? <a class="code hl_struct" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a>{<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca35721c181ec6a9cca6cdb99dd844d07b">AlphaIEEEInexactKind::Noop</a>, 0}</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>    : <a class="code hl_struct" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a>{<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251">AlphaIEEEInexactKind::FpcrBitSet</a>, 56};</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>}</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span> </div>
+<div class="foldopen" id="foldopen00046" data-start="{" data-end="}">
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#acbea2a3c5c31391d95456e196d4b8748">   46</a></span>  std::uint32_t <a class="code hl_function" href="../../d5/d00/a01865.html#acbea2a3c5c31391d95456e196d4b8748">word</a>(std::uint32_t <a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a>)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>    assert(<a class="code hl_variable" href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">bytes</a> &amp;&amp; <a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a> &lt; <a class="code hl_variable" href="../../d5/d00/a01865.html#acb3f29b781cc0c6576a99bed39275bc5">word_count</a>);</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>    <span class="keyword">const</span> <span class="keyword">auto</span>* p = <a class="code hl_variable" href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">bytes</a> + <span class="keyword">static_cast&lt;</span>std::size_t<span class="keyword">&gt;</span>(<a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a>) * 4;</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>    <span class="keywordflow">return</span> std::uint32_t(p[0]) | (std::uint32_t(p[1]) &lt;&lt; 8)</div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>      | (std::uint32_t(p[2]) &lt;&lt; 16) | (std::uint32_t(p[3]) &lt;&lt; 24);</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  }</div>
 </div>
 <div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span> </div>
 <div class="foldopen" id="foldopen00054" data-start="{" data-end="}">
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="../../dc/d00/a00338.html#a6bb3d7fed31a8c18045e3e95aaee9b5b">   54</a></span><span class="keyword">constexpr</span> std::uint64_t <a class="code hl_function" href="../../dc/d00/a00338.html#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a>(<span class="keywordtype">bool</span>)</div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>{</div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>  <span class="keywordflow">return</span> 0; <span class="comment">// Underflow produces positive zero.</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>}</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="../../d5/d00/a01865.html#aa9491ac036c1317c06e807986bc47a36">   54</a></span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d5/d00/a01865.html#aa9491ac036c1317c06e807986bc47a36">copy_words</a>(std::uint32_t* out, std::uint32_t count)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    <span class="keywordflow">if</span> (!out || !<a class="code hl_function" href="../../d5/d00/a01865.html#ac81e7432d49a3b7b853dcf46b50bc806">contains</a>(count)) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>    <span class="keywordflow">for</span> (std::uint32_t i = 0; i &lt; count; ++i) out[i] = <a class="code hl_function" href="../../d5/d00/a01865.html#acbea2a3c5c31391d95456e196d4b8748">word</a>(i);</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>    <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  }</div>
 </div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span> </div>
-<div class="foldopen" id="foldopen00059" data-start="{" data-end="};">
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno"><a class="line" href="../../dc/d00/a00338.html#a984dfa3abfd3fb13143bd5e98098ab5a">   59</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a> <a class="code hl_variable" href="../../dc/d00/a00338.html#a984dfa3abfd3fb13143bd5e98098ab5a">kEv4IEEETrapPolicy</a>{</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  &amp;<a class="code hl_function" href="../../dc/d00/a00338.html#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a>, &amp;<a class="code hl_function" href="../../dc/d00/a00338.html#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a>, &amp;<a class="code hl_function" href="../../dc/d00/a00338.html#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a>, <span class="keyword">nullptr</span>,</div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>  <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3">AlphaIEEENonfiniteInput::Infinity</a>)</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    | <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9">AlphaIEEENonfiniteInput::QuietNaN</a>)</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    | <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a>),</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>  <span class="keyword">false</span>, <span class="keyword">true</span>, <span class="keyword">true</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>};</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>};</div>
 </div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span> </div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00194_html_aec6fcb673ff035718c238c8c9d544c47"><div class="ttname"><a href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></div><div class="ttdeci">unsigned __int64 uint64_t</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00194_source.html#l00337">config_vms.h:337</a></div></div>
-<div class="ttc" id="aa00248_html"><div class="ttname"><a href="../../dd/d00/a00248.html">AlphaIEEETrap.h</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9">AlphaIEEENonfiniteInput::QuietNaN</a></div><div class="ttdeci">@ QuietNaN</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00058">AlphaIEEETrap.h:58</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a></div><div class="ttdeci">@ SignalingNaN</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00059">AlphaIEEETrap.h:59</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3">AlphaIEEENonfiniteInput::Infinity</a></div><div class="ttdeci">@ Infinity</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00057">AlphaIEEETrap.h:57</a></div></div>
-<div class="ttc" id="aa00248_html_a30aba9db4a74bb9372479295f2787bf4"><div class="ttname"><a href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a></div><div class="ttdeci">AlphaIEEETrapMasking</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00063">AlphaIEEETrap.h:64</a></div></div>
-<div class="ttc" id="aa00248_html_a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251"><div class="ttname"><a href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251">AlphaIEEEInexactKind::FpcrBitSet</a></div><div class="ttdeci">@ FpcrBitSet</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00041">AlphaIEEETrap.h:41</a></div></div>
-<div class="ttc" id="aa00248_html_a8ee8f1dc2a1d2eae7c5a63989dc55b9ca35721c181ec6a9cca6cdb99dd844d07b"><div class="ttname"><a href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca35721c181ec6a9cca6cdb99dd844d07b">AlphaIEEEInexactKind::Noop</a></div><div class="ttdeci">@ Noop</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00040">AlphaIEEETrap.h:40</a></div></div>
-<div class="ttc" id="aa00338_html_a382816d4d7436c556a67978646a99653"><div class="ttname"><a href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653">ev4_ieee_divide</a></div><div class="ttdeci">constexpr bool ev4_ieee_divide(std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00030">Ev4IEEETrap.h:30</a></div></div>
-<div class="ttc" id="aa00338_html_a4a511b3aabc8c0864c96d0566d29d08e"><div class="ttname"><a href="../../dc/d00/a00338.html#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a></div><div class="ttdeci">constexpr AlphaIEEEInexactRule ev4_ieee_describe_inexact(std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00048">Ev4IEEETrap.h:48</a></div></div>
-<div class="ttc" id="aa00338_html_a6bb3d7fed31a8c18045e3e95aaee9b5b"><div class="ttname"><a href="../../dc/d00/a00338.html#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a></div><div class="ttdeci">constexpr std::uint64_t ev4_ieee_underflow_result(bool)</div><div class="ttdef"><b>Definition</b> <a href="#l00054">Ev4IEEETrap.h:54</a></div></div>
-<div class="ttc" id="aa00338_html_a984dfa3abfd3fb13143bd5e98098ab5a"><div class="ttname"><a href="../../dc/d00/a00338.html#a984dfa3abfd3fb13143bd5e98098ab5a">kEv4IEEETrapPolicy</a></div><div class="ttdeci">constexpr AlphaIEEETrapPolicy kEv4IEEETrapPolicy</div><div class="ttdef"><b>Definition</b> <a href="#l00059">Ev4IEEETrap.h:59</a></div></div>
-<div class="ttc" id="aa00338_html_aa501fc87afd38c1789e319244e93ebfe"><div class="ttname"><a href="../../dc/d00/a00338.html#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a></div><div class="ttdeci">constexpr AlphaIEEETrapResult ev4_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap, std::uint32_t instruction_enable, AlphaIEEETrapMasking, std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00036">Ev4IEEETrap.h:36</a></div></div>
-<div class="ttc" id="aa01416_html"><div class="ttname"><a href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00030">AlphaIEEETrap.h:31</a></div></div>
-<div class="ttc" id="aa01420_html"><div class="ttname"><a href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00044">AlphaIEEETrap.h:45</a></div></div>
-<div class="ttc" id="aa01424_html"><div class="ttname"><a href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00069">AlphaIEEETrap.h:70</a></div></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span> </div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment">// A bound reader may be retained; its context must outlive the JIT using it.</span></div>
+<div class="foldopen" id="foldopen00063" data-start="{" data-end="};">
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html">   63</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d8/d00/a01869.html">AlphaInstructionSource</a></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>{</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html#ac73749417de9c93cbc33e95808beea44">   65</a></span>  <span class="keywordtype">void</span>* <a class="code hl_variable" href="../../d8/d00/a01869.html#ac73749417de9c93cbc33e95808beea44">context</a> = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html#a712ec002336ba91db0ddf33125d82b8b">   66</a></span>  <a class="code hl_struct" href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a> (*<a class="code hl_variable" href="../../d8/d00/a01869.html#a712ec002336ba91db0ddf33125d82b8b">query</a>)(<span class="keywordtype">void</span>*, std::uint64_t guest_pc) = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span> </div>
+<div class="foldopen" id="foldopen00068" data-start="{" data-end="}">
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html#a2d0d4c419db651d1b05b682cf0c3370a">   68</a></span>  <a class="code hl_struct" href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a> <a class="code hl_function" href="../../d8/d00/a01869.html#a2d0d4c419db651d1b05b682cf0c3370a">view</a>(std::uint64_t pc)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d8/d00/a01869.html#a712ec002336ba91db0ddf33125d82b8b">query</a> ? <a class="code hl_variable" href="../../d8/d00/a01869.html#a712ec002336ba91db0ddf33125d82b8b">query</a>(<a class="code hl_variable" href="../../d8/d00/a01869.html#ac73749417de9c93cbc33e95808beea44">context</a>, pc) : <a class="code hl_struct" href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a>{};</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>  }</div>
+</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span> </div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>  <span class="comment">// Copy a candidate word before another query or instruction can change the view.</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>  <span class="comment">// A failed observation leaves the caller&#39;s word unchanged.</span></div>
+<div class="foldopen" id="foldopen00075" data-start="{" data-end="}">
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html#a2be64bffc71e34001e9f48d08cbb076a">   75</a></span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d8/d00/a01869.html#a2be64bffc71e34001e9f48d08cbb076a">read_word</a>(std::uint64_t pc, std::uint64_t identity, <span class="keywordtype">bool</span> asm_global,</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>                 std::uint32_t <a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a>, std::uint32_t&amp; word)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="keyword">const</span> <span class="keyword">auto</span> current = <a class="code hl_function" href="../../d8/d00/a01869.html#a2d0d4c419db651d1b05b682cf0c3370a">view</a>(pc);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>    <span class="keywordflow">if</span> (current.identity != identity || current.asm_global != asm_global</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>      || !current.contains(1) || <a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a> &gt;= current.word_count) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>    word = current.word(<a class="code hl_define" href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a>);</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>    <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>  }</div>
+</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span> </div>
+<div class="foldopen" id="foldopen00085" data-start="{" data-end="}">
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno"><a class="line" href="../../d8/d00/a01869.html#af47cacc10c0ca2ba4786128e101b2fdb">   85</a></span>  <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d8/d00/a01869.html#af47cacc10c0ca2ba4786128e101b2fdb">matches</a>(std::uint64_t pc, std::uint64_t identity, <span class="keywordtype">bool</span> asm_global,</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>               <span class="keyword">const</span> std::uint32_t* words, std::uint32_t count)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span><span class="keyword">  </span>{</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>    <span class="keyword">const</span> <span class="keyword">auto</span> current = <a class="code hl_function" href="../../d8/d00/a01869.html#a2d0d4c419db651d1b05b682cf0c3370a">view</a>(pc);</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>    <span class="keywordflow">if</span> (!words || current.identity != identity || current.asm_global != asm_global</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>      || !current.contains(count)) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>    <span class="keywordflow">for</span> (std::uint32_t i = 0; i &lt; count; ++i)</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>      <span class="keywordflow">if</span> (current.word(i) != words[i]) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>    <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  }</div>
+</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>};</div>
+</div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span> </div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa00248_html_a4da57af702c29650efdb4449c5266f8f"><div class="ttname"><a href="../../dd/d00/a00248.html#a4da57af702c29650efdb4449c5266f8f">index</a></div><div class="ttdeci">#define index(s, c)</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00042">bsd_compat.h:42</a></div></div>
+<div class="ttc" id="aa01865_html"><div class="ttname"><a href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a></div><div class="ttdef"><b>Definition</b> <a href="#l00034">AlphaInstructionSource.h:35</a></div></div>
+<div class="ttc" id="aa01865_html_aa9491ac036c1317c06e807986bc47a36"><div class="ttname"><a href="../../d5/d00/a01865.html#aa9491ac036c1317c06e807986bc47a36">AlphaInstructionSourceView::copy_words</a></div><div class="ttdeci">bool copy_words(std::uint32_t *out, std::uint32_t count) const</div><div class="ttdef"><b>Definition</b> <a href="#l00054">AlphaInstructionSource.h:54</a></div></div>
+<div class="ttc" id="aa01865_html_aa9d7c6ef5ea9cd74408debf3bd5897b0"><div class="ttname"><a href="../../d5/d00/a01865.html#aa9d7c6ef5ea9cd74408debf3bd5897b0">AlphaInstructionSourceView::identity</a></div><div class="ttdeci">std::uint64_t identity</div><div class="ttdef"><b>Definition</b> <a href="#l00037">AlphaInstructionSource.h:37</a></div></div>
+<div class="ttc" id="aa01865_html_ac81e7432d49a3b7b853dcf46b50bc806"><div class="ttname"><a href="../../d5/d00/a01865.html#ac81e7432d49a3b7b853dcf46b50bc806">AlphaInstructionSourceView::contains</a></div><div class="ttdeci">bool contains(std::uint32_t count) const</div><div class="ttdef"><b>Definition</b> <a href="#l00041">AlphaInstructionSource.h:41</a></div></div>
+<div class="ttc" id="aa01865_html_acb3f29b781cc0c6576a99bed39275bc5"><div class="ttname"><a href="../../d5/d00/a01865.html#acb3f29b781cc0c6576a99bed39275bc5">AlphaInstructionSourceView::word_count</a></div><div class="ttdeci">std::uint32_t word_count</div><div class="ttdef"><b>Definition</b> <a href="#l00038">AlphaInstructionSource.h:38</a></div></div>
+<div class="ttc" id="aa01865_html_acbea2a3c5c31391d95456e196d4b8748"><div class="ttname"><a href="../../d5/d00/a01865.html#acbea2a3c5c31391d95456e196d4b8748">AlphaInstructionSourceView::word</a></div><div class="ttdeci">std::uint32_t word(std::uint32_t index) const</div><div class="ttdef"><b>Definition</b> <a href="#l00046">AlphaInstructionSource.h:46</a></div></div>
+<div class="ttc" id="aa01865_html_ad589123055f2fb1f0ea09b1eebcfa099"><div class="ttname"><a href="../../d5/d00/a01865.html#ad589123055f2fb1f0ea09b1eebcfa099">AlphaInstructionSourceView::bytes</a></div><div class="ttdeci">const std::uint8_t * bytes</div><div class="ttdef"><b>Definition</b> <a href="#l00036">AlphaInstructionSource.h:36</a></div></div>
+<div class="ttc" id="aa01865_html_af98749850f91ea04daac0b42d17f1a72"><div class="ttname"><a href="../../d5/d00/a01865.html#af98749850f91ea04daac0b42d17f1a72">AlphaInstructionSourceView::asm_global</a></div><div class="ttdeci">bool asm_global</div><div class="ttdef"><b>Definition</b> <a href="#l00039">AlphaInstructionSource.h:39</a></div></div>
+<div class="ttc" id="aa01869_html"><div class="ttname"><a href="../../d8/d00/a01869.html">AlphaInstructionSource</a></div><div class="ttdef"><b>Definition</b> <a href="#l00063">AlphaInstructionSource.h:64</a></div></div>
+<div class="ttc" id="aa01869_html_a2be64bffc71e34001e9f48d08cbb076a"><div class="ttname"><a href="../../d8/d00/a01869.html#a2be64bffc71e34001e9f48d08cbb076a">AlphaInstructionSource::read_word</a></div><div class="ttdeci">bool read_word(std::uint64_t pc, std::uint64_t identity, bool asm_global, std::uint32_t index, std::uint32_t &amp;word) const</div><div class="ttdef"><b>Definition</b> <a href="#l00075">AlphaInstructionSource.h:75</a></div></div>
+<div class="ttc" id="aa01869_html_a2d0d4c419db651d1b05b682cf0c3370a"><div class="ttname"><a href="../../d8/d00/a01869.html#a2d0d4c419db651d1b05b682cf0c3370a">AlphaInstructionSource::view</a></div><div class="ttdeci">AlphaInstructionSourceView view(std::uint64_t pc) const</div><div class="ttdef"><b>Definition</b> <a href="#l00068">AlphaInstructionSource.h:68</a></div></div>
+<div class="ttc" id="aa01869_html_a712ec002336ba91db0ddf33125d82b8b"><div class="ttname"><a href="../../d8/d00/a01869.html#a712ec002336ba91db0ddf33125d82b8b">AlphaInstructionSource::query</a></div><div class="ttdeci">AlphaInstructionSourceView(*) query(void *, std::uint64_t guest_pc)</div><div class="ttdef"><b>Definition</b> <a href="#l00066">AlphaInstructionSource.h:66</a></div></div>
+<div class="ttc" id="aa01869_html_ac73749417de9c93cbc33e95808beea44"><div class="ttname"><a href="../../d8/d00/a01869.html#ac73749417de9c93cbc33e95808beea44">AlphaInstructionSource::context</a></div><div class="ttdeci">void * context</div><div class="ttdef"><b>Definition</b> <a href="#l00065">AlphaInstructionSource.h:65</a></div></div>
+<div class="ttc" id="aa01869_html_af47cacc10c0ca2ba4786128e101b2fdb"><div class="ttname"><a href="../../d8/d00/a01869.html#af47cacc10c0ca2ba4786128e101b2fdb">AlphaInstructionSource::matches</a></div><div class="ttdeci">bool matches(std::uint64_t pc, std::uint64_t identity, bool asm_global, const std::uint32_t *words, std::uint32_t count) const</div><div class="ttdef"><b>Definition</b> <a href="#l00085">AlphaInstructionSource.h:85</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00338.html">Ev4IEEETrap.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00338.html">AlphaInstructionSource.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

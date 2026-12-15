@@ -1,10 +1,8 @@
 var a00497 =
 [
-    [ "debug", "d4/d00/a00497.html#a3627c620cc9c0c2bfdd890a59306286a", null ],
-    [ "debug_indentation", "d4/d00/a00497.html#a4f0d9bd05e6cac75f07f7404d592b4f6", null ],
-    [ "fatal", "d4/d00/a00497.html#ab56c14a5ed99df4361152c41d2e40a4c", null ],
-    [ "va_debug", "d4/d00/a00497.html#a92816c7eb467508cf7576dc1c66ec6bf", null ],
-    [ "debug_currently_at_start_of_line", "d4/d00/a00497.html#a53b6b8ff93aaf9363c604be810d6da43", null ],
-    [ "debug_indent", "d4/d00/a00497.html#abe0a56f90c6c8b261d23838bbeda2d22", null ],
-    [ "quiet_mode", "d4/d00/a00497.html#ab839b95749ccc6e8c5fecd0c591da7d4", null ]
+    [ "ev68_ieee_denormal_input_zero", "d4/d00/a00497.html#aa0ef396715ff9c12146fe5c8bbe04325", null ],
+    [ "ev68_ieee_describe_inexact", "d4/d00/a00497.html#ad573e951a8356138c21e16819d2ce0de", null ],
+    [ "ev68_ieee_evaluate", "d4/d00/a00497.html#a80472bd09630d79e2801512eab2ec3bd", null ],
+    [ "ev68_ieee_underflow_result", "d4/d00/a00497.html#aacb37db5aa69de495ca4778fd0e15a1b", null ],
+    [ "kEv68IEEETrapPolicy", "d4/d00/a00497.html#a7198f279b54410d5bfe6dd4c9f0bdae0", null ]
 ];

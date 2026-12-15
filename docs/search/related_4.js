@@ -1,4 +1,25 @@
 var searchData=
 [
-  ['ibm8514a_5fdevice_0',['ibm8514a_device',['../d5/d00/a01980.html#a5655b43c3e2c02a00dce89e65cf5feff',1,'vga_device']]]
+  ['ev4_5fcapture_5fipr_5fstate_0',['ev4_capture_ipr_state',['../d0/d00/a01745.html#a696775fe2762c372469716955a4a8b46',1,'CAlphaCPU']]],
+  ['ev4_5fcapture_5fmemory_5fstate_1',['ev4_capture_memory_state',['../d0/d00/a01745.html#a4dae72349ee67ad30638b820398350cc',1,'CAlphaCPU']]],
+  ['ev4_5fcpu_5fprofile_2',['ev4_cpu_profile',['../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6',1,'CAlphaCPU']]],
+  ['ev4_5fmemory_5ffault_3',['ev4_memory_fault',['../d0/d00/a01745.html#a9b377cfadba0126f728ec6c545720024',1,'CAlphaCPU']]],
+  ['ev4_5fread_5fipr_4',['ev4_read_ipr',['../d0/d00/a01745.html#a458ba3e66316c330a60f9ee9eb68fe4e',1,'CAlphaCPU']]],
+  ['ev4_5freplay_5fmemory_5fstate_5',['ev4_replay_memory_state',['../d0/d00/a01745.html#a821da8d264bddc0c580aeb8bb070a76d',1,'CAlphaCPU']]],
+  ['ev4_5freport_5farithmetic_5ftrap_6',['ev4_report_arithmetic_trap',['../d0/d00/a01745.html#aa0787e4ad9851105461edf2fbf58bdd6',1,'CAlphaCPU']]],
+  ['ev4_5frestore_5fipr_5fstate_7',['ev4_restore_ipr_state',['../d0/d00/a01745.html#a26abbdef86645a4bf60113c40cd8709b',1,'CAlphaCPU']]],
+  ['ev4_5fwrite_5fipr_8',['ev4_write_ipr',['../d0/d00/a01745.html#a7065fe77218e98c6a619e911a14ad322',1,'CAlphaCPU']]],
+  ['ev4instructionfetch_9',['Ev4InstructionFetch',['../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca',1,'CAlphaCPU']]],
+  ['ev68arithmetictrap_10',['Ev68ArithmeticTrap',['../d0/d00/a01745.html#aab8939a191ed78b465ab6a8ebb559830',1,'CAlphaCPU']]],
+  ['ev68cpustate_11',['Ev68CPUState',['../d0/d00/a01745.html#ae41eb49a6224ab7fdd45bf35950dd544',1,'CAlphaCPU']]],
+  ['ev68fpstart_12',['Ev68FPStart',['../d0/d00/a01745.html#a9c2bc967f60463a5645e63537113d57e',1,'CAlphaCPU']]],
+  ['ev68idle_13',['Ev68Idle',['../d0/d00/a01745.html#a7270a95717b678205d1db929c1ab4ae2',1,'CAlphaCPU']]],
+  ['ev68instructionfetch_14',['Ev68InstructionFetch',['../d0/d00/a01745.html#af5255e83755d2696b18242762f46240b',1,'CAlphaCPU']]],
+  ['ev68interrupt_15',['Ev68Interrupt',['../d0/d00/a01745.html#ab91fcc44bc9de2654a3d5882f7644280',1,'CAlphaCPU']]],
+  ['ev68ipr_16',['Ev68IPR',['../d0/d00/a01745.html#a81c4ed340d5e6a60d76144aa748c078d',1,'CAlphaCPU']]],
+  ['ev68mmu_17',['Ev68MMU',['../d0/d00/a01745.html#ab850857ac21880bcea9f51df94f3fe4e',1,'CAlphaCPU']]],
+  ['ev68palaccess_18',['Ev68PALAccess',['../d0/d00/a01745.html#a12337a6d167dc1c730e89f2d5f88701c',1,'CAlphaCPU']]],
+  ['ev68palcompatibility_19',['Ev68PALCompatibility',['../d0/d00/a01745.html#ab52162876cbc73ead76a56d80b67bbb7',1,'CAlphaCPU']]],
+  ['ev68registerbank_20',['Ev68RegisterBank',['../d0/d00/a01745.html#a430f78035a0bff49ad03cf964d0ecaa3',1,'CAlphaCPU']]],
+  ['ev68reset_21',['Ev68Reset',['../d0/d00/a01745.html#acf6118c190106ba1f198ec46f60d0592',1,'CAlphaCPU']]]
 ];

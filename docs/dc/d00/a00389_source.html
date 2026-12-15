@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68IEEETrap.cpp Source File</title>
+<title>ES40: CPU/cpu_memory.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,168 +109,86 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dc/d00/a00389_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68IEEETrap.cpp</div></div>
+  <div class="headertitle"><div class="title">cpu_memory.h</div></div>
 </div><!--header-->
 <div class="contents">
 <a href="../../dc/d00/a00389.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2023, 2025-2026 by gdwnldsKSC</span></div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> * Copyright (C) 2026 by Yufeng Gao</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> * Parts of this file are based upon the SIMH Alpha simulator:</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="comment"> * Copyright (c) 2003-2006, Robert M Supnik</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment"> * Permission is hereby granted, free of charge, to any person obtaining a</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="comment"> * copy of this software and associated documentation files (the &quot;Software&quot;),</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment"> * to deal in the Software without restriction, including without limitation</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment"> * the rights to use, copy, modify, merge, publish, distribute, sublicense,</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment"> * and/or sell copies of the Software, and to permit persons to whom the</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="comment"> * Software is furnished to do so, subject to the following conditions:</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment"> * The above copyright notice and this permission notice shall be included in</span></div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="comment"> * all copies or substantial portions of the Software.</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="comment"> * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="comment"> * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,</span></div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="comment"> * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL</span></div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="comment"> * ROBERT M SUPNIK BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="comment"> * IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN</span></div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="comment"> * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="comment"> * Except as contained in this notice, the name of Robert M Supnik shall not be</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="comment"> * used in advertising or otherwise to promote the sale, use or other dealings</span></div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment"> * in this Software without prior written authorization from Robert M Supnik.</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"> * The SIMH square root and convert-to-integer routines this file derives</span></div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment"> * from are in turn derived from SoftFloat, under the following terms:</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment"> * Written by John R. Hauser.  This work was made possible in part by the</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"> * International Computer Science Institute, located at Suite 600, 1947 Center</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment"> * Street, Berkeley, California 94704.  Funding was partially provided by the</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"> * National Science Foundation under grant MIP-9311980.  The original version</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * of this code was written as part of a project to build a fixed-point vector</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * processor in collaboration with the University of California at Berkeley,</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> * overseen by Profs. Nelson Morgan and John Wawrzynek.  More information</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> * is available through the Web page &#39;http://www.cs.berkeley.edu/~jhauser/</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"> * arithmetic/SoftFloat.html&#39;.</span></div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment"> * THIS SOFTWARE IS DISTRIBUTED AS IS, FOR FREE.  Although reasonable effort has</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="comment"> * been made to avoid it, THIS SOFTWARE MAY CONTAIN FAULTS THAT WILL AT TIMES</span></div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="comment"> * RESULT IN INCORRECT BEHAVIOR.  USE OF THIS SOFTWARE IS RESTRICTED TO PERSONS</span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment"> * AND ORGANIZATIONS WHO CAN AND WILL TAKE FULL RESPONSIBILITY FOR ALL LOSSES,</span></div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment"> * COSTS, OR OTHER PROBLEMS THEY INCUR DUE TO THE SOFTWARE, AND WHO FURTHERMORE</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment"> * EFFECTIVELY INDEMNIFY JOHN HAUSER AND THE INTERNATIONAL COMPUTER SCIENCE</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="comment"> * INSTITUTE (possibly via similar legal warning) AGAINST ALL LOSSES, COSTS, OR</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment"> * OTHER PROBLEMS INCURRED BY THEIR CUSTOMERS AND CLIENTS DUE TO THE SOFTWARE.</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment"> * Derivative works are acceptable, even for commercial purposes, so long as</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="comment"> * (1) the source code for the derivative work includes prominent notice that</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment"> * the work is derivative, and (2) the source code includes prominent notice with</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="comment"> * these four paragraphs for those parts of this code that are retained.</span></div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span> </div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="comment">// EV68 IEEE exception rules extracted from AlphaCPU_ieeefloat.cpp.</span></div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">#include &quot;<a class="code" href="../../d3/d00/a00779.html">StdAfx.h</a>&quot;</span></div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="preprocessor">#include &quot;<a class="code" href="../../d6/d00/a00293.html">cpu_defs.h</a>&quot;</span></div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="preprocessor">#include &quot;<a class="code" href="../../d4/d00/a00392.html">Ev68IEEETrap.h</a>&quot;</span></div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
-<div class="foldopen" id="foldopen00084" data-start="{" data-end="}">
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">   84</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">ev68_ieee_denormal_input_zero</a>(std::uint64_t fpcr)</div>
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>{</div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>        <span class="keywordflow">return</span> (fpcr &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a5b6fcd7c52ebae41faef0687491b05d7">FPCR_DNZ</a>) != 0;</div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>}</div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * GNU General Public License for more details.</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * the general public.</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span></div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#ad6c2ce1595743e99ecebf293ddd11762">   72</a></span><span class="preprocessor">#define DO_LDA    state.r[REG_1] = state.r[REG_2] + DISP_16;</span></div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span> </div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a1c14c5e964d75e960d4eaa31185ca85b">   74</a></span><span class="preprocessor">#define DO_LDAH   state.r[REG_1] = state.r[REG_2] + (DISP_16 &lt;&lt; 16);</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span> </div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a4b0286cdceae2046cedcbdcbac9c0ff3">   76</a></span><span class="preprocessor">#define DO_LDBU   if ((REG_1 &amp; 0x1f) != 31) { READ_VIRT_F(state.r[REG_2] + DISP_16, 8, state.r[REG_1], zext_u64_8); }</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span> </div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a230d81c25ea9ac2305daccfd7aa948a8">   78</a></span><span class="preprocessor">#define DO_LDL    if ((REG_1 &amp; 0x1f) != 31) { READ_VIRT_F(state.r[REG_2] + DISP_16, 32, state.r[REG_1], sext_u64_32); }</span></div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="comment">/* LDx_L: always perform the load and establish the lock, regardless of Ra.</span></div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="comment">   The state.r[31] auto-clear after each instruction makes writing to R31</span></div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="comment">   harmless, but the cpu_lock side-effect must occur for correct LL/SC pairing.</span></div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span><span class="comment">*/</span></div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#ad1c950685502f9d91dd34eef28ac726c">   84</a></span><span class="preprocessor">#define DO_LDL_L  READ_VIRT_LOCK_F(state.r[REG_2] + DISP_16, 32, state.r[REG_1], sext_u64_32);</span></div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span> </div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a89cc147b8014c5389ea88f3a1201dec4">   86</a></span><span class="preprocessor">#define DO_LDQ    if ((REG_1 &amp; 0x1f) != 31) { READ_VIRT(state.r[REG_2] + DISP_16, 64, state.r[REG_1]); }</span></div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span> </div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#afdc241bb54a7c6ceed68a9d6dc9ae7d7">   88</a></span><span class="preprocessor">#define DO_LDQ_L  READ_VIRT_LOCK(state.r[REG_2] + DISP_16, 64, state.r[REG_1]);</span></div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span> </div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span><span class="comment">// EV4 translates the effective VA; LDQ_U/STQ_U transfer the containing quadword (21064 HRM §§4.7.1.2, 5.3.5).</span></div>
+<div class="foldopen" id="foldopen00091" data-start="" data-end="">
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#aa0dad18e219c78edcc6deef8a1ed1fb0">   91</a></span><span class="preprocessor">#define DATA_PHYS_QUAD_U(flags) {                                                  \</span></div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span><span class="preprocessor">  const u64 va = state.r[REG_2] + DISP_16;                                        \</span></div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span><span class="preprocessor">  DATA_PHYS_NT(m_profile.data_fault.unmasked_quad_va ? va : (va &amp; ~U64(7)), flags); \</span></div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span><span class="preprocessor">  phys_address = ALIGN_PHYS(8);                                                   \</span></div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span><span class="preprocessor">}</span></div>
 </div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span> </div>
-<div class="foldopen" id="foldopen00089" data-start="{" data-end="}">
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">   89</a></span>std::uint64_t <a class="code hl_function" href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">ev68_ieee_underflow_result</a>(<span class="keywordtype">bool</span> negative)</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>{</div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>        <span class="comment">/* Preserve sign of zero on underflow per IEEE-754 / HRM 4.7.7.3. */</span></div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>        <span class="keywordflow">return</span> std::uint64_t(negative) &lt;&lt; <a class="code hl_define" href="../../d6/d00/a00293.html#ae47ccc9971e2eccd6ab432ffa470fae0">FPR_V_SIGN</a>;</div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>}</div>
-</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span> </div>
-<div class="foldopen" id="foldopen00095" data-start="{" data-end="}">
-<div class="line"><a id="l00095" name="l00095"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">   95</a></span><a class="code hl_struct" href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a> <a class="code hl_function" href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">ev68_ieee_evaluate</a>(std::uint64_t fpcr, std::uint64_t trap,</div>
-<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>    std::uint32_t instenb, <a class="code hl_enumeration" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a> masking, std::uint32_t ins)</div>
-<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>{</div>
-<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>        <a class="code hl_typedef" href="../../d5/d00/a00461.html#a1af9f95651e921615e75917a6dd1b574">u64</a> real_trap = <a class="code hl_define" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x0);</div>
-<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>        <a class="code hl_typedef" href="../../d5/d00/a00461.html#a1af9f95651e921615e75917a6dd1b574">u64</a> fpcrdsb = 0;</div>
-<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>        <span class="keywordflow">if</span> (masking == <a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4a43bb415f6efa7bd91511ba0d6dd99361">AlphaIEEETrapMasking::SoftwareCompletion</a>)</div>
-<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>        {</div>
-<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>                <span class="keywordflow">if</span> (trap &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a6fe8cf2dc64f45a66b5cf12adb6e6278">TRAP_INV</a>) fpcrdsb |= <a class="code hl_define" href="../../d6/d00/a00293.html#a3a07df1e6104d1c450553edd94d330c9">FPCR_INVD</a>;</div>
-<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>                <span class="keywordflow">if</span> (trap &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a882910ee06acdf72ac4b6c90e0b53dcd">TRAP_DZE</a>) fpcrdsb |= <a class="code hl_define" href="../../d6/d00/a00293.html#adccee80541e71573e831ac571d29954f">FPCR_DZED</a>;</div>
-<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>                <span class="keywordflow">if</span> (trap &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a99901d7b7a44c83699010ada8a8b116b">TRAP_OVF</a>) fpcrdsb |= <a class="code hl_define" href="../../d6/d00/a00293.html#ad7e5eeb89525093b0303744c1ce4a05d">FPCR_OVFD</a>;</div>
-<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>                <span class="keywordflow">if</span> (trap &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a8f432877b4f7a3d37a36b250beb94acd">TRAP_UNF</a>) fpcrdsb |= <a class="code hl_define" href="../../d6/d00/a00293.html#a4daaee5323260c91b4addd038cf0bb8c">FPCR_UNFD</a>;</div>
-<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span>                <span class="keywordflow">if</span> (trap &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#aa61470e6d8f4dfbece6700ead35c8627">TRAP_INE</a>) fpcrdsb |= <a class="code hl_define" href="../../d6/d00/a00293.html#aa4b0a355a8f01af85c81619b2ee2b45b">FPCR_INED</a>;</div>
-<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>        }</div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span> </div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#adf10d78636e0d0affd4cb838ce2077ac">   97</a></span><span class="preprocessor">#define DO_LDQ_U  if ((REG_1 &amp; 0x1f) != 31) { DATA_PHYS_QUAD_U(ACCESS_READ); state.r[REG_1] = READ_PHYS(64); }</span></div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span> </div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#ae2e28af2ad1c5c1f7f8c3d4f57f758c4">   99</a></span><span class="preprocessor">#define DO_LDWU   if ((REG_1 &amp; 0x1f) != 31) { READ_VIRT_F(state.r[REG_2] + DISP_16, 16, state.r[REG_1], zext_u64_16); }</span></div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span> </div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a1f7a4a70490bd9acb19456665018e618">  101</a></span><span class="preprocessor">#define DO_STB    WRITE_VIRT(state.r[REG_2] + DISP_16, 8, state.r[REG_1]);</span></div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span> </div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a5c397e695d26479299fdeaf59f6bf8a7">  103</a></span><span class="preprocessor">#define DO_STL    WRITE_VIRT(state.r[REG_2] + DISP_16, 32, state.r[REG_1]);</span></div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span> </div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a501cc9911d2b12cb106e22a1eb6685df">  105</a></span><span class="preprocessor">#define DO_STL_C  WRITE_VIRT_COND(state.r[REG_2] + DISP_16, 32, state.r[REG_1], state.r[REG_1]);</span></div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span> </div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a1515fceebf9204fd33f68584abf0af03">  107</a></span><span class="preprocessor">#define DO_STQ    WRITE_VIRT(state.r[REG_2] + DISP_16, 64, state.r[REG_1]);</span></div>
 <div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span> </div>
-<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>        <span class="comment">/* HRM 4.7.6: the FPCR sticky bit is set whenever the corresponding</span></div>
-<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span><span class="comment">           exception is detected, regardless of whether a trap is delivered. */</span></div>
-<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>        <span class="keywordflow">if</span> (~fpcr &amp; (trap &lt;&lt; 51))  <span class="comment">// trap bit not set in FPCR</span></div>
-<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>        {</div>
-<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>                fpcr |= trap &lt;&lt; 51;     <span class="comment">// set FPCR sticky bit (newly detected)</span></div>
-<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>                real_trap |= trap &lt;&lt; 41;      <span class="comment">// SET trap bit in EXC_SUM</span></div>
-<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>        }</div>
-<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>        <span class="keywordflow">if</span> ((instenb != 0) <span class="comment">/* not enabled in inst? ignore */</span></div>
-<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>                &amp;&amp; !((ins &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a2a6e1a417b2aad8ed3e6e3cbbdb2509e">I_FTRP_S</a>) &amp;&amp; (fpcr &amp; fpcrdsb)))  <span class="comment">/* /S and disabled? ignore */</span>real_trap |= trap; <span class="comment">// trap bit in EXC_SUM</span></div>
-<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>        <span class="keywordflow">if</span> (real_trap)</div>
-<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>                <span class="keywordflow">return</span> {<span class="keyword">true</span>, real_trap | ((ins &amp; <a class="code hl_define" href="../../d6/d00/a00293.html#a2a6e1a417b2aad8ed3e6e3cbbdb2509e">I_FTRP_S</a>) ? <a class="code hl_define" href="../../d6/d00/a00293.html#a1766eb7d01470580b75f67e64caf1bf9">TRAP_SWC</a> : 0), fpcr};</div>
-<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>        <span class="keywordflow">return</span> {<span class="keyword">false</span>, 0, fpcr};</div>
-<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>}</div>
-</div>
-<div class="ttc" id="aa00248_html_a30aba9db4a74bb9372479295f2787bf4"><div class="ttname"><a href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a></div><div class="ttdeci">AlphaIEEETrapMasking</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00063">AlphaIEEETrap.h:64</a></div></div>
-<div class="ttc" id="aa00248_html_a30aba9db4a74bb9372479295f2787bf4a43bb415f6efa7bd91511ba0d6dd99361"><div class="ttname"><a href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4a43bb415f6efa7bd91511ba0d6dd99361">AlphaIEEETrapMasking::SoftwareCompletion</a></div><div class="ttdeci">@ SoftwareCompletion</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00066">AlphaIEEETrap.h:66</a></div></div>
-<div class="ttc" id="aa00293_html"><div class="ttname"><a href="../../d6/d00/a00293.html">cpu_defs.h</a></div><div class="ttdoc">Contains some macro definitions and some inline functions for the Alpha CPU.</div></div>
-<div class="ttc" id="aa00293_html_a1766eb7d01470580b75f67e64caf1bf9"><div class="ttname"><a href="../../d6/d00/a00293.html#a1766eb7d01470580b75f67e64caf1bf9">TRAP_SWC</a></div><div class="ttdeci">#define TRAP_SWC</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00839">cpu_defs.h:839</a></div></div>
-<div class="ttc" id="aa00293_html_a2a6e1a417b2aad8ed3e6e3cbbdb2509e"><div class="ttname"><a href="../../d6/d00/a00293.html#a2a6e1a417b2aad8ed3e6e3cbbdb2509e">I_FTRP_S</a></div><div class="ttdeci">#define I_FTRP_S</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00159">cpu_defs.h:159</a></div></div>
-<div class="ttc" id="aa00293_html_a3a07df1e6104d1c450553edd94d330c9"><div class="ttname"><a href="../../d6/d00/a00293.html#a3a07df1e6104d1c450553edd94d330c9">FPCR_INVD</a></div><div class="ttdeci">#define FPCR_INVD</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00377">cpu_defs.h:377</a></div></div>
-<div class="ttc" id="aa00293_html_a4daaee5323260c91b4addd038cf0bb8c"><div class="ttname"><a href="../../d6/d00/a00293.html#a4daaee5323260c91b4addd038cf0bb8c">FPCR_UNFD</a></div><div class="ttdeci">#define FPCR_UNFD</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00365">cpu_defs.h:365</a></div></div>
-<div class="ttc" id="aa00293_html_a5b6fcd7c52ebae41faef0687491b05d7"><div class="ttname"><a href="../../d6/d00/a00293.html#a5b6fcd7c52ebae41faef0687491b05d7">FPCR_DNZ</a></div><div class="ttdeci">#define FPCR_DNZ</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00378">cpu_defs.h:378</a></div></div>
-<div class="ttc" id="aa00293_html_a6fe8cf2dc64f45a66b5cf12adb6e6278"><div class="ttname"><a href="../../d6/d00/a00293.html#a6fe8cf2dc64f45a66b5cf12adb6e6278">TRAP_INV</a></div><div class="ttdeci">#define TRAP_INV</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00840">cpu_defs.h:840</a></div></div>
-<div class="ttc" id="aa00293_html_a882910ee06acdf72ac4b6c90e0b53dcd"><div class="ttname"><a href="../../d6/d00/a00293.html#a882910ee06acdf72ac4b6c90e0b53dcd">TRAP_DZE</a></div><div class="ttdeci">#define TRAP_DZE</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00841">cpu_defs.h:841</a></div></div>
-<div class="ttc" id="aa00293_html_a8f432877b4f7a3d37a36b250beb94acd"><div class="ttname"><a href="../../d6/d00/a00293.html#a8f432877b4f7a3d37a36b250beb94acd">TRAP_UNF</a></div><div class="ttdeci">#define TRAP_UNF</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00843">cpu_defs.h:843</a></div></div>
-<div class="ttc" id="aa00293_html_a99901d7b7a44c83699010ada8a8b116b"><div class="ttname"><a href="../../d6/d00/a00293.html#a99901d7b7a44c83699010ada8a8b116b">TRAP_OVF</a></div><div class="ttdeci">#define TRAP_OVF</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00842">cpu_defs.h:842</a></div></div>
-<div class="ttc" id="aa00293_html_aa4b0a355a8f01af85c81619b2ee2b45b"><div class="ttname"><a href="../../d6/d00/a00293.html#aa4b0a355a8f01af85c81619b2ee2b45b">FPCR_INED</a></div><div class="ttdeci">#define FPCR_INED</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00364">cpu_defs.h:364</a></div></div>
-<div class="ttc" id="aa00293_html_aa61470e6d8f4dfbece6700ead35c8627"><div class="ttname"><a href="../../d6/d00/a00293.html#aa61470e6d8f4dfbece6700ead35c8627">TRAP_INE</a></div><div class="ttdeci">#define TRAP_INE</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00844">cpu_defs.h:844</a></div></div>
-<div class="ttc" id="aa00293_html_ad7e5eeb89525093b0303744c1ce4a05d"><div class="ttname"><a href="../../d6/d00/a00293.html#ad7e5eeb89525093b0303744c1ce4a05d">FPCR_OVFD</a></div><div class="ttdeci">#define FPCR_OVFD</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00375">cpu_defs.h:375</a></div></div>
-<div class="ttc" id="aa00293_html_adccee80541e71573e831ac571d29954f"><div class="ttname"><a href="../../d6/d00/a00293.html#adccee80541e71573e831ac571d29954f">FPCR_DZED</a></div><div class="ttdeci">#define FPCR_DZED</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00376">cpu_defs.h:376</a></div></div>
-<div class="ttc" id="aa00293_html_ae47ccc9971e2eccd6ab432ffa470fae0"><div class="ttname"><a href="../../d6/d00/a00293.html#ae47ccc9971e2eccd6ab432ffa470fae0">FPR_V_SIGN</a></div><div class="ttdeci">#define FPR_V_SIGN</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00258">cpu_defs.h:258</a></div></div>
-<div class="ttc" id="aa00389_html_a7c1087838b06dbc6b1bb1d5da0bd4e5c"><div class="ttname"><a href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">ev68_ieee_evaluate</a></div><div class="ttdeci">AlphaIEEETrapResult ev68_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap, std::uint32_t instenb, AlphaIEEETrapMasking masking, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00095">Ev68IEEETrap.cpp:95</a></div></div>
-<div class="ttc" id="aa00389_html_aa0ef396715ff9c12146fe5c8bbe04325"><div class="ttname"><a href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">ev68_ieee_denormal_input_zero</a></div><div class="ttdeci">bool ev68_ieee_denormal_input_zero(std::uint64_t fpcr)</div><div class="ttdef"><b>Definition</b> <a href="#l00084">Ev68IEEETrap.cpp:84</a></div></div>
-<div class="ttc" id="aa00389_html_aacb37db5aa69de495ca4778fd0e15a1b"><div class="ttname"><a href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">ev68_ieee_underflow_result</a></div><div class="ttdeci">std::uint64_t ev68_ieee_underflow_result(bool negative)</div><div class="ttdef"><b>Definition</b> <a href="#l00089">Ev68IEEETrap.cpp:89</a></div></div>
-<div class="ttc" id="aa00392_html"><div class="ttname"><a href="../../d4/d00/a00392.html">Ev68IEEETrap.h</a></div></div>
-<div class="ttc" id="aa00461_html_a1af9f95651e921615e75917a6dd1b574"><div class="ttname"><a href="../../d5/d00/a00461.html#a1af9f95651e921615e75917a6dd1b574">u64</a></div><div class="ttdeci">uint64_t u64</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00461_source.html#l00126">datatypes.h:126</a></div></div>
-<div class="ttc" id="aa00461_html_a87a27db8f6877dc5bbc36ec833e88c58"><div class="ttname"><a href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a></div><div class="ttdeci">#define U64(a)</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00461_source.html#l00119">datatypes.h:119</a></div></div>
-<div class="ttc" id="aa00779_html"><div class="ttname"><a href="../../d3/d00/a00779.html">StdAfx.h</a></div><div class="ttdoc">Standard includes.</div></div>
-<div class="ttc" id="aa01416_html"><div class="ttname"><a href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00030">AlphaIEEETrap.h:31</a></div></div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#ab62d39e51141126f026ad0a11c28a03a">  109</a></span><span class="preprocessor">#define DO_STQ_C  WRITE_VIRT_COND(state.r[REG_2] + DISP_16, 64, state.r[REG_1], state.r[REG_1]);</span></div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span> </div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a1cedafe5a38adf67da48864060200da9">  111</a></span><span class="preprocessor">#define DO_STQ_U  { DATA_PHYS_QUAD_U(ACCESS_WRITE); WRITE_PHYS(state.r[REG_1], 64); }</span></div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span> </div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno"><a class="line" href="../../dc/d00/a00389.html#a9da60541b4a571faa5c8f612999dde38">  113</a></span><span class="preprocessor">#define DO_STW    WRITE_VIRT(state.r[REG_2] + DISP_16, 16, state.r[REG_1]);</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00389.html">Ev68IEEETrap.cpp</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00389.html">cpu_memory.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

@@ -1,11 +1,8 @@
 var a00299 =
 [
-    [ "DO_LDF", "df/d00/a00299.html#acc2b8b35fa85cc738c3822df08590e1a", null ],
-    [ "DO_LDG", "df/d00/a00299.html#a5b234b248d4e35d0b6bed81bb0785f49", null ],
-    [ "DO_LDS", "df/d00/a00299.html#a0a4da3503839dd3e22ab3e8347449c31", null ],
-    [ "DO_LDT", "df/d00/a00299.html#a189c1b62e80012ea03de47bcb56d915c", null ],
-    [ "DO_STF", "df/d00/a00299.html#aaa863c79355ef39a83370828022d2c40", null ],
-    [ "DO_STG", "df/d00/a00299.html#aae10ad9ebabaacc0e656333d3bdbc49f", null ],
-    [ "DO_STS", "df/d00/a00299.html#aebeb90b233fd19c1a7fdbfc4690f3ed8", null ],
-    [ "DO_STT", "df/d00/a00299.html#a321a3084e9755bdd1a4e8bb01e589907", null ]
+    [ "IMMAX", "df/d00/a00299.html#a7180e1755053a1bcd81db85436adc44f", null ],
+    [ "IPMAX", "df/d00/a00299.html#afb569f4db71c53f996d4ebce81ed87c8", null ],
+    [ "UF_DRND", "df/d00/a00299.html#ad888ca326a788c5b916f5d4eb3cc5222", null ],
+    [ "UF_FRND", "df/d00/a00299.html#a8be1a575c58da2c6951bfaa2437bd4c9", null ],
+    [ "UF_GRND", "df/d00/a00299.html#a5838f04ab837aad98094822c4de2da1d", null ]
 ];

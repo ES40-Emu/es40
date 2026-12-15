@@ -1,0 +1,28 @@
+var a01397 =
+[
+    [ "isapnp_key_pos", "d7/d00/a01397.html#a0f1d2a445addcd419352429e04dc27ce", null ],
+    [ "isapnp_rd_port", "d7/d00/a01397.html#a27fcb862c28fe7945cde2e943bd5f28e", null ],
+    [ "isapnp_reg", "d7/d00/a01397.html#a6b4e8fa12994e312eed65c5e757e4293", null ],
+    [ "isapnp_state", "d7/d00/a01397.html#a3180c33e7eed1918b3cc65aba573ede5", null ],
+    [ "isapnp_wake_csn", "d7/d00/a01397.html#a4ec6dffc0675b6ce1711c6f87717fe69", null ],
+    [ "lpt_control", "d7/d00/a01397.html#aab94c64e4e6335a3184c199f882dffa0", null ],
+    [ "lpt_data", "d7/d00/a01397.html#a3fd4eaf3ef06578bec866d398d54b5b5", null ],
+    [ "lpt_init", "d7/d00/a01397.html#affd2d62c3064ef9bcfdaed321163ccd7", null ],
+    [ "lpt_status", "d7/d00/a01397.html#acd4380b33fb0555c341bd0efe53a6063", null ],
+    [ "pic", "d7/d00/a01397.html#a09f6932fb95ae5ada0a223b0ebd1071d", null ],
+    [ "pic_control_index", "d7/d00/a01397.html#a026a8fb91048f5007b4687f7881cface", null ],
+    [ "pic_control_regs", "d7/d00/a01397.html#a745d0125f29fee92d01eb28fbdce7acd", null ],
+    [ "pit_counter", "d7/d00/a01397.html#a3f42bd2407064d781d4e7f2399bc09ac", null ],
+    [ "pit_mode", "d7/d00/a01397.html#a802bf0b9dc006dc4a3404daff7905ac4", null ],
+    [ "pit_status", "d7/d00/a01397.html#a2462420cdc7b91bc5776a1f92d41bf4f", null ],
+    [ "reg_61", "d7/d00/a01397.html#ab9319de0e2f2cac214433e28ef19653c", null ],
+    [ "superio_chip_regs", "d7/d00/a01397.html#adb292e0597821e3e2b88f4b59c746a54", null ],
+    [ "superio_config_mode", "d7/d00/a01397.html#a3e9f531deee6363e25f0c0f467fa6cb0", null ],
+    [ "superio_index", "d7/d00/a01397.html#ad4e913da80df2758b117b8f34cabf068", null ],
+    [ "superio_ldn", "d7/d00/a01397.html#a855da82726628e0c7879fa7e8f4c80fd", null ],
+    [ "superio_ldn_regs", "d7/d00/a01397.html#a3ba500be0b25f481d01e6bd44e9abe62", null ],
+    [ "superio_unlock_state", "d7/d00/a01397.html#a8b543436adb7b955733822cbd14f29af", null ],
+    [ "toy_access_ports", "d7/d00/a01397.html#adad2a8d1d47bb9f4fa5da1e38a83e655", null ],
+    [ "toy_offset", "d7/d00/a01397.html#a887f854cc5a08c50a8cc26ba00aa64f7", null ],
+    [ "toy_stored_data", "d7/d00/a01397.html#a91958bb779002e8e4b8262ce9f31b83e", null ]
+];

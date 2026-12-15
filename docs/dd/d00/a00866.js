@@ -1,6 +1,7 @@
 var a00866 =
 [
-    [ "CFlash", "d9/d00/a02460.html", "d9/d00/a02460" ],
-    [ "CFlash::SFlash_state", "d3/d00/a02464.html", "d3/d00/a02464" ],
-    [ "theSROM", "dd/d00/a00866.html#ac6030b77c2d04175c983cf2554459dee", null ]
+    [ "Am7990", "dc/d00/a02737.html", "dc/d00/a02737" ],
+    [ "Am7990::Ring", "d6/d00/a02741.html", "d6/d00/a02741" ],
+    [ "Am7990::State", "db/d00/a02745.html", "db/d00/a02745" ],
+    [ "Am7990::Descriptor", "df/d00/a02749.html", "df/d00/a02749" ]
 ];

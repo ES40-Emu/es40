@@ -1,15 +1,21 @@
 var a00875 =
 [
-    [ "__STDC_FORMAT_MACROS", "d1/d00/a00875.html#aacbb9e1f38be71e22df1584a37c56693", null ],
-    [ "CLOCK_RATIO", "d1/d00/a00875.html#a8f8f66d1d53395edcd7c43c7748b9eb1", null ],
-    [ "describe_source", "d1/d00/a00875.html#a01ef4913e6abfd5c93abb7f5bbf10fcf", null ],
-    [ "sigint_handler", "d1/d00/a00875.html#ab10c0c50c02a59ae9bd74c78c49b559d", null ],
-    [ "srm_decomp_chunk", "d1/d00/a00875.html#abd5e968a4201d6c14e21977fe4ea280e", null ],
-    [ "dbg_strptr", "d1/d00/a00875.html#abc293cf295b84b4862942d89d8c97be5", null ],
-    [ "debug_string", "d1/d00/a00875.html#adc3961727e5631563c18e4d01e9df887", null ],
-    [ "got_sigint", "d1/d00/a00875.html#a2815e1941261be889165145222d60dc8", null ],
-    [ "snapshot_identity_limit", "d1/d00/a00875.html#ae09d50e5683be30b6e25c2fb0ac8a05e", null ],
-    [ "system_state_magic", "d1/d00/a00875.html#ab3fbc2674a1bb6241268c6fe723f704d", null ],
-    [ "system_state_version", "d1/d00/a00875.html#ac2b578b5a9a2d9995bcd91a9c8de5e3f", null ],
-    [ "theSystem", "d1/d00/a00875.html#aafe688c41067fa06cca88b7b1281ec2f", null ]
+    [ "MII_STATE_A", "d1/d00/a00875.html#a9c26e004941724d415b6b2f4ede2ff38", null ],
+    [ "MII_STATE_D", "d1/d00/a00875.html#a7f7b7e12c29e40d35a58d098f01dabf7", null ],
+    [ "MII_STATE_IDLE", "d1/d00/a00875.html#af912c058bb2bb05856148372c90bf3c3", null ],
+    [ "MII_STATE_READ_OP", "d1/d00/a00875.html#ada712e2a89101fc3165648ddd4e44e02", null ],
+    [ "MII_STATE_READ_PHYADDR_REGADDR", "d1/d00/a00875.html#af8523abf722796efc6c6a6ee91889d03", null ],
+    [ "MII_STATE_RESET", "d1/d00/a00875.html#adb9fd13539713638d69566cac904919a", null ],
+    [ "MII_STATE_START_WAIT", "d1/d00/a00875.html#a69951e5792cd8eb0c6502fd8f76e2bba", null ],
+    [ "append_dhcp_ip", "d1/d00/a00875.html#acd58e69e55208dbcb764b159ebc34936", null ],
+    [ "append_text", "d1/d00/a00875.html#af634984b675eb7fab9f578746cc9f31e", null ],
+    [ "describe_dhcp", "d1/d00/a00875.html#a55f9a533d6ee1092248c60554f80327e", null ],
+    [ "dhcp_type_name", "d1/d00/a00875.html#ac99a9aa0217464b4f27e906535121e06", null ],
+    [ "pkt_format_ip", "d1/d00/a00875.html#ac00d1e4891f4aced227f2c77ddb8cdac", null ],
+    [ "pkt_format_mac", "d1/d00/a00875.html#a3e60e1b1b85547c37f5cf4732022ceba", null ],
+    [ "dec21143_cfg_data", "d1/d00/a00875.html#affb8c13497dfef0c2f2d2d72ff420c40", null ],
+    [ "dec21143_cfg_mask", "d1/d00/a00875.html#ae1614736c9143c19a6c3ceb39515cdc8", null ],
+    [ "nic_magic1", "d1/d00/a00875.html#a29eb83c5220f54a97ed0247ed5c4c00d", null ],
+    [ "nic_magic2", "d1/d00/a00875.html#af5db848a895d9b0cd0dc60643e22af2c", null ],
+    [ "nic_tx_capacity", "d1/d00/a00875.html#a35e240d233ecac1b024cae73eb846fad", null ]
 ];

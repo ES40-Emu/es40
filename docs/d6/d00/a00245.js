@@ -1,7 +1,6 @@
 var a00245 =
 [
-    [ "AlphaIdleContext", "d2/d00/a01404.html", "d2/d00/a01404" ],
-    [ "AlphaIdlePALCall", "df/d00/a01408.html", "df/d00/a01408" ],
-    [ "AlphaIdlePolicy", "dc/d00/a01412.html", "dc/d00/a01412" ],
-    [ "alpha_idle_pal_call", "d6/d00/a00245.html#ab0e269049dc1d7eaebcd801ec7d3c608", null ]
+    [ "asprintf", "d6/d00/a00245.html#a1af9acc6b6efdca3576cb8223d95f401", null ],
+    [ "strsep", "d6/d00/a00245.html#a098b232e1cfa2b0ce1d94b7ad0440cbb", null ],
+    [ "vasprintf", "d6/d00/a00245.html#a5ec7fd90ebe6015636bce974c192c86a", null ]
 ];

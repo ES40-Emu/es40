@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68LLSC.h Source File</title>
+<title>ES40: CPU/EV4/Ev4CPUState.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,79 +109,176 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('df/d00/a00416_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68LLSC.h</div></div>
+  <div class="headertitle"><div class="title">Ev4CPUState.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../df/d00/a00416.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2023, 2025-2026 by gdwnldsKSC</span></div>
+<a href="../../df/d00/a00416.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV4 CPU state</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
 <div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#if !defined(INCLUDED_EV68LLSC_H)</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#define INCLUDED_EV68LLSC_H</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span> </div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &quot;<a class="code" href="../../d5/d00/a00266.html">AlphaLLSC.h</a>&quot;</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="comment">// EV6/EV68 Dcache blocks are 64 bytes; LDx_L/STx_C monitor that cache line.</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a0c2842212db66476f295ca5f86eb6945">   32</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../df/d00/a00416.html#a0c2842212db66476f295ca5f86eb6945">kEv68LLSCMatchMask</a> = 0x00000807ffffffc0;</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a0bd82f82509e720106183f0118a63232">   33</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../df/d00/a00416.html#a0bd82f82509e720106183f0118a63232">kEv68LLSCIOMask</a> = 0x0000080000000000;</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
-<div class="foldopen" id="foldopen00035" data-start="{" data-end="}">
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a790a362ed4f79fbe5b97718d065224d8">   35</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../df/d00/a00416.html#a790a362ed4f79fbe5b97718d065224d8">ev68_llsc_matches</a>(std::uint64_t locked_address, std::uint64_t address)</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>{</div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>  <span class="keywordflow">return</span> !((locked_address ^ address) &amp; <a class="code hl_variable" href="../../df/d00/a00416.html#a0c2842212db66476f295ca5f86eb6945">kEv68LLSCMatchMask</a>);</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>}</div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#ifndef INCLUDED_EV4CPUSTATE_H</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#define INCLUDED_EV4CPUSTATE_H</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &quot;<a class="code" href="../../d6/d00/a00287.html">../AlphaCPU.h</a>&quot;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &lt;type_traits&gt;</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> State, <span class="keyword">typename</span> BIU, <span class="keyword">typename</span> Visit&gt;</div>
+<div class="foldopen" id="foldopen00034" data-start="{" data-end="}">
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a440d46305c220c06e3cd76a2e0c36d96">   34</a></span><span class="keyword">inline</span> <span class="keywordtype">void</span> <a class="code hl_function" href="../../df/d00/a00416.html#a440d46305c220c06e3cd76a2e0c36d96">ev4_visit_ipr_state</a>(State&amp; state, BIU&amp; biu, Visit visit)</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>{</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>  visit(state.fault_va);</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>  visit(state.mm_stat);</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>  visit(state.ev4_va_locked);</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>  visit(state.dc_stat);</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  visit(state.ev4_dc_stat_unlocked);</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  visit(state.exc_sum);</div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  visit(state.va_form_va); <span class="comment">// EV4 EXC_SUM serial mask.</span></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  visit(state.ev4_swc_blocked);</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  visit(state.ev4_sl_xmit);</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  visit(state.cm);</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>  visit(state.alt_cm);</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>  visit(state.pal_base);</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>  visit(state.cc_offset);</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>  visit(biu.bus_address);</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>  visit(biu.fill_address);</div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  visit(biu.status);</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  visit(biu.fill_syndrome);</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>  visit(biu.bus_unlocked);</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>  visit(biu.fill_unlocked);</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>  visit(biu.bc_tag);</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>  visit(biu.bc_tag_unlocked);</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>  visit(state.ev4_tb_gh);</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>  visit(state.last_tb_virt);</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  visit(state.ev4_itb_next[0]);</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  visit(state.ev4_itb_next[1]);</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>  visit(state.ev4_itb_pte_temp);</div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>  visit(state.ev4_dtb_pte_temp);</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>  visit(state.next_tb[<a class="code hl_define" href="../../d5/d00/a00374.html#aa780561c0fb2b9ed7b263dcef2670cb4">TB_INDEX_DATA</a>]);</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>  <span class="keyword">auto</span> visit_pte = [&amp;](<span class="keyword">auto</span>&amp; entry) {</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>    visit(entry.virt);</div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>    visit(entry.phys);</div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>    visit(entry.match_mask);</div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>    visit(entry.keep_mask);</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>    visit(entry.asm_bit);</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span>&amp; permission : entry.access[0]) visit(permission);</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>    visit(entry.valid);</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>  };</div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>  <span class="comment">// ITBZAP preserves the PTE payload for diagnostic reads (21064 HRM 5.2.2, 5.2.8).</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>  <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> i = 0; i &lt; <a class="code hl_variable" href="../../d3/d00/a00446.html#a291edba6dd1cf0b5d888a34109db3382">kEv4ItbEntries</a>; ++i) visit_pte(state.tb[<a class="code hl_define" href="../../d5/d00/a00374.html#accd064d77e2c57a809fb1ff7007af4f7">TB_INDEX_ITB</a>][i]);</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>  <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> i = 0; i &lt; <a class="code hl_variable" href="../../d3/d00/a00419.html#acf9076cef417221cd4db161ff6ce7fb5">kEv4DtbEntries</a>; ++i) {</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    <span class="keyword">auto</span>&amp; entry = state.tb[<a class="code hl_define" href="../../d5/d00/a00374.html#aa780561c0fb2b9ed7b263dcef2670cb4">TB_INDEX_DATA</a>][i];</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    visit_pte(entry);</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span>&amp; permission : entry.access[1]) visit(permission);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>    visit(entry.fault[0]);</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    visit(entry.fault[1]);</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>  }</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>}</div>
 </div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span> </div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="comment">// I/O-space conditional stores have no cache line to watch; treat as held.</span></div>
-<div class="foldopen" id="foldopen00041" data-start="{" data-end="}">
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#ac01fdbb67d908656063377d776f82fec">   41</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../df/d00/a00416.html#ac01fdbb67d908656063377d776f82fec">ev68_llsc_unreserved_store</a>(std::uint64_t address)</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>{</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  <span class="keywordflow">return</span> (address &amp; <a class="code hl_variable" href="../../df/d00/a00416.html#a0bd82f82509e720106183f0118a63232">kEv68LLSCIOMask</a>) != 0;</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>}</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
+<div class="foldopen" id="foldopen00084" data-start="{" data-end="}">
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#a696775fe2762c372469716955a4a8b46">   84</a></span><span class="keyword">inline</span> <span class="keywordtype">void</span> <a class="code hl_friend" href="../../d0/d00/a01745.html#a696775fe2762c372469716955a4a8b46">ev4_capture_ipr_state</a>(<span class="keyword">const</span> <a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a>* words)</div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>{</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>  <a class="code hl_function" href="../../df/d00/a00416.html#a440d46305c220c06e3cd76a2e0c36d96">ev4_visit_ipr_state</a>(<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>, <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">m_ev4_biu</a>, [&amp;](<span class="keyword">const</span> <span class="keyword">auto</span>&amp; field) { *words++ = field; });</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>}</div>
 </div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span> </div>
-<div class="foldopen" id="foldopen00046" data-start="{" data-end="};">
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a44f176ee0dc783cef47544ea58d6986b">   46</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> <a class="code hl_struct" href="../../db/d00/a01464.html">AlphaLLSCPolicy</a> <a class="code hl_variable" href="../../df/d00/a00416.html#a44f176ee0dc783cef47544ea58d6986b">kEv68LLSCPolicy</a>{</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>  &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a790a362ed4f79fbe5b97718d065224d8">ev68_llsc_matches</a>, &amp;<a class="code hl_function" href="../../df/d00/a00416.html#ac01fdbb67d908656063377d776f82fec">ev68_llsc_unreserved_store</a></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>};</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span> </div>
+<div class="foldopen" id="foldopen00089" data-start="{" data-end="}">
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#a26abbdef86645a4bf60113c40cd8709b">   89</a></span><span class="keyword">inline</span> <span class="keywordtype">void</span> <a class="code hl_friend" href="../../d0/d00/a01745.html#a26abbdef86645a4bf60113c40cd8709b">ev4_restore_ipr_state</a>(<a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, <span class="keyword">const</span> <a class="code hl_typedef" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a>* words)</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>{</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>  <a class="code hl_function" href="../../df/d00/a00416.html#a440d46305c220c06e3cd76a2e0c36d96">ev4_visit_ipr_state</a>(<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>, <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">m_ev4_biu</a>, [&amp;](<span class="keyword">auto</span>&amp; field) {</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>    field = static_cast&lt;std::remove_reference_t&lt;decltype(field)&gt;&gt;(*words++);</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>  });</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_function" href="../../d0/d00/a01745.html#a33447c3436a99100683d88026c7dbee3">flush_data_page_cache</a>();</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>}</div>
 </div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span> </div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00266_html"><div class="ttname"><a href="../../d5/d00/a00266.html">AlphaLLSC.h</a></div></div>
-<div class="ttc" id="aa00416_html_a0bd82f82509e720106183f0118a63232"><div class="ttname"><a href="../../df/d00/a00416.html#a0bd82f82509e720106183f0118a63232">kEv68LLSCIOMask</a></div><div class="ttdeci">constexpr std::uint64_t kEv68LLSCIOMask</div><div class="ttdef"><b>Definition</b> <a href="#l00033">Ev68LLSC.h:33</a></div></div>
-<div class="ttc" id="aa00416_html_a0c2842212db66476f295ca5f86eb6945"><div class="ttname"><a href="../../df/d00/a00416.html#a0c2842212db66476f295ca5f86eb6945">kEv68LLSCMatchMask</a></div><div class="ttdeci">constexpr std::uint64_t kEv68LLSCMatchMask</div><div class="ttdef"><b>Definition</b> <a href="#l00032">Ev68LLSC.h:32</a></div></div>
-<div class="ttc" id="aa00416_html_a44f176ee0dc783cef47544ea58d6986b"><div class="ttname"><a href="../../df/d00/a00416.html#a44f176ee0dc783cef47544ea58d6986b">kEv68LLSCPolicy</a></div><div class="ttdeci">constexpr AlphaLLSCPolicy kEv68LLSCPolicy</div><div class="ttdef"><b>Definition</b> <a href="#l00046">Ev68LLSC.h:46</a></div></div>
-<div class="ttc" id="aa00416_html_a790a362ed4f79fbe5b97718d065224d8"><div class="ttname"><a href="../../df/d00/a00416.html#a790a362ed4f79fbe5b97718d065224d8">ev68_llsc_matches</a></div><div class="ttdeci">constexpr bool ev68_llsc_matches(std::uint64_t locked_address, std::uint64_t address)</div><div class="ttdef"><b>Definition</b> <a href="#l00035">Ev68LLSC.h:35</a></div></div>
-<div class="ttc" id="aa00416_html_ac01fdbb67d908656063377d776f82fec"><div class="ttname"><a href="../../df/d00/a00416.html#ac01fdbb67d908656063377d776f82fec">ev68_llsc_unreserved_store</a></div><div class="ttdeci">constexpr bool ev68_llsc_unreserved_store(std::uint64_t address)</div><div class="ttdef"><b>Definition</b> <a href="#l00041">Ev68LLSC.h:41</a></div></div>
-<div class="ttc" id="aa01464_html"><div class="ttname"><a href="../../db/d00/a01464.html">AlphaLLSCPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00266_source.html#l00033">AlphaLLSC.h:34</a></div></div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span> </div>
+<div class="foldopen" id="foldopen00097" data-start="{" data-end="}">
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#a4dae72349ee67ad30638b820398350cc">   97</a></span><span class="keyword">inline</span> <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> <a class="code hl_friend" href="../../d0/d00/a01745.html#a4dae72349ee67ad30638b820398350cc">ev4_capture_memory_state</a>(<span class="keyword">const</span> <a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>)</div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>{</div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>  <span class="comment">// A D-stream access can advance the DTB pointer (21064 HRM 5.3.2).</span></div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>  <span class="keywordflow">return</span> (<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>(<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.<a class="code hl_variable" href="../../db/d00/a01757.html#a94618b893fbf4b261173972a030d1abb">next_tb</a>[<a class="code hl_define" href="../../d5/d00/a00374.html#aa780561c0fb2b9ed7b263dcef2670cb4">TB_INDEX_DATA</a>]) &lt;&lt; 24) | (<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">m_ev4_biu</a>.<a class="code hl_variable" href="../../dc/d00/a01989.html#a5e375a237f3dba1de0b1f8389590ac73">bc_tag</a> &lt;&lt; 1)</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>      | ((<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.<a class="code hl_variable" href="../../db/d00/a01757.html#ae30dbcfeabb1cf44f94fcd9a250345c9">dc_stat</a> &amp; <a class="code hl_variable" href="../../d6/d00/a01965.html#a76b2a8406fcfbf5a21ca9f55345a502a">Ev4Dcache::dc_hit</a>) != 0);</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>}</div>
+</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span> </div>
+<div class="foldopen" id="foldopen00104" data-start="{" data-end="}">
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#a821da8d264bddc0c580aeb8bb070a76d">  104</a></span><span class="keyword">inline</span> <span class="keywordtype">void</span> <a class="code hl_friend" href="../../d0/d00/a01745.html#a821da8d264bddc0c580aeb8bb070a76d">ev4_replay_memory_state</a>(<a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> value)</div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>{</div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span>  <span class="keywordflow">if</span> (<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>(<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.<a class="code hl_variable" href="../../db/d00/a01757.html#a94618b893fbf4b261173972a030d1abb">next_tb</a>[<a class="code hl_define" href="../../d5/d00/a00374.html#aa780561c0fb2b9ed7b263dcef2670cb4">TB_INDEX_DATA</a>]) != (value &gt;&gt; 24)) <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_function" href="../../d0/d00/a01745.html#a52685c411faad09066cd859485258d2a">ev4_set_dtb_pointer</a>(value &gt;&gt; 24);</div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>  <span class="keywordflow">if</span> (<a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">m_ev4_biu</a>.<a class="code hl_variable" href="../../dc/d00/a01989.html#afab13078bc7dd9141af5d399cd90f6d5">bc_tag_unlocked</a>) <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">m_ev4_biu</a>.<a class="code hl_variable" href="../../dc/d00/a01989.html#a5e375a237f3dba1de0b1f8389590ac73">bc_tag</a> = (value &gt;&gt; 1) &amp; 0x7fffff;</div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>  <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_function" href="../../d0/d00/a01745.html#a274e98e54ee64b9eda54a7c616488c36">note_ev4_dcache_access</a>((value &amp; 1) != 0);</div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>}</div>
+</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span> </div>
+<div class="foldopen" id="foldopen00111" data-start="{" data-end="};">
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno"><a class="line" href="../../df/d00/a00416.html#a3c8b11c2d2c851a9ee0a3e1cbcba3b7b">  111</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d6/d00/a01781.html">AlphaJitVerifyPolicy</a> <a class="code hl_variable" href="../../df/d00/a00416.html#a3c8b11c2d2c851a9ee0a3e1cbcba3b7b">kEv4JitVerifyPolicy</a>{</div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>  28 + <a class="code hl_variable" href="../../d3/d00/a00446.html#a291edba6dd1cf0b5d888a34109db3382">kEv4ItbEntries</a> * 10 + <a class="code hl_variable" href="../../d3/d00/a00419.html#acf9076cef417221cd4db161ff6ce7fb5">kEv4DtbEntries</a> * 16,</div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>  &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a696775fe2762c372469716955a4a8b46">ev4_capture_ipr_state</a>, &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a26abbdef86645a4bf60113c40cd8709b">ev4_restore_ipr_state</a>, &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a26abbdef86645a4bf60113c40cd8709b">ev4_restore_ipr_state</a>,</div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>  [](int, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a> left, <a class="code hl_typedef" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a> right, bool) { <span class="keywordflow">return</span> left != right; },</div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>  &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a4dae72349ee67ad30638b820398350cc">ev4_capture_memory_state</a>, &amp;<a class="code hl_function" href="../../df/d00/a00416.html#a821da8d264bddc0c580aeb8bb070a76d">ev4_replay_memory_state</a></div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>};</div>
+</div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span> </div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa00287_html"><div class="ttname"><a href="../../d6/d00/a00287.html">AlphaCPU.h</a></div><div class="ttdoc">Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.</div></div>
+<div class="ttc" id="aa00374_html_aa780561c0fb2b9ed7b263dcef2670cb4"><div class="ttname"><a href="../../d5/d00/a00374.html#aa780561c0fb2b9ed7b263dcef2670cb4">TB_INDEX_DATA</a></div><div class="ttdeci">#define TB_INDEX_DATA</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00627">cpu_defs.h:627</a></div></div>
+<div class="ttc" id="aa00374_html_accd064d77e2c57a809fb1ff7007af4f7"><div class="ttname"><a href="../../d5/d00/a00374.html#accd064d77e2c57a809fb1ff7007af4f7">TB_INDEX_ITB</a></div><div class="ttdeci">#define TB_INDEX_ITB</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00628">cpu_defs.h:628</a></div></div>
+<div class="ttc" id="aa00416_html_a26abbdef86645a4bf60113c40cd8709b"><div class="ttname"><a href="../../df/d00/a00416.html#a26abbdef86645a4bf60113c40cd8709b">ev4_restore_ipr_state</a></div><div class="ttdeci">void ev4_restore_ipr_state(CAlphaCPU &amp;cpu, const u64 *words)</div><div class="ttdef"><b>Definition</b> <a href="#l00089">Ev4CPUState.h:89</a></div></div>
+<div class="ttc" id="aa00416_html_a3c8b11c2d2c851a9ee0a3e1cbcba3b7b"><div class="ttname"><a href="../../df/d00/a00416.html#a3c8b11c2d2c851a9ee0a3e1cbcba3b7b">kEv4JitVerifyPolicy</a></div><div class="ttdeci">constexpr AlphaJitVerifyPolicy kEv4JitVerifyPolicy</div><div class="ttdef"><b>Definition</b> <a href="#l00111">Ev4CPUState.h:111</a></div></div>
+<div class="ttc" id="aa00416_html_a440d46305c220c06e3cd76a2e0c36d96"><div class="ttname"><a href="../../df/d00/a00416.html#a440d46305c220c06e3cd76a2e0c36d96">ev4_visit_ipr_state</a></div><div class="ttdeci">void ev4_visit_ipr_state(State &amp;state, BIU &amp;biu, Visit visit)</div><div class="ttdef"><b>Definition</b> <a href="#l00034">Ev4CPUState.h:34</a></div></div>
+<div class="ttc" id="aa00416_html_a4dae72349ee67ad30638b820398350cc"><div class="ttname"><a href="../../df/d00/a00416.html#a4dae72349ee67ad30638b820398350cc">ev4_capture_memory_state</a></div><div class="ttdeci">u32 ev4_capture_memory_state(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="#l00097">Ev4CPUState.h:97</a></div></div>
+<div class="ttc" id="aa00416_html_a696775fe2762c372469716955a4a8b46"><div class="ttname"><a href="../../df/d00/a00416.html#a696775fe2762c372469716955a4a8b46">ev4_capture_ipr_state</a></div><div class="ttdeci">void ev4_capture_ipr_state(const CAlphaCPU &amp;cpu, u64 *words)</div><div class="ttdef"><b>Definition</b> <a href="#l00084">Ev4CPUState.h:84</a></div></div>
+<div class="ttc" id="aa00416_html_a821da8d264bddc0c580aeb8bb070a76d"><div class="ttname"><a href="../../df/d00/a00416.html#a821da8d264bddc0c580aeb8bb070a76d">ev4_replay_memory_state</a></div><div class="ttdeci">void ev4_replay_memory_state(CAlphaCPU &amp;cpu, u32 value)</div><div class="ttdef"><b>Definition</b> <a href="#l00104">Ev4CPUState.h:104</a></div></div>
+<div class="ttc" id="aa00419_html_acf9076cef417221cd4db161ff6ce7fb5"><div class="ttname"><a href="../../d3/d00/a00419.html#acf9076cef417221cd4db161ff6ce7fb5">kEv4DtbEntries</a></div><div class="ttdeci">constexpr unsigned kEv4DtbEntries</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00419_source.html#l00011">Ev4Dcache.h:11</a></div></div>
+<div class="ttc" id="aa00446_html_a291edba6dd1cf0b5d888a34109db3382"><div class="ttname"><a href="../../d3/d00/a00446.html#a291edba6dd1cf0b5d888a34109db3382">kEv4ItbEntries</a></div><div class="ttdeci">constexpr unsigned kEv4ItbEntries</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00446_source.html#l00040">Ev4IPR.h:40</a></div></div>
+<div class="ttc" id="aa00566_html_a1af9f95651e921615e75917a6dd1b574"><div class="ttname"><a href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a></div><div class="ttdeci">uint64_t u64</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00126">datatypes.h:126</a></div></div>
+<div class="ttc" id="aa00566_html_a70c1fcc1a4e96af8f6580f708657cd41"><div class="ttname"><a href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a></div><div class="ttdeci">uint32_t u32</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00125">datatypes.h:125</a></div></div>
+<div class="ttc" id="aa01070_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
+<div class="ttc" id="aa01745_html_a26abbdef86645a4bf60113c40cd8709b"><div class="ttname"><a href="../../d0/d00/a01745.html#a26abbdef86645a4bf60113c40cd8709b">CAlphaCPU::ev4_restore_ipr_state</a></div><div class="ttdeci">friend void ev4_restore_ipr_state(CAlphaCPU &amp;, const u64 *)</div><div class="ttdef"><b>Definition</b> <a href="#l00089">Ev4CPUState.h:89</a></div></div>
+<div class="ttc" id="aa01745_html_a274e98e54ee64b9eda54a7c616488c36"><div class="ttname"><a href="../../d0/d00/a01745.html#a274e98e54ee64b9eda54a7c616488c36">CAlphaCPU::note_ev4_dcache_access</a></div><div class="ttdeci">void note_ev4_dcache_access(bool hit)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00660">AlphaCPU.h:660</a></div></div>
+<div class="ttc" id="aa01745_html_a307b49a1344c4073d6cf2600aa96be41"><div class="ttname"><a href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">CAlphaCPU::state</a></div><div class="ttdeci">struct CAlphaCPU::SCPU_state state</div><div class="ttdoc">Determines CPU state that needs to be saved to the state file.</div></div>
+<div class="ttc" id="aa01745_html_a33447c3436a99100683d88026c7dbee3"><div class="ttname"><a href="../../d0/d00/a01745.html#a33447c3436a99100683d88026c7dbee3">CAlphaCPU::flush_data_page_cache</a></div><div class="ttdeci">void flush_data_page_cache()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00782">AlphaCPU.h:782</a></div></div>
+<div class="ttc" id="aa01745_html_a4dae72349ee67ad30638b820398350cc"><div class="ttname"><a href="../../d0/d00/a01745.html#a4dae72349ee67ad30638b820398350cc">CAlphaCPU::ev4_capture_memory_state</a></div><div class="ttdeci">friend u32 ev4_capture_memory_state(const CAlphaCPU &amp;)</div><div class="ttdef"><b>Definition</b> <a href="#l00097">Ev4CPUState.h:97</a></div></div>
+<div class="ttc" id="aa01745_html_a52685c411faad09066cd859485258d2a"><div class="ttname"><a href="../../d0/d00/a01745.html#a52685c411faad09066cd859485258d2a">CAlphaCPU::ev4_set_dtb_pointer</a></div><div class="ttdeci">void ev4_set_dtb_pointer(int next)</div><div class="ttdef"><b>Definition</b> <a href="../../db/d00/a00284_source.html#l04837">AlphaCPU.cpp:4837</a></div></div>
+<div class="ttc" id="aa01745_html_a5e19d3d85fd5cd2aa3786575ec98e45e"><div class="ttname"><a href="../../d0/d00/a01745.html#a5e19d3d85fd5cd2aa3786575ec98e45e">CAlphaCPU::m_ev4_biu</a></div><div class="ttdeci">Ev4BIUDiagnostics m_ev4_biu</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00656">AlphaCPU.h:656</a></div></div>
+<div class="ttc" id="aa01745_html_a696775fe2762c372469716955a4a8b46"><div class="ttname"><a href="../../d0/d00/a01745.html#a696775fe2762c372469716955a4a8b46">CAlphaCPU::ev4_capture_ipr_state</a></div><div class="ttdeci">friend void ev4_capture_ipr_state(const CAlphaCPU &amp;, u64 *)</div><div class="ttdef"><b>Definition</b> <a href="#l00084">Ev4CPUState.h:84</a></div></div>
+<div class="ttc" id="aa01745_html_a821da8d264bddc0c580aeb8bb070a76d"><div class="ttname"><a href="../../d0/d00/a01745.html#a821da8d264bddc0c580aeb8bb070a76d">CAlphaCPU::ev4_replay_memory_state</a></div><div class="ttdeci">friend void ev4_replay_memory_state(CAlphaCPU &amp;, u32)</div><div class="ttdef"><b>Definition</b> <a href="#l00104">Ev4CPUState.h:104</a></div></div>
+<div class="ttc" id="aa01745_html_a98d0c554957a79bb825eb74ba101bade"><div class="ttname"><a href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU::CAlphaCPU</a></div><div class="ttdeci">CAlphaCPU(CConfigurator *cfg, CSystem *system, const AlphaCPUProfile &amp;profile)</div><div class="ttdoc">Constructor.</div><div class="ttdef"><b>Definition</b> <a href="../../db/d00/a00284_source.html#l01083">AlphaCPU.cpp:1083</a></div></div>
+<div class="ttc" id="aa01757_html_a94618b893fbf4b261173972a030d1abb"><div class="ttname"><a href="../../db/d00/a01757.html#a94618b893fbf4b261173972a030d1abb">CAlphaCPU::SCPU_state::next_tb</a></div><div class="ttdeci">int next_tb[2]</div><div class="ttdoc">Number of next translation buffer entry to use.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l01012">AlphaCPU.h:1012</a></div></div>
+<div class="ttc" id="aa01757_html_ae30dbcfeabb1cf44f94fcd9a250345c9"><div class="ttname"><a href="../../db/d00/a01757.html#ae30dbcfeabb1cf44f94fcd9a250345c9">CAlphaCPU::SCPU_state::dc_stat</a></div><div class="ttdeci">u64 dc_stat</div><div class="ttdoc">IPR DC_STAT: Dcache status [HRM p 5-31..32].</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00927">AlphaCPU.h:927</a></div></div>
+<div class="ttc" id="aa01781_html"><div class="ttname"><a href="../../d6/d00/a01781.html">AlphaJitVerifyPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00293_source.html#l00036">AlphaCPUState.h:37</a></div></div>
+<div class="ttc" id="aa01965_html_a76b2a8406fcfbf5a21ca9f55345a502a"><div class="ttname"><a href="../../d6/d00/a01965.html#a76b2a8406fcfbf5a21ca9f55345a502a">Ev4Dcache::dc_hit</a></div><div class="ttdeci">static constexpr unsigned dc_hit</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00419_source.html#l00021">Ev4Dcache.h:21</a></div></div>
+<div class="ttc" id="aa01989_html_a5e375a237f3dba1de0b1f8389590ac73"><div class="ttname"><a href="../../dc/d00/a01989.html#a5e375a237f3dba1de0b1f8389590ac73">Ev4BIUDiagnostics::bc_tag</a></div><div class="ttdeci">std::uint32_t bc_tag</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00446_source.html#l00048">Ev4IPR.h:48</a></div></div>
+<div class="ttc" id="aa01989_html_afab13078bc7dd9141af5d399cd90f6d5"><div class="ttname"><a href="../../dc/d00/a01989.html#afab13078bc7dd9141af5d399cd90f6d5">Ev4BIUDiagnostics::bc_tag_unlocked</a></div><div class="ttdeci">std::uint32_t bc_tag_unlocked</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00446_source.html#l00048">Ev4IPR.h:48</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../df/d00/a00416.html">Ev68LLSC.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dir_51af2df7bcfbcfa754b902510d8b0d8b.html">EV4</a></li><li class="navelem"><a href="../../df/d00/a00416.html">Ev4CPUState.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

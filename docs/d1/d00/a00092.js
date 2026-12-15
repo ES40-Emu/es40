@@ -1,9 +1,9 @@
 var a00092 =
 [
-    [ "CAliM1543C_ide", "d0/d00/a01124.html", "d0/d00/a01124" ],
-    [ "CAliM1543C_ide::SAliM1543C_ideState", "d9/d00/a01128.html", "d9/d00/a01128" ],
-    [ "CAliM1543C_ide::SAliM1543C_ideState::SDriveState", "d6/d00/a01132.html", "d6/d00/a01132" ],
-    [ "CAliM1543C_ide::SAliM1543C_ideState::SControllerState", "db/d00/a01148.html", "db/d00/a01148" ],
+    [ "CAliM1543C_ide", "dc/d00/a01401.html", "dc/d00/a01401" ],
+    [ "CAliM1543C_ide::SAliM1543C_ideState", "d4/d00/a01405.html", "d4/d00/a01405" ],
+    [ "CAliM1543C_ide::SAliM1543C_ideState::SDriveState", "d9/d00/a01409.html", "d9/d00/a01409" ],
+    [ "CAliM1543C_ide::SAliM1543C_ideState::SControllerState", "db/d00/a01425.html", "db/d00/a01425" ],
     [ "BAR_BUSMASTER", "d1/d00/a00092.html#a24661b183bc9975005f4c6b6b6aae94f", null ],
     [ "BAR_PRI_COMMAND", "d1/d00/a00092.html#a9f3529498e7468191539f1e117bd130d", null ],
     [ "BAR_PRI_CONTROL", "d1/d00/a00092.html#ae5fbeb486ea17fc3e0edd0ca268b5f92", null ],

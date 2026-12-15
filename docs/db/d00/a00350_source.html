@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68ArithmeticTrap.cpp Source File</title>
+<title>ES40: CPU/AlphaMMU.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,123 +109,183 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('db/d00/a00350_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68ArithmeticTrap.cpp</div></div>
+  <div class="headertitle"><div class="title">AlphaMMU.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../db/d00/a00350.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2023, 2025-2026 by gdwnldsKSC</span></div>
+<a href="../../db/d00/a00350.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- Alpha translation policies</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
 <div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * Parts of this file are based upon the SIMH Alpha simulator:</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="comment"> * Copyright (c) 2003-2006, Robert M Supnik</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="comment"> * Permission is hereby granted, free of charge, to any person obtaining a</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment"> * copy of this software and associated documentation files (the &quot;Software&quot;),</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="comment"> * to deal in the Software without restriction, including without limitation</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment"> * the rights to use, copy, modify, merge, publish, distribute, sublicense,</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment"> * and/or sell copies of the Software, and to permit persons to whom the</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment"> * Software is furnished to do so, subject to the following conditions:</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="comment"> * The above copyright notice and this permission notice shall be included in</span></div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment"> * all copies or substantial portions of the Software.</span></div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="comment"> * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="comment"> * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="comment"> * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL</span></div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="comment"> * ROBERT M SUPNIK BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER</span></div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="comment"> * IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="comment"> * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</span></div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="comment"> * Except as contained in this notice, the name of Robert M Supnik shall not be</span></div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="comment"> * used in advertising or otherwise to promote the sale, use or other dealings</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="comment"> * in this Software without prior written authorization from Robert M Supnik.</span></div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment"> * The SIMH square root and convert-to-integer routines this file derives</span></div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"> * from are in turn derived from SoftFloat, under the following terms:</span></div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment"> * Written by John R. Hauser.  This work was made possible in part by the</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment"> * International Computer Science Institute, located at Suite 600, 1947 Center</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"> * Street, Berkeley, California 94704.  Funding was partially provided by the</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment"> * National Science Foundation under grant MIP-9311980.  The original version</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"> * of this code was written as part of a project to build a fixed-point vector</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * processor in collaboration with the University of California at Berkeley,</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * overseen by Profs. Nelson Morgan and John Wawrzynek.  More information</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> * is available through the Web page &#39;http://www.cs.berkeley.edu/~jhauser/</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> * arithmetic/SoftFloat.html&#39;.</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment"> * THIS SOFTWARE IS DISTRIBUTED AS IS, FOR FREE.  Although reasonable effort has</span></div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment"> * been made to avoid it, THIS SOFTWARE MAY CONTAIN FAULTS THAT WILL AT TIMES</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="comment"> * RESULT IN INCORRECT BEHAVIOR.  USE OF THIS SOFTWARE IS RESTRICTED TO PERSONS</span></div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="comment"> * AND ORGANIZATIONS WHO CAN AND WILL TAKE FULL RESPONSIBILITY FOR ALL LOSSES,</span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment"> * COSTS, OR OTHER PROBLEMS THEY INCUR DUE TO THE SOFTWARE, AND WHO FURTHERMORE</span></div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment"> * EFFECTIVELY INDEMNIFY JOHN HAUSER AND THE INTERNATIONAL COMPUTER SCIENCE</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment"> * INSTITUTE (possibly via similar legal warning) AGAINST ALL LOSSES, COSTS, OR</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="comment"> * OTHER PROBLEMS INCURRED BY THEIR CUSTOMERS AND CLIENTS DUE TO THE SOFTWARE.</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="comment"> * Derivative works are acceptable, even for commercial purposes, so long as</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment"> * (1) the source code for the derivative work includes prominent notice that</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="comment"> * the work is derivative, and (2) the source code includes prominent notice with</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment"> * these four paragraphs for those parts of this code that are retained.</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span> </div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="comment">// EV68 arithmetic-trap state extracted from cpu_defs.h.</span></div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="preprocessor">#include &quot;<a class="code" href="../../d3/d00/a00779.html">StdAfx.h</a>&quot;</span></div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">#include &quot;<a class="code" href="../../d5/d00/a00206.html">AlphaCPU.h</a>&quot;</span></div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="preprocessor">#include &quot;<a class="code" href="../../db/d00/a00353.html">Ev68ArithmeticTrap.h</a>&quot;</span></div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span> </div>
-<div class="foldopen" id="foldopen00083" data-start="{" data-end="}">
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno"><a class="line" href="../../d0/d00/a01552.html#ae7186e8a6b57df9137067936fab9c137">   83</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="../../d0/d00/a01552.html#ae7186e8a6b57df9137067936fab9c137">Ev68ArithmeticTrap::report</a>(<a class="code hl_class" href="../../d9/d00/a01332.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d7/d00/a00863.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t flags,</div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>                                std::uint32_t destination, <a class="code hl_enumeration" href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1">AlphaArithmeticTrapKind</a> kind)</div>
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>{</div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>  <span class="keyword">auto</span>&amp; state = <a class="code hl_variable" href="../../d7/d00/a00863.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d9/d00/a01332.html#a307b49a1344c4073d6cf2600aa96be41">state</a>;</div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>  <span class="keywordflow">if</span> (kind == <a class="code hl_enumvalue" href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1aa0faef0851b4294c06f2b94bb1cb2044">AlphaArithmeticTrapKind::Integer</a>)</div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>  {</div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>    state.exc_sum = 0;</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>    flags |= <a class="code hl_define" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x80); <span class="comment">// Integer destination.</span></div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>  }</div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>  state.<a class="code hl_variable" href="../../dc/d00/a01344.html#ae100396e7c8be7a8091ab4d3aa9895a8">exc_sum</a> |= flags; <span class="comment">/* cause of trap */</span></div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>  state.exc_sum |= (destination &amp; 0x1f) &lt;&lt; 8; <span class="comment">/* destination register */</span></div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>}</div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#if !defined(INCLUDED_ALPHAMMU_H)</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#define INCLUDED_ALPHAMMU_H</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="keyword">class </span><a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>;</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span> </div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment">// Decoded input to the shared translation cache, outside the saved CPU state.</span></div>
+<div class="foldopen" id="foldopen00035" data-start="{" data-end="};">
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html">   35</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../dd/d00/a01893.html">AlphaTBFill</a></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>{</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#adddb44443c2501c41ddb5098291752ed">   37</a></span>  std::uint64_t <a class="code hl_variable" href="../../dd/d00/a01893.html#adddb44443c2501c41ddb5098291752ed">virt</a>;       <span class="comment">// Keep offset bits for refill hints; stored tags use match_mask.</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#a7284a81ee5fadc6870343470565bb061">   38</a></span>  std::uint64_t <a class="code hl_variable" href="../../dd/d00/a01893.html#a7284a81ee5fadc6870343470565bb061">phys</a>;       <span class="comment">// Masked physical base.</span></div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#a159fac4bf9726aedf3304e1959104368">   39</a></span>  std::uint64_t <a class="code hl_variable" href="../../dd/d00/a01893.html#a159fac4bf9726aedf3304e1959104368">match_mask</a>;</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#adec374be244abbaa05832045fccb8d44">   40</a></span>  std::uint64_t <a class="code hl_variable" href="../../dd/d00/a01893.html#adec374be244abbaa05832045fccb8d44">keep_mask</a>;</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  <span class="comment">// Nonzero permits/faults. Retain EV68&#39;s integer masks for snapshot compatibility.</span></div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#aaccf486300727cc3fc3b54f7079db9ae">   42</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../dd/d00/a01893.html#aaccf486300727cc3fc3b54f7079db9ae">access</a>[2][4];         <span class="comment">// [read/write][current mode].</span></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#a885845dc312ae14b1c190a58810d5af2">   43</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../dd/d00/a01893.html#a885845dc312ae14b1c190a58810d5af2">fault</a>[3];            <span class="comment">// [read/write/execute].</span></div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno"><a class="line" href="../../dd/d00/a01893.html#aa14fd03bf8a25c052d2430586a2c29de">   44</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../dd/d00/a01893.html#aa14fd03bf8a25c052d2430586a2c29de">asm_bit</a>;             <span class="comment">// Global mapping, independent of the caller&#39;s ASN.</span></div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>};</div>
 </div>
-<div class="ttc" id="aa00200_html_a42244c9e2f6e3715c7035f41275fc7e1"><div class="ttname"><a href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1">AlphaArithmeticTrapKind</a></div><div class="ttdeci">AlphaArithmeticTrapKind</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00200_source.html#l00032">AlphaArithmeticTrap.h:33</a></div></div>
-<div class="ttc" id="aa00200_html_a42244c9e2f6e3715c7035f41275fc7e1aa0faef0851b4294c06f2b94bb1cb2044"><div class="ttname"><a href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1aa0faef0851b4294c06f2b94bb1cb2044">AlphaArithmeticTrapKind::Integer</a></div><div class="ttdeci">@ Integer</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00200_source.html#l00035">AlphaArithmeticTrap.h:35</a></div></div>
-<div class="ttc" id="aa00206_html"><div class="ttname"><a href="../../d5/d00/a00206.html">AlphaCPU.h</a></div><div class="ttdoc">Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.</div></div>
-<div class="ttc" id="aa00353_html"><div class="ttname"><a href="../../db/d00/a00353.html">Ev68ArithmeticTrap.h</a></div></div>
-<div class="ttc" id="aa00461_html_a87a27db8f6877dc5bbc36ec833e88c58"><div class="ttname"><a href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a></div><div class="ttdeci">#define U64(a)</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00461_source.html#l00119">datatypes.h:119</a></div></div>
-<div class="ttc" id="aa00779_html"><div class="ttname"><a href="../../d3/d00/a00779.html">StdAfx.h</a></div><div class="ttdoc">Standard includes.</div></div>
-<div class="ttc" id="aa00863_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d7/d00/a00863.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
-<div class="ttc" id="aa01332_html"><div class="ttname"><a href="../../d9/d00/a01332.html">CAlphaCPU</a></div><div class="ttdoc">Emulated CPU.</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00206_source.html#l00259">AlphaCPU.h:260</a></div></div>
-<div class="ttc" id="aa01332_html_a307b49a1344c4073d6cf2600aa96be41"><div class="ttname"><a href="../../d9/d00/a01332.html#a307b49a1344c4073d6cf2600aa96be41">CAlphaCPU::state</a></div><div class="ttdeci">struct CAlphaCPU::SCPU_state state</div><div class="ttdoc">Determines CPU state that needs to be saved to the state file.</div></div>
-<div class="ttc" id="aa01344_html_ae100396e7c8be7a8091ab4d3aa9895a8"><div class="ttname"><a href="../../dc/d00/a01344.html#ae100396e7c8be7a8091ab4d3aa9895a8">CAlphaCPU::SCPU_state::exc_sum</a></div><div class="ttdeci">u64 exc_sum</div><div class="ttdoc">IPR EXC_SUM: exception summary [HRM p 5-13..15].</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00206_source.html#l00844">AlphaCPU.h:844</a></div></div>
-<div class="ttc" id="aa01552_html_ae7186e8a6b57df9137067936fab9c137"><div class="ttname"><a href="../../d0/d00/a01552.html#ae7186e8a6b57df9137067936fab9c137">Ev68ArithmeticTrap::report</a></div><div class="ttdeci">static void report(CAlphaCPU &amp;cpu, std::uint64_t flags, std::uint32_t destination, AlphaArithmeticTrapKind kind)</div><div class="ttdef"><b>Definition</b> <a href="#l00083">Ev68ArithmeticTrap.cpp:83</a></div></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span> </div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="comment">// Read-only family decoding. The caller owns ASN selection and fill side effects.</span></div>
+<div class="foldopen" id="foldopen00048" data-start="{" data-end="};">
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno"><a class="line" href="../../d9/d00/a01897.html">   48</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d9/d00/a01897.html">AlphaTBFillPolicy</a></div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>{</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno"><a class="line" href="../../d9/d00/a01897.html#ac1e7b4acd6a75c7f03534f7ae828af38">   50</a></span>  std::uint64_t <a class="code hl_variable" href="../../d9/d00/a01897.html#ac1e7b4acd6a75c7f03534f7ae828af38">base_page_match_mask</a>;  <span class="comment">// VA bits compared for a base-page translation.</span></div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno"><a class="line" href="../../d9/d00/a01897.html#adfab6a623bbea1119b00fdc12c75667a">   51</a></span>  <a class="code hl_struct" href="../../dd/d00/a01893.html">AlphaTBFill</a> (*<a class="code hl_variable" href="../../d9/d00/a01897.html#adfab6a623bbea1119b00fdc12c75667a">decode</a>)(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t virt,</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>                        std::uint64_t pte_phys, std::uint64_t pte_flags,</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>                        <span class="keywordtype">int</span> access_flags);</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="../../d9/d00/a01897.html#ad8dc1f78d1e262fa9c6ed037f9d7249e">   54</a></span>  <span class="keywordtype">unsigned</span> <a class="code hl_variable" href="../../d9/d00/a01897.html#ad8dc1f78d1e262fa9c6ed037f9d7249e">indexed_dtb_entries</a> = 0; <span class="comment">// Nonzero for a DTB with a hardware replacement pointer.</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>};</div>
+</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span> </div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment">// Family fault state and PAL/HLE delivery, called only for real TB misses.</span></div>
+<div class="foldopen" id="foldopen00058" data-start="{" data-end="};">
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno"><a class="line" href="../../d5/d00/a01901.html">   58</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d5/d00/a01901.html">AlphaTBMissPolicy</a></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>{</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  <span class="comment">// Zero retries translation with RECUR; any nonzero result ends this lookup.</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>  <span class="comment">// The handler must stop an unresolved RECUR miss.</span></div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno"><a class="line" href="../../d5/d00/a01901.html#abcbf79ee80895158be1acfd288f7ce3e">   62</a></span>  int (*<a class="code hl_variable" href="../../d5/d00/a01901.html#abcbf79ee80895158be1acfd288f7ce3e">handle</a>)(<a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t virt, <span class="keywordtype">int</span> access_flags,</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>                 std::uint32_t instruction);</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>};</div>
+</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
+<div class="foldopen" id="foldopen00066" data-start="{" data-end="};">
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1">   66</a></span><span class="keyword">enum class</span> <a class="code hl_enumeration" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1">AlphaInstructionFaultSource</a></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>{</div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1aa11bb4623498c2d7e5849aa9396b900d">   68</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1aa11bb4623498c2d7e5849aa9396b900d">AddressCheck</a>,</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae9fed0760c8734f321eabae772c3fd71">   69</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae9fed0760c8734f321eabae772c3fd71">TranslationPermission</a>,</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae16ec84b6f75675e93799829035ae199">   70</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae16ec84b6f75675e93799829035ae199">TranslationFault</a></div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>};</div>
+</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span> </div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment">// Family fault state and PAL/HLE delivery, called only for real I-stream faults.</span></div>
+<div class="foldopen" id="foldopen00074" data-start="{" data-end="};">
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="../../d9/d00/a01905.html">   74</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d9/d00/a01905.html">AlphaInstructionFaultPolicy</a></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>{</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>  <span class="comment">// Zero continues with the selected TB entry; address checks still return failure.</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno"><a class="line" href="../../d9/d00/a01905.html#abc5211411e7c6b2cce12b97e275d77cb">   77</a></span>  int (*<a class="code hl_variable" href="../../d9/d00/a01905.html#abc5211411e7c6b2cce12b97e275d77cb">handle</a>)(<a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t virt, <span class="keywordtype">int</span> access_flags,</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>                 std::uint32_t instruction, <a class="code hl_enumeration" href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1">AlphaInstructionFaultSource</a> source);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>};</div>
+</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span> </div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="comment">// Effective permissions and address space for a translation-buffer lookup.</span></div>
+<div class="foldopen" id="foldopen00082" data-start="{" data-end="};">
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno"><a class="line" href="../../d9/d00/a01909.html">   82</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d9/d00/a01909.html">AlphaMMUAccess</a></div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>{</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="../../d9/d00/a01909.html#af999e31fc0b42e3feb67551c0eff4eb7">   84</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d9/d00/a01909.html#af999e31fc0b42e3feb67551c0eff4eb7">mode</a>;</div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno"><a class="line" href="../../d9/d00/a01909.html#ab326072be7bfaa87cb5498238aab0af6">   85</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d9/d00/a01909.html#ab326072be7bfaa87cb5498238aab0af6">asn</a>;</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>};</div>
+</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span> </div>
+<div class="foldopen" id="foldopen00088" data-start="{" data-end="};">
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29">   88</a></span><span class="keyword">enum class</span> <a class="code hl_enumeration" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29">AlphaMMUAddressKind</a></div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>{</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29a0b8ee19c74a2fa51fa00eaf6576ba308">   90</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29a0b8ee19c74a2fa51fa00eaf6576ba308">TranslationBuffer</a>,</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29afd1dd0c603be8170f9eae0be9f2f6afb">   91</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29afd1dd0c603be8170f9eae0be9f2f6afb">Direct</a>,</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29a4bbb8f967da6d1a610596d7257179c2b">   92</a></span>  <a class="code hl_enumvalue" href="../../dd/d00/a00320.html#aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b">Invalid</a>,</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno"><a class="line" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29ac86b6caf254b06854e24c5c4510c5f85">   93</a></span>  <a class="code hl_enumvalue" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29ac86b6caf254b06854e24c5c4510c5f85">AccessViolation</a></div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>};</div>
+</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
+<div class="foldopen" id="foldopen00096" data-start="{" data-end="};">
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno"><a class="line" href="../../d4/d00/a01913.html">   96</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d4/d00/a01913.html">AlphaMMUAddress</a></div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>{</div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno"><a class="line" href="../../d4/d00/a01913.html#af4525fb266d40d5be58fd2d45ca40136">   98</a></span>  <a class="code hl_enumeration" href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29">AlphaMMUAddressKind</a> <a class="code hl_variable" href="../../d4/d00/a01913.html#af4525fb266d40d5be58fd2d45ca40136">kind</a>;</div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno"><a class="line" href="../../d4/d00/a01913.html#ae3a1899d49753eea3c379426b5d7a16d">   99</a></span>  std::uint64_t <a class="code hl_variable" href="../../d4/d00/a01913.html#ae3a1899d49753eea3c379426b5d7a16d">phys</a>; <span class="comment">// Used only for Direct; direct mappings are ASN-independent.</span></div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>};</div>
+</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span> </div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span><span class="comment">// Read-only family address rules. The shared core performs lookup and faults.</span></div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span><span class="comment">// Changes to family address controls must invalidate the relevant host caches.</span></div>
+<div class="foldopen" id="foldopen00104" data-start="{" data-end="};">
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno"><a class="line" href="../../d2/d00/a01917.html">  104</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d2/d00/a01917.html">AlphaMMUAddressPolicy</a></div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>{</div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno"><a class="line" href="../../d2/d00/a01917.html#a78da655bc6698ddbae8f9d5476bbeb01">  106</a></span>  <a class="code hl_struct" href="../../d9/d00/a01909.html">AlphaMMUAccess</a> (*<a class="code hl_variable" href="../../d2/d00/a01917.html#a78da655bc6698ddbae8f9d5476bbeb01">access</a>)(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, <span class="keywordtype">int</span> access_flags);</div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno"><a class="line" href="../../d2/d00/a01917.html#a519ff276972af7fa96fe267c26ccebe2">  107</a></span>  <a class="code hl_struct" href="../../d4/d00/a01913.html">AlphaMMUAddress</a> (*<a class="code hl_variable" href="../../d2/d00/a01917.html#a519ff276972af7fa96fe267c26ccebe2">map</a>)(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t virt,</div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>                         <span class="keywordtype">int</span> access_flags, <span class="keywordtype">int</span> mode);</div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno"><a class="line" href="../../d2/d00/a01917.html#a6abc439a256bc693a9d74061bf4afbda">  109</a></span>  int (*<a class="code hl_variable" href="../../d2/d00/a01917.html#a6abc439a256bc693a9d74061bf4afbda">find_itb</a>)(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>, std::uint64_t virt) = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>};</div>
+</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span> </div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa00320_html_aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b"><div class="ttname"><a href="../../dd/d00/a00320.html#aa3ad26f561afb9009c452480177375e7a4bbb8f967da6d1a610596d7257179c2b">AlphaHWLoadAddress::Invalid</a></div><div class="ttdeci">@ Invalid</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00320_source.html#l00034">AlphaHWLoad.h:34</a></div></div>
+<div class="ttc" id="aa00350_html_a769a61d38ad4c0cb4717d435ccb7bb29"><div class="ttname"><a href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29">AlphaMMUAddressKind</a></div><div class="ttdeci">AlphaMMUAddressKind</div><div class="ttdef"><b>Definition</b> <a href="#l00088">AlphaMMU.h:89</a></div></div>
+<div class="ttc" id="aa00350_html_a769a61d38ad4c0cb4717d435ccb7bb29a0b8ee19c74a2fa51fa00eaf6576ba308"><div class="ttname"><a href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29a0b8ee19c74a2fa51fa00eaf6576ba308">AlphaMMUAddressKind::TranslationBuffer</a></div><div class="ttdeci">@ TranslationBuffer</div><div class="ttdef"><b>Definition</b> <a href="#l00090">AlphaMMU.h:90</a></div></div>
+<div class="ttc" id="aa00350_html_a769a61d38ad4c0cb4717d435ccb7bb29ac86b6caf254b06854e24c5c4510c5f85"><div class="ttname"><a href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29ac86b6caf254b06854e24c5c4510c5f85">AlphaMMUAddressKind::AccessViolation</a></div><div class="ttdeci">@ AccessViolation</div><div class="ttdef"><b>Definition</b> <a href="#l00093">AlphaMMU.h:93</a></div></div>
+<div class="ttc" id="aa00350_html_a769a61d38ad4c0cb4717d435ccb7bb29afd1dd0c603be8170f9eae0be9f2f6afb"><div class="ttname"><a href="../../db/d00/a00350.html#a769a61d38ad4c0cb4717d435ccb7bb29afd1dd0c603be8170f9eae0be9f2f6afb">AlphaMMUAddressKind::Direct</a></div><div class="ttdeci">@ Direct</div><div class="ttdef"><b>Definition</b> <a href="#l00091">AlphaMMU.h:91</a></div></div>
+<div class="ttc" id="aa00350_html_af139b96338a385db9639b8dda96691f1"><div class="ttname"><a href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1">AlphaInstructionFaultSource</a></div><div class="ttdeci">AlphaInstructionFaultSource</div><div class="ttdef"><b>Definition</b> <a href="#l00066">AlphaMMU.h:67</a></div></div>
+<div class="ttc" id="aa00350_html_af139b96338a385db9639b8dda96691f1aa11bb4623498c2d7e5849aa9396b900d"><div class="ttname"><a href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1aa11bb4623498c2d7e5849aa9396b900d">AlphaInstructionFaultSource::AddressCheck</a></div><div class="ttdeci">@ AddressCheck</div><div class="ttdef"><b>Definition</b> <a href="#l00068">AlphaMMU.h:68</a></div></div>
+<div class="ttc" id="aa00350_html_af139b96338a385db9639b8dda96691f1ae16ec84b6f75675e93799829035ae199"><div class="ttname"><a href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae16ec84b6f75675e93799829035ae199">AlphaInstructionFaultSource::TranslationFault</a></div><div class="ttdeci">@ TranslationFault</div><div class="ttdef"><b>Definition</b> <a href="#l00070">AlphaMMU.h:70</a></div></div>
+<div class="ttc" id="aa00350_html_af139b96338a385db9639b8dda96691f1ae9fed0760c8734f321eabae772c3fd71"><div class="ttname"><a href="../../db/d00/a00350.html#af139b96338a385db9639b8dda96691f1ae9fed0760c8734f321eabae772c3fd71">AlphaInstructionFaultSource::TranslationPermission</a></div><div class="ttdeci">@ TranslationPermission</div><div class="ttdef"><b>Definition</b> <a href="#l00069">AlphaMMU.h:69</a></div></div>
+<div class="ttc" id="aa01070_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
+<div class="ttc" id="aa01745_html"><div class="ttname"><a href="../../d0/d00/a01745.html">CAlphaCPU</a></div><div class="ttdoc">Emulated CPU.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00263">AlphaCPU.h:264</a></div></div>
+<div class="ttc" id="aa01893_html"><div class="ttname"><a href="../../dd/d00/a01893.html">AlphaTBFill</a></div><div class="ttdef"><b>Definition</b> <a href="#l00035">AlphaMMU.h:36</a></div></div>
+<div class="ttc" id="aa01893_html_a159fac4bf9726aedf3304e1959104368"><div class="ttname"><a href="../../dd/d00/a01893.html#a159fac4bf9726aedf3304e1959104368">AlphaTBFill::match_mask</a></div><div class="ttdeci">std::uint64_t match_mask</div><div class="ttdef"><b>Definition</b> <a href="#l00039">AlphaMMU.h:39</a></div></div>
+<div class="ttc" id="aa01893_html_a7284a81ee5fadc6870343470565bb061"><div class="ttname"><a href="../../dd/d00/a01893.html#a7284a81ee5fadc6870343470565bb061">AlphaTBFill::phys</a></div><div class="ttdeci">std::uint64_t phys</div><div class="ttdef"><b>Definition</b> <a href="#l00038">AlphaMMU.h:38</a></div></div>
+<div class="ttc" id="aa01893_html_a885845dc312ae14b1c190a58810d5af2"><div class="ttname"><a href="../../dd/d00/a01893.html#a885845dc312ae14b1c190a58810d5af2">AlphaTBFill::fault</a></div><div class="ttdeci">int fault[3]</div><div class="ttdef"><b>Definition</b> <a href="#l00043">AlphaMMU.h:43</a></div></div>
+<div class="ttc" id="aa01893_html_aa14fd03bf8a25c052d2430586a2c29de"><div class="ttname"><a href="../../dd/d00/a01893.html#aa14fd03bf8a25c052d2430586a2c29de">AlphaTBFill::asm_bit</a></div><div class="ttdeci">int asm_bit</div><div class="ttdef"><b>Definition</b> <a href="#l00044">AlphaMMU.h:44</a></div></div>
+<div class="ttc" id="aa01893_html_aaccf486300727cc3fc3b54f7079db9ae"><div class="ttname"><a href="../../dd/d00/a01893.html#aaccf486300727cc3fc3b54f7079db9ae">AlphaTBFill::access</a></div><div class="ttdeci">int access[2][4]</div><div class="ttdef"><b>Definition</b> <a href="#l00042">AlphaMMU.h:42</a></div></div>
+<div class="ttc" id="aa01893_html_adddb44443c2501c41ddb5098291752ed"><div class="ttname"><a href="../../dd/d00/a01893.html#adddb44443c2501c41ddb5098291752ed">AlphaTBFill::virt</a></div><div class="ttdeci">std::uint64_t virt</div><div class="ttdef"><b>Definition</b> <a href="#l00037">AlphaMMU.h:37</a></div></div>
+<div class="ttc" id="aa01893_html_adec374be244abbaa05832045fccb8d44"><div class="ttname"><a href="../../dd/d00/a01893.html#adec374be244abbaa05832045fccb8d44">AlphaTBFill::keep_mask</a></div><div class="ttdeci">std::uint64_t keep_mask</div><div class="ttdef"><b>Definition</b> <a href="#l00040">AlphaMMU.h:40</a></div></div>
+<div class="ttc" id="aa01897_html"><div class="ttname"><a href="../../d9/d00/a01897.html">AlphaTBFillPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00048">AlphaMMU.h:49</a></div></div>
+<div class="ttc" id="aa01897_html_ac1e7b4acd6a75c7f03534f7ae828af38"><div class="ttname"><a href="../../d9/d00/a01897.html#ac1e7b4acd6a75c7f03534f7ae828af38">AlphaTBFillPolicy::base_page_match_mask</a></div><div class="ttdeci">std::uint64_t base_page_match_mask</div><div class="ttdef"><b>Definition</b> <a href="#l00050">AlphaMMU.h:50</a></div></div>
+<div class="ttc" id="aa01897_html_ad8dc1f78d1e262fa9c6ed037f9d7249e"><div class="ttname"><a href="../../d9/d00/a01897.html#ad8dc1f78d1e262fa9c6ed037f9d7249e">AlphaTBFillPolicy::indexed_dtb_entries</a></div><div class="ttdeci">unsigned indexed_dtb_entries</div><div class="ttdef"><b>Definition</b> <a href="#l00054">AlphaMMU.h:54</a></div></div>
+<div class="ttc" id="aa01897_html_adfab6a623bbea1119b00fdc12c75667a"><div class="ttname"><a href="../../d9/d00/a01897.html#adfab6a623bbea1119b00fdc12c75667a">AlphaTBFillPolicy::decode</a></div><div class="ttdeci">AlphaTBFill(*) decode(const CAlphaCPU &amp;cpu, std::uint64_t virt, std::uint64_t pte_phys, std::uint64_t pte_flags, int access_flags)</div><div class="ttdef"><b>Definition</b> <a href="#l00051">AlphaMMU.h:51</a></div></div>
+<div class="ttc" id="aa01901_html"><div class="ttname"><a href="../../d5/d00/a01901.html">AlphaTBMissPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00058">AlphaMMU.h:59</a></div></div>
+<div class="ttc" id="aa01901_html_abcbf79ee80895158be1acfd288f7ce3e"><div class="ttname"><a href="../../d5/d00/a01901.html#abcbf79ee80895158be1acfd288f7ce3e">AlphaTBMissPolicy::handle</a></div><div class="ttdeci">int(*) handle(CAlphaCPU &amp;cpu, std::uint64_t virt, int access_flags, std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00062">AlphaMMU.h:62</a></div></div>
+<div class="ttc" id="aa01905_html"><div class="ttname"><a href="../../d9/d00/a01905.html">AlphaInstructionFaultPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00074">AlphaMMU.h:75</a></div></div>
+<div class="ttc" id="aa01905_html_abc5211411e7c6b2cce12b97e275d77cb"><div class="ttname"><a href="../../d9/d00/a01905.html#abc5211411e7c6b2cce12b97e275d77cb">AlphaInstructionFaultPolicy::handle</a></div><div class="ttdeci">int(*) handle(CAlphaCPU &amp;cpu, std::uint64_t virt, int access_flags, std::uint32_t instruction, AlphaInstructionFaultSource source)</div><div class="ttdef"><b>Definition</b> <a href="#l00077">AlphaMMU.h:77</a></div></div>
+<div class="ttc" id="aa01909_html"><div class="ttname"><a href="../../d9/d00/a01909.html">AlphaMMUAccess</a></div><div class="ttdef"><b>Definition</b> <a href="#l00082">AlphaMMU.h:83</a></div></div>
+<div class="ttc" id="aa01909_html_ab326072be7bfaa87cb5498238aab0af6"><div class="ttname"><a href="../../d9/d00/a01909.html#ab326072be7bfaa87cb5498238aab0af6">AlphaMMUAccess::asn</a></div><div class="ttdeci">int asn</div><div class="ttdef"><b>Definition</b> <a href="#l00085">AlphaMMU.h:85</a></div></div>
+<div class="ttc" id="aa01909_html_af999e31fc0b42e3feb67551c0eff4eb7"><div class="ttname"><a href="../../d9/d00/a01909.html#af999e31fc0b42e3feb67551c0eff4eb7">AlphaMMUAccess::mode</a></div><div class="ttdeci">int mode</div><div class="ttdef"><b>Definition</b> <a href="#l00084">AlphaMMU.h:84</a></div></div>
+<div class="ttc" id="aa01913_html"><div class="ttname"><a href="../../d4/d00/a01913.html">AlphaMMUAddress</a></div><div class="ttdef"><b>Definition</b> <a href="#l00096">AlphaMMU.h:97</a></div></div>
+<div class="ttc" id="aa01913_html_ae3a1899d49753eea3c379426b5d7a16d"><div class="ttname"><a href="../../d4/d00/a01913.html#ae3a1899d49753eea3c379426b5d7a16d">AlphaMMUAddress::phys</a></div><div class="ttdeci">std::uint64_t phys</div><div class="ttdef"><b>Definition</b> <a href="#l00099">AlphaMMU.h:99</a></div></div>
+<div class="ttc" id="aa01913_html_af4525fb266d40d5be58fd2d45ca40136"><div class="ttname"><a href="../../d4/d00/a01913.html#af4525fb266d40d5be58fd2d45ca40136">AlphaMMUAddress::kind</a></div><div class="ttdeci">AlphaMMUAddressKind kind</div><div class="ttdef"><b>Definition</b> <a href="#l00098">AlphaMMU.h:98</a></div></div>
+<div class="ttc" id="aa01917_html"><div class="ttname"><a href="../../d2/d00/a01917.html">AlphaMMUAddressPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00104">AlphaMMU.h:105</a></div></div>
+<div class="ttc" id="aa01917_html_a519ff276972af7fa96fe267c26ccebe2"><div class="ttname"><a href="../../d2/d00/a01917.html#a519ff276972af7fa96fe267c26ccebe2">AlphaMMUAddressPolicy::map</a></div><div class="ttdeci">AlphaMMUAddress(*) map(const CAlphaCPU &amp;cpu, std::uint64_t virt, int access_flags, int mode)</div><div class="ttdef"><b>Definition</b> <a href="#l00107">AlphaMMU.h:107</a></div></div>
+<div class="ttc" id="aa01917_html_a6abc439a256bc693a9d74061bf4afbda"><div class="ttname"><a href="../../d2/d00/a01917.html#a6abc439a256bc693a9d74061bf4afbda">AlphaMMUAddressPolicy::find_itb</a></div><div class="ttdeci">int(*) find_itb(const CAlphaCPU &amp;cpu, std::uint64_t virt)</div><div class="ttdef"><b>Definition</b> <a href="#l00109">AlphaMMU.h:109</a></div></div>
+<div class="ttc" id="aa01917_html_a78da655bc6698ddbae8f9d5476bbeb01"><div class="ttname"><a href="../../d2/d00/a01917.html#a78da655bc6698ddbae8f9d5476bbeb01">AlphaMMUAddressPolicy::access</a></div><div class="ttdeci">AlphaMMUAccess(*) access(const CAlphaCPU &amp;cpu, int access_flags)</div><div class="ttdef"><b>Definition</b> <a href="#l00106">AlphaMMU.h:106</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../db/d00/a00350.html">Ev68ArithmeticTrap.cpp</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../db/d00/a00350.html">AlphaMMU.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

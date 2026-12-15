@@ -1,9 +1,8 @@
 var a00167 =
 [
-    [ "index", "dc/d00/a00167.html#a4da57af702c29650efdb4449c5266f8f", null ],
-    [ "strcasecmp", "dc/d00/a00167.html#ac99ec3f1036620727a68aa8c25a8963c", null ],
-    [ "strncasecmp", "dc/d00/a00167.html#aba00036f71bb67f8600b239a39cf5ec9", null ],
-    [ "asprintf", "dc/d00/a00167.html#a1af9acc6b6efdca3576cb8223d95f401", null ],
-    [ "strsep", "dc/d00/a00167.html#a098b232e1cfa2b0ce1d94b7ad0440cbb", null ],
-    [ "vasprintf", "dc/d00/a00167.html#a5ec7fd90ebe6015636bce974c192c86a", null ]
+    [ "mc146818::from_bcd", "d4/d00/a01168.html#a679876a32dac9158abc84e90ce11ab0e", null ],
+    [ "mc146818::parse_datetime", "d4/d00/a01168.html#a607b5c8af03bc252e29964bcad61c049", null ],
+    [ "mc146818::periodic_hz", "d4/d00/a01168.html#a2b2e1377b80546774b690b12fdc6fe4c", null ],
+    [ "mc146818::to_bcd", "d4/d00/a01168.html#a76ea750c947c695a5e25bd1a9250f136", null ],
+    [ "mc146818::utc_time", "d4/d00/a01168.html#a5591238ec06c53f2a3fe7d97963027e1", null ]
 ];

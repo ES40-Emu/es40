@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: gui/keymap.h File Reference</title>
+<title>ES40: emu/SystemComponent.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,94 +109,163 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d2/d00/a00593.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">keymap.h File Reference</div></div>
+  <div class="headertitle"><div class="title">SystemComponent.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
-<p>Contains the definitions for the <a class="el" href="../../d5/d00/a02060.html" title="Keymap, used to map host keys to scancodes.">bx_keymap_c</a> class used for keyboard interfacing with SDL and other device interfaces.  
+<p>Contains code for the base class for devices that connect to the chipset.  
 <a href="#details">More...</a></p>
-<div class="textblock"><code>#include &quot;<a class="el" href="../../d7/d00/a00131_source.html">config/Configurator.h</a>&quot;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="../../df/d00/a00962_source.html">StdAfx.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dc/d00/a00596_source.html">SystemComponent.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dd/d00/a01118_source.html">system/System.h</a>&quot;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for keymap.h:</div>
+Include dependency graph for SystemComponent.cpp:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../da/d00/a00594.png" border="0" usemap="#agui_2keymap_8h" loading="lazy" alt=""/></div>
-<map name="agui_2keymap_8h" id="agui_2keymap_8h">
-<area shape="rect" title="Contains the definitions for the bx_keymap_c class used for keyboard interfacing with SDL and other d..." alt="" coords="27,5,126,32"/>
-<area shape="rect" href="../../d7/d00/a00131.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="5,80,148,107"/>
-<area shape="poly" title=" " alt="" coords="77,30,79,65,74,64,76,35"/>
-<area shape="rect" title=" " alt="" coords="10,155,63,181"/>
-<area shape="poly" title=" " alt="" coords="72,106,53,142,49,139,67,109"/>
-<area shape="rect" title=" " alt="" coords="88,155,145,181"/>
-<area shape="poly" title=" " alt="" coords="85,105,105,141,100,141,82,110"/>
-</map>
-</div>
-</div><div class="textblock"><div class="dynheader">
-This graph shows which files directly or indirectly include this file:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d8/d00/a00595.png" border="0" usemap="#agui_2keymap_8hdep" loading="lazy" alt=""/></div>
-<map name="agui_2keymap_8hdep" id="agui_2keymap_8hdep">
-<area shape="rect" title="Contains the definitions for the bx_keymap_c class used for keyboard interfacing with SDL and other d..." alt="" coords="278,5,377,32"/>
-<area shape="rect" href="../../db/d00/a00089.html" title="Contains the code for the emulated Ali M1543C IDE chipset part." alt="" coords="5,80,186,107"/>
-<area shape="poly" title=" " alt="" coords="275,39,137,82,135,77,271,35"/>
-<area shape="rect" href="../../d7/d00/a00590.html" title="Contains the code for the bx_keymap_c class used for keyboard interfacing with SDL and other device i..." alt="" coords="210,80,323,107"/>
-<area shape="poly" title=" " alt="" coords="310,43,278,82,275,77,305,45"/>
-<area shape="rect" href="../../d0/d00/a00605.html" title="Contains the code for the bx_sdl_gui_c class used for interfacing with SDL." alt="" coords="347,80,431,107"/>
-<area shape="poly" title=" " alt="" coords="349,42,381,80,376,79,347,46"/>
-<area shape="rect" href="../../dc/d00/a00662.html" title="Contains the code for the emulated Keyboard and mouse devices and controller." alt="" coords="455,80,570,107"/>
-<area shape="poly" title=" " alt="" coords="374,35,483,79,478,79,373,41"/>
+<div class="center"><img src="../../da/d00/a00594.png" border="0" usemap="#aemu_2_system_component_8cpp" loading="lazy" alt=""/></div>
+<map name="aemu_2_system_component_8cpp" id="aemu_2_system_component_8cpp">
+<area shape="rect" title="Contains code for the base class for devices that connect to the chipset." alt="" coords="1645,5,1832,32"/>
+<area shape="rect" href="../../df/d00/a00962.html" title="Standard includes." alt="" coords="980,80,1052,107"/>
+<area shape="poly" title=" " alt="" coords="1642,30,1068,89,1067,84,1647,29"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="2100,229,2244,256"/>
+<area shape="poly" title=" " alt="" coords="1788,30,1850,49,1925,75,2006,110,2083,152,2122,184,2155,219,2150,217,2119,188,2080,157,2003,115,1923,80,1848,54,1787,35"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="1676,155,1801,181"/>
+<area shape="poly" title=" " alt="" coords="1740,31,1741,141,1737,138,1737,34"/>
+<area shape="rect" href="../../d9/d00/a00272.html" title=" " alt="" coords="1027,155,1136,181"/>
+<area shape="poly" title=" " alt="" coords="1028,105,1063,144,1057,143,1027,110"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1565,304,1654,331"/>
+<area shape="poly" title=" " alt="" coords="1053,102,1216,152,1414,229,1570,298,1565,297,1412,234,1214,157,1052,107"/>
+<area shape="rect" title=" " alt="" coords="1938,304,2006,331"/>
+<area shape="poly" title=" " alt="" coords="1053,93,1429,112,1651,130,1744,140,1814,152,1875,162,1925,168,1948,175,1970,186,1990,203,2010,228,2016,244,2014,262,1996,294,1993,290,2009,260,2011,245,2006,231,1986,207,1967,191,1946,180,1924,174,1874,167,1813,157,1743,145,1651,135,1429,118,1053,99"/>
+<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="59,155,181,181"/>
+<area shape="poly" title=" " alt="" coords="979,100,197,163,196,158,979,95"/>
+<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="406,229,506,256"/>
+<area shape="poly" title=" " alt="" coords="977,96,910,103,817,112,714,130,612,157,543,188,487,223,484,218,541,184,610,152,713,124,816,107,909,97,982,95"/>
+<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="1121,229,1226,256"/>
+<area shape="poly" title=" " alt="" coords="1053,100,1103,118,1128,133,1150,153,1166,183,1174,215,1169,213,1161,185,1146,156,1125,138,1101,123,1052,105"/>
+<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="1370,304,1457,331"/>
+<area shape="poly" title=" " alt="" coords="1053,103,1111,124,1175,152,1236,187,1295,226,1388,295,1383,294,1292,230,1233,192,1172,157,1109,129,1052,109"/>
+<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="251,229,381,256"/>
+<area shape="poly" title=" " alt="" coords="977,97,794,115,671,132,549,157,445,190,358,225,356,220,443,185,547,152,670,127,793,110,982,96"/>
+<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="623,155,737,181"/>
+<area shape="poly" title=" " alt="" coords="977,103,753,154,751,149,982,102"/>
+<area shape="rect" href="../../d0/d00/a00605.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="770,155,872,181"/>
+<area shape="poly" title=" " alt="" coords="985,106,871,151,869,146,980,108"/>
+<area shape="rect" href="../../d4/d00/a00608.html" title="Contains byte&#45;order conversion helpers." alt="" coords="897,155,1002,181"/>
+<area shape="poly" title=" " alt="" coords="1007,106,972,145,970,141,1002,109"/>
+<area shape="rect" title=" " alt="" coords="5,229,83,256"/>
+<area shape="poly" title=" " alt="" coords="106,184,70,220,66,217,108,180"/>
+<area shape="rect" title=" " alt="" coords="1485,379,1539,405"/>
+<area shape="poly" title=" " alt="" coords="118,179,116,213,116,253,124,295,134,313,147,328,167,336,208,343,342,356,528,366,742,374,1175,384,1473,390,1467,390,1175,389,742,379,527,372,342,361,207,349,165,341,144,333,129,316,119,296,110,254,111,212,116,184"/>
+<area shape="rect" title=" " alt="" coords="326,304,383,331"/>
+<area shape="poly" title=" " alt="" coords="441,255,386,297,384,292,436,258"/>
+<area shape="rect" title=" " alt="" coords="407,304,468,331"/>
+<area shape="poly" title=" " alt="" coords="455,255,446,291,442,287,451,258"/>
+<area shape="rect" title=" " alt="" coords="743,304,801,331"/>
+<area shape="poly" title=" " alt="" coords="507,251,731,303,725,304,506,257"/>
+<area shape="rect" title=" " alt="" coords="245,304,302,331"/>
+<area shape="poly" title=" " alt="" coords="427,256,317,302,315,297,422,257"/>
+<area shape="rect" title=" " alt="" coords="641,304,719,331"/>
+<area shape="poly" title=" " alt="" coords="495,254,629,299,624,299,495,259"/>
+<area shape="poly" title=" " alt="" coords="1203,254,1308,302,1358,328,1473,376,1468,376,1356,333,1305,306,1202,259"/>
+<area shape="poly" title=" " alt="" coords="1118,250,1052,259,869,269,725,272,581,281,498,290,399,306,398,301,497,285,581,275,725,267,869,264,1052,253,1123,249"/>
+<area shape="poly" title=" " alt="" coords="1123,253,1103,259,930,274,794,277,657,284,577,292,483,307,482,301,576,287,657,279,794,272,930,268,1102,253,1118,254"/>
+<area shape="poly" title=" " alt="" coords="1123,253,1103,259,960,279,816,306,815,301,959,274,1102,253,1118,253"/>
+<area shape="poly" title=" " alt="" coords="1118,248,1008,259,815,268,663,270,511,279,422,290,318,306,317,301,421,284,510,274,662,265,814,262,1008,253,1123,248"/>
+<area shape="poly" title=" " alt="" coords="1123,253,1103,259,920,281,839,290,735,306,734,301,838,285,920,275,1102,253,1118,254"/>
+<area shape="rect" title=" " alt="" coords="1480,304,1541,331"/>
+<area shape="poly" title=" " alt="" coords="1226,251,1333,271,1468,303,1463,303,1332,277,1226,256"/>
+<area shape="rect" title=" " alt="" coords="824,304,893,331"/>
+<area shape="poly" title=" " alt="" coords="1123,255,909,306,908,301,1118,256"/>
+<area shape="rect" title=" " alt="" coords="492,304,617,331"/>
+<area shape="poly" title=" " alt="" coords="1123,253,1103,259,972,274,869,283,766,291,633,306,632,301,765,286,869,278,972,269,1102,253,1118,254"/>
+<area shape="rect" title=" " alt="" coords="1730,304,1798,331"/>
+<area shape="poly" title=" " alt="" coords="1226,248,1667,301,1717,310,1711,310,1666,307,1226,253"/>
+<area shape="rect" title=" " alt="" coords="917,304,1014,331"/>
+<area shape="poly" title=" " alt="" coords="1140,256,1017,301,1015,296,1134,257"/>
+<area shape="poly" title=" " alt="" coords="1215,254,1359,299,1354,299,1215,259"/>
+<area shape="rect" title=" " alt="" coords="1037,304,1112,331"/>
+<area shape="poly" title=" " alt="" coords="1159,256,1105,297,1103,292,1154,257"/>
+<area shape="rect" title=" " alt="" coords="1137,304,1204,331"/>
+<area shape="poly" title=" " alt="" coords="1175,255,1174,290,1170,287,1171,258"/>
+<area shape="rect" title=" " alt="" coords="1228,304,1294,331"/>
+<area shape="poly" title=" " alt="" coords="1189,254,1237,295,1232,293,1188,259"/>
+<area shape="poly" title=" " alt="" coords="324,254,343,291,338,290,322,259"/>
+<area shape="poly" title=" " alt="" coords="338,254,406,296,400,296,337,259"/>
+<area shape="poly" title=" " alt="" coords="382,253,628,302,623,304,381,258"/>
+<area shape="poly" title=" " alt="" coords="358,254,501,298,496,300,357,259"/>
+<area shape="rect" title=" " alt="" coords="157,304,222,331"/>
+<area shape="poly" title=" " alt="" coords="296,255,226,298,223,294,292,258"/>
+<area shape="poly" title=" " alt="" coords="638,183,510,227,509,222,644,181"/>
+<area shape="poly" title=" " alt="" coords="680,180,671,220,662,240,647,258,483,306,482,301,644,254,657,237,666,218,677,184"/>
+<area shape="poly" title=" " alt="" coords="689,179,759,291,754,290,687,184"/>
+<area shape="poly" title=" " alt="" coords="620,169,524,172,409,180,354,188,305,199,266,213,241,231,235,244,236,259,254,292,248,291,231,261,229,244,237,228,264,208,303,193,353,182,408,175,524,167,625,168"/>
+<area shape="poly" title=" " alt="" coords="684,179,691,215,692,256,687,291,683,287,687,256,685,215,681,184"/>
+<area shape="poly" title=" " alt="" coords="737,176,759,179,894,191,999,197,1104,205,1238,227,1363,260,1468,299,1463,298,1362,265,1237,232,1104,210,999,202,893,197,758,184,738,181"/>
+<area shape="rect" title=" " alt="" coords="530,229,633,256"/>
+<area shape="poly" title=" " alt="" coords="665,181,612,222,609,218,660,183"/>
+<area shape="rect" title=" " alt="" coords="810,229,878,256"/>
+<area shape="poly" title=" " alt="" coords="827,180,838,216,833,213,824,184"/>
+<area shape="rect" href="../../df/d00/a00263.html" title=" " alt="" coords="903,229,996,256"/>
+<area shape="poly" title=" " alt="" coords="951,180,951,215,947,212,948,184"/>
+<area shape="poly" title=" " alt="" coords="2140,256,2020,301,2019,296,2135,257"/>
+<area shape="poly" title=" " alt="" coords="2097,249,1987,259,1797,266,1636,268,1361,266,1228,267,1086,272,925,285,735,307,734,301,924,280,1086,267,1228,262,1361,261,1636,263,1797,261,1987,253,2102,249"/>
+<area shape="poly" title=" " alt="" coords="2102,255,1820,307,1814,308,1813,303,1820,301,2097,256"/>
+<area shape="rect" href="../../dd/d00/a00212.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="2030,304,2172,331"/>
+<area shape="poly" title=" " alt="" coords="2162,255,2125,295,2123,291,2157,258"/>
+<area shape="rect" title=" " alt="" coords="2359,379,2417,405"/>
+<area shape="poly" title=" " alt="" coords="2245,248,2308,265,2338,281,2365,302,2382,331,2389,365,2384,362,2377,333,2361,306,2335,286,2306,270,2244,253"/>
+<area shape="rect" title=" " alt="" coords="2196,304,2273,331"/>
+<area shape="poly" title=" " alt="" coords="2184,254,2216,293,2211,291,2182,259"/>
+<area shape="rect" title=" " alt="" coords="2298,304,2350,331"/>
+<area shape="poly" title=" " alt="" coords="2199,254,2286,297,2281,296,2198,259"/>
+<area shape="rect" title=" " alt="" coords="1832,304,1914,331"/>
+<area shape="poly" title=" " alt="" coords="2122,256,1930,305,1929,300,2117,257"/>
+<area shape="poly" title=" " alt="" coords="2033,329,2018,333,1554,389,1553,383,2017,328,2027,329"/>
+<area shape="poly" title=" " alt="" coords="2152,329,2347,380,2341,379,2151,334"/>
+<area shape="poly" title=" " alt="" coords="1738,180,1732,212,1719,252,1698,295,1669,333,1642,353,1612,368,1554,386,1553,381,1610,363,1639,348,1665,329,1694,292,1714,250,1727,211,1734,183"/>
+<area shape="poly" title=" " alt="" coords="1674,171,1533,180,1353,191,1178,208,1106,219,1053,232,1031,245,1009,258,920,282,843,294,774,298,708,296,571,291,492,294,399,306,398,301,491,289,571,285,708,290,773,292,842,289,919,277,1007,254,1029,240,1051,227,1105,214,1177,202,1352,185,1533,174,1679,171"/>
+<area shape="poly" title=" " alt="" coords="1674,169,1568,173,1426,181,1267,199,1188,214,1110,232,1082,245,1053,259,969,277,897,287,832,291,771,291,644,290,570,295,483,307,482,301,569,290,644,285,771,285,832,285,896,282,968,272,1051,253,1080,240,1108,227,1186,208,1267,194,1425,175,1568,167,1679,168"/>
+<area shape="poly" title=" " alt="" coords="1679,176,1573,198,1529,213,1513,222,1502,231,1496,244,1494,259,1501,291,1496,288,1489,259,1491,243,1498,228,1510,217,1527,208,1572,193,1673,177"/>
+<area shape="poly" title=" " alt="" coords="1743,180,1761,290,1757,287,1739,184"/>
+<area shape="poly" title=" " alt="" coords="1801,177,2087,227,2082,227,1801,182"/>
+<area shape="poly" title=" " alt="" coords="1801,166,1892,169,2007,178,2133,196,2196,209,2257,227,2335,250,2365,269,2392,303,2398,318,2400,334,2397,366,2393,362,2395,334,2393,319,2387,305,2361,273,2333,255,2255,232,2194,215,2132,201,2006,183,1892,174,1801,171"/>
+<area shape="poly" title=" " alt="" coords="1801,173,1911,192,1958,207,1976,217,1989,228,1995,239,1995,251,1983,271,1959,287,1930,301,1928,295,1956,283,1979,267,1990,249,1990,241,1985,231,1973,221,1956,212,1909,197,1801,178"/>
+<area shape="rect" href="../../dc/d00/a00563.html" title="Contains the definitions for the CPU tracing engine." alt="" coords="1512,229,1650,256"/>
+<area shape="poly" title=" " alt="" coords="1714,181,1623,225,1622,220,1709,183"/>
+<area shape="rect" title=" " alt="" coords="1776,229,1840,256"/>
+<area shape="poly" title=" " alt="" coords="1752,179,1788,219,1783,217,1750,184"/>
+<area shape="rect" title=" " alt="" coords="1865,229,1975,256"/>
+<area shape="poly" title=" " alt="" coords="1771,179,1877,223,1871,223,1770,185"/>
+<area shape="poly" title=" " alt="" coords="1588,254,1601,291,1597,288,1585,259"/>
 </map>
 </div>
 </div>
 <p><a href="../../d2/d00/a00593_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
-Data Structures</h2></td></tr>
-<tr class="memitem:BXKeyEntry" id="r_BXKeyEntry"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d9/d00/a02056.html">BXKeyEntry</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Structure of an element of the keymap table.  <a href="../../d9/d00/a02056.html#details">More...</a><br /></td></tr>
-<tr class="memitem:bx_5Fkeymap_5Fc" id="r_bx_5Fkeymap_5Fc"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../d5/d00/a02060.html">bx_keymap_c</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Keymap, used to map host keys to scancodes.  <a href="../../d5/d00/a02060.html#details">More...</a><br /></td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
-Macros</h2></td></tr>
-<tr class="memitem:af9df788a41e0e7b2555362f7d2c29e51" id="r_af9df788a41e0e7b2555362f7d2c29e51"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af9df788a41e0e7b2555362f7d2c29e51">BX_KEYMAP_UNKNOWN</a>&#160;&#160;&#160;0xFFFFFFFF</td></tr>
-</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
 Variables</h2></td></tr>
-<tr class="memitem:a22fa2cedc0d2a8c49e35953f581847ab" id="r_a22fa2cedc0d2a8c49e35953f581847ab"><td class="memItemLeft"><a class="el" href="../../d5/d00/a02060.html">bx_keymap_c</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a22fa2cedc0d2a8c49e35953f581847ab">bx_keymap</a></td></tr>
+<tr class="memitem:ac9242d11c548a090ca824f9c8f8c1049" id="r_ac9242d11c548a090ca824f9c8f8c1049"><td class="memItemLeft">static constexpr <a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&#160;</td><td class="memItemRight"><a class="el" href="#ac9242d11c548a090ca824f9c8f8c1049">registered_state_magic</a> = 0x31545352</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Contains the definitions for the <a class="el" href="../../d5/d00/a02060.html" title="Keymap, used to map host keys to scancodes.">bx_keymap_c</a> class used for keyboard interfacing with SDL and other device interfaces. </p>
-<p>$Id$</p>
-<p>X-1.7 Camiel Vanderhoeven 26-MAR-2008 Fix compiler warnings.</p>
-<p>X-1.6 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
-<p>X-1.4 Camiel Vanderhoeven 02-JAN-2008 Comments.</p>
-<p>X-1.3 Camiel Vanderhoeven 10-DEC-2007 Use Configurator.</p>
-<p>X-1.2 Camiel Vanderhoeven 7-DEC-2007 Code cleanup.</p>
-<p>X-1.1 Camiel Vanderhoeven 6-DEC-2007 Initial version for ES40 emulator. </p>
+<div class="textblock"><p>Contains code for the base class for devices that connect to the chipset. </p>
+<p>X-1.12 Camiel Vanderhoeven 13-MAR-2008 Create init(), start_threads() and stop_threads() functions.</p>
+<p>X-1.11 Camiel Vanderhoeven 29-DEC-2007 Fix memory-leak.</p>
+<p>X-1.10 Camiel Vanderhoeven 28-DEC-2007 Keep the compiler happy.</p>
+<p>X-1.9 Camiel Vanderhoeven 17-DEC-2007 SaveState file format 2.1</p>
+<p>X-1.8 Camiel Vanderhoeven 10-DEC-2007 Use configurator.</p>
+<p>X-1.7 Camiel Vanderhoeven 30-MAR-2007 Added old changelog comments.</p>
+<p>X-1.6 Brian Wheeler 13-FEB-2007 Formatting.</p>
+<p>X-1.5 Camiel Vanderhoeven 12-FEB-2007 Added comments.</p>
+<p>X-1.4 Camiel Vanderhoeven 9-FEB-2007 Added comments.</p>
+<p>X-1.3 Brian Wheeler 3-FEB-2007 Formatting.</p>
+<p>X-1.2 Brian Wheeler 3-FEB-2007 Includes are now case-correct (necessary on Linux)</p>
+<p>X-1.1 Camiel Vanderhoeven 19-JAN-2007 Initial version in CVS.</p>
+<dl class="section author"><dt>Author</dt><dd>Camiel Vanderhoeven </dd></dl>
 
-<p class="definition">Definition in file <a class="el" href="../../d2/d00/a00593_source.html">keymap.h</a>.</p>
-</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
-<a id="af9df788a41e0e7b2555362f7d2c29e51" name="af9df788a41e0e7b2555362f7d2c29e51"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af9df788a41e0e7b2555362f7d2c29e51">&#9670;&#160;</a></span>BX_KEYMAP_UNKNOWN</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define BX_KEYMAP_UNKNOWN&#160;&#160;&#160;0xFFFFFFFF</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d2/d00/a00593_source.html#l00060">60</a> of file <a class="el" href="../../d2/d00/a00593_source.html">keymap.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d7/d00/a00590_source.html#l00348">bx_keymap_c::convertStringToBXKey()</a>, and <a class="el" href="../../d7/d00/a00590_source.html#l00270">bx_keymap_c::loadKeymap()</a>.</p>
-
-</div>
-</div>
-<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
-<a id="a22fa2cedc0d2a8c49e35953f581847ab" name="a22fa2cedc0d2a8c49e35953f581847ab"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a22fa2cedc0d2a8c49e35953f581847ab">&#9670;&#160;</a></span>bx_keymap</h2>
+<p class="definition">Definition in file <a class="el" href="../../d2/d00/a00593_source.html">SystemComponent.cpp</a>.</p>
+</div><a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="ac9242d11c548a090ca824f9c8f8c1049" name="ac9242d11c548a090ca824f9c8f8c1049"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac9242d11c548a090ca824f9c8f8c1049">&#9670;&#160;</a></span>registered_state_magic</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -205,19 +274,19 @@ Variables</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="../../d5/d00/a02060.html">bx_keymap_c</a>* bx_keymap</td>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> registered_state_magic = 0x31545352</td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel extern">extern</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d00/a00590_source.html#l00105">105</a> of file <a class="el" href="../../d7/d00/a00590_source.html">keymap.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d00/a00593_source.html#l00122">122</a> of file <a class="el" href="../../d2/d00/a00593_source.html">SystemComponent.cpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l00603">CKeyboard::gen_scancode_locked()</a>, <a class="el" href="../../d0/d00/a00605_source.html#l01557">bx_sdl_gui_c::handle_keyboard_event_impl()</a>, <a class="el" href="../../d0/d00/a00605_source.html#l00732">sdl_application::initialize_keymap()</a>, <a class="el" href="../../d0/d00/a00605_source.html#l00769">libsdl_LTX_plugin_init()</a>, and <a class="el" href="../../d0/d00/a00605_source.html#l00655">sdl_application::~sdl_application()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d00/a00593_source.html#l00166">CSystemComponent::read_registered_state()</a>, and <a class="el" href="../../d2/d00/a00593_source.html#l00124">CSystemComponent::save_registered_state()</a>.</p>
 
 </div>
 </div>
@@ -234,7 +303,7 @@ Variables</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_11bc0974ce736ce9a6fadebbeb7a8314.html">gui</a></li><li class="navelem"><a href="../../d2/d00/a00593.html">keymap.h</a></li>
+    <li class="navelem"><a href="../../dir_450cafc1c0b54ccdbdec0997809be7cf.html">emu</a></li><li class="navelem"><a href="../../d2/d00/a00593.html">SystemComponent.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

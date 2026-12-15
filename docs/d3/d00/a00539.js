@@ -1,6 +1,5 @@
 var a00539 =
 [
-    [ "CRadeon7500", "d4/d00/a01840.html", "d4/d00/a01840" ],
-    [ "CRadeon7500::PCIConfig", "d2/d00/a01844.html", "d2/d00/a01844" ],
-    [ "CRadeon7500::OptionROM", "da/d00/a01848.html", "da/d00/a01848" ]
+    [ "Ev68Reset", "d0/d00/a02053.html", "d0/d00/a02053" ],
+    [ "kEv68ResetPolicy", "d3/d00/a00539.html#adfb5a6cc332d2304745b475f17be58aa", null ]
 ];

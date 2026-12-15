@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev4ArithmeticTrap.h Source File</title>
+<title>ES40: CPU/AlphaIdle.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,10 +109,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d8/d00/a00326_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev4ArithmeticTrap.h</div></div>
+  <div class="headertitle"><div class="title">AlphaIdle.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d8/d00/a00326.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV4 arithmetic-trap state</span></div>
+<a href="../../d8/d00/a00326.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- Alpha idle observation policy</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
 <div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
@@ -136,77 +136,76 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d8/d00/a00326_
 <div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
 <div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
 <div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_EV4ARITHMETICTRAP_H)</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_EV4ARITHMETICTRAP_H</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_ALPHAIDLE_H)</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_ALPHAIDLE_H</span></div>
 <div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="../../d3/d00/a00200.html">AlphaArithmeticTrap.h</a>&quot;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
 <div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
-<div class="foldopen" id="foldopen00030" data-start="{" data-end="};">
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno"><a class="line" href="../../da/d00/a01528.html">   30</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../da/d00/a01528.html">Ev4ArithmeticTrapState</a></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>{</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno"><a class="line" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">   32</a></span>  std::uint64_t <a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> = 0;</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">   33</a></span>  std::uint64_t <a class="code hl_variable" href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">write_mask</a> = 0;</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">   34</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">swc_blocked</a> = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>};</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="keyword">class </span><a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>;</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="foldopen" id="foldopen00032" data-start="{" data-end="};">
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html">   32</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d6/d00/a01829.html">AlphaIdleContext</a></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>{</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html#a42aefd8042fe71fb8e44103a52ad716b">   34</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="../../d6/d00/a01829.html#a42aefd8042fe71fb8e44103a52ad716b">available</a> = <span class="keyword">false</span>; <span class="comment">// Explicit opt-in to the shared idle heuristics.</span></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html#a06a0e51a8d0c0550f11d490b211f3fef">   35</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d6/d00/a01829.html#a06a0e51a8d0c0550f11d490b211f3fef">mode</a> = 3;</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html#aa55832948e5d6cc63de78c2c33d39b78">   36</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d6/d00/a01829.html#aa55832948e5d6cc63de78c2c33d39b78">ipl</a> = 0;</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html#abdb562a344d9b78b92bb46983a233599">   37</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d6/d00/a01829.html#abdb562a344d9b78b92bb46983a233599">external_enables</a> = 0;</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="../../d6/d00/a01829.html#a88d2f6eb8049794ed9084cdaca16cc88">   38</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../d6/d00/a01829.html#a88d2f6eb8049794ed9084cdaca16cc88">software_enables</a> = 0;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>};</div>
 </div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
-<div class="foldopen" id="foldopen00037" data-start="{" data-end="}">
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="../../d8/d00/a00326.html#a4e41649d628d6f2cbe900177f5617aa1">   37</a></span><span class="keyword">constexpr</span> <span class="keywordtype">void</span> <a class="code hl_function" href="../../d8/d00/a00326.html#a4e41649d628d6f2cbe900177f5617aa1">ev4_record_arithmetic_trap</a>(<a class="code hl_struct" href="../../da/d00/a01528.html">Ev4ArithmeticTrapState</a>&amp; state,</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>    std::uint64_t flags, std::uint32_t destination, <a class="code hl_enumeration" href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1">AlphaArithmeticTrapKind</a> kind)</div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>{</div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  <span class="keyword">const</span> <span class="keywordtype">bool</span> floating = kind == <a class="code hl_enumvalue" href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1a072f02cab92dcb89792657037629ac66">AlphaArithmeticTrapKind::FloatingPoint</a>;</div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  state.<a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> |= (flags &amp; 0x7e) &lt;&lt; 2;</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  state.<a class="code hl_variable" href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">write_mask</a> |= std::uint64_t(1) &lt;&lt; ((destination &amp; 31) + (floating ? 32 : 0));</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  <span class="keywordflow">if</span> (floating)</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  {</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <span class="comment">// A non-/S floating trap blocks SWC until EXC_SUM is written.</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>    state.<a class="code hl_variable" href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">swc_blocked</a> |= (flags &amp; 1) == 0;</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    <span class="keywordflow">if</span> (state.<a class="code hl_variable" href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">swc_blocked</a>)</div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>      state.<a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> &amp;= ~std<a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">::uint64_t</a>(4);</div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>    <span class="keywordflow">else</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>      state.<a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> |= 4;</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  }</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>}</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="comment">// Read-only PAL calls with no GPR inputs and at most one GPR output.</span></div>
+<div class="foldopen" id="foldopen00042" data-start="{" data-end="};">
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno"><a class="line" href="../../db/d00/a01833.html">   42</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../db/d00/a01833.html">AlphaIdlePALCall</a></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>{</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno"><a class="line" href="../../db/d00/a01833.html#a5fc9cfa6806f7a9f801995ac7dc44e40">   44</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="../../db/d00/a01833.html#a5fc9cfa6806f7a9f801995ac7dc44e40">allowed</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno"><a class="line" href="../../db/d00/a01833.html#a97fa1f4ed1fc73c2142f0974aadd5490">   45</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="../../db/d00/a01833.html#a97fa1f4ed1fc73c2142f0974aadd5490">destination</a> = -1; <span class="comment">// -1 means no GPR output.</span></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>};</div>
 </div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span> </div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment">// EXC_SUM.MSK shifts out F31-F0, then I31-I0 (HRM 5.2.12).</span></div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
+<div class="foldopen" id="foldopen00048" data-start="{" data-end="};">
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno"><a class="line" href="../../d7/d00/a01837.html">   48</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d7/d00/a01837.html">AlphaIdlePolicy</a></div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>{</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno"><a class="line" href="../../d7/d00/a01837.html#aeee096ec931afb42975199b6aed2fa5c">   50</a></span>  <a class="code hl_struct" href="../../d6/d00/a01829.html">AlphaIdleContext</a> (*<a class="code hl_variable" href="../../d7/d00/a01837.html#aeee096ec931afb42975199b6aed2fa5c">observe</a>)(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>) = <span class="keyword">nullptr</span>; <span class="comment">// Null disables detection.</span></div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  <span class="comment">// Pure, stable classification; null rejects PAL-containing loops.</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno"><a class="line" href="../../d7/d00/a01837.html#a6ff368ab833b4ddada6f55cb825f6582">   52</a></span>  <a class="code hl_struct" href="../../db/d00/a01833.html">AlphaIdlePALCall</a> (*<a class="code hl_variable" href="../../d7/d00/a01837.html#a6ff368ab833b4ddada6f55cb825f6582">describe_pal_call</a>)(std::uint32_t function) = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>};</div>
+</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span> </div>
 <div class="foldopen" id="foldopen00055" data-start="{" data-end="}">
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno"><a class="line" href="../../d8/d00/a00326.html#a3c00c0a3af7fa219cf226e0877b5b434">   55</a></span><span class="keyword">constexpr</span> std::uint64_t <a class="code hl_function" href="../../d8/d00/a00326.html#a3c00c0a3af7fa219cf226e0877b5b434">ev4_read_exception_summary</a>(<a class="code hl_struct" href="../../da/d00/a01528.html">Ev4ArithmeticTrapState</a>&amp; state)</div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>{</div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>  <span class="keyword">const</span> <span class="keyword">auto</span> value = (state.<a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> &amp; 0x1fc) | ((state.<a class="code hl_variable" href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">write_mask</a> &gt;&gt; 63) &lt;&lt; 33);</div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>  state.<a class="code hl_variable" href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">write_mask</a> &lt;&lt;= 1;</div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  <span class="keywordflow">return</span> value;</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>}</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno"><a class="line" href="../../d8/d00/a00326.html#ab0e269049dc1d7eaebcd801ec7d3c608">   55</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../db/d00/a01833.html">AlphaIdlePALCall</a> <a class="code hl_function" href="../../d8/d00/a00326.html#ab0e269049dc1d7eaebcd801ec7d3c608">alpha_idle_pal_call</a>(<span class="keyword">const</span> <a class="code hl_struct" href="../../d7/d00/a01837.html">AlphaIdlePolicy</a>&amp; policy,</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>                                              std::uint32_t function)</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>{</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>  <span class="keyword">const</span> <span class="keyword">auto</span> call = policy.<a class="code hl_variable" href="../../d7/d00/a01837.html#a6ff368ab833b4ddada6f55cb825f6582">describe_pal_call</a></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    ? policy.<a class="code hl_variable" href="../../d7/d00/a01837.html#a6ff368ab833b4ddada6f55cb825f6582">describe_pal_call</a>(function) : <a class="code hl_struct" href="../../db/d00/a01833.html">AlphaIdlePALCall</a>{};</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  <span class="keywordflow">return</span> call.<a class="code hl_variable" href="../../db/d00/a01833.html#a5fc9cfa6806f7a9f801995ac7dc44e40">allowed</a> &amp;&amp; call.destination &gt;= -1 &amp;&amp; call.destination &lt; 32</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>    ? call : <a class="code hl_struct" href="../../db/d00/a01833.html">AlphaIdlePALCall</a>{};</div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>}</div>
 </div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span> </div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment">// Writes leave the serial register mask intact.</span></div>
-<div class="foldopen" id="foldopen00063" data-start="{" data-end="}">
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno"><a class="line" href="../../d8/d00/a00326.html#a711cb552b9871547c34ecd8dea497e40">   63</a></span><span class="keyword">constexpr</span> <span class="keywordtype">void</span> <a class="code hl_function" href="../../d8/d00/a00326.html#a711cb552b9871547c34ecd8dea497e40">ev4_write_exception_summary</a>(<a class="code hl_struct" href="../../da/d00/a01528.html">Ev4ArithmeticTrapState</a>&amp; state, std::uint64_t)</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>{</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>  state.<a class="code hl_variable" href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">summary</a> = 0;</div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>  state.<a class="code hl_variable" href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">swc_blocked</a> = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>}</div>
-</div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span> </div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00194_html_aec6fcb673ff035718c238c8c9d544c47"><div class="ttname"><a href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></div><div class="ttdeci">unsigned __int64 uint64_t</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00194_source.html#l00337">config_vms.h:337</a></div></div>
-<div class="ttc" id="aa00200_html"><div class="ttname"><a href="../../d3/d00/a00200.html">AlphaArithmeticTrap.h</a></div></div>
-<div class="ttc" id="aa00200_html_a42244c9e2f6e3715c7035f41275fc7e1"><div class="ttname"><a href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1">AlphaArithmeticTrapKind</a></div><div class="ttdeci">AlphaArithmeticTrapKind</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00200_source.html#l00032">AlphaArithmeticTrap.h:33</a></div></div>
-<div class="ttc" id="aa00200_html_a42244c9e2f6e3715c7035f41275fc7e1a072f02cab92dcb89792657037629ac66"><div class="ttname"><a href="../../d3/d00/a00200.html#a42244c9e2f6e3715c7035f41275fc7e1a072f02cab92dcb89792657037629ac66">AlphaArithmeticTrapKind::FloatingPoint</a></div><div class="ttdeci">@ FloatingPoint</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00200_source.html#l00034">AlphaArithmeticTrap.h:34</a></div></div>
-<div class="ttc" id="aa00326_html_a3c00c0a3af7fa219cf226e0877b5b434"><div class="ttname"><a href="../../d8/d00/a00326.html#a3c00c0a3af7fa219cf226e0877b5b434">ev4_read_exception_summary</a></div><div class="ttdeci">constexpr std::uint64_t ev4_read_exception_summary(Ev4ArithmeticTrapState &amp;state)</div><div class="ttdef"><b>Definition</b> <a href="#l00055">Ev4ArithmeticTrap.h:55</a></div></div>
-<div class="ttc" id="aa00326_html_a4e41649d628d6f2cbe900177f5617aa1"><div class="ttname"><a href="../../d8/d00/a00326.html#a4e41649d628d6f2cbe900177f5617aa1">ev4_record_arithmetic_trap</a></div><div class="ttdeci">constexpr void ev4_record_arithmetic_trap(Ev4ArithmeticTrapState &amp;state, std::uint64_t flags, std::uint32_t destination, AlphaArithmeticTrapKind kind)</div><div class="ttdef"><b>Definition</b> <a href="#l00037">Ev4ArithmeticTrap.h:37</a></div></div>
-<div class="ttc" id="aa00326_html_a711cb552b9871547c34ecd8dea497e40"><div class="ttname"><a href="../../d8/d00/a00326.html#a711cb552b9871547c34ecd8dea497e40">ev4_write_exception_summary</a></div><div class="ttdeci">constexpr void ev4_write_exception_summary(Ev4ArithmeticTrapState &amp;state, std::uint64_t)</div><div class="ttdef"><b>Definition</b> <a href="#l00063">Ev4ArithmeticTrap.h:63</a></div></div>
-<div class="ttc" id="aa01528_html"><div class="ttname"><a href="../../da/d00/a01528.html">Ev4ArithmeticTrapState</a></div><div class="ttdef"><b>Definition</b> <a href="#l00030">Ev4ArithmeticTrap.h:31</a></div></div>
-<div class="ttc" id="aa01528_html_a592ba7877b8d65fc135e041276a8bb5f"><div class="ttname"><a href="../../da/d00/a01528.html#a592ba7877b8d65fc135e041276a8bb5f">Ev4ArithmeticTrapState::swc_blocked</a></div><div class="ttdeci">bool swc_blocked</div><div class="ttdef"><b>Definition</b> <a href="#l00034">Ev4ArithmeticTrap.h:34</a></div></div>
-<div class="ttc" id="aa01528_html_ab73243a6083a0ab796d5c14f40e784b8"><div class="ttname"><a href="../../da/d00/a01528.html#ab73243a6083a0ab796d5c14f40e784b8">Ev4ArithmeticTrapState::write_mask</a></div><div class="ttdeci">std::uint64_t write_mask</div><div class="ttdef"><b>Definition</b> <a href="#l00033">Ev4ArithmeticTrap.h:33</a></div></div>
-<div class="ttc" id="aa01528_html_adf415de77ac8b047c8344849c43c6d3f"><div class="ttname"><a href="../../da/d00/a01528.html#adf415de77ac8b047c8344849c43c6d3f">Ev4ArithmeticTrapState::summary</a></div><div class="ttdeci">std::uint64_t summary</div><div class="ttdef"><b>Definition</b> <a href="#l00032">Ev4ArithmeticTrap.h:32</a></div></div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span> </div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa00326_html_ab0e269049dc1d7eaebcd801ec7d3c608"><div class="ttname"><a href="../../d8/d00/a00326.html#ab0e269049dc1d7eaebcd801ec7d3c608">alpha_idle_pal_call</a></div><div class="ttdeci">constexpr AlphaIdlePALCall alpha_idle_pal_call(const AlphaIdlePolicy &amp;policy, std::uint32_t function)</div><div class="ttdef"><b>Definition</b> <a href="#l00055">AlphaIdle.h:55</a></div></div>
+<div class="ttc" id="aa01070_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
+<div class="ttc" id="aa01745_html"><div class="ttname"><a href="../../d0/d00/a01745.html">CAlphaCPU</a></div><div class="ttdoc">Emulated CPU.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00263">AlphaCPU.h:264</a></div></div>
+<div class="ttc" id="aa01829_html"><div class="ttname"><a href="../../d6/d00/a01829.html">AlphaIdleContext</a></div><div class="ttdef"><b>Definition</b> <a href="#l00032">AlphaIdle.h:33</a></div></div>
+<div class="ttc" id="aa01829_html_a06a0e51a8d0c0550f11d490b211f3fef"><div class="ttname"><a href="../../d6/d00/a01829.html#a06a0e51a8d0c0550f11d490b211f3fef">AlphaIdleContext::mode</a></div><div class="ttdeci">int mode</div><div class="ttdef"><b>Definition</b> <a href="#l00035">AlphaIdle.h:35</a></div></div>
+<div class="ttc" id="aa01829_html_a42aefd8042fe71fb8e44103a52ad716b"><div class="ttname"><a href="../../d6/d00/a01829.html#a42aefd8042fe71fb8e44103a52ad716b">AlphaIdleContext::available</a></div><div class="ttdeci">bool available</div><div class="ttdef"><b>Definition</b> <a href="#l00034">AlphaIdle.h:34</a></div></div>
+<div class="ttc" id="aa01829_html_a88d2f6eb8049794ed9084cdaca16cc88"><div class="ttname"><a href="../../d6/d00/a01829.html#a88d2f6eb8049794ed9084cdaca16cc88">AlphaIdleContext::software_enables</a></div><div class="ttdeci">int software_enables</div><div class="ttdef"><b>Definition</b> <a href="#l00038">AlphaIdle.h:38</a></div></div>
+<div class="ttc" id="aa01829_html_aa55832948e5d6cc63de78c2c33d39b78"><div class="ttname"><a href="../../d6/d00/a01829.html#aa55832948e5d6cc63de78c2c33d39b78">AlphaIdleContext::ipl</a></div><div class="ttdeci">int ipl</div><div class="ttdef"><b>Definition</b> <a href="#l00036">AlphaIdle.h:36</a></div></div>
+<div class="ttc" id="aa01829_html_abdb562a344d9b78b92bb46983a233599"><div class="ttname"><a href="../../d6/d00/a01829.html#abdb562a344d9b78b92bb46983a233599">AlphaIdleContext::external_enables</a></div><div class="ttdeci">int external_enables</div><div class="ttdef"><b>Definition</b> <a href="#l00037">AlphaIdle.h:37</a></div></div>
+<div class="ttc" id="aa01833_html"><div class="ttname"><a href="../../db/d00/a01833.html">AlphaIdlePALCall</a></div><div class="ttdef"><b>Definition</b> <a href="#l00042">AlphaIdle.h:43</a></div></div>
+<div class="ttc" id="aa01833_html_a5fc9cfa6806f7a9f801995ac7dc44e40"><div class="ttname"><a href="../../db/d00/a01833.html#a5fc9cfa6806f7a9f801995ac7dc44e40">AlphaIdlePALCall::allowed</a></div><div class="ttdeci">bool allowed</div><div class="ttdef"><b>Definition</b> <a href="#l00044">AlphaIdle.h:44</a></div></div>
+<div class="ttc" id="aa01833_html_a97fa1f4ed1fc73c2142f0974aadd5490"><div class="ttname"><a href="../../db/d00/a01833.html#a97fa1f4ed1fc73c2142f0974aadd5490">AlphaIdlePALCall::destination</a></div><div class="ttdeci">int destination</div><div class="ttdef"><b>Definition</b> <a href="#l00045">AlphaIdle.h:45</a></div></div>
+<div class="ttc" id="aa01837_html"><div class="ttname"><a href="../../d7/d00/a01837.html">AlphaIdlePolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00048">AlphaIdle.h:49</a></div></div>
+<div class="ttc" id="aa01837_html_a6ff368ab833b4ddada6f55cb825f6582"><div class="ttname"><a href="../../d7/d00/a01837.html#a6ff368ab833b4ddada6f55cb825f6582">AlphaIdlePolicy::describe_pal_call</a></div><div class="ttdeci">AlphaIdlePALCall(*) describe_pal_call(std::uint32_t function)</div><div class="ttdef"><b>Definition</b> <a href="#l00052">AlphaIdle.h:52</a></div></div>
+<div class="ttc" id="aa01837_html_aeee096ec931afb42975199b6aed2fa5c"><div class="ttname"><a href="../../d7/d00/a01837.html#aeee096ec931afb42975199b6aed2fa5c">AlphaIdlePolicy::observe</a></div><div class="ttdeci">AlphaIdleContext(*) observe(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="#l00050">AlphaIdle.h:50</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d8/d00/a00326.html">Ev4ArithmeticTrap.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d8/d00/a00326.html">AlphaIdle.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

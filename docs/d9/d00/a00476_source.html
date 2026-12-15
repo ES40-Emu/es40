@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: emu/emu.h Source File</title>
+<title>ES40: CPU/EV68/Ev68FPStart.cpp Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,32 +109,58 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d9/d00/a00476_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">emu.h</div></div>
+  <div class="headertitle"><div class="title">Ev68FPStart.cpp</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d9/d00/a00476.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">// emu.h — ES40 shim for MAME&#39;s header</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment">// Copyright (C) 2026 by gdwnldsKSC</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span> </div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="preprocessor">#ifndef __EMU_H__</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="preprocessor">#define __EMU_H__</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span> </div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="preprocessor">#include &quot;<a class="code" href="../../d3/d00/a00779.html">StdAfx.h</a>&quot;</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="preprocessor">#include &quot;<a class="code" href="../../d9/d00/a00479.html">mame_shims.h</a>&quot;</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="preprocessor">#include &quot;<a class="code" href="../../d7/d00/a00467.html">address_map.h</a>&quot;</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &quot;<a class="code" href="../../d5/d00/a00494.html">xtal.h</a>&quot;</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span> </div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="preprocessor">#endif </span><span class="comment">// __EMU_H__</span></div>
-<div class="ttc" id="aa00467_html"><div class="ttname"><a href="../../d7/d00/a00467.html">address_map.h</a></div></div>
-<div class="ttc" id="aa00479_html"><div class="ttname"><a href="../../d9/d00/a00479.html">mame_shims.h</a></div></div>
-<div class="ttc" id="aa00494_html"><div class="ttname"><a href="../../d5/d00/a00494.html">xtal.h</a></div></div>
-<div class="ttc" id="aa00779_html"><div class="ttname"><a href="../../d3/d00/a00779.html">StdAfx.h</a></div><div class="ttdoc">Standard includes.</div></div>
+<a href="../../d9/d00/a00476.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV68 floating-point startup</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#include &quot;<a class="code" href="../../df/d00/a00962.html">StdAfx.h</a>&quot;</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#include &quot;<a class="code" href="../../d6/d00/a00287.html">../AlphaCPU.h</a>&quot;</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &quot;<a class="code" href="../../d9/d00/a00479.html">Ev68FPStart.h</a>&quot;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span> </div>
+<div class="foldopen" id="foldopen00029" data-start="{" data-end="}">
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno"><a class="line" href="../../d1/d00/a02013.html#ab3a176879d72a9260c6fedf20e1e8375">   29</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="../../d1/d00/a02013.html#ab3a176879d72a9260c6fedf20e1e8375">Ev68FPStart::enabled</a>(<span class="keyword">const</span> <a class="code hl_class" href="../../d0/d00/a01745.html">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>)</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>{</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>  <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.<a class="code hl_variable" href="../../db/d00/a01757.html#ad143758d371276b53c4c3940f10de1a8">fpen</a>;</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>}</div>
+</div>
+<div class="ttc" id="aa00287_html"><div class="ttname"><a href="../../d6/d00/a00287.html">AlphaCPU.h</a></div><div class="ttdoc">Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.</div></div>
+<div class="ttc" id="aa00479_html"><div class="ttname"><a href="../../d9/d00/a00479.html">Ev68FPStart.h</a></div></div>
+<div class="ttc" id="aa00962_html"><div class="ttname"><a href="../../df/d00/a00962.html">StdAfx.h</a></div><div class="ttdoc">Standard includes.</div></div>
+<div class="ttc" id="aa01070_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
+<div class="ttc" id="aa01745_html"><div class="ttname"><a href="../../d0/d00/a01745.html">CAlphaCPU</a></div><div class="ttdoc">Emulated CPU.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00263">AlphaCPU.h:264</a></div></div>
+<div class="ttc" id="aa01745_html_a307b49a1344c4073d6cf2600aa96be41"><div class="ttname"><a href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">CAlphaCPU::state</a></div><div class="ttdeci">struct CAlphaCPU::SCPU_state state</div><div class="ttdoc">Determines CPU state that needs to be saved to the state file.</div></div>
+<div class="ttc" id="aa01757_html_ad143758d371276b53c4c3940f10de1a8"><div class="ttname"><a href="../../db/d00/a01757.html#ad143758d371276b53c4c3940f10de1a8">CAlphaCPU::SCPU_state::fpen</a></div><div class="ttdeci">bool fpen</div><div class="ttdoc">IPR PCTX: fpe (floating point enable) [HRM p 5-21..23].</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00914">AlphaCPU.h:914</a></div></div>
+<div class="ttc" id="aa02013_html_ab3a176879d72a9260c6fedf20e1e8375"><div class="ttname"><a href="../../d1/d00/a02013.html#ab3a176879d72a9260c6fedf20e1e8375">Ev68FPStart::enabled</a></div><div class="ttdeci">static bool enabled(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="#l00029">Ev68FPStart.cpp:29</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_450cafc1c0b54ccdbdec0997809be7cf.html">emu</a></li><li class="navelem"><a href="../../d9/d00/a00476.html">emu.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dir_436397123279e91b29c2d3e16d02f8b5.html">EV68</a></li><li class="navelem"><a href="../../d9/d00/a00476.html">Ev68FPStart.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

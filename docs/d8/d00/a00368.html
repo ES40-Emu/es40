@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68FPCR.h File Reference</title>
+<title>ES40: CPU/cpu_control.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,74 +109,258 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d8/d00/a00368.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68FPCR.h File Reference</div></div>
+  <div class="headertitle"><div class="title">cpu_control.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &quot;<a class="el" href="../../d6/d00/a00233_source.html">AlphaFPCR.h</a>&quot;</code><br />
-</div><div class="textblock"><div class="dynheader">
-Include dependency graph for Ev68FPCR.h:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../df/d00/a00369.png" border="0" usemap="#a_c_p_u_2_ev68_f_p_c_r_8h" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_ev68_f_p_c_r_8h" id="a_c_p_u_2_ev68_f_p_c_r_8h">
-<area shape="rect" title=" " alt="" coords="5,5,138,32"/>
-<area shape="rect" href="../../d6/d00/a00233.html" title=" " alt="" coords="20,80,123,107"/>
-<area shape="poly" title=" " alt="" coords="72,30,74,65,69,64,71,35"/>
-<area shape="rect" title=" " alt="" coords="41,155,102,181"/>
-<area shape="poly" title=" " alt="" coords="73,105,74,140,69,138,70,109"/>
-</map>
-</div>
-</div><div class="textblock"><div class="dynheader">
+
+<p>Contains code macros for the processor control instructions.  
+<a href="#details">More...</a></p>
+<div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a00370.png" border="0" usemap="#a_c_p_u_2_ev68_f_p_c_r_8hdep" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_ev68_f_p_c_r_8hdep" id="a_c_p_u_2_ev68_f_p_c_r_8hdep">
-<area shape="rect" title=" " alt="" coords="108,5,240,32"/>
-<area shape="rect" href="../../d6/d00/a00356.html" title=" " alt="" coords="5,80,167,107"/>
-<area shape="poly" title=" " alt="" coords="145,44,103,82,99,78,149,40"/>
-<area shape="rect" href="../../dd/d00/a00365.html" title=" " alt="" coords="190,80,336,107"/>
-<area shape="poly" title=" " alt="" coords="202,40,251,79,245,80,201,45"/>
-<area shape="rect" href="../../d1/d00/a00128.html" title="Contains the code for the configuration file interpreter." alt="" coords="8,155,164,181"/>
-<area shape="poly" title=" " alt="" coords="88,121,88,155,84,153,84,124"/>
+<div class="center"><img src="../../d3/d00/a00370.png" border="0" usemap="#a_c_p_u_2cpu__control_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2cpu__control_8hdep" id="a_c_p_u_2cpu__control_8hdep">
+<area shape="rect" title="Contains code macros for the processor control instructions." alt="" coords="10,5,142,32"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="5,80,147,107"/>
+<area shape="poly" title=" " alt="" coords="78,46,79,80,73,79,74,50"/>
 </map>
 </div>
 </div>
 <p><a href="../../d8/d00/a00368_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
-Data Structures</h2></td></tr>
-<tr class="memitem:Ev68FPCR" id="r_Ev68FPCR"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../de/d00/a01560.html">Ev68FPCR</a></td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
-Variables</h2></td></tr>
-<tr class="memitem:adb8a34fd4393af309b660bf13306d9de" id="r_adb8a34fd4393af309b660bf13306d9de"><td class="memItemLeft">constexpr <a class="el" href="../../dd/d00/a01380.html">AlphaFPCRPolicy</a>&#160;</td><td class="memItemRight"><a class="el" href="#adb8a34fd4393af309b660bf13306d9de">kEv68FPCRPolicy</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:aab22bce800b0f647a3a37943a0e837d2" id="r_aab22bce800b0f647a3a37943a0e837d2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aab22bce800b0f647a3a37943a0e837d2">DO_BEQ</a></td></tr>
+<tr class="memitem:a96fa0428c278b3085cda5c7c897466f7" id="r_a96fa0428c278b3085cda5c7c897466f7"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a96fa0428c278b3085cda5c7c897466f7">DO_BGE</a></td></tr>
+<tr class="memitem:a4915e6e99b4c557025935f7fffbe7046" id="r_a4915e6e99b4c557025935f7fffbe7046"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a4915e6e99b4c557025935f7fffbe7046">DO_BGT</a></td></tr>
+<tr class="memitem:a1143cd014febfcad32b82fad501d7450" id="r_a1143cd014febfcad32b82fad501d7450"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1143cd014febfcad32b82fad501d7450">DO_BLBC</a></td></tr>
+<tr class="memitem:a848fb2a82c3b6140ae19b1fe7900f8c5" id="r_a848fb2a82c3b6140ae19b1fe7900f8c5"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a848fb2a82c3b6140ae19b1fe7900f8c5">DO_BLBS</a></td></tr>
+<tr class="memitem:ad13d17a0008b25bc386b66a11d3886f1" id="r_ad13d17a0008b25bc386b66a11d3886f1"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad13d17a0008b25bc386b66a11d3886f1">DO_BLE</a></td></tr>
+<tr class="memitem:a6606df0fff58285fd5749047c3b3c231" id="r_a6606df0fff58285fd5749047c3b3c231"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6606df0fff58285fd5749047c3b3c231">DO_BLT</a></td></tr>
+<tr class="memitem:a371c6b45d7edeb133404b4234b6761df" id="r_a371c6b45d7edeb133404b4234b6761df"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a371c6b45d7edeb133404b4234b6761df">DO_BNE</a></td></tr>
+<tr class="memitem:acb73ad6daba9e9a16e40dd48fd38d682" id="r_acb73ad6daba9e9a16e40dd48fd38d682"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#acb73ad6daba9e9a16e40dd48fd38d682">DO_BR</a></td></tr>
+<tr class="memitem:a225a265a371ea948e278d1e30dc204c1" id="r_a225a265a371ea948e278d1e30dc204c1"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a225a265a371ea948e278d1e30dc204c1">DO_BSR</a>&#160;&#160;&#160;<a class="el" href="#acb73ad6daba9e9a16e40dd48fd38d682">DO_BR</a></td></tr>
+<tr class="memitem:a215411483fa75bd2f0126250e5488dcc" id="r_a215411483fa75bd2f0126250e5488dcc"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a215411483fa75bd2f0126250e5488dcc">DO_JMP</a></td></tr>
 </table>
-<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
-<a id="adb8a34fd4393af309b660bf13306d9de" name="adb8a34fd4393af309b660bf13306d9de"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adb8a34fd4393af309b660bf13306d9de">&#9670;&#160;</a></span>kEv68FPCRPolicy</h2>
+<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
+<div class="textblock"><p>Contains code macros for the processor control instructions. </p>
+<p>Based on ARM chapter 4.3</p>
+<p>$Id$</p>
+<p>X-1.6 Camiel Vanderhoeven 14-MAR-2008</p><ol type="1">
+<li>More meaningful exceptions replace throwing (int) 1.</li>
+<li>U64 macro replaces X64 macro.</li>
+</ol>
+<p>X-1.5 Camiel Vanderhoeven 30-JAN-2008 Always use set_pc or add_pc to change the program counter.</p>
+<p>X-1.4 Camiel Vanderhoeven 30-JAN-2008 Remember number of instructions left in current memory page, so that the translation-buffer doens't need to be consulted on every instruction fetch when the Icache is disabled.</p>
+<p>X-1.3 Camiel Vanderhoeven 11-APR-2007 Moved all data that should be saved to a state file to a structure "state".</p>
+<p>X-1.2 Camiel Vanderhoeven 30-MAR-2007 Added old changelog comments.</p>
+<p>X-1.1 Camiel Vanderhoeven 18-FEB-2007 File created. Contains code previously found in <a class="el" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.">AlphaCPU.h</a> </p>
+
+<p class="definition">Definition in file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="aab22bce800b0f647a3a37943a0e837d2" name="aab22bce800b0f647a3a37943a0e837d2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aab22bce800b0f647a3a37943a0e837d2">&#9670;&#160;</a></span>DO_BEQ</h2>
 
 <div class="memitem">
 <div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="../../dd/d00/a01380.html">AlphaFPCRPolicy</a> kEv68FPCRPolicy</td>
+          <td class="memname">#define DO_BEQ</td>
         </tr>
       </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
 </div><div class="memdoc">
-<b>Initial value:</b><div class="fragment"><div class="line">{</div>
-<div class="line">  &amp;<a class="code hl_function" href="../../de/d00/a01560.html#ac815601fb57559d2c59bacf2e0c3c088">Ev68FPCR::normalize</a>, &amp;<a class="code hl_function" href="../../de/d00/a01560.html#ac815601fb57559d2c59bacf2e0c3c088">Ev68FPCR::normalize</a>, &amp;<a class="code hl_function" href="../../de/d00/a01560.html#a3ad2e2916e75c78e75786d6bffd18a13">Ev68FPCR::cvtql_overflow</a></div>
-<div class="line">}</div>
-<div class="ttc" id="aa01560_html_a3ad2e2916e75c78e75786d6bffd18a13"><div class="ttname"><a href="../../de/d00/a01560.html#a3ad2e2916e75c78e75786d6bffd18a13">Ev68FPCR::cvtql_overflow</a></div><div class="ttdeci">static std::uint64_t cvtql_overflow(std::uint64_t stored)</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00365_source.html#l00075">Ev68FPCR.cpp:75</a></div></div>
-<div class="ttc" id="aa01560_html_ac815601fb57559d2c59bacf2e0c3c088"><div class="ttname"><a href="../../de/d00/a01560.html#ac815601fb57559d2c59bacf2e0c3c088">Ev68FPCR::normalize</a></div><div class="ttdeci">static std::uint64_t normalize(std::uint64_t value)</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00365_source.html#l00063">Ev68FPCR.cpp:63</a></div></div>
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>(!state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+<div class="ttc" id="aa00374_html_a3cc7326bd3140cc269e686fc46179a21"><div class="ttname"><a href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a></div><div class="ttdeci">#define REG_1</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00774">cpu_defs.h:774</a></div></div>
+<div class="ttc" id="aa00374_html_a7d990f4991dae437ae9b885db118eebd"><div class="ttname"><a href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a></div><div class="ttdeci">#define DISP_21</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00583">cpu_defs.h:583</a></div></div>
 </div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00037">37</a> of file <a class="el" href="../../d8/d00/a00368_source.html">Ev68FPCR.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00056">56</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a96fa0428c278b3085cda5c7c897466f7" name="a96fa0428c278b3085cda5c7c897466f7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a96fa0428c278b3085cda5c7c897466f7">&#9670;&#160;</a></span>DO_BGE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BGE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>((<a class="code hl_typedef" href="../../d0/d00/a00566.html#aaab2ef2ca1576408739fdb8e9f52ae0f">s64</a>) state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &gt;= 0) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+<div class="ttc" id="aa00566_html_aaab2ef2ca1576408739fdb8e9f52ae0f"><div class="ttname"><a href="../../d0/d00/a00566.html#aaab2ef2ca1576408739fdb8e9f52ae0f">s64</a></div><div class="ttdeci">int64_t s64</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00131">datatypes.h:131</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00059">59</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a4915e6e99b4c557025935f7fffbe7046" name="a4915e6e99b4c557025935f7fffbe7046"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4915e6e99b4c557025935f7fffbe7046">&#9670;&#160;</a></span>DO_BGT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BGT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>((<a class="code hl_typedef" href="../../d0/d00/a00566.html#aaab2ef2ca1576408739fdb8e9f52ae0f">s64</a>) state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &gt; 0) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00062">62</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a1143cd014febfcad32b82fad501d7450" name="a1143cd014febfcad32b82fad501d7450"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1143cd014febfcad32b82fad501d7450">&#9670;&#160;</a></span>DO_BLBC</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BLBC</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>(!(state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &amp; 1)) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00065">65</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a848fb2a82c3b6140ae19b1fe7900f8c5" name="a848fb2a82c3b6140ae19b1fe7900f8c5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a848fb2a82c3b6140ae19b1fe7900f8c5">&#9670;&#160;</a></span>DO_BLBS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BLBS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>(state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &amp; 1) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00068">68</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="ad13d17a0008b25bc386b66a11d3886f1" name="ad13d17a0008b25bc386b66a11d3886f1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad13d17a0008b25bc386b66a11d3886f1">&#9670;&#160;</a></span>DO_BLE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BLE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>((<a class="code hl_typedef" href="../../d0/d00/a00566.html#aaab2ef2ca1576408739fdb8e9f52ae0f">s64</a>) state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &lt;= 0) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00071">71</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a6606df0fff58285fd5749047c3b3c231" name="a6606df0fff58285fd5749047c3b3c231"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6606df0fff58285fd5749047c3b3c231">&#9670;&#160;</a></span>DO_BLT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BLT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>((<a class="code hl_typedef" href="../../d0/d00/a00566.html#aaab2ef2ca1576408739fdb8e9f52ae0f">s64</a>) state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] &lt; 0) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00074">74</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a371c6b45d7edeb133404b4234b6761df" name="a371c6b45d7edeb133404b4234b6761df"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a371c6b45d7edeb133404b4234b6761df">&#9670;&#160;</a></span>DO_BNE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BNE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">if</span>(state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]) \</div>
+<div class="line">add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00077">77</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="acb73ad6daba9e9a16e40dd48fd38d682" name="acb73ad6daba9e9a16e40dd48fd38d682"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acb73ad6daba9e9a16e40dd48fd38d682">&#9670;&#160;</a></span>DO_BR</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BR</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line">{                                       \</div>
+<div class="line">  state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.pc &amp;<a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">~U64</a>(0x3); \</div>
+<div class="line">  add_pc(<a class="code hl_define" href="../../d5/d00/a00374.html#a7d990f4991dae437ae9b885db118eebd">DISP_21</a> * 4);                  \</div>
+<div class="line">}</div>
+<div class="ttc" id="aa00566_html_a87a27db8f6877dc5bbc36ec833e88c58"><div class="ttname"><a href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a></div><div class="ttdeci">#define U64(a)</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00119">datatypes.h:119</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00086">86</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a225a265a371ea948e278d1e30dc204c1" name="a225a265a371ea948e278d1e30dc204c1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a225a265a371ea948e278d1e30dc204c1">&#9670;&#160;</a></span>DO_BSR</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_BSR&#160;&#160;&#160;<a class="el" href="#acb73ad6daba9e9a16e40dd48fd38d682">DO_BR</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00092">92</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
+
+</div>
+</div>
+<a id="a215411483fa75bd2f0126250e5488dcc" name="a215411483fa75bd2f0126250e5488dcc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a215411483fa75bd2f0126250e5488dcc">&#9670;&#160;</a></span>DO_JMP</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_JMP</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line">{                                       \</div>
+<div class="line">  temp_64 = state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] &amp;<a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">~U64</a>(0x3);  \</div>
+<div class="line">  state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.pc &amp;<a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">~U64</a>(0x3); \</div>
+<div class="line">  set_pc(temp_64 | (state.pc &amp; 3));     \</div>
+<div class="line">}</div>
+<div class="ttc" id="aa00374_html_afc0e94c6f29d79352470dfd56076e09f"><div class="ttname"><a href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a></div><div class="ttdeci">#define REG_2</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00775">cpu_defs.h:775</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d8/d00/a00368_source.html#l00094">94</a> of file <a class="el" href="../../d8/d00/a00368_source.html">cpu_control.h</a>.</p>
 
 </div>
 </div>
@@ -193,7 +377,7 @@ Variables</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d8/d00/a00368.html">Ev68FPCR.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d8/d00/a00368.html">cpu_control.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

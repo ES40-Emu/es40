@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/cpu_memory.h File Reference</title>
+<title>ES40: CPU/AlphaCycleCounter.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,318 +109,250 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d5/d00/a00308.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">cpu_memory.h File Reference</div></div>
+  <div class="headertitle"><div class="title">AlphaCycleCounter.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p>Contains code macros for the processor memory load/store instructions.  
-<a href="#details">More...</a></p>
-<div class="textblock"><div class="dynheader">
+<div class="textblock"><code>#include &lt;cstdint&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for AlphaCycleCounter.h:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d2/d00/a00309.png" border="0" usemap="#a_c_p_u_2_alpha_cycle_counter_8h" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_cycle_counter_8h" id="a_c_p_u_2_alpha_cycle_counter_8h">
+<area shape="rect" title=" " alt="" coords="5,5,184,32"/>
+<area shape="rect" title=" " alt="" coords="64,80,125,107"/>
+<area shape="poly" title=" " alt="" coords="96,31,97,65,92,63,93,35"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d1/d00/a00310.png" border="0" usemap="#a_c_p_u_2cpu__memory_8hdep" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2cpu__memory_8hdep" id="a_c_p_u_2cpu__memory_8hdep">
-<area shape="rect" title="Contains code macros for the processor memory load/store instructions." alt="" coords="6,5,146,32"/>
-<area shape="rect" href="../../de/d00/a00203.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="5,80,147,107"/>
-<area shape="poly" title=" " alt="" coords="78,46,79,80,73,79,74,50"/>
+<div class="center"><img src="../../d1/d00/a00310.png" border="0" usemap="#a_c_p_u_2_alpha_cycle_counter_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_cycle_counter_8hdep" id="a_c_p_u_2_alpha_cycle_counter_8hdep">
+<area shape="rect" title=" " alt="" coords="2879,5,3058,32"/>
+<area shape="rect" href="../../de/d00/a00290.html" title=" " alt="" coords="2826,80,2991,107"/>
+<area shape="poly" title=" " alt="" coords="2951,43,2920,82,2918,77,2946,45"/>
+<area shape="rect" href="../../d3/d00/a00305.html" title=" " alt="" coords="5079,237,5271,264"/>
+<area shape="poly" title=" " alt="" coords="3073,25,3408,50,3900,93,4478,153,4776,188,5068,227,5115,237,5109,237,5067,232,4775,193,4477,158,3900,99,3407,56,3073,30"/>
+<area shape="rect" href="../../dc/d00/a00515.html" title=" " alt="" coords="5295,237,5463,264"/>
+<area shape="poly" title=" " alt="" coords="3073,23,3436,44,3891,77,4254,112,4616,152,4950,184,5097,200,5284,227,5326,237,5320,237,5283,232,5096,205,4950,189,4615,157,4253,117,3891,83,3435,50,3073,28"/>
+<area shape="rect" href="../../d5/d00/a00461.html" title=" " alt="" coords="2623,155,2821,181"/>
+<area shape="poly" title=" " alt="" coords="2911,37,2862,58,2815,82,2768,120,2733,157,2731,152,2764,116,2812,78,2860,53,2906,38"/>
+<area shape="rect" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="2845,155,2972,181"/>
+<area shape="poly" title=" " alt="" coords="2910,121,2911,156,2907,152,2907,124"/>
+<area shape="poly" title=" " alt="" coords="2865,112,2755,157,2754,151,2859,113"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="3654,237,3795,264"/>
+<area shape="poly" title=" " alt="" coords="2988,169,3277,186,3459,202,3642,227,3681,237,3675,237,3641,232,3459,208,3277,191,2988,174"/>
+<area shape="rect" href="../../db/d00/a00296.html" title="Contains IEEE floating point code for the Alpha CPU." alt="" coords="3819,237,4017,264"/>
+<area shape="poly" title=" " alt="" coords="2988,169,3343,186,3574,203,3808,227,3858,237,3852,237,3807,232,3574,208,3343,191,2988,174"/>
+<area shape="rect" href="../../df/d00/a00299.html" title="Contains VAX floating point code for the Alpha CPU." alt="" coords="4041,237,4235,264"/>
+<area shape="poly" title=" " alt="" coords="2988,167,3173,171,3432,181,3728,198,4029,227,4080,237,4074,237,4028,232,3728,204,3431,186,3173,177,2988,173"/>
+<area shape="rect" href="../../d0/d00/a00302.html" title="Contains routines that replace parts of the VMS PALcode for the emulated DecChip 21264CB EV68 Alpha p..." alt="" coords="4259,237,4449,264"/>
+<area shape="poly" title=" " alt="" coords="2987,166,3205,168,3517,176,3879,194,4065,208,4248,227,4298,237,4292,237,4247,232,4065,214,3879,199,3516,181,3205,173,2988,172"/>
+<area shape="poly" title=" " alt="" coords="2988,167,3397,171,3999,181,4615,199,4873,212,5068,227,5119,237,5114,237,5067,232,4872,217,4615,205,3998,187,3397,177,2988,173"/>
+<area shape="rect" href="../../df/d00/a00416.html" title=" " alt="" coords="4700,237,4877,264"/>
+<area shape="poly" title=" " alt="" coords="2988,168,3824,184,4322,202,4530,213,4688,227,4736,237,4730,237,4687,232,4530,219,4322,207,3824,189,2988,173"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="4408,395,4564,421"/>
+<area shape="poly" title=" " alt="" coords="2988,167,3340,170,3819,179,4052,186,4251,197,4394,210,4439,218,4462,227,4478,246,4489,268,4498,316,4497,361,4491,396,4487,392,4491,361,4492,316,4484,270,4474,249,4459,231,4438,223,4394,215,4250,202,4052,192,3819,184,3340,175,2988,172"/>
+<area shape="rect" href="../../d0/d00/a00443.html" title=" " alt="" coords="4901,237,5055,264"/>
+<area shape="poly" title=" " alt="" coords="2988,167,3367,170,3918,179,4479,197,4713,210,4890,227,4933,237,4928,237,4890,232,4713,216,4479,203,3918,185,3367,176,2988,172"/>
+<area shape="rect" href="../../d1/d00/a00434.html" title=" " alt="" coords="28,237,253,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2626,200,2440,210,2109,219,1817,216,1546,207,1275,199,984,196,654,205,469,216,266,232,210,239,208,234,266,227,469,211,654,200,984,191,1275,193,1546,202,1817,211,2109,214,2439,205,2626,194,2832,181"/>
+<area shape="rect" href="../../d1/d00/a00452.html" title=" " alt="" coords="4523,237,4675,264"/>
+<area shape="poly" title=" " alt="" coords="2988,168,3739,185,4181,203,4365,214,4505,227,4550,237,4545,237,4504,232,4365,219,4181,208,3739,190,2988,173"/>
+<area shape="rect" href="../../dd/d00/a00455.html" title=" " alt="" coords="277,237,508,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2478,208,2180,217,1917,215,1673,208,1428,201,1166,199,869,208,520,232,462,239,461,234,519,227,869,202,1166,194,1428,195,1673,202,1917,209,2180,211,2478,203,2832,181"/>
+<area shape="rect" href="../../d2/d00/a00464.html" title=" " alt="" coords="531,237,737,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2513,206,2244,213,2008,211,1787,205,1567,199,1331,198,1064,207,749,232,697,239,696,234,748,227,1063,202,1331,193,1567,193,1787,200,2008,206,2244,208,2513,201,2832,181"/>
+<area shape="rect" href="../../d9/d00/a00476.html" title=" " alt="" coords="760,237,950,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2546,204,2305,211,2092,209,1894,204,1697,199,1485,199,1246,208,964,232,914,239,913,234,963,227,1245,203,1485,193,1697,193,1894,198,2092,204,2305,205,2546,199,2832,181"/>
+<area shape="poly" title=" " alt="" coords="2988,167,3433,169,4098,177,4781,195,5068,209,5284,227,5330,237,5325,237,5283,232,5067,214,4781,200,4098,182,3433,174,2988,172"/>
+<area shape="rect" href="../../d4/d00/a00488.html" title=" " alt="" coords="975,237,1141,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2574,202,2358,208,2167,206,1989,201,1811,196,1621,197,1406,208,1153,232,1110,239,1109,234,1152,227,1406,202,1621,192,1811,191,1989,195,2167,200,2358,202,2574,197,2832,181"/>
+<area shape="rect" href="../../de/d00/a00500.html" title=" " alt="" coords="1165,229,1346,272"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2606,201,2415,207,2248,207,2092,203,1936,201,1769,202,1580,211,1358,232,1347,233,1346,228,1358,227,1580,206,1769,197,1936,195,2092,198,2248,201,2415,202,2605,195,2832,181"/>
+<area shape="rect" href="../../df/d00/a00509.html" title=" " alt="" coords="1371,237,1564,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2639,199,2476,205,2200,205,2068,204,1926,206,1765,215,1576,232,1527,239,1527,234,1575,227,1764,209,1925,201,2068,199,2200,200,2476,200,2638,194,2832,181"/>
+<area shape="rect" href="../../d9/d00/a00524.html" title=" " alt="" coords="1588,237,1765,264"/>
+<area shape="poly" title=" " alt="" coords="2827,182,2669,197,2533,203,2301,204,2070,207,1935,216,1777,232,1732,239,1732,234,1776,227,1935,210,2070,202,2301,199,2533,198,2669,192,2832,181"/>
+<area shape="rect" href="../../da/d00/a00530.html" title=" " alt="" coords="1789,237,1959,264"/>
+<area shape="poly" title=" " alt="" coords="2832,181,2699,196,2587,201,2398,204,2209,209,2099,217,1970,232,1928,239,1927,234,1970,227,2099,212,2209,204,2398,199,2587,196,2698,190,2827,182"/>
+<area shape="rect" href="../../d4/d00/a00536.html" title=" " alt="" coords="1982,237,2163,264"/>
+<area shape="poly" title=" " alt="" coords="2832,181,2645,200,2501,206,2357,213,2176,232,2131,239,2131,234,2175,227,2357,208,2500,201,2645,195,2827,182"/>
+<area shape="rect" href="../../d9/d00/a00560.html" title="Contains the code for the CPU tracing engine." alt="" coords="2187,237,2339,264"/>
+<area shape="poly" title=" " alt="" coords="2832,181,2694,198,2589,205,2484,214,2352,232,2314,239,2313,234,2351,227,2483,209,2588,200,2694,193,2827,182"/>
+<area shape="rect" href="../../d9/d00/a01064.html" title="Contains the code for the emulated Dual Port Ram and RMC devices." alt="" coords="2363,237,2486,264"/>
+<area shape="poly" title=" " alt="" coords="2832,182,2662,205,2589,215,2498,232,2468,239,2467,234,2497,227,2589,210,2661,200,2827,182"/>
+<area shape="rect" href="../../d5/d00/a01070.html" title="Contains the code for the emulated Flash ROM devices." alt="" coords="2510,237,2635,264"/>
+<area shape="poly" title=" " alt="" coords="2839,185,2648,232,2619,239,2618,234,2647,227,2833,186"/>
+<area shape="rect" href="../../df/d00/a01115.html" title="Contains the code for the emulated Typhoon Chipset devices." alt="" coords="2659,237,2798,264"/>
+<area shape="poly" title=" " alt="" coords="2869,187,2757,240,2756,234,2864,189"/>
+<area shape="rect" href="../../dd/d00/a01121.html" title="ES40 (Clipper) board: TIGbus registers, DIMM topology and SRM console loading." alt="" coords="2822,237,2995,264"/>
+<area shape="poly" title=" " alt="" coords="2910,195,2911,239,2907,235,2907,199"/>
+<area shape="rect" href="../../d0/d00/a01130.html" title=" " alt="" coords="3020,237,3203,264"/>
+<area shape="poly" title=" " alt="" coords="2955,185,3082,237,3077,236,2954,190"/>
+<area shape="rect" href="../../d1/d00/a01136.html" title=" " alt="" coords="3227,237,3414,264"/>
+<area shape="poly" title=" " alt="" coords="2988,182,3258,237,3253,237,2987,187"/>
+<area shape="rect" href="../../db/d00/a01148.html" title="Tsunami/Typhoon chipset (Cchip, Dchip, Pchip) CSRs, interrupt delivery and PCI window translation." alt="" coords="3438,237,3630,264"/>
+<area shape="poly" title=" " alt="" coords="2988,174,3187,195,3426,227,3472,237,3467,237,3426,232,3187,201,2988,180"/>
+<area shape="rect" href="../../da/d00/a00413.html" title=" " alt="" coords="4524,320,4707,347"/>
+<area shape="poly" title=" " alt="" coords="4751,270,4643,322,4642,317,4745,271"/>
+<area shape="poly" title=" " alt="" coords="4582,354,4509,397,4508,391,4577,355"/>
+<area shape="poly" title=" " alt="" coords="4606,277,4615,321,4611,318,4603,281"/>
+<area shape="poly" title=" " alt="" coords="2605,170,1994,176,1138,185,721,193,368,203,119,216,47,224,17,232,10,241,8,251,10,260,17,270,34,277,72,284,203,298,400,312,652,324,1284,346,2020,365,3483,391,4410,406,4405,406,3483,396,2020,370,1284,351,652,329,399,317,202,304,71,290,32,282,14,274,5,263,3,251,5,239,14,227,46,218,119,211,368,198,721,188,1137,180,1994,171,2610,169"/>
 </map>
 </div>
 </div>
 <p><a href="../../d5/d00/a00308_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
-Macros</h2></td></tr>
-<tr class="memitem:ad6c2ce1595743e99ecebf293ddd11762" id="r_ad6c2ce1595743e99ecebf293ddd11762"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad6c2ce1595743e99ecebf293ddd11762">DO_LDA</a>&#160;&#160;&#160;state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>;</td></tr>
-<tr class="memitem:a1c14c5e964d75e960d4eaa31185ca85b" id="r_a1c14c5e964d75e960d4eaa31185ca85b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1c14c5e964d75e960d4eaa31185ca85b">DO_LDAH</a>&#160;&#160;&#160;state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + (<a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a> &lt;&lt; 16);</td></tr>
-<tr class="memitem:a4b0286cdceae2046cedcbdcbac9c0ff3" id="r_a4b0286cdceae2046cedcbdcbac9c0ff3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a4b0286cdceae2046cedcbdcbac9c0ff3">DO_LDBU</a>&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 8, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#aa142d9c378e6248699768b725236eb35">zext_u64_8</a>); }</td></tr>
-<tr class="memitem:a230d81c25ea9ac2305daccfd7aa948a8" id="r_a230d81c25ea9ac2305daccfd7aa948a8"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a230d81c25ea9ac2305daccfd7aa948a8">DO_LDL</a>&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>); }</td></tr>
-<tr class="memitem:ad1c950685502f9d91dd34eef28ac726c" id="r_ad1c950685502f9d91dd34eef28ac726c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad1c950685502f9d91dd34eef28ac726c">DO_LDL_L</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#a11dbda9d142d9a68906fea06165580fb">READ_VIRT_LOCK_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>);</td></tr>
-<tr class="memitem:a89cc147b8014c5389ea88f3a1201dec4" id="r_a89cc147b8014c5389ea88f3a1201dec4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a89cc147b8014c5389ea88f3a1201dec4">DO_LDQ</a>&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#a0e2381702b935e95f92ee1d29bc545f1">READ_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]); }</td></tr>
-<tr class="memitem:afdc241bb54a7c6ceed68a9d6dc9ae7d7" id="r_afdc241bb54a7c6ceed68a9d6dc9ae7d7"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afdc241bb54a7c6ceed68a9d6dc9ae7d7">DO_LDQ_L</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#af7302046b38024e935a19311116d900b">READ_VIRT_LOCK</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:adf10d78636e0d0affd4cb838ce2077ac" id="r_adf10d78636e0d0affd4cb838ce2077ac"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#adf10d78636e0d0affd4cb838ce2077ac">DO_LDQ_U</a>&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#a0e2381702b935e95f92ee1d29bc545f1">READ_VIRT</a>((state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>) &amp; ~<a class="el" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x7), 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]); }</td></tr>
-<tr class="memitem:ae2e28af2ad1c5c1f7f8c3d4f57f758c4" id="r_ae2e28af2ad1c5c1f7f8c3d4f57f758c4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae2e28af2ad1c5c1f7f8c3d4f57f758c4">DO_LDWU</a>&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 16, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#a1feefda40539b84aa622b208860dd577">zext_u64_16</a>); }</td></tr>
-<tr class="memitem:a1f7a4a70490bd9acb19456665018e618" id="r_a1f7a4a70490bd9acb19456665018e618"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1f7a4a70490bd9acb19456665018e618">DO_STB</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 8, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:a5c397e695d26479299fdeaf59f6bf8a7" id="r_a5c397e695d26479299fdeaf59f6bf8a7"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a5c397e695d26479299fdeaf59f6bf8a7">DO_STL</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:a501cc9911d2b12cb106e22a1eb6685df" id="r_a501cc9911d2b12cb106e22a1eb6685df"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a501cc9911d2b12cb106e22a1eb6685df">DO_STL_C</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa1a7354a19afb77df318f492f2c6b906">WRITE_VIRT_COND</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:a1515fceebf9204fd33f68584abf0af03" id="r_a1515fceebf9204fd33f68584abf0af03"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1515fceebf9204fd33f68584abf0af03">DO_STQ</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:ab62d39e51141126f026ad0a11c28a03a" id="r_ab62d39e51141126f026ad0a11c28a03a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab62d39e51141126f026ad0a11c28a03a">DO_STQ_C</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa1a7354a19afb77df318f492f2c6b906">WRITE_VIRT_COND</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:a1cedafe5a38adf67da48864060200da9" id="r_a1cedafe5a38adf67da48864060200da9"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1cedafe5a38adf67da48864060200da9">DO_STQ_U</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>((state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>) &amp; ~<a class="el" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x07), 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
-<tr class="memitem:a9da60541b4a571faa5c8f612999dde38" id="r_a9da60541b4a571faa5c8f612999dde38"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9da60541b4a571faa5c8f612999dde38">DO_STW</a>&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 16, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:AlphaCycleCounterPolicy" id="r_AlphaCycleCounterPolicy"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d4/d00/a01793.html">AlphaCycleCounterPolicy</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a58d80d9ea4e5736b827cf862ee933e40" id="r_a58d80d9ea4e5736b827cf862ee933e40"><td class="memItemLeft">constexpr <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a58d80d9ea4e5736b827cf862ee933e40">alpha_cycle_counter_value</a> (<a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> counter, <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> offset)</td></tr>
+<tr class="memitem:a32583867344765486c98593de0a73ef7" id="r_a32583867344765486c98593de0a73ef7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a32583867344765486c98593de0a73ef7">alpha_cycle_counter_enabled</a> (const <a class="el" href="../../d0/d00/a01745.html">CAlphaCPU</a> &amp;cpu)</td></tr>
+<tr class="memitem:adfd3ad3d2603275c41a63525d17801fd" id="r_adfd3ad3d2603275c41a63525d17801fd"><td class="memItemLeft"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#adfd3ad3d2603275c41a63525d17801fd">alpha_read_cycle_counter</a> (const <a class="el" href="../../d0/d00/a01745.html">CAlphaCPU</a> &amp;cpu)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:aad49d597ca7820b8da4fcf5f716094aa" id="r_aad49d597ca7820b8da4fcf5f716094aa"><td class="memItemLeft">constexpr <a class="el" href="../../d4/d00/a01793.html">AlphaCycleCounterPolicy</a>&#160;</td><td class="memItemRight"><a class="el" href="#aad49d597ca7820b8da4fcf5f716094aa">kAlphaCycleCounterPolicy</a></td></tr>
 </table>
-<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Contains code macros for the processor memory load/store instructions. </p>
-<p>Based on ARM chapter 4.2.</p>
-<p>$Id$</p>
-<p>X-1.12 Camiel Vanderhoeven 12-JUN-2008 Support for last written and last read memory locations.</p>
-<p>X-1.10 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
-<p>X-1.9 Camiel Vanderhoeven 14-MAR-2008</p><ol type="1">
-<li>More meaningful exceptions replace throwing (int) 1.</li>
-<li>U64 macro replaces X64 macro.</li>
-</ol>
-<p>X-1.8 Camiel Vanderhoeven 05-MAR-2008 Multi-threading version.</p>
-<p>X-1.7 Camiel Vanderhoeven 25-JAN-2008 Trap on unalogned memory access. The previous implementation where unaligned accesses were silently allowed could go wrong when page boundaries are crossed.</p>
-<p>X-1.6 Camiel Vanderhoeven 18-JAN-2008 Replaced sext_64 inlines with sext_u64_&lt;bits&gt; inlines for performance reasons (thanks to David Hittner for spotting this!);</p>
-<p>X-1.5 Camiel Vanderhoeven 2-DEC-2007 Changed the way translation buffers work.</p>
-<p>X-1.4 Camiel Vanderhoeven 11-APR-2007 Moved all data that should be saved to a state file to a structure "state".</p>
-<p>X-1.3 Camiel Vanderhoeven 30-MAR-2007 Added old changelog comments.</p>
-<p>X-1.2 Camiel Vanderhoeven 8-MAR-2007 LDL and LDQ where the destination is R31 do not cause exceptions.</p>
-<p>X-1.1 Camiel Vanderhoeven 18-FEB-2007 File created. Contains code previously found in <a class="el" href="../../d5/d00/a00206.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.">AlphaCPU.h</a> </p>
-
-<p class="definition">Definition in file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
-<a id="ad6c2ce1595743e99ecebf293ddd11762" name="ad6c2ce1595743e99ecebf293ddd11762"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad6c2ce1595743e99ecebf293ddd11762">&#9670;&#160;</a></span>DO_LDA</h2>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a32583867344765486c98593de0a73ef7" name="a32583867344765486c98593de0a73ef7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a32583867344765486c98593de0a73ef7">&#9670;&#160;</a></span>alpha_cycle_counter_enabled()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">#define DO_LDA&#160;&#160;&#160;state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>;</td>
+          <td class="memname">bool alpha_cycle_counter_enabled </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d0/d00/a01745.html">CAlphaCPU</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>cpu</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00072">72</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00305_source.html#l00275">275</a> of file <a class="el" href="../../d3/d00/a00305_source.html">AlphaCycleCounter.cpp</a>.</p>
 
 </div>
 </div>
-<a id="a1c14c5e964d75e960d4eaa31185ca85b" name="a1c14c5e964d75e960d4eaa31185ca85b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1c14c5e964d75e960d4eaa31185ca85b">&#9670;&#160;</a></span>DO_LDAH</h2>
+<a id="a58d80d9ea4e5736b827cf862ee933e40" name="a58d80d9ea4e5736b827cf862ee933e40"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a58d80d9ea4e5736b827cf862ee933e40">&#9670;&#160;</a></span>alpha_cycle_counter_value()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> alpha_cycle_counter_value </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>counter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>offset</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00032">32</a> of file <a class="el" href="../../d5/d00/a00308_source.html">AlphaCycleCounter.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d5/d00/a00308_source.html#l00032">alpha_cycle_counter_value()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d5/d00/a00308_source.html#l00032">alpha_cycle_counter_value()</a>, <a class="el" href="../../d3/d00/a00305_source.html#l00036">CAlphaCPU::alpha_read_cycle_counter</a>, and <a class="el" href="../../dc/d00/a00515_source.html#l00107">Ev68IPR::read()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_cgraph.png" border="0" usemap="#ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_cgraph" loading="lazy" alt=""/></div>
+<map name="ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_cgraph" id="ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,146,72"/>
+<area shape="poly" title=" " alt="" coords="48,28,47,19,51,11,61,5,76,3,91,5,102,14,96,14,89,10,75,8,63,10,55,14,52,20,53,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_icgraph.png" border="0" usemap="#ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_icgraph" loading="lazy" alt=""/></div>
+<map name="ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_icgraph" id="ad5/d00/a00308_a58d80d9ea4e5736b827cf862ee933e40_icgraph">
+<area shape="rect" title=" " alt="" coords="675,96,816,139"/>
+<area shape="poly" title=" " alt="" coords="776,80,766,77,745,75,727,77,715,81,711,87,712,97,708,94,706,86,712,77,725,71,746,69,767,72,782,81"/>
+<area shape="rect" href="../../d0/d00/a01745.html#adfd3ad3d2603275c41a63525d17801fd" title=" " alt="" coords="463,67,627,109"/>
+<area shape="poly" title=" " alt="" coords="657,105,628,103,628,97,663,105"/>
+<area shape="rect" href="../../d6/d00/a02033.html#a57e7288237a4c3e406a338922e4c379b" title=" " alt="" coords="492,133,599,160"/>
+<area shape="poly" title=" " alt="" coords="663,130,599,142,599,136,657,130"/>
+<area shape="poly" title=" " alt="" coords="576,51,565,48,545,45,526,47,515,52,510,58,512,68,507,65,505,57,512,48,525,42,545,40,567,42,581,51"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a458ba3e66316c330a60f9ee9eb68fe4e" title=" " alt="" coords="239,37,414,64"/>
+<area shape="poly" title=" " alt="" coords="445,72,409,67,409,62,450,71"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a9c2bc967f60463a5645e63537113d57e" title=" " alt="" coords="239,112,415,139"/>
+<area shape="poly" title=" " alt="" coords="450,104,409,114,408,109,445,105"/>
+<area shape="poly" title=" " alt="" coords="363,22,351,18,327,16,304,18,292,23,289,28,295,38,290,36,283,29,288,19,303,13,327,11,353,13,368,22"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,192,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="134,15,121,10,98,8,76,10,63,15,58,21,60,29,54,29,53,19,60,10,75,5,98,3,122,5,139,13"/>
+<area shape="poly" title=" " alt="" coords="363,96,351,93,327,91,304,93,292,97,289,103,295,112,290,111,283,103,288,93,303,87,327,85,353,88,368,97"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="adfd3ad3d2603275c41a63525d17801fd" name="adfd3ad3d2603275c41a63525d17801fd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adfd3ad3d2603275c41a63525d17801fd">&#9670;&#160;</a></span>alpha_read_cycle_counter()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">#define DO_LDAH&#160;&#160;&#160;state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>] = state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + (<a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a> &lt;&lt; 16);</td>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> alpha_read_cycle_counter </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="../../d0/d00/a01745.html">CAlphaCPU</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>cpu</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00074">74</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d3/d00/a00305_source.html#l00276">276</a> of file <a class="el" href="../../d3/d00/a00305_source.html">AlphaCycleCounter.cpp</a>.</p>
 
 </div>
 </div>
-<a id="a4b0286cdceae2046cedcbdcbac9c0ff3" name="a4b0286cdceae2046cedcbdcbac9c0ff3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4b0286cdceae2046cedcbdcbac9c0ff3">&#9670;&#160;</a></span>DO_LDBU</h2>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="aad49d597ca7820b8da4fcf5f716094aa" name="aad49d597ca7820b8da4fcf5f716094aa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aad49d597ca7820b8da4fcf5f716094aa">&#9670;&#160;</a></span>kAlphaCycleCounterPolicy</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">#define DO_LDBU&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 8, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#aa142d9c378e6248699768b725236eb35">zext_u64_8</a>); }</td>
+          <td class="memname"><a class="el" href="../../d4/d00/a01793.html">AlphaCycleCounterPolicy</a> kAlphaCycleCounterPolicy</td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
+<b>Initial value:</b><div class="fragment"><div class="line">{</div>
+<div class="line">  &amp;<a class="code hl_function" href="../../d3/d00/a00305.html#a32583867344765486c98593de0a73ef7">alpha_cycle_counter_enabled</a>, &amp;<a class="code hl_function" href="../../d3/d00/a00305.html#adfd3ad3d2603275c41a63525d17801fd">alpha_read_cycle_counter</a></div>
+<div class="line">}</div>
+<div class="ttc" id="aa00305_html_a32583867344765486c98593de0a73ef7"><div class="ttname"><a href="../../d3/d00/a00305.html#a32583867344765486c98593de0a73ef7">alpha_cycle_counter_enabled</a></div><div class="ttdeci">bool alpha_cycle_counter_enabled(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00305_source.html#l00031">AlphaCycleCounter.cpp:31</a></div></div>
+<div class="ttc" id="aa00305_html_adfd3ad3d2603275c41a63525d17801fd"><div class="ttname"><a href="../../d3/d00/a00305.html#adfd3ad3d2603275c41a63525d17801fd">alpha_read_cycle_counter</a></div><div class="ttdeci">std::uint64_t alpha_read_cycle_counter(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="../../d3/d00/a00305_source.html#l00036">AlphaCycleCounter.cpp:36</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00046">46</a> of file <a class="el" href="../../d5/d00/a00308_source.html">AlphaCycleCounter.h</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00076">76</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a230d81c25ea9ac2305daccfd7aa948a8" name="a230d81c25ea9ac2305daccfd7aa948a8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a230d81c25ea9ac2305daccfd7aa948a8">&#9670;&#160;</a></span>DO_LDL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDL&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>); }</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00078">78</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="ad1c950685502f9d91dd34eef28ac726c" name="ad1c950685502f9d91dd34eef28ac726c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad1c950685502f9d91dd34eef28ac726c">&#9670;&#160;</a></span>DO_LDL_L</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDL_L&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#a11dbda9d142d9a68906fea06165580fb">READ_VIRT_LOCK_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00084">84</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a89cc147b8014c5389ea88f3a1201dec4" name="a89cc147b8014c5389ea88f3a1201dec4"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a89cc147b8014c5389ea88f3a1201dec4">&#9670;&#160;</a></span>DO_LDQ</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDQ&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#a0e2381702b935e95f92ee1d29bc545f1">READ_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]); }</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00086">86</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="afdc241bb54a7c6ceed68a9d6dc9ae7d7" name="afdc241bb54a7c6ceed68a9d6dc9ae7d7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afdc241bb54a7c6ceed68a9d6dc9ae7d7">&#9670;&#160;</a></span>DO_LDQ_L</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDQ_L&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#af7302046b38024e935a19311116d900b">READ_VIRT_LOCK</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00088">88</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="adf10d78636e0d0affd4cb838ce2077ac" name="adf10d78636e0d0affd4cb838ce2077ac"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adf10d78636e0d0affd4cb838ce2077ac">&#9670;&#160;</a></span>DO_LDQ_U</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDQ_U&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#a0e2381702b935e95f92ee1d29bc545f1">READ_VIRT</a>((state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>) &amp; ~<a class="el" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x7), 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]); }</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00090">90</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="ae2e28af2ad1c5c1f7f8c3d4f57f758c4" name="ae2e28af2ad1c5c1f7f8c3d4f57f758c4"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae2e28af2ad1c5c1f7f8c3d4f57f758c4">&#9670;&#160;</a></span>DO_LDWU</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_LDWU&#160;&#160;&#160;if ((<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> &amp; 0x1f) != 31) { <a class="el" href="../../d6/d00/a00293.html#af63ed0483956d2d712445613a9c20576">READ_VIRT_F</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 16, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], <a class="el" href="../../d5/d00/a00461.html#a1feefda40539b84aa622b208860dd577">zext_u64_16</a>); }</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00092">92</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a1f7a4a70490bd9acb19456665018e618" name="a1f7a4a70490bd9acb19456665018e618"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1f7a4a70490bd9acb19456665018e618">&#9670;&#160;</a></span>DO_STB</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STB&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 8, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00094">94</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a5c397e695d26479299fdeaf59f6bf8a7" name="a5c397e695d26479299fdeaf59f6bf8a7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5c397e695d26479299fdeaf59f6bf8a7">&#9670;&#160;</a></span>DO_STL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STL&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00096">96</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a501cc9911d2b12cb106e22a1eb6685df" name="a501cc9911d2b12cb106e22a1eb6685df"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a501cc9911d2b12cb106e22a1eb6685df">&#9670;&#160;</a></span>DO_STL_C</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STL_C&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa1a7354a19afb77df318f492f2c6b906">WRITE_VIRT_COND</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 32, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00098">98</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a1515fceebf9204fd33f68584abf0af03" name="a1515fceebf9204fd33f68584abf0af03"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1515fceebf9204fd33f68584abf0af03">&#9670;&#160;</a></span>DO_STQ</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STQ&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00100">100</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="ab62d39e51141126f026ad0a11c28a03a" name="ab62d39e51141126f026ad0a11c28a03a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab62d39e51141126f026ad0a11c28a03a">&#9670;&#160;</a></span>DO_STQ_C</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STQ_C&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa1a7354a19afb77df318f492f2c6b906">WRITE_VIRT_COND</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>], state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00102">102</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a1cedafe5a38adf67da48864060200da9" name="a1cedafe5a38adf67da48864060200da9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1cedafe5a38adf67da48864060200da9">&#9670;&#160;</a></span>DO_STQ_U</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STQ_U&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>((state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>) &amp; ~<a class="el" href="../../d5/d00/a00461.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x07), 64, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00104">104</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
-
-</div>
-</div>
-<a id="a9da60541b4a571faa5c8f612999dde38" name="a9da60541b4a571faa5c8f612999dde38"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9da60541b4a571faa5c8f612999dde38">&#9670;&#160;</a></span>DO_STW</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define DO_STW&#160;&#160;&#160;<a class="el" href="../../d6/d00/a00293.html#aa668936ea9668cedfc28051733f48306">WRITE_VIRT</a>(state.r[<a class="el" href="../../d6/d00/a00293.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a>] + <a class="el" href="../../d6/d00/a00293.html#a1077f6bc8474ef39e14e42be631f6634">DISP_16</a>, 16, state.r[<a class="el" href="../../d6/d00/a00293.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]);</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d5/d00/a00308_source.html#l00106">106</a> of file <a class="el" href="../../d5/d00/a00308_source.html">cpu_memory.h</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>.</p>
 
 </div>
 </div>
@@ -437,7 +369,7 @@ Macros</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d5/d00/a00308.html">cpu_memory.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d5/d00/a00308.html">AlphaCycleCounter.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

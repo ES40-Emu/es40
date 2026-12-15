@@ -1,5 +1,14 @@
 var a00599 =
 [
-    [ "scancodes", "d5/d00/a00599.html#af45274cdf70d1c81c6d6a3e222c93d81", null ],
-    [ "translation8042", "d5/d00/a00599.html#a7f0e8c4fb68c1d8c66eba95692662e8f", null ]
+    [ "XTAL", "dd/d00/a02185.html", "dd/d00/a02185" ],
+    [ "operator\"\"_Hz_XTAL", "d5/d00/a00599.html#ad1dfaf260b39a5a88fd31d6faa68c5f1", null ],
+    [ "operator\"\"_Hz_XTAL", "d5/d00/a00599.html#a42145cc4e44196b3dfdbe4891112172a", null ],
+    [ "operator\"\"_kHz_XTAL", "d5/d00/a00599.html#a92bdefcb1394cab49429be665e15b54e", null ],
+    [ "operator\"\"_kHz_XTAL", "d5/d00/a00599.html#ae14871cc48032ede39146b09c26ed75d", null ],
+    [ "operator\"\"_MHz_XTAL", "d5/d00/a00599.html#abc99a571f8ae026e5f42a688c0b39a91", null ],
+    [ "operator\"\"_MHz_XTAL", "d5/d00/a00599.html#ae224abfa73ac3e6c7d073d64a5315b5d", null ],
+    [ "operator*", "d5/d00/a00599.html#a6ffb3cc66163278ee8c214c799035a99", null ],
+    [ "operator*", "d5/d00/a00599.html#aad516d96ab0b89508fc74c02df50a4fa", null ],
+    [ "operator*", "d5/d00/a00599.html#a6ac1cb08c22f42c1e724324c74b129ba", null ],
+    [ "operator/", "d5/d00/a00599.html#aef23c7ee83b39b9108cf2f0c33cd1d96", null ]
 ];

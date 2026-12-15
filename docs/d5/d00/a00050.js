@@ -1,4 +1,4 @@
 var a00050 =
 [
-    [ "WSSCodec", "d3/d00/a00996.html", "d3/d00/a00996" ]
+    [ "WSSCodec", "de/d00/a01273.html", "de/d00/a01273" ]
 ];

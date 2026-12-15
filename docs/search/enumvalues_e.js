@@ -1,4 +1,28 @@
 var searchData=
 [
-  ['quietnan_0',['QuietNaN',['../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9',1,'AlphaIEEETrap.h']]]
+  ['palbase_0',['PalBase',['../d8/d00/a00344.html#ac4dcb3fde2c4af4411f1df03597b592dacc686cbc1a19109e79fa697c0de4fa7a',1,'AlphaIPR.h']]],
+  ['palonly_1',['PalOnly',['../db/d00/a00353.html#a9fc4dbb2fe4593f94c2162933b2efdaaa847f47d6f694062626164e5471cf3da5',1,'AlphaPAL.h']]],
+  ['palorkernelhwe_2',['PalOrKernelHwe',['../db/d00/a00353.html#a9fc4dbb2fe4593f94c2162933b2efdaaa9fd789a41cb6b7e351712ccde52c328e',1,'AlphaPAL.h']]],
+  ['paltemp_3',['PalTemp',['../d8/d00/a00344.html#ac4dcb3fde2c4af4411f1df03597b592dabc9d97577eac972b0c2004ae10afb4ec',1,'PalTemp:&#160;AlphaIPR.h'],['../d8/d00/a00344.html#afbd8d11c1a31419c9f7e00562b943eefabc9d97577eac972b0c2004ae10afb4ec',1,'PalTemp:&#160;AlphaIPR.h']]],
+  ['parallelpromd0_4',['ParallelPromD0',['../d0/d00/a03105.html#ae6aca116b33bf443a6dbefb1c0854fd6a564d9aabbe6a5b4da2d262496af351af',1,'CSystem']]],
+  ['pattern_5',['Pattern',['../d1/d00/a01653.html#a6a99f48b4c9542637cde11cf669fa575a57391192dfa1f247ad015a0fe2eca48e',1,'EditorField::Pattern'],['../dd/d00/a02397.html#a9fe5de39b6d78220675531184cde0f5ca57391192dfa1f247ad015a0fe2eca48e',1,'CRealImage2100::StartOperation::Pattern']]],
+  ['paused_6',['Paused',['../d0/d00/a03105.html#a57d83d2f468dbd369fc6cbfb06756304ae99180abf47a8b3a856e0bcb2656990a',1,'CSystem']]],
+  ['pf_7',['pf',['../df/d00/a00119.html#a7d38b0fdb023d794e2ddae9bb504c649a4db9956aac693b49a913469d384bfe24',1,'DS1287A.cpp']]],
+  ['physical_8',['Physical',['../dd/d00/a00320.html#aa3ad26f561afb9009c452480177375e7ace898d62ed9ca7653a01fe0c781e97e9',1,'Physical:&#160;AlphaHWLoad.h'],['../de/d00/a00323.html#a6889a01466ae6a205075559fff83ebceace898d62ed9ca7653a01fe0c781e97e9',1,'Physical:&#160;AlphaHWStore.h']]],
+  ['pixelmask_9',['Pixelmask',['../dd/d00/a00701.html#a50e0c839b89e61eabcec4e8be8cc355fa05cf68c94bfeb0c5f69b50d6d45ae38e',1,'SFB.cpp']]],
+  ['pixelshift_10',['PixelShift',['../dd/d00/a00701.html#a50e0c839b89e61eabcec4e8be8cc355faf6c951f82c86b6af70b1270b8b496023',1,'SFB.cpp']]],
+  ['planemask_11',['Planemask',['../dd/d00/a00701.html#a50e0c839b89e61eabcec4e8be8cc355fad482419f59d8b83aa2868e5ef352753e',1,'SFB.cpp']]],
+  ['pnp_5fconfig_12',['PNP_CONFIG',['../d3/d00/a01393.html#a90011be8934800425c9afa922a1f198aac76552e136218520bb50c980784c281f',1,'CAliM1543C']]],
+  ['pnp_5fisolation_13',['PNP_ISOLATION',['../d3/d00/a01393.html#a90011be8934800425c9afa922a1f198aa3e467041c85b013677f0bb66f6c7c450',1,'CAliM1543C']]],
+  ['pnp_5fsleep_14',['PNP_SLEEP',['../d3/d00/a01393.html#a90011be8934800425c9afa922a1f198aaeb5acb174023d40bb3f17151b5d5993b',1,'CAliM1543C']]],
+  ['pnp_5fwait_5ffor_5fkey_15',['PNP_WAIT_FOR_KEY',['../d3/d00/a01393.html#a90011be8934800425c9afa922a1f198aa817c6549c88a287b81941caa5e8c5680',1,'CAliM1543C']]],
+  ['positive_16',['Positive',['../d9/d00/a01557.html#aab992bcec6df24c070997cf534d4721da3289297424e01eda5b788c083bbf3147',1,'CISABus']]],
+  ['prelaunch_17',['Prelaunch',['../d0/d00/a03105.html#a57d83d2f468dbd369fc6cbfb06756304abe0579749c20486be0dea4f1b5fd4b14',1,'CSystem']]],
+  ['prio_5fhigh_18',['PRIO_HIGH',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769acf439e6a8930329cdfaffc5db5cbbc26',1,'CThread']]],
+  ['prio_5fhighest_19',['PRIO_HIGHEST',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769aeb11e23480c13e8cbfcb6aecafbdddd8',1,'CThread']]],
+  ['prio_5flow_20',['PRIO_LOW',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769ae2dbc97fc5db026193de30f95cfb8c5f',1,'CThread']]],
+  ['prio_5flowest_21',['PRIO_LOWEST',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769a98b99e32319a8246d3c1642eebce2824',1,'CThread']]],
+  ['prio_5fnormal_22',['PRIO_NORMAL',['../d0/d00/a01389.html#a8429d91477b8f26edffd40b06733e769ab2beb11f1a615edfd97bf95c8b857bd5',1,'CThread']]],
+  ['profile_23',['Profile',['../dd/d00/a02397.html#a36eb4b93667f05184f643bcd1264b114acce99c598cfdb9773ab041d54c3d973a',1,'CRealImage2100::StartOperation']]],
+  ['program_24',['Program',['../d1/d00/a01653.html#a389ef18904cd0c0eb6e8ff52f5a94436a95c50c7cc68e399ac5540898dfd06820',1,'EditorField']]]
 ];

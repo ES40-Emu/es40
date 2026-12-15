@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev4IEEETrap.h File Reference</title>
+<title>ES40: CPU/AlphaInstructionSource.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,302 +109,120 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dc/d00/a00338.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev4IEEETrap.h File Reference</div></div>
+  <div class="headertitle"><div class="title">AlphaInstructionSource.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &quot;<a class="el" href="../../dd/d00/a00248_source.html">AlphaIEEETrap.h</a>&quot;</code><br />
+<div class="textblock"><code>#include &lt;cassert&gt;</code><br />
+<code>#include &lt;cstddef&gt;</code><br />
+<code>#include &lt;cstdint&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for Ev4IEEETrap.h:</div>
+Include dependency graph for AlphaInstructionSource.h:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d0/d00/a00339.png" border="0" usemap="#a_c_p_u_2_ev4_i_e_e_e_trap_8h" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_ev4_i_e_e_e_trap_8h" id="a_c_p_u_2_ev4_i_e_e_e_trap_8h">
-<area shape="rect" title=" " alt="" coords="5,5,151,32"/>
-<area shape="rect" href="../../dd/d00/a00248.html" title=" " alt="" coords="17,80,139,107"/>
-<area shape="poly" title=" " alt="" coords="79,30,81,65,75,64,77,35"/>
-<area shape="rect" title=" " alt="" coords="48,155,108,181"/>
-<area shape="poly" title=" " alt="" coords="80,105,81,140,75,138,76,109"/>
+<div class="center"><img src="../../d0/d00/a00339.png" border="0" usemap="#a_c_p_u_2_alpha_instruction_source_8h" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_instruction_source_8h" id="a_c_p_u_2_alpha_instruction_source_8h">
+<area shape="rect" title=" " alt="" coords="25,5,226,32"/>
+<area shape="rect" title=" " alt="" coords="5,80,70,107"/>
+<area shape="poly" title=" " alt="" coords="113,32,66,72,63,68,108,33"/>
+<area shape="rect" title=" " alt="" coords="93,80,158,107"/>
+<area shape="poly" title=" " alt="" coords="127,31,128,65,123,63,124,35"/>
+<area shape="rect" title=" " alt="" coords="182,80,242,107"/>
+<area shape="poly" title=" " alt="" coords="142,30,188,70,183,70,140,35"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../df/d00/a00340.png" border="0" usemap="#a_c_p_u_2_alpha_instruction_source_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_alpha_instruction_source_8hdep" id="a_c_p_u_2_alpha_instruction_source_8hdep">
+<area shape="rect" title=" " alt="" coords="2990,5,3190,32"/>
+<area shape="rect" href="../../dc/d00/a00332.html" title=" " alt="" coords="2994,80,3186,107"/>
+<area shape="poly" title=" " alt="" coords="3092,46,3092,81,3088,78,3089,50"/>
+<area shape="rect" href="../../de/d00/a00290.html" title=" " alt="" coords="3008,163,3172,189"/>
+<area shape="poly" title=" " alt="" coords="3092,120,3092,164,3088,161,3088,124"/>
+<area shape="rect" href="../../d4/d00/a00437.html" title=" " alt="" coords="106,245,317,272"/>
+<area shape="poly" title=" " alt="" coords="2978,104,318,254,318,249,2978,98"/>
+<area shape="rect" href="../../d4/d00/a00503.html" title=" " alt="" coords="4342,155,4524,197"/>
+<area shape="poly" title=" " alt="" coords="3202,99,4344,169,4339,169,3202,104"/>
+<area shape="rect" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="2740,245,2867,272"/>
+<area shape="poly" title=" " alt="" coords="3034,193,2849,247,2848,242,3028,194"/>
+<area shape="rect" href="../../d5/d00/a00461.html" title=" " alt="" coords="4334,245,4532,272"/>
+<area shape="poly" title=" " alt="" coords="3188,180,4337,251,4331,252,3188,186"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="2320,328,2461,355"/>
+<area shape="poly" title=" " alt="" coords="2727,273,2473,323,2441,330,2440,325,2472,317,2722,273"/>
+<area shape="rect" href="../../db/d00/a00296.html" title="Contains IEEE floating point code for the Alpha CPU." alt="" coords="2485,328,2682,355"/>
+<area shape="poly" title=" " alt="" coords="2758,277,2619,330,2618,325,2753,278"/>
+<area shape="rect" href="../../df/d00/a00299.html" title="Contains VAX floating point code for the Alpha CPU." alt="" coords="2706,328,2901,355"/>
+<area shape="poly" title=" " alt="" coords="2805,286,2806,330,2802,326,2802,290"/>
+<area shape="rect" href="../../d0/d00/a00302.html" title="Contains routines that replace parts of the VMS PALcode for the emulated DecChip 21264CB EV68 Alpha p..." alt="" coords="2924,328,3115,355"/>
+<area shape="poly" title=" " alt="" coords="2852,275,2988,328,2983,327,2851,280"/>
+<area shape="rect" href="../../d3/d00/a00305.html" title=" " alt="" coords="3139,328,3332,355"/>
+<area shape="poly" title=" " alt="" coords="2883,272,3170,327,3165,327,2882,277"/>
+<area shape="rect" href="../../df/d00/a00416.html" title=" " alt="" coords="3356,328,3534,355"/>
+<area shape="poly" title=" " alt="" coords="2883,264,3092,285,3344,317,3388,328,3383,327,3343,323,3091,290,2883,269"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="3493,485,3650,512"/>
+<area shape="poly" title=" " alt="" coords="2883,258,3056,262,3265,272,3448,290,3512,302,3534,310,3548,318,3563,337,3574,359,3583,406,3582,452,3576,487,3573,483,3577,451,3578,407,3569,360,3559,340,3545,322,3532,314,3511,307,3448,295,3265,277,3056,268,2883,264"/>
+<area shape="rect" href="../../d0/d00/a00443.html" title=" " alt="" coords="3609,328,3763,355"/>
+<area shape="poly" title=" " alt="" coords="2883,260,3194,277,3392,294,3591,317,3634,328,3629,327,3590,323,3391,299,3193,282,2883,265"/>
+<area shape="rect" href="../../d1/d00/a00434.html" title=" " alt="" coords="206,328,431,355"/>
+<area shape="poly" title=" " alt="" coords="2722,261,2282,268,1622,278,943,296,658,308,444,323,388,330,386,325,443,317,658,303,943,291,1621,273,2282,263,2727,260"/>
+<area shape="rect" href="../../d1/d00/a00452.html" title=" " alt="" coords="29,328,181,355"/>
+<area shape="poly" title=" " alt="" coords="2722,260,2240,262,1507,268,1117,276,750,287,432,302,193,323,154,330,151,325,193,317,432,297,749,281,1117,270,1507,263,2240,257,2727,259"/>
+<area shape="rect" href="../../dd/d00/a00455.html" title=" " alt="" coords="3787,328,4017,355"/>
+<area shape="poly" title=" " alt="" coords="2883,260,3268,277,3520,294,3776,317,3832,327,3827,327,3775,323,3520,299,3267,282,2883,265"/>
+<area shape="rect" href="../../d2/d00/a00464.html" title=" " alt="" coords="4041,328,4246,355"/>
+<area shape="poly" title=" " alt="" coords="2883,258,3084,261,3368,270,3696,288,4029,317,4082,328,4077,327,4029,323,3695,293,3367,276,3084,267,2883,263"/>
+<area shape="rect" href="../../d9/d00/a00476.html" title=" " alt="" coords="4270,328,4460,355"/>
+<area shape="poly" title=" " alt="" coords="2883,257,3117,257,3457,264,3854,283,4058,298,4259,317,4309,328,4303,327,4258,323,4058,303,3854,288,3457,270,3117,263,2883,262"/>
+<area shape="rect" href="../../dc/d00/a00515.html" title=" " alt="" coords="4485,328,4653,355"/>
+<area shape="poly" title=" " alt="" coords="2883,258,3668,275,4132,293,4325,304,4472,317,4518,328,4513,327,4471,323,4325,310,4131,298,3667,281,2883,264"/>
+<area shape="rect" href="../../d4/d00/a00488.html" title=" " alt="" coords="4678,328,4844,355"/>
+<area shape="poly" title=" " alt="" coords="2883,258,3241,263,3757,273,4281,291,4500,303,4665,317,4711,328,4706,327,4665,323,4499,308,4281,296,3757,278,3241,268,2883,263"/>
+<area shape="rect" href="../../de/d00/a00500.html" title=" " alt="" coords="5338,320,5520,363"/>
+<area shape="poly" title=" " alt="" coords="2883,258,4037,275,4751,293,5050,304,5276,317,5341,327,5335,326,5275,323,5050,310,4750,298,4037,281,2883,263"/>
+<area shape="rect" href="../../df/d00/a00509.html" title=" " alt="" coords="4868,328,5062,355"/>
+<area shape="poly" title=" " alt="" coords="2882,258,3274,263,3844,273,4428,291,4672,303,4856,317,4908,327,4902,327,4855,323,4671,308,4427,296,3844,279,3273,268,2882,263"/>
+<area shape="rect" href="../../d9/d00/a00524.html" title=" " alt="" coords="5086,328,5263,355"/>
+<area shape="poly" title=" " alt="" coords="2883,258,3311,261,3945,270,4596,287,4869,301,5075,317,5123,328,5117,327,5074,323,4868,306,4596,293,3945,275,3311,266,2883,263"/>
+<area shape="rect" href="../../da/d00/a00530.html" title=" " alt="" coords="455,328,624,355"/>
+<area shape="poly" title=" " alt="" coords="2722,260,2314,266,1710,275,1090,293,831,306,636,323,592,330,591,325,635,317,831,301,1090,288,1709,270,2314,261,2727,260"/>
+<area shape="rect" href="../../d4/d00/a00536.html" title=" " alt="" coords="648,328,828,355"/>
+<area shape="poly" title=" " alt="" coords="2722,261,2349,268,1804,278,1249,296,1016,308,841,323,795,330,794,325,841,317,1016,303,1248,291,1804,273,2348,263,2727,261"/>
+<area shape="rect" href="../../d9/d00/a00560.html" title="Contains the code for the CPU tracing engine." alt="" coords="853,328,1005,355"/>
+<area shape="poly" title=" " alt="" coords="2722,261,2378,268,1884,278,1384,295,1175,308,1017,323,977,330,976,325,1017,317,1175,302,1384,290,1884,272,2378,262,2727,260"/>
+<area shape="rect" href="../../d9/d00/a01064.html" title="Contains the code for the emulated Dual Port Ram and RMC devices." alt="" coords="1029,328,1151,355"/>
+<area shape="poly" title=" " alt="" coords="2722,261,2403,267,1952,276,1497,294,1307,307,1164,323,1130,330,1129,325,1163,317,1307,301,1497,289,1952,271,2403,261,2727,260"/>
+<area shape="rect" href="../../d5/d00/a01070.html" title="Contains the code for the emulated Flash ROM devices." alt="" coords="1176,328,1301,355"/>
+<area shape="poly" title=" " alt="" coords="2721,261,2429,268,2022,279,1612,296,1442,308,1313,323,1279,330,1279,325,1313,317,1442,303,1612,291,2021,273,2429,263,2727,261"/>
+<area shape="rect" href="../../df/d00/a01115.html" title="Contains the code for the emulated Typhoon Chipset devices." alt="" coords="1325,328,1463,355"/>
+<area shape="poly" title=" " alt="" coords="2722,262,2098,282,1739,299,1589,310,1476,323,1439,330,1438,325,1475,317,1589,305,1738,294,2098,277,2727,261"/>
+<area shape="rect" href="../../dd/d00/a01121.html" title="ES40 (Clipper) board: TIGbus registers, DIMM topology and SRM console loading." alt="" coords="1488,328,1661,355"/>
+<area shape="poly" title=" " alt="" coords="2722,260,2538,266,2277,275,1977,292,1824,306,1673,323,1630,330,1629,325,1673,317,1823,300,1977,287,2277,269,2538,260,2727,260"/>
+<area shape="rect" href="../../d0/d00/a01130.html" title=" " alt="" coords="1685,328,1869,355"/>
+<area shape="poly" title=" " alt="" coords="2722,262,2359,280,2121,297,1881,323,1836,330,1835,325,1881,317,2121,292,2359,275,2727,262"/>
+<area shape="rect" href="../../d1/d00/a01136.html" title=" " alt="" coords="1893,328,2079,355"/>
+<area shape="poly" title=" " alt="" coords="2722,264,2445,286,2269,302,2092,323,2047,330,2046,325,2091,317,2268,296,2444,280,2727,264"/>
+<area shape="rect" href="../../db/d00/a01148.html" title="Tsunami/Typhoon chipset (Cchip, Dchip, Pchip) CSRs, interrupt delivery and PCI window translation." alt="" coords="2104,328,2295,355"/>
+<area shape="poly" title=" " alt="" coords="2727,268,2535,292,2308,323,2264,330,2264,325,2307,317,2534,287,2722,268"/>
+<area shape="rect" href="../../da/d00/a00413.html" title=" " alt="" coords="1683,411,1866,437"/>
+<area shape="poly" title=" " alt="" coords="3377,358,3344,365,3209,377,3032,388,2606,405,1866,424,1866,418,2606,400,3032,383,3209,372,3343,360,3372,358"/>
+<area shape="poly" title=" " alt="" coords="1882,427,3496,494,3491,495,1882,432"/>
+<area shape="poly" title=" " alt="" coords="167,356,193,360,329,373,507,385,937,402,1367,413,1685,421,1679,422,1367,418,937,407,507,390,328,379,193,365,168,361"/>
+<area shape="poly" title=" " alt="" coords="4547,261,4987,283,5183,299,5247,308,5277,318,5285,329,5288,341,5285,353,5277,365,5244,386,5188,406,5112,422,5020,437,4797,461,4541,477,4276,489,4023,495,3650,500,3650,495,4023,490,4275,483,4541,472,4796,455,5019,432,5111,417,5186,400,5241,382,5274,361,5280,351,5283,341,5280,332,5274,322,5246,313,5183,304,4986,288,4547,267"/>
+<area shape="poly" title=" " alt="" coords="122,278,73,293,30,312,17,323,9,334,10,347,19,361,42,371,91,380,252,395,476,406,739,413,1281,420,1685,423,1679,423,1281,425,739,418,476,411,252,400,90,385,41,376,15,365,4,348,4,333,13,319,28,307,71,288,125,274"/>
+<area shape="poly" title=" " alt="" coords="241,279,304,327,299,328,240,284"/>
+<area shape="poly" title=" " alt="" coords="181,284,123,330,120,326,185,279"/>
+<area shape="poly" title=" " alt="" coords="4539,191,4886,246,5320,317,5340,323,5335,323,5319,323,4886,251,4539,196"/>
+<area shape="poly" title=" " alt="" coords="4435,211,4435,247,4431,243,4431,215"/>
 </map>
 </div>
 </div>
 <p><a href="../../dc/d00/a00338_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
-Functions</h2></td></tr>
-<tr class="memitem:a382816d4d7436c556a67978646a99653" id="r_a382816d4d7436c556a67978646a99653"><td class="memItemLeft">constexpr bool&#160;</td><td class="memItemRight"><a class="el" href="#a382816d4d7436c556a67978646a99653">ev4_ieee_divide</a> (<a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
-<tr class="memitem:aa501fc87afd38c1789e319244e93ebfe" id="r_aa501fc87afd38c1789e319244e93ebfe"><td class="memItemLeft">constexpr <a class="el" href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a>&#160;</td><td class="memItemRight"><a class="el" href="#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a> (<a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> fpcr, <a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> trap, <a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction_enable, <a class="el" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a>, <a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
-<tr class="memitem:a4a511b3aabc8c0864c96d0566d29d08e" id="r_a4a511b3aabc8c0864c96d0566d29d08e"><td class="memItemLeft">constexpr <a class="el" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a>&#160;</td><td class="memItemRight"><a class="el" href="#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a> (<a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
-<tr class="memitem:a6bb3d7fed31a8c18045e3e95aaee9b5b" id="r_a6bb3d7fed31a8c18045e3e95aaee9b5b"><td class="memItemLeft">constexpr <a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a> (bool)</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
-Variables</h2></td></tr>
-<tr class="memitem:a984dfa3abfd3fb13143bd5e98098ab5a" id="r_a984dfa3abfd3fb13143bd5e98098ab5a"><td class="memItemLeft">constexpr <a class="el" href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a>&#160;</td><td class="memItemRight"><a class="el" href="#a984dfa3abfd3fb13143bd5e98098ab5a">kEv4IEEETrapPolicy</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:AlphaInstructionSourceView" id="r_AlphaInstructionSourceView"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d5/d00/a01865.html">AlphaInstructionSourceView</a></td></tr>
+<tr class="memitem:AlphaInstructionSource" id="r_AlphaInstructionSource"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d8/d00/a01869.html">AlphaInstructionSource</a></td></tr>
 </table>
-<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
-<a id="a4a511b3aabc8c0864c96d0566d29d08e" name="a4a511b3aabc8c0864c96d0566d29d08e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4a511b3aabc8c0864c96d0566d29d08e">&#9670;&#160;</a></span>ev4_ieee_describe_inexact()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a> ev4_ieee_describe_inexact </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00338_source.html#l00048">48</a> of file <a class="el" href="../../dc/d00/a00338_source.html">Ev4IEEETrap.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../dc/d00/a00338_source.html#l00048">ev4_ieee_describe_inexact()</a>, <a class="el" href="../../dc/d00/a00338_source.html#l00030">ev4_ieee_divide()</a>, <a class="el" href="../../dd/d00/a00248_source.html#l00041">FpcrBitSet</a>, and <a class="el" href="../../dd/d00/a00248_source.html#l00040">Noop</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00338_source.html#l00048">ev4_ieee_describe_inexact()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_cgraph.png" border="0" usemap="#adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_cgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_cgraph" id="adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,184,56"/>
-<area shape="poly" title=" " alt="" coords="61,29,55,21,60,11,73,5,95,3,118,5,132,14,126,14,116,10,94,8,74,10,63,15,61,20,66,29"/>
-<area shape="rect" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653" title=" " alt="" coords="232,29,346,56"/>
-<area shape="poly" title=" " alt="" coords="184,40,219,43,214,43,184,45"/>
-<area shape="poly" title=" " alt="" coords="256,28,250,21,254,11,267,5,289,3,312,5,326,14,321,14,310,10,289,8,269,10,258,15,255,20,260,30"/>
-</map>
-</div>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_icgraph.png" border="0" usemap="#adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_icgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_icgraph" id="adc/d00/a00338_a4a511b3aabc8c0864c96d0566d29d08e_icgraph">
-<area shape="rect" title=" " alt="" coords="5,29,184,56"/>
-<area shape="poly" title=" " alt="" coords="123,14,114,10,94,8,76,10,66,15,64,20,69,29,64,28,58,21,62,11,75,5,95,3,116,5,129,14"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a382816d4d7436c556a67978646a99653" name="a382816d4d7436c556a67978646a99653"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a382816d4d7436c556a67978646a99653">&#9670;&#160;</a></span>ev4_ieee_divide()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool ev4_ieee_divide </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00338_source.html#l00030">30</a> of file <a class="el" href="../../dc/d00/a00338_source.html">Ev4IEEETrap.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../dc/d00/a00338_source.html#l00030">ev4_ieee_divide()</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00338_source.html#l00048">ev4_ieee_describe_inexact()</a>, <a class="el" href="../../dc/d00/a00338_source.html#l00030">ev4_ieee_divide()</a>, and <a class="el" href="../../dc/d00/a00338_source.html#l00036">ev4_ieee_evaluate()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a382816d4d7436c556a67978646a99653_cgraph.png" border="0" usemap="#adc/d00/a00338_a382816d4d7436c556a67978646a99653_cgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a382816d4d7436c556a67978646a99653_cgraph" id="adc/d00/a00338_a382816d4d7436c556a67978646a99653_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,120,56"/>
-<area shape="poly" title=" " alt="" coords="42,29,38,20,41,11,49,5,63,3,77,5,85,14,80,14,74,10,62,8,51,10,45,14,44,20,47,29"/>
-</map>
-</div>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a382816d4d7436c556a67978646a99653_icgraph.png" border="0" usemap="#adc/d00/a00338_a382816d4d7436c556a67978646a99653_icgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a382816d4d7436c556a67978646a99653_icgraph" id="adc/d00/a00338_a382816d4d7436c556a67978646a99653_icgraph">
-<area shape="rect" title=" " alt="" coords="232,67,346,93"/>
-<area shape="poly" title=" " alt="" coords="321,51,310,48,289,45,269,47,258,52,255,57,260,67,255,65,250,58,254,48,267,42,289,40,312,43,326,52"/>
-<area shape="rect" href="../../dc/d00/a00338.html#a4a511b3aabc8c0864c96d0566d29d08e" title=" " alt="" coords="5,29,184,56"/>
-<area shape="poly" title=" " alt="" coords="214,67,168,59,168,54,219,66"/>
-<area shape="rect" href="../../dc/d00/a00338.html#aa501fc87afd38c1789e319244e93ebfe" title=" " alt="" coords="30,104,159,131"/>
-<area shape="poly" title=" " alt="" coords="219,93,160,108,159,102,214,94"/>
-<area shape="poly" title=" " alt="" coords="126,15,116,10,94,8,74,10,63,15,61,20,66,29,61,29,55,21,60,11,73,5,95,3,118,5,131,14"/>
-<area shape="poly" title=" " alt="" coords="126,89,116,85,94,83,74,85,63,89,61,95,66,104,61,103,55,95,60,86,73,79,95,77,118,80,132,89"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="aa501fc87afd38c1789e319244e93ebfe" name="aa501fc87afd38c1789e319244e93ebfe"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa501fc87afd38c1789e319244e93ebfe">&#9670;&#160;</a></span>ev4_ieee_evaluate()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a> ev4_ieee_evaluate </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>fpcr</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>trap</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction_enable</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a></td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="../../dc/d00/a00194.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00338_source.html#l00036">36</a> of file <a class="el" href="../../dc/d00/a00338_source.html">Ev4IEEETrap.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../dc/d00/a00338_source.html#l00030">ev4_ieee_divide()</a>, and <a class="el" href="../../dc/d00/a00338_source.html#l00036">ev4_ieee_evaluate()</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00338_source.html#l00036">ev4_ieee_evaluate()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_cgraph.png" border="0" usemap="#adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_cgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_cgraph" id="adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,135,56"/>
-<area shape="poly" title=" " alt="" coords="40,29,36,21,39,11,51,5,70,3,90,5,103,14,97,14,89,10,70,8,52,10,43,15,41,20,46,29"/>
-<area shape="rect" href="../../dc/d00/a00338.html#a382816d4d7436c556a67978646a99653" title=" " alt="" coords="183,29,297,56"/>
-<area shape="poly" title=" " alt="" coords="135,40,170,42,164,43,135,45"/>
-<area shape="poly" title=" " alt="" coords="210,28,205,21,209,11,221,5,240,3,260,5,272,15,267,14,259,10,240,8,222,10,213,15,211,20,215,30"/>
-</map>
-</div>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_icgraph.png" border="0" usemap="#adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_icgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_icgraph" id="adc/d00/a00338_aa501fc87afd38c1789e319244e93ebfe_icgraph">
-<area shape="rect" title=" " alt="" coords="5,29,135,56"/>
-<area shape="poly" title=" " alt="" coords="90,14,84,10,70,8,57,10,50,14,48,20,52,29,47,28,43,21,46,11,55,5,70,3,86,5,96,14"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a6bb3d7fed31a8c18045e3e95aaee9b5b" name="a6bb3d7fed31a8c18045e3e95aaee9b5b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6bb3d7fed31a8c18045e3e95aaee9b5b">&#9670;&#160;</a></span>ev4_ieee_underflow_result()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> ev4_ieee_underflow_result </td>
-          <td>(</td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00338_source.html#l00054">54</a> of file <a class="el" href="../../dc/d00/a00338_source.html">Ev4IEEETrap.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../dc/d00/a00338_source.html#l00054">ev4_ieee_underflow_result()</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00338_source.html#l00054">ev4_ieee_underflow_result()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_cgraph.png" border="0" usemap="#adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_cgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_cgraph" id="adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_cgraph">
-<area shape="rect" title=" " alt="" coords="5,29,142,72"/>
-<area shape="poly" title=" " alt="" coords="47,28,45,19,50,11,59,5,74,3,89,5,99,14,94,14,87,10,73,8,61,10,54,14,51,20,52,29"/>
-</map>
-</div>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../dc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_icgraph.png" border="0" usemap="#adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_icgraph" loading="lazy" alt=""/></div>
-<map name="adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_icgraph" id="adc/d00/a00338_a6bb3d7fed31a8c18045e3e95aaee9b5b_icgraph">
-<area shape="rect" title=" " alt="" coords="5,29,142,72"/>
-<area shape="poly" title=" " alt="" coords="94,14,87,10,73,8,61,10,54,14,51,20,52,29,47,28,45,19,50,11,59,5,74,3,89,5,99,14"/>
-</map>
-</div>
-
-</div>
-</div>
-<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
-<a id="a984dfa3abfd3fb13143bd5e98098ab5a" name="a984dfa3abfd3fb13143bd5e98098ab5a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a984dfa3abfd3fb13143bd5e98098ab5a">&#9670;&#160;</a></span>kEv4IEEETrapPolicy</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a> kEv4IEEETrapPolicy</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<b>Initial value:</b><div class="fragment"><div class="line">{</div>
-<div class="line">  &amp;<a class="code hl_function" href="#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a>, &amp;<a class="code hl_function" href="#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a>, &amp;<a class="code hl_function" href="#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a>, <span class="keyword">nullptr</span>,</div>
-<div class="line">  <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3">AlphaIEEENonfiniteInput::Infinity</a>)</div>
-<div class="line">    | <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9">AlphaIEEENonfiniteInput::QuietNaN</a>)</div>
-<div class="line">    | <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a>),</div>
-<div class="line">  <span class="keyword">false</span>, <span class="keyword">true</span>, <span class="keyword">true</span></div>
-<div class="line">}</div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6a9fb0a0af84dd973affb54be00c226af9">AlphaIEEENonfiniteInput::QuietNaN</a></div><div class="ttdeci">@ QuietNaN</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00058">AlphaIEEETrap.h:58</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a></div><div class="ttdeci">@ SignalingNaN</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00059">AlphaIEEETrap.h:59</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6aeb2ac5b04180d8d6011a016aeb8f75b3">AlphaIEEENonfiniteInput::Infinity</a></div><div class="ttdeci">@ Infinity</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00057">AlphaIEEETrap.h:57</a></div></div>
-<div class="ttc" id="aa00338_html_a4a511b3aabc8c0864c96d0566d29d08e"><div class="ttname"><a href="#a4a511b3aabc8c0864c96d0566d29d08e">ev4_ieee_describe_inexact</a></div><div class="ttdeci">constexpr AlphaIEEEInexactRule ev4_ieee_describe_inexact(std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00338_source.html#l00048">Ev4IEEETrap.h:48</a></div></div>
-<div class="ttc" id="aa00338_html_a6bb3d7fed31a8c18045e3e95aaee9b5b"><div class="ttname"><a href="#a6bb3d7fed31a8c18045e3e95aaee9b5b">ev4_ieee_underflow_result</a></div><div class="ttdeci">constexpr std::uint64_t ev4_ieee_underflow_result(bool)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00338_source.html#l00054">Ev4IEEETrap.h:54</a></div></div>
-<div class="ttc" id="aa00338_html_aa501fc87afd38c1789e319244e93ebfe"><div class="ttname"><a href="#aa501fc87afd38c1789e319244e93ebfe">ev4_ieee_evaluate</a></div><div class="ttdeci">constexpr AlphaIEEETrapResult ev4_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap, std::uint32_t instruction_enable, AlphaIEEETrapMasking, std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00338_source.html#l00036">Ev4IEEETrap.h:36</a></div></div>
-</div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00338_source.html#l00059">59</a> of file <a class="el" href="../../dc/d00/a00338_source.html">Ev4IEEETrap.h</a>.</p>
-
-</div>
-</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -418,7 +236,7 @@ Here is the caller graph for this function:</div>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00338.html">Ev4IEEETrap.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dc/d00/a00338.html">AlphaInstructionSource.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

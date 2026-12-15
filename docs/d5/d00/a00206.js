@@ -1,16 +1,20 @@
 var a00206 =
 [
-    [ "CAlphaCPU", "d9/d00/a01332.html", "d9/d00/a01332" ],
-    [ "CAlphaCPU::SDataPageCache", "d7/d00/a01340.html", "d7/d00/a01340" ],
-    [ "CAlphaCPU::SCPU_state", "dc/d00/a01344.html", "dc/d00/a01344" ],
-    [ "CAlphaCPU::SCPU_state::SICache", "d7/d00/a01348.html", "d7/d00/a01348" ],
-    [ "CAlphaCPU::SCPU_state::STBEntry", "d0/d00/a01352.html", "d0/d00/a01352" ],
-    [ "ICACHE_BYTE_MASK", "d5/d00/a00206.html#acb33e5e89b4cfe9c09aa1a8015768043", null ],
-    [ "ICACHE_ENTRIES", "d5/d00/a00206.html#a48aec1885d896469a79a8f5ee3747e5a", null ],
-    [ "ICACHE_INDEX_MASK", "d5/d00/a00206.html#a709663a49dd9bf79447281428be2db64", null ],
-    [ "ICACHE_LINE_SIZE", "d5/d00/a00206.html#a5aac0067efd0664e8c6b078c360c16d3", null ],
-    [ "ICACHE_MATCH_MASK", "d5/d00/a00206.html#a4ed9217b0fc9605d5ae1424dd5a6648f", null ],
-    [ "RREG", "d5/d00/a00206.html#a99f2c3fc744651bedafbffb1b66bdf2d", null ],
-    [ "TB_ENTRIES", "d5/d00/a00206.html#a8de5ba35791f1486e9a472ff8782b66c", null ],
-    [ "bTB_Debug", "d5/d00/a00206.html#a3bc35863efd7219b83cac8f09cfd8370", null ]
+    [ "EditorField", "d1/d00/a01653.html", "d1/d00/a01653" ],
+    [ "MenuEntry_t", "d3/d00/a01657.html", "d3/d00/a01657" ],
+    [ "FormEntry_t", "d4/d00/a01661.html", "d4/d00/a01661" ],
+    [ "EditorClosed", "d9/d00/a01665.html", null ],
+    [ "EditorUI", "dc/d00/a01669.html", "dc/d00/a01669" ],
+    [ "FormCheckFuncPtr", "d5/d00/a00206.html#ab539f3ba32e204203771be70976f25c9", null ],
+    [ "FormValues_t", "d5/d00/a00206.html#ad9061de35c6e24999986fd112f242b83", null ],
+    [ "SelectFuncPtr", "d5/d00/a00206.html#a8414bd7968258d7b1302459413c136d6", null ],
+    [ "ValidationFuncPtr", "d5/d00/a00206.html#ae34e0b05021c7dfbbfb4a5aa32723a97", null ],
+    [ "editor_file_can_create", "d5/d00/a00206.html#a4e9367b0701b09d2db6854540f1c499e", null ],
+    [ "editor_file_location", "d5/d00/a00206.html#ae52a7909cee0100025724a59b6af8bec", null ],
+    [ "editor_file_selection", "d5/d00/a00206.html#a1cb0ede593fb49cc56a85ab1d04fcbf9", null ],
+    [ "prepare_editor_field", "d5/d00/a00206.html#aa09b05abc47acfb6fc5b769b0df9ea88", null ],
+    [ "run_config_editor", "d5/d00/a00206.html#a2ef846e3d9b3228415d285a42f79dfe1", null ],
+    [ "validate_editor_field", "d5/d00/a00206.html#aa18783e2d17c8cca9620e8ba4f95c617", null ],
+    [ "MENU_SEL_EXIT", "d5/d00/a00206.html#ab121530d792c348d68504363f82d9af3", null ],
+    [ "MENU_SEL_QUIT", "d5/d00/a00206.html#afd67b4f0eb0e3ee01607c92221c7a5de", null ]
 ];

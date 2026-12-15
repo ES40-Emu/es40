@@ -1,6 +1,5 @@
 var a00908 =
 [
-    [ "CES1370StreamLock", "d0/d00/a00908.html#a404c9c3c4b08982783f12473f1c45a52", null ],
-    [ "~CES1370StreamLock", "d0/d00/a00908.html#a4233ffbdea8229dc4023d4fcbe2f3ac4", null ],
-    [ "m_stream", "d0/d00/a00908.html#a9906a0ffb4fe585efe2c350f51ccbf02", null ]
+    [ "CNetworkBackend", "d8/d00/a02801.html", "d8/d00/a02801" ],
+    [ "create_network_backend", "d0/d00/a00908.html#a3984ff2d007eb1a72ae9293d4dd290c9", null ]
 ];

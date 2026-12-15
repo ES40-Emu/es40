@@ -1,4 +1,4 @@
 var a00062 =
 [
-    [ "CHostWakeEvent", "d9/d00/a01080.html", "d9/d00/a01080" ]
+    [ "CHostWakeEvent", "df/d00/a01357.html", "df/d00/a01357" ]
 ];

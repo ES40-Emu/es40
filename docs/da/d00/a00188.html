@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: config.h File Reference</title>
+<title>ES40: chipset/VL82C106_rtc.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,1225 +109,177 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('da/d00/a00188.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">config.h File Reference</div></div>
+  <div class="headertitle"><div class="title">VL82C106_rtc.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
+<div class="textblock"><code>#include &quot;<a class="el" href="../../df/d00/a00962_source.html">StdAfx.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../de/d00/a00185_source.html">VL82C106.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d5/d00/a00170_source.html">MC146818Calendar.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d3/d00/a00956_source.html">SnapshotFile.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dd/d00/a00212_source.html">config/Configurator.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dd/d00/a01118_source.html">system/System.h</a>&quot;</code><br />
+<code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;cerrno&gt;</code><br />
+<code>#include &lt;ctime&gt;</code><br />
+<code>#include &lt;filesystem&gt;</code><br />
+<code>#include &lt;memory&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for VL82C106_rtc.cpp:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00189.png" border="0" usemap="#achipset_2_v_l82_c106__rtc_8cpp" loading="lazy" alt=""/></div>
+<map name="achipset_2_v_l82_c106__rtc_8cpp" id="achipset_2_v_l82_c106__rtc_8cpp">
+<area shape="rect" title=" " alt="" coords="1674,5,1849,32"/>
+<area shape="rect" href="../../df/d00/a00962.html" title="Standard includes." alt="" coords="1348,80,1420,107"/>
+<area shape="poly" title=" " alt="" coords="1693,33,1436,85,1435,80,1698,32"/>
+<area shape="rect" title=" " alt="" coords="2401,304,2469,331"/>
+<area shape="poly" title=" " alt="" coords="1849,20,2087,34,2234,48,2388,68,2535,95,2667,130,2724,151,2773,174,2812,199,2841,228,2847,243,2841,258,2815,276,2777,288,2731,296,2680,299,2574,302,2485,307,2484,302,2574,297,2680,294,2730,290,2776,283,2812,272,2837,254,2842,243,2837,231,2809,203,2770,178,2722,155,2666,135,2534,100,2387,74,2234,54,2086,40,1850,25"/>
+<area shape="rect" href="../../de/d00/a00185.html" title=" " alt="" coords="1942,80,2035,107"/>
+<area shape="poly" title=" " alt="" coords="1801,30,1937,75,1932,75,1801,35"/>
+<area shape="rect" href="../../dd/d00/a00212.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="2650,304,2793,331"/>
+<area shape="poly" title=" " alt="" coords="1850,18,1982,22,2151,31,2339,49,2527,77,2654,102,2707,121,2772,152,2813,173,2849,195,2863,208,2870,222,2871,239,2863,258,2837,283,2804,301,2803,296,2834,279,2858,254,2866,238,2865,224,2858,211,2846,199,2811,178,2770,157,2705,126,2653,108,2527,83,2339,54,2151,37,1982,27,1850,23"/>
+<area shape="rect" title=" " alt="" coords="1692,229,1746,256"/>
+<area shape="poly" title=" " alt="" coords="1761,31,1726,216,1722,212,1757,34"/>
+<area shape="rect" href="../../d5/d00/a00170.html" title=" " alt="" coords="444,80,591,107"/>
+<area shape="poly" title=" " alt="" coords="1673,28,607,89,607,84,1674,22"/>
+<area shape="rect" title=" " alt="" coords="480,155,555,181"/>
+<area shape="poly" title=" " alt="" coords="1671,28,1203,75,891,111,574,157,570,158,569,153,573,152,890,106,1203,69,1676,26"/>
+<area shape="rect" href="../../d3/d00/a00956.html" title=" " alt="" coords="196,229,304,256"/>
+<area shape="poly" title=" " alt="" coords="1671,22,1342,29,905,41,515,58,385,69,345,76,324,82,296,110,276,145,263,182,256,215,251,213,258,181,271,143,292,107,322,78,343,71,384,64,515,53,905,35,1342,24,1676,21"/>
+<area shape="rect" title=" " alt="" coords="417,304,474,331"/>
+<area shape="poly" title=" " alt="" coords="1671,21,1363,27,960,37,768,45,604,55,487,67,451,75,434,82,418,105,409,131,406,159,407,188,419,244,436,291,431,289,414,245,402,189,401,159,404,129,414,102,431,78,449,69,486,62,603,50,767,40,960,32,1363,22,1676,20"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="2417,155,2541,181"/>
+<area shape="poly" title=" " alt="" coords="1824,30,2405,151,2399,151,1823,35"/>
+<area shape="rect" title=" " alt="" coords="3054,80,3136,107"/>
+<area shape="poly" title=" " alt="" coords="1849,17,2060,19,2354,27,2692,45,2866,59,3035,77,3042,81,3036,81,3035,83,2865,64,2692,50,2354,32,2060,24,1850,22"/>
+<area shape="rect" href="../../d9/d00/a00272.html" title=" " alt="" coords="1076,155,1186,181"/>
+<area shape="poly" title=" " alt="" coords="1351,104,1191,153,1189,147,1345,106"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="501,304,590,331"/>
+<area shape="poly" title=" " alt="" coords="1345,96,1182,104,953,115,738,133,662,144,619,157,603,169,590,184,570,219,558,256,551,290,547,287,553,255,565,217,586,181,600,165,616,152,661,139,738,127,952,110,1182,98,1350,95"/>
+<area shape="rect" title=" " alt="" coords="2157,304,2225,331"/>
+<area shape="poly" title=" " alt="" coords="1421,97,1523,114,1667,141,1834,179,2001,227,2085,260,2157,297,2152,296,2083,265,1999,232,1832,184,1666,146,1522,119,1421,103"/>
+<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="630,155,752,181"/>
+<area shape="poly" title=" " alt="" coords="1345,98,1108,120,768,157,767,152,1108,115,1350,97"/>
+<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="1288,229,1388,256"/>
+<area shape="poly" title=" " alt="" coords="1421,101,1460,113,1496,130,1510,141,1519,154,1521,168,1514,183,1497,197,1470,210,1403,230,1402,225,1468,205,1494,193,1510,180,1516,167,1514,156,1506,145,1493,135,1458,118,1421,106"/>
+<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="1514,229,1618,256"/>
+<area shape="poly" title=" " alt="" coords="1421,98,1480,116,1509,132,1536,153,1554,182,1564,216,1559,213,1550,185,1532,156,1506,136,1477,121,1421,103"/>
+<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="1014,304,1101,331"/>
+<area shape="poly" title=" " alt="" coords="1345,97,1292,104,1220,114,1142,131,1065,157,1009,189,980,211,963,230,960,250,970,267,988,282,1012,298,1007,297,985,287,965,270,955,250,958,228,977,207,1006,184,1063,152,1140,126,1219,109,1291,99,1350,96"/>
+<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="1820,229,1951,256"/>
+<area shape="poly" title=" " alt="" coords="1421,103,1831,224,1826,225,1420,108"/>
+<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="1260,155,1375,181"/>
+<area shape="poly" title=" " alt="" coords="1375,106,1341,146,1338,141,1370,108"/>
+<area shape="rect" href="../../d0/d00/a00605.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="1398,155,1501,181"/>
+<area shape="poly" title=" " alt="" coords="1397,105,1431,144,1426,142,1395,110"/>
+<area shape="rect" href="../../d4/d00/a00608.html" title="Contains byte&#45;order conversion helpers." alt="" coords="896,155,1001,181"/>
+<area shape="poly" title=" " alt="" coords="1345,101,1021,157,1017,158,1016,153,1020,152,1350,100"/>
+<area shape="rect" title=" " alt="" coords="719,229,796,256"/>
+<area shape="poly" title=" " alt="" coords="703,179,739,218,733,217,702,184"/>
+<area shape="rect" title=" " alt="" coords="1856,379,1910,405"/>
+<area shape="poly" title=" " alt="" coords="691,179,694,217,699,237,709,254,730,276,750,292,769,303,790,309,895,328,982,342,1098,354,1376,372,1650,382,1844,390,1839,390,1650,388,1376,377,1097,359,982,348,895,333,789,315,767,307,747,296,726,280,705,258,694,239,689,218,688,184"/>
+<area shape="rect" title=" " alt="" coords="1684,304,1741,331"/>
+<area shape="poly" title=" " alt="" coords="1388,251,1671,308,1666,308,1388,256"/>
+<area shape="rect" title=" " alt="" coords="2017,304,2077,331"/>
+<area shape="poly" title=" " alt="" coords="1388,245,1708,272,2004,304,1999,304,1708,277,1388,251"/>
+<area shape="rect" title=" " alt="" coords="1156,304,1213,331"/>
+<area shape="poly" title=" " alt="" coords="1314,256,1226,299,1224,294,1308,257"/>
+<area shape="rect" title=" " alt="" coords="907,304,963,331"/>
+<area shape="poly" title=" " alt="" coords="1290,253,1002,307,978,311,978,306,1001,301,1284,253"/>
+<area shape="rect" title=" " alt="" coords="1765,304,1844,331"/>
+<area shape="poly" title=" " alt="" coords="1389,247,1546,268,1752,303,1747,303,1546,273,1388,253"/>
+<area shape="poly" title=" " alt="" coords="1579,254,1619,291,1674,328,1717,347,1761,362,1843,384,1838,384,1760,367,1715,352,1671,333,1616,295,1577,259"/>
+<area shape="poly" title=" " alt="" coords="1592,254,1676,297,1670,296,1591,259"/>
+<area shape="poly" title=" " alt="" coords="1618,248,1811,272,2004,304,1999,304,1810,277,1618,253"/>
+<area shape="poly" title=" " alt="" coords="1516,251,1387,274,1228,306,1228,301,1386,269,1511,252"/>
+<area shape="poly" title=" " alt="" coords="1510,249,1290,272,1002,307,978,310,978,305,1001,301,1290,267,1516,248"/>
+<area shape="poly" title=" " alt="" coords="1608,254,1753,300,1748,299,1607,259"/>
+<area shape="rect" title=" " alt="" coords="1237,304,1297,331"/>
+<area shape="poly" title=" " alt="" coords="1516,255,1313,306,1312,300,1511,256"/>
+<area shape="rect" title=" " alt="" coords="1321,304,1389,331"/>
+<area shape="poly" title=" " alt="" coords="1532,256,1405,302,1403,297,1526,257"/>
+<area shape="rect" title=" " alt="" coords="1867,304,1992,331"/>
+<area shape="poly" title=" " alt="" coords="1618,252,1854,301,1849,301,1618,257"/>
+<area shape="poly" title=" " alt="" coords="1618,247,1681,253,1865,268,2009,276,2153,285,2338,301,2388,309,2383,309,2337,307,2153,291,2009,282,1865,273,1680,259,1618,253"/>
+<area shape="rect" title=" " alt="" coords="1414,304,1510,331"/>
+<area shape="poly" title=" " alt="" coords="1550,256,1493,297,1491,292,1545,257"/>
+<area shape="poly" title=" " alt="" coords="1516,251,1117,310,1117,305,1511,252"/>
+<area shape="rect" title=" " alt="" coords="1533,304,1609,331"/>
+<area shape="poly" title=" " alt="" coords="1568,255,1571,290,1567,287,1565,259"/>
+<area shape="poly" title=" " alt="" coords="1858,256,1756,301,1755,295,1853,257"/>
+<area shape="poly" title=" " alt="" coords="1914,254,2008,298,2002,297,1913,259"/>
+<area shape="poly" title=" " alt="" coords="1874,256,1831,296,1828,291,1869,258"/>
+<area shape="poly" title=" " alt="" coords="1895,254,1917,292,1912,289,1892,259"/>
+<area shape="poly" title=" " alt="" coords="1323,180,1332,216,1328,213,1320,184"/>
+<area shape="poly" title=" " alt="" coords="1375,177,1387,179,1515,185,1679,188,1763,192,1842,198,1911,210,1964,227,1985,240,2004,256,2034,293,2029,291,2000,260,1982,244,1962,232,1910,215,1842,204,1763,197,1679,194,1514,191,1387,184,1376,182"/>
+<area shape="poly" title=" " alt="" coords="1309,181,1265,231,1207,295,1205,290,1261,228,1304,183"/>
+<area shape="poly" title=" " alt="" coords="1257,176,1083,202,1004,217,977,224,962,231,952,244,945,258,938,291,934,287,940,256,947,241,959,227,975,219,1002,212,1082,197,1263,175"/>
+<area shape="poly" title=" " alt="" coords="1375,177,1525,204,1631,227,1657,239,1682,254,1766,297,1761,296,1679,258,1654,244,1629,232,1524,209,1375,182"/>
+<area shape="poly" title=" " alt="" coords="1308,181,1291,205,1277,230,1271,260,1268,290,1264,287,1265,259,1273,228,1287,202,1303,183"/>
+<area shape="poly" title=" " alt="" coords="2003,105,2042,145,2084,203,2099,236,2108,269,2106,302,2092,332,2064,351,2021,367,1925,387,1925,382,2020,361,2062,347,2088,329,2101,300,2103,269,2094,237,2079,206,2038,149,2001,110"/>
+<area shape="poly" title=" " alt="" coords="1994,105,2010,154,2043,290,2039,287,2004,155,1991,109"/>
+<area shape="poly" title=" " alt="" coords="1939,96,1776,103,1558,114,1359,131,1288,143,1250,157,1223,185,1205,221,1195,257,1188,291,1185,287,1189,256,1201,219,1219,182,1247,152,1287,138,1358,126,1558,108,1776,98,1944,95"/>
+<area shape="poly" title=" " alt="" coords="1990,105,1984,172,1977,215,1965,257,1948,293,1945,289,1961,255,1972,214,1979,172,1986,109"/>
+<area shape="rect" href="../../d8/d00/a00812.html" title="Contains the definitions for the emulated Keyboard and mouse devices and controller." alt="" coords="1850,155,1951,181"/>
+<area shape="poly" title=" " alt="" coords="1975,106,1928,147,1926,142,1971,108"/>
+<area shape="rect" title=" " alt="" coords="2248,304,2326,331"/>
+<area shape="poly" title=" " alt="" coords="2036,102,2160,130,2238,152,2262,184,2277,220,2285,257,2288,290,2284,287,2280,258,2272,222,2257,187,2235,157,2159,135,2035,107"/>
+<area shape="poly" title=" " alt="" coords="1952,106,1896,130,1839,157,1789,189,1746,222,1744,217,1786,185,1836,152,1894,125,1947,108"/>
+<area shape="rect" title=" " alt="" coords="2158,155,2224,181"/>
+<area shape="poly" title=" " alt="" coords="2024,105,2146,150,2140,149,2023,110"/>
+<area shape="poly" title=" " alt="" coords="1847,172,1772,179,1674,189,1566,206,1458,232,1430,244,1402,258,1310,300,1308,295,1399,254,1427,239,1457,227,1565,201,1673,184,1772,174,1852,171"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="2330,229,2503,256"/>
+<area shape="poly" title=" " alt="" coords="1951,174,2317,227,2311,227,1951,179"/>
+<area shape="poly" title=" " alt="" coords="2380,256,2240,303,2239,298,2374,257"/>
+<area shape="poly" title=" " alt="" coords="2332,250,2119,271,1991,287,1859,306,1859,301,1990,281,2119,266,2327,250"/>
+<area shape="poly" title=" " alt="" coords="2421,254,2430,290,2426,287,2418,259"/>
+<area shape="poly" title=" " alt="" coords="2470,254,2656,300,2651,300,2470,259"/>
+<area shape="rect" title=" " alt="" coords="2693,379,2750,405"/>
+<area shape="poly" title=" " alt="" coords="2408,255,2387,293,2384,312,2390,329,2409,343,2438,355,2516,372,2603,382,2680,390,2675,389,2602,388,2515,378,2436,360,2406,348,2386,332,2379,313,2382,291,2403,258"/>
+<area shape="poly" title=" " alt="" coords="2396,256,2324,299,2322,293,2391,257"/>
+<area shape="rect" title=" " alt="" coords="2494,304,2576,331"/>
+<area shape="poly" title=" " alt="" coords="2438,254,2504,296,2499,295,2436,259"/>
+<area shape="poly" title=" " alt="" coords="2653,328,2633,333,2221,370,1925,391,1925,385,2221,365,2632,328,2647,329"/>
+<area shape="poly" title=" " alt="" coords="2724,329,2724,365,2720,361,2720,333"/>
+<area shape="poly" title=" " alt="" coords="501,105,478,129,460,156,457,168,460,181,473,212,490,242,526,293,521,292,485,245,468,215,455,182,452,168,455,154,474,125,497,108"/>
+<area shape="rect" title=" " alt="" coords="584,229,644,256"/>
+<area shape="poly" title=" " alt="" coords="504,105,487,124,473,142,466,162,471,180,490,201,515,216,542,227,571,236,566,236,541,232,513,221,487,205,466,183,461,161,469,140,484,121,499,109"/>
+<area shape="rect" href="../../dc/d00/a00167.html" title=" " alt="" coords="777,155,872,181"/>
+<area shape="poly" title=" " alt="" coords="571,105,764,151,759,153,571,110"/>
+<area shape="poly" title=" " alt="" coords="519,105,520,140,515,138,516,109"/>
+<area shape="poly" title=" " alt="" coords="830,180,845,216,868,254,907,295,902,294,864,258,840,218,827,184"/>
+<area shape="poly" title=" " alt="" coords="872,177,885,179,1093,200,1257,207,1420,211,1630,227,1679,235,1674,235,1629,232,1420,217,1256,212,1093,205,884,184,872,182"/>
+<area shape="poly" title=" " alt="" coords="790,181,660,228,658,223,785,183"/>
+<area shape="poly" title=" " alt="" coords="241,255,229,274,219,293,215,313,222,329,246,339,297,348,463,363,692,374,957,381,1489,387,1843,391,1838,391,1489,393,957,386,692,379,462,368,296,353,245,344,218,333,210,313,214,292,224,271,237,258"/>
+<area shape="poly" title=" " alt="" coords="304,247,892,309,890,314,304,252"/>
+<area shape="poly" title=" " alt="" coords="304,243,752,262,1018,279,1225,304,1219,304,1017,285,752,268,304,248"/>
+<area shape="poly" title=" " alt="" coords="284,254,405,299,399,301,283,259"/>
+<area shape="rect" title=" " alt="" coords="97,304,157,331"/>
+<area shape="poly" title=" " alt="" coords="226,258,163,298,160,293,231,255"/>
+<area shape="rect" title=" " alt="" coords="233,304,290,331"/>
+<area shape="poly" title=" " alt="" coords="253,254,260,290,255,288,250,259"/>
+<area shape="rect" title=" " alt="" coords="314,304,393,331"/>
+<area shape="poly" title=" " alt="" coords="268,254,326,295,321,295,267,259"/>
+<area shape="rect" title=" " alt="" coords="5,304,73,331"/>
+<area shape="poly" title=" " alt="" coords="212,259,89,302,86,297,214,254"/>
+<area shape="poly" title=" " alt="" coords="2500,179,2539,208,2579,247,2594,268,2602,290,2602,312,2590,332,2576,342,2554,350,2487,363,2397,373,2295,381,2084,390,1925,393,1925,388,2084,385,2294,376,2397,368,2486,358,2552,345,2574,337,2586,329,2597,310,2597,291,2589,270,2575,250,2536,212,2498,185"/>
+<area shape="poly" title=" " alt="" coords="2414,173,2075,198,1905,214,1844,223,1809,232,1787,244,1766,260,1732,295,1730,290,1762,256,1784,240,1807,227,1843,218,1904,209,2074,193,2419,172"/>
+<area shape="poly" title=" " alt="" coords="2444,182,2093,303,2091,298,2439,182"/>
+<area shape="poly" title=" " alt="" coords="2414,173,1897,203,1634,220,1502,232,1476,244,1449,258,1313,304,1312,299,1447,254,1473,239,1501,227,1634,214,1897,198,2419,172"/>
+<area shape="poly" title=" " alt="" coords="2492,180,2516,215,2521,236,2517,257,2500,280,2477,298,2475,293,2496,277,2513,255,2516,236,2511,217,2490,184"/>
+<area shape="poly" title=" " alt="" coords="2470,181,2438,220,2436,215,2466,183"/>
+<area shape="poly" title=" " alt="" coords="2542,167,2627,171,2723,180,2808,198,2840,211,2862,228,2873,248,2874,269,2865,290,2849,310,2807,345,2761,373,2760,368,2804,341,2845,306,2860,287,2868,268,2868,250,2858,231,2838,216,2807,203,2722,185,2627,176,2542,172"/>
+<area shape="poly" title=" " alt="" coords="2542,168,2622,172,2712,182,2791,199,2821,212,2841,228,2847,243,2841,258,2828,266,2806,273,2741,288,2591,311,2591,306,2740,283,2805,268,2826,261,2837,254,2842,243,2837,231,2818,217,2789,204,2711,187,2622,177,2542,173"/>
+<area shape="rect" href="../../dc/d00/a00563.html" title="Contains the definitions for the CPU tracing engine." alt="" coords="972,229,1111,256"/>
+<area shape="poly" title=" " alt="" coords="2414,173,1275,232,1127,240,1126,234,1275,227,2419,171"/>
+<area shape="rect" title=" " alt="" coords="2628,229,2692,256"/>
+<area shape="poly" title=" " alt="" coords="2511,179,2617,223,2612,223,2510,185"/>
+<area shape="rect" title=" " alt="" coords="2717,229,2828,256"/>
+<area shape="poly" title=" " alt="" coords="2531,179,2709,225,2704,225,2530,185"/>
+<area shape="poly" title=" " alt="" coords="970,255,606,310,606,305,975,254"/>
+</map>
+</div>
+</div>
 <p><a href="../../da/d00/a00188_source.html">Go to the source code of this file.</a></p>
-<table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
-Macros</h2></td></tr>
-<tr class="memitem:ac6931830ac92c816233daa3effba94f3" id="r_ac6931830ac92c816233daa3effba94f3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac6931830ac92c816233daa3effba94f3">ES40_GIT_COMMIT</a>&#160;&#160;&#160;&quot;unknown&quot;</td></tr>
-<tr class="memitem:a777e1baef81548a6bd84c0da28443435" id="r_a777e1baef81548a6bd84c0da28443435"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a777e1baef81548a6bd84c0da28443435">HAVE_ALARM</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a7d1a71461e07569d0c9003da24c30a59" id="r_a7d1a71461e07569d0c9003da24c30a59"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a7d1a71461e07569d0c9003da24c30a59">HAVE_ARPA_INET_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ab7193a1e959e1b4cfdba7551718be0eb" id="r_ab7193a1e959e1b4cfdba7551718be0eb"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab7193a1e959e1b4cfdba7551718be0eb">HAVE_ARPA_TELNET_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ac4faa6cee576eede96dd582213f19b78" id="r_ac4faa6cee576eede96dd582213f19b78"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac4faa6cee576eede96dd582213f19b78">HAVE_ATEXIT</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:abd3c4aff90801d067f0dd1d176a0d1ac" id="r_abd3c4aff90801d067f0dd1d176a0d1ac"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#abd3c4aff90801d067f0dd1d176a0d1ac">HAVE_CTYPE_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a88edf98b6b270a8e6fbc057c86ca4ba2" id="r_a88edf98b6b270a8e6fbc057c86ca4ba2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a88edf98b6b270a8e6fbc057c86ca4ba2">HAVE_CXX17</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ae655a511fd230d2fd6b99ff2801df201" id="r_ae655a511fd230d2fd6b99ff2801df201"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae655a511fd230d2fd6b99ff2801df201">HAVE_ERRNO_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a765d75020849aa0a9b6becd9a5b7a193" id="r_a765d75020849aa0a9b6becd9a5b7a193"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a765d75020849aa0a9b6becd9a5b7a193">HAVE_FCNTL_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ae66ae9e7dd3317575c065cfee95af9af" id="r_ae66ae9e7dd3317575c065cfee95af9af"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae66ae9e7dd3317575c065cfee95af9af">HAVE_FOPEN</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ae98c32abae3d92397968014cad3dfb39" id="r_ae98c32abae3d92397968014cad3dfb39"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae98c32abae3d92397968014cad3dfb39">HAVE_FOPEN64</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:af5eda00981183c9820f5930f0933c293" id="r_af5eda00981183c9820f5930f0933c293"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af5eda00981183c9820f5930f0933c293">HAVE_FORK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aa3f9bf1a577dac0b2776294ceceef0a0" id="r_aa3f9bf1a577dac0b2776294ceceef0a0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aa3f9bf1a577dac0b2776294ceceef0a0">HAVE_FSEEK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a15584f56d115b955377103a0cca9ead1" id="r_a15584f56d115b955377103a0cca9ead1"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a15584f56d115b955377103a0cca9ead1">HAVE_FSEEKO</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ab57ffb2eb44926eb8af7a29a5902263d" id="r_ab57ffb2eb44926eb8af7a29a5902263d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab57ffb2eb44926eb8af7a29a5902263d">HAVE_FSEEKO64</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ab96b8c4b3c1b32bf3e6447d72fe7528d" id="r_ab96b8c4b3c1b32bf3e6447d72fe7528d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab96b8c4b3c1b32bf3e6447d72fe7528d">HAVE_FTELL</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a0a0949840371d3f948f1a3c5d2046c6e" id="r_a0a0949840371d3f948f1a3c5d2046c6e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0a0949840371d3f948f1a3c5d2046c6e">HAVE_FTELLO</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a472e51100021983aca24308a748cc784" id="r_a472e51100021983aca24308a748cc784"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a472e51100021983aca24308a748cc784">HAVE_FTELLO64</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ad719da5884fb483b57d9d1ccdea9ec10" id="r_ad719da5884fb483b57d9d1ccdea9ec10"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad719da5884fb483b57d9d1ccdea9ec10">HAVE_INET_ATON</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ab90a030ff2790ebdc176660a6dd2a478" id="r_ab90a030ff2790ebdc176660a6dd2a478"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab90a030ff2790ebdc176660a6dd2a478">HAVE_INTTYPES_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a95e96283574b8b96b6cd1659f9788307" id="r_a95e96283574b8b96b6cd1659f9788307"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a95e96283574b8b96b6cd1659f9788307">HAVE_ISBLANK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a14503280ca0cb757db915eea09282bfc" id="r_a14503280ca0cb757db915eea09282bfc"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a14503280ca0cb757db915eea09282bfc">HAVE_MALLOC</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a7981d8bf53b0cb48f41ab0e4ddb7c629" id="r_a7981d8bf53b0cb48f41ab0e4ddb7c629"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a7981d8bf53b0cb48f41ab0e4ddb7c629">HAVE_MALLOC_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a3df52e9809253860c385be6f3a160607" id="r_a3df52e9809253860c385be6f3a160607"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a3df52e9809253860c385be6f3a160607">HAVE_MEMSET</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a0938658b988a082864efcee2d1b2bfd2" id="r_a0938658b988a082864efcee2d1b2bfd2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0938658b988a082864efcee2d1b2bfd2">HAVE_NETINET_IN_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aac699f6be8f38e3c8a5f375df9a12aaf" id="r_aac699f6be8f38e3c8a5f375df9a12aaf"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aac699f6be8f38e3c8a5f375df9a12aaf">HAVE_PTHREAD</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:acf71b36fdd29bd9ef6709cecac0536d2" id="r_acf71b36fdd29bd9ef6709cecac0536d2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#acf71b36fdd29bd9ef6709cecac0536d2">HAVE_PTHREAD_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a428591e6b13dacf3451dc891e385f51b" id="r_a428591e6b13dacf3451dc891e385f51b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a428591e6b13dacf3451dc891e385f51b">HAVE_PTHREAD_PRIO_INHERIT</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a0302094a0ee567c610a36c63104ebda5" id="r_a0302094a0ee567c610a36c63104ebda5"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0302094a0ee567c610a36c63104ebda5">HAVE_REALLOC</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ac3e242ca294a803a12a79779c84d1f4a" id="r_ac3e242ca294a803a12a79779c84d1f4a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac3e242ca294a803a12a79779c84d1f4a">HAVE_SDL</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aee3a7313d861afa18971031528fd0cd5" id="r_aee3a7313d861afa18971031528fd0cd5"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aee3a7313d861afa18971031528fd0cd5">HAVE_SELECT</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a494d1ecf5a4567ccbf7901e3be337bc7" id="r_a494d1ecf5a4567ccbf7901e3be337bc7"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a494d1ecf5a4567ccbf7901e3be337bc7">HAVE_SIGNAL_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a4cd6234bfe3f7c10968a1151f43ce280" id="r_a4cd6234bfe3f7c10968a1151f43ce280"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a4cd6234bfe3f7c10968a1151f43ce280">HAVE_SOCKET</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a8c3fa1b2f1be8c6f6929548c548cf50a" id="r_a8c3fa1b2f1be8c6f6929548c548cf50a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a8c3fa1b2f1be8c6f6929548c548cf50a">HAVE_STDBOOL_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ab6cd6d1c63c1e26ea2d4537b77148354" id="r_ab6cd6d1c63c1e26ea2d4537b77148354"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab6cd6d1c63c1e26ea2d4537b77148354">HAVE_STDINT_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ae021ce4fe74984428cc97427b7358fda" id="r_ae021ce4fe74984428cc97427b7358fda"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae021ce4fe74984428cc97427b7358fda">HAVE_STDIO_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a9e0e434ec1a6ddbd97db12b5a32905e0" id="r_a9e0e434ec1a6ddbd97db12b5a32905e0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9e0e434ec1a6ddbd97db12b5a32905e0">HAVE_STDLIB_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a1569275063253ce85180e755a82e536d" id="r_a1569275063253ce85180e755a82e536d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1569275063253ce85180e755a82e536d">HAVE_STRCASECMP</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a37eb0020e42f0ebb6cba24c2888cc48b" id="r_a37eb0020e42f0ebb6cba24c2888cc48b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a37eb0020e42f0ebb6cba24c2888cc48b">HAVE_STRCHR</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a41b838eb3b86a0ebbd0981e92a759c0f" id="r_a41b838eb3b86a0ebbd0981e92a759c0f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a41b838eb3b86a0ebbd0981e92a759c0f">HAVE_STRDUP</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a405d10d46190bcb0320524c54eafc850" id="r_a405d10d46190bcb0320524c54eafc850"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a405d10d46190bcb0320524c54eafc850">HAVE_STRINGS_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ad4c234dd1625255dc626a15886306e7d" id="r_ad4c234dd1625255dc626a15886306e7d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad4c234dd1625255dc626a15886306e7d">HAVE_STRING_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a6b9c27181277250e218629da3b335a16" id="r_a6b9c27181277250e218629da3b335a16"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6b9c27181277250e218629da3b335a16">HAVE_STRNCASECMP</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aecb4dff1de46336ff30ad7a3a6743cc5" id="r_aecb4dff1de46336ff30ad7a3a6743cc5"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aecb4dff1de46336ff30ad7a3a6743cc5">HAVE_STRSPN</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a05aa9fc25e1231d8eb347390558e4e22" id="r_a05aa9fc25e1231d8eb347390558e4e22"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a05aa9fc25e1231d8eb347390558e4e22">HAVE_SYS_PARAM_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a927b0f172f6c47a024166a841f261bb7" id="r_a927b0f172f6c47a024166a841f261bb7"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a927b0f172f6c47a024166a841f261bb7">HAVE_SYS_SELECT_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:afb96c2bc08ebf33cca68c714f624a58d" id="r_afb96c2bc08ebf33cca68c714f624a58d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afb96c2bc08ebf33cca68c714f624a58d">HAVE_SYS_SOCKET_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ace156430ba007d19b4348a950d0c692b" id="r_ace156430ba007d19b4348a950d0c692b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ace156430ba007d19b4348a950d0c692b">HAVE_SYS_STAT_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a2aae46056558e9d6fef6380f9678ffe3" id="r_a2aae46056558e9d6fef6380f9678ffe3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a2aae46056558e9d6fef6380f9678ffe3">HAVE_SYS_TIME_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a69dc70bea5d1f8bd2be9740e974fa666" id="r_a69dc70bea5d1f8bd2be9740e974fa666"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a69dc70bea5d1f8bd2be9740e974fa666">HAVE_SYS_TYPES_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:af249315f5939884ce5b4585ca81a1e39" id="r_af249315f5939884ce5b4585ca81a1e39"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af249315f5939884ce5b4585ca81a1e39">HAVE_SYS_WAIT_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aaa08455fea9b4846d99d5dc9ce69b342" id="r_aaa08455fea9b4846d99d5dc9ce69b342"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aaa08455fea9b4846d99d5dc9ce69b342">HAVE_TAP_NET</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a219b06937831d0da94d801ab13987639" id="r_a219b06937831d0da94d801ab13987639"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a219b06937831d0da94d801ab13987639">HAVE_UNISTD_H</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a6e660eb97fa8ec4462facdd5d3721aed" id="r_a6e660eb97fa8ec4462facdd5d3721aed"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6e660eb97fa8ec4462facdd5d3721aed">HAVE_VFORK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:ac5b8a9a863350e942e04a4ad13fe905a" id="r_ac5b8a9a863350e942e04a4ad13fe905a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac5b8a9a863350e942e04a4ad13fe905a">HAVE_WORKING_FORK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a3f110f0b36f0c6ef25501e5a10e9a0de" id="r_a3f110f0b36f0c6ef25501e5a10e9a0de"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a3f110f0b36f0c6ef25501e5a10e9a0de">HAVE_WORKING_VFORK</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a862ffdbac7ac8323712310a418b7d9a3" id="r_a862ffdbac7ac8323712310a418b7d9a3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a862ffdbac7ac8323712310a418b7d9a3">HAVE__BOOL</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:aca8570fb706c81df371b7f9bc454ae03" id="r_aca8570fb706c81df371b7f9bc454ae03"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aca8570fb706c81df371b7f9bc454ae03">PACKAGE</a>&#160;&#160;&#160;&quot;es40&quot;</td></tr>
-<tr class="memitem:a1d1d2d7f8d2f95b376954d649ab03233" id="r_a1d1d2d7f8d2f95b376954d649ab03233"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1d1d2d7f8d2f95b376954d649ab03233">PACKAGE_BUGREPORT</a>&#160;&#160;&#160;&quot;https://github.com/ES40-Emu/es40/issues/new&quot;</td></tr>
-<tr class="memitem:a1c0439e4355794c09b64274849eb0279" id="r_a1c0439e4355794c09b64274849eb0279"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1c0439e4355794c09b64274849eb0279">PACKAGE_NAME</a>&#160;&#160;&#160;&quot;es40&quot;</td></tr>
-<tr class="memitem:ac73e6f903c16eca7710f92e36e1c6fbf" id="r_ac73e6f903c16eca7710f92e36e1c6fbf"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac73e6f903c16eca7710f92e36e1c6fbf">PACKAGE_STRING</a>&#160;&#160;&#160;&quot;es40 0.92.2&quot;</td></tr>
-<tr class="memitem:af415af6bfede0e8d5453708afe68651c" id="r_af415af6bfede0e8d5453708afe68651c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af415af6bfede0e8d5453708afe68651c">PACKAGE_TARNAME</a>&#160;&#160;&#160;&quot;es40&quot;</td></tr>
-<tr class="memitem:a5c93853116d5a50307b6744f147840aa" id="r_a5c93853116d5a50307b6744f147840aa"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a5c93853116d5a50307b6744f147840aa">PACKAGE_URL</a>&#160;&#160;&#160;&quot;https://github.com/ES40-Emu/es40/issues&quot;</td></tr>
-<tr class="memitem:aa326a05d5e30f9e9a4bb0b4469d5d0c0" id="r_aa326a05d5e30f9e9a4bb0b4469d5d0c0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aa326a05d5e30f9e9a4bb0b4469d5d0c0">PACKAGE_VERSION</a>&#160;&#160;&#160;&quot;0.92.2&quot;</td></tr>
-<tr class="memitem:adbe5dcee9c146b338794974137c55e70" id="r_adbe5dcee9c146b338794974137c55e70"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#adbe5dcee9c146b338794974137c55e70">RETSIGTYPE</a>&#160;&#160;&#160;void</td></tr>
-<tr class="memitem:a9f4c30db127f8c10d9b4f0eaed1d6e8f" id="r_a9f4c30db127f8c10d9b4f0eaed1d6e8f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9f4c30db127f8c10d9b4f0eaed1d6e8f">SELECT_TYPE_ARG1</a>&#160;&#160;&#160;int</td></tr>
-<tr class="memitem:a2c1fd0e84b7aaf9617b67596ef9b274f" id="r_a2c1fd0e84b7aaf9617b67596ef9b274f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a2c1fd0e84b7aaf9617b67596ef9b274f">SELECT_TYPE_ARG234</a>&#160;&#160;&#160;(fd_set *)</td></tr>
-<tr class="memitem:af3f6c94b1def9d6d936270c458f586a0" id="r_af3f6c94b1def9d6d936270c458f586a0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af3f6c94b1def9d6d936270c458f586a0">SELECT_TYPE_ARG5</a>&#160;&#160;&#160;(struct timeval *)</td></tr>
-<tr class="memitem:a550e5c272cc3cf3814651721167dcd23" id="r_a550e5c272cc3cf3814651721167dcd23"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a550e5c272cc3cf3814651721167dcd23">STDC_HEADERS</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a2b44ef64cf38e064ef11e11f35271380" id="r_a2b44ef64cf38e064ef11e11f35271380"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a2b44ef64cf38e064ef11e11f35271380">TIME_WITH_SYS_TIME</a>&#160;&#160;&#160;1</td></tr>
-<tr class="memitem:a1c6d5de492ac61ad29aec7aa9a436bbf" id="r_a1c6d5de492ac61ad29aec7aa9a436bbf"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a1c6d5de492ac61ad29aec7aa9a436bbf">VERSION</a>&#160;&#160;&#160;&quot;0.92.2&quot;</td></tr>
-</table>
-<a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
-<a id="ac6931830ac92c816233daa3effba94f3" name="ac6931830ac92c816233daa3effba94f3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac6931830ac92c816233daa3effba94f3">&#9670;&#160;</a></span>ES40_GIT_COMMIT</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define ES40_GIT_COMMIT&#160;&#160;&#160;&quot;unknown&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00005">5</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a862ffdbac7ac8323712310a418b7d9a3" name="a862ffdbac7ac8323712310a418b7d9a3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a862ffdbac7ac8323712310a418b7d9a3">&#9670;&#160;</a></span>HAVE__BOOL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE__BOOL&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00232">232</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a777e1baef81548a6bd84c0da28443435" name="a777e1baef81548a6bd84c0da28443435"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a777e1baef81548a6bd84c0da28443435">&#9670;&#160;</a></span>HAVE_ALARM</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ALARM&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00008">8</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a7d1a71461e07569d0c9003da24c30a59" name="a7d1a71461e07569d0c9003da24c30a59"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7d1a71461e07569d0c9003da24c30a59">&#9670;&#160;</a></span>HAVE_ARPA_INET_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ARPA_INET_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00011">11</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ab7193a1e959e1b4cfdba7551718be0eb" name="ab7193a1e959e1b4cfdba7551718be0eb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab7193a1e959e1b4cfdba7551718be0eb">&#9670;&#160;</a></span>HAVE_ARPA_TELNET_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ARPA_TELNET_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00014">14</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ac4faa6cee576eede96dd582213f19b78" name="ac4faa6cee576eede96dd582213f19b78"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac4faa6cee576eede96dd582213f19b78">&#9670;&#160;</a></span>HAVE_ATEXIT</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ATEXIT&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00017">17</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="abd3c4aff90801d067f0dd1d176a0d1ac" name="abd3c4aff90801d067f0dd1d176a0d1ac"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abd3c4aff90801d067f0dd1d176a0d1ac">&#9670;&#160;</a></span>HAVE_CTYPE_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_CTYPE_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00020">20</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a88edf98b6b270a8e6fbc057c86ca4ba2" name="a88edf98b6b270a8e6fbc057c86ca4ba2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a88edf98b6b270a8e6fbc057c86ca4ba2">&#9670;&#160;</a></span>HAVE_CXX17</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_CXX17&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00023">23</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ae655a511fd230d2fd6b99ff2801df201" name="ae655a511fd230d2fd6b99ff2801df201"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae655a511fd230d2fd6b99ff2801df201">&#9670;&#160;</a></span>HAVE_ERRNO_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ERRNO_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00029">29</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a765d75020849aa0a9b6becd9a5b7a193" name="a765d75020849aa0a9b6becd9a5b7a193"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a765d75020849aa0a9b6becd9a5b7a193">&#9670;&#160;</a></span>HAVE_FCNTL_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FCNTL_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00032">32</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ae66ae9e7dd3317575c065cfee95af9af" name="ae66ae9e7dd3317575c065cfee95af9af"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae66ae9e7dd3317575c065cfee95af9af">&#9670;&#160;</a></span>HAVE_FOPEN</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FOPEN&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00035">35</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ae98c32abae3d92397968014cad3dfb39" name="ae98c32abae3d92397968014cad3dfb39"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae98c32abae3d92397968014cad3dfb39">&#9670;&#160;</a></span>HAVE_FOPEN64</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FOPEN64&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00038">38</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="af5eda00981183c9820f5930f0933c293" name="af5eda00981183c9820f5930f0933c293"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af5eda00981183c9820f5930f0933c293">&#9670;&#160;</a></span>HAVE_FORK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FORK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00041">41</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aa3f9bf1a577dac0b2776294ceceef0a0" name="aa3f9bf1a577dac0b2776294ceceef0a0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa3f9bf1a577dac0b2776294ceceef0a0">&#9670;&#160;</a></span>HAVE_FSEEK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FSEEK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00047">47</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a15584f56d115b955377103a0cca9ead1" name="a15584f56d115b955377103a0cca9ead1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a15584f56d115b955377103a0cca9ead1">&#9670;&#160;</a></span>HAVE_FSEEKO</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FSEEKO&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00050">50</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ab57ffb2eb44926eb8af7a29a5902263d" name="ab57ffb2eb44926eb8af7a29a5902263d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab57ffb2eb44926eb8af7a29a5902263d">&#9670;&#160;</a></span>HAVE_FSEEKO64</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FSEEKO64&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00053">53</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ab96b8c4b3c1b32bf3e6447d72fe7528d" name="ab96b8c4b3c1b32bf3e6447d72fe7528d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab96b8c4b3c1b32bf3e6447d72fe7528d">&#9670;&#160;</a></span>HAVE_FTELL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FTELL&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00056">56</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a0a0949840371d3f948f1a3c5d2046c6e" name="a0a0949840371d3f948f1a3c5d2046c6e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0a0949840371d3f948f1a3c5d2046c6e">&#9670;&#160;</a></span>HAVE_FTELLO</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FTELLO&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00059">59</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a472e51100021983aca24308a748cc784" name="a472e51100021983aca24308a748cc784"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a472e51100021983aca24308a748cc784">&#9670;&#160;</a></span>HAVE_FTELLO64</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_FTELLO64&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00062">62</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ad719da5884fb483b57d9d1ccdea9ec10" name="ad719da5884fb483b57d9d1ccdea9ec10"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad719da5884fb483b57d9d1ccdea9ec10">&#9670;&#160;</a></span>HAVE_INET_ATON</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_INET_ATON&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00068">68</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ab90a030ff2790ebdc176660a6dd2a478" name="ab90a030ff2790ebdc176660a6dd2a478"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab90a030ff2790ebdc176660a6dd2a478">&#9670;&#160;</a></span>HAVE_INTTYPES_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_INTTYPES_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00074">74</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a95e96283574b8b96b6cd1659f9788307" name="a95e96283574b8b96b6cd1659f9788307"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a95e96283574b8b96b6cd1659f9788307">&#9670;&#160;</a></span>HAVE_ISBLANK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_ISBLANK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00080">80</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a14503280ca0cb757db915eea09282bfc" name="a14503280ca0cb757db915eea09282bfc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a14503280ca0cb757db915eea09282bfc">&#9670;&#160;</a></span>HAVE_MALLOC</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_MALLOC&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00084">84</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a7981d8bf53b0cb48f41ab0e4ddb7c629" name="a7981d8bf53b0cb48f41ab0e4ddb7c629"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7981d8bf53b0cb48f41ab0e4ddb7c629">&#9670;&#160;</a></span>HAVE_MALLOC_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_MALLOC_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00087">87</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a3df52e9809253860c385be6f3a160607" name="a3df52e9809253860c385be6f3a160607"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a3df52e9809253860c385be6f3a160607">&#9670;&#160;</a></span>HAVE_MEMSET</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_MEMSET&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00090">90</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a0938658b988a082864efcee2d1b2bfd2" name="a0938658b988a082864efcee2d1b2bfd2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0938658b988a082864efcee2d1b2bfd2">&#9670;&#160;</a></span>HAVE_NETINET_IN_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_NETINET_IN_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00099">99</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aac699f6be8f38e3c8a5f375df9a12aaf" name="aac699f6be8f38e3c8a5f375df9a12aaf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aac699f6be8f38e3c8a5f375df9a12aaf">&#9670;&#160;</a></span>HAVE_PTHREAD</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_PTHREAD&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00114">114</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="acf71b36fdd29bd9ef6709cecac0536d2" name="acf71b36fdd29bd9ef6709cecac0536d2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acf71b36fdd29bd9ef6709cecac0536d2">&#9670;&#160;</a></span>HAVE_PTHREAD_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_PTHREAD_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00117">117</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a428591e6b13dacf3451dc891e385f51b" name="a428591e6b13dacf3451dc891e385f51b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a428591e6b13dacf3451dc891e385f51b">&#9670;&#160;</a></span>HAVE_PTHREAD_PRIO_INHERIT</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_PTHREAD_PRIO_INHERIT&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00120">120</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a0302094a0ee567c610a36c63104ebda5" name="a0302094a0ee567c610a36c63104ebda5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0302094a0ee567c610a36c63104ebda5">&#9670;&#160;</a></span>HAVE_REALLOC</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_REALLOC&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00124">124</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ac3e242ca294a803a12a79779c84d1f4a" name="ac3e242ca294a803a12a79779c84d1f4a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac3e242ca294a803a12a79779c84d1f4a">&#9670;&#160;</a></span>HAVE_SDL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SDL&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00127">127</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aee3a7313d861afa18971031528fd0cd5" name="aee3a7313d861afa18971031528fd0cd5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aee3a7313d861afa18971031528fd0cd5">&#9670;&#160;</a></span>HAVE_SELECT</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SELECT&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00130">130</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a494d1ecf5a4567ccbf7901e3be337bc7" name="a494d1ecf5a4567ccbf7901e3be337bc7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a494d1ecf5a4567ccbf7901e3be337bc7">&#9670;&#160;</a></span>HAVE_SIGNAL_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SIGNAL_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00133">133</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a4cd6234bfe3f7c10968a1151f43ce280" name="a4cd6234bfe3f7c10968a1151f43ce280"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4cd6234bfe3f7c10968a1151f43ce280">&#9670;&#160;</a></span>HAVE_SOCKET</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SOCKET&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00139">139</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a8c3fa1b2f1be8c6f6929548c548cf50a" name="a8c3fa1b2f1be8c6f6929548c548cf50a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8c3fa1b2f1be8c6f6929548c548cf50a">&#9670;&#160;</a></span>HAVE_STDBOOL_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STDBOOL_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00148">148</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ab6cd6d1c63c1e26ea2d4537b77148354" name="ab6cd6d1c63c1e26ea2d4537b77148354"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab6cd6d1c63c1e26ea2d4537b77148354">&#9670;&#160;</a></span>HAVE_STDINT_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STDINT_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00151">151</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ae021ce4fe74984428cc97427b7358fda" name="ae021ce4fe74984428cc97427b7358fda"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae021ce4fe74984428cc97427b7358fda">&#9670;&#160;</a></span>HAVE_STDIO_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STDIO_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00154">154</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a9e0e434ec1a6ddbd97db12b5a32905e0" name="a9e0e434ec1a6ddbd97db12b5a32905e0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9e0e434ec1a6ddbd97db12b5a32905e0">&#9670;&#160;</a></span>HAVE_STDLIB_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STDLIB_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00157">157</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a1569275063253ce85180e755a82e536d" name="a1569275063253ce85180e755a82e536d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1569275063253ce85180e755a82e536d">&#9670;&#160;</a></span>HAVE_STRCASECMP</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRCASECMP&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00160">160</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a37eb0020e42f0ebb6cba24c2888cc48b" name="a37eb0020e42f0ebb6cba24c2888cc48b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a37eb0020e42f0ebb6cba24c2888cc48b">&#9670;&#160;</a></span>HAVE_STRCHR</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRCHR&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00163">163</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a41b838eb3b86a0ebbd0981e92a759c0f" name="a41b838eb3b86a0ebbd0981e92a759c0f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a41b838eb3b86a0ebbd0981e92a759c0f">&#9670;&#160;</a></span>HAVE_STRDUP</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRDUP&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00166">166</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ad4c234dd1625255dc626a15886306e7d" name="ad4c234dd1625255dc626a15886306e7d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad4c234dd1625255dc626a15886306e7d">&#9670;&#160;</a></span>HAVE_STRING_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRING_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00172">172</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a405d10d46190bcb0320524c54eafc850" name="a405d10d46190bcb0320524c54eafc850"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a405d10d46190bcb0320524c54eafc850">&#9670;&#160;</a></span>HAVE_STRINGS_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRINGS_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00169">169</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a6b9c27181277250e218629da3b335a16" name="a6b9c27181277250e218629da3b335a16"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6b9c27181277250e218629da3b335a16">&#9670;&#160;</a></span>HAVE_STRNCASECMP</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRNCASECMP&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00175">175</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aecb4dff1de46336ff30ad7a3a6743cc5" name="aecb4dff1de46336ff30ad7a3a6743cc5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aecb4dff1de46336ff30ad7a3a6743cc5">&#9670;&#160;</a></span>HAVE_STRSPN</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_STRSPN&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00178">178</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a05aa9fc25e1231d8eb347390558e4e22" name="a05aa9fc25e1231d8eb347390558e4e22"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a05aa9fc25e1231d8eb347390558e4e22">&#9670;&#160;</a></span>HAVE_SYS_PARAM_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_PARAM_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00181">181</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a927b0f172f6c47a024166a841f261bb7" name="a927b0f172f6c47a024166a841f261bb7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a927b0f172f6c47a024166a841f261bb7">&#9670;&#160;</a></span>HAVE_SYS_SELECT_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_SELECT_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00184">184</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="afb96c2bc08ebf33cca68c714f624a58d" name="afb96c2bc08ebf33cca68c714f624a58d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afb96c2bc08ebf33cca68c714f624a58d">&#9670;&#160;</a></span>HAVE_SYS_SOCKET_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_SOCKET_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00187">187</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ace156430ba007d19b4348a950d0c692b" name="ace156430ba007d19b4348a950d0c692b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ace156430ba007d19b4348a950d0c692b">&#9670;&#160;</a></span>HAVE_SYS_STAT_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_STAT_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00190">190</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a2aae46056558e9d6fef6380f9678ffe3" name="a2aae46056558e9d6fef6380f9678ffe3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2aae46056558e9d6fef6380f9678ffe3">&#9670;&#160;</a></span>HAVE_SYS_TIME_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_TIME_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00193">193</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a69dc70bea5d1f8bd2be9740e974fa666" name="a69dc70bea5d1f8bd2be9740e974fa666"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a69dc70bea5d1f8bd2be9740e974fa666">&#9670;&#160;</a></span>HAVE_SYS_TYPES_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_TYPES_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00196">196</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="af249315f5939884ce5b4585ca81a1e39" name="af249315f5939884ce5b4585ca81a1e39"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af249315f5939884ce5b4585ca81a1e39">&#9670;&#160;</a></span>HAVE_SYS_WAIT_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_SYS_WAIT_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00199">199</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aaa08455fea9b4846d99d5dc9ce69b342" name="aaa08455fea9b4846d99d5dc9ce69b342"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aaa08455fea9b4846d99d5dc9ce69b342">&#9670;&#160;</a></span>HAVE_TAP_NET</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_TAP_NET&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00202">202</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a219b06937831d0da94d801ab13987639" name="a219b06937831d0da94d801ab13987639"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a219b06937831d0da94d801ab13987639">&#9670;&#160;</a></span>HAVE_UNISTD_H</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_UNISTD_H&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00205">205</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a6e660eb97fa8ec4462facdd5d3721aed" name="a6e660eb97fa8ec4462facdd5d3721aed"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6e660eb97fa8ec4462facdd5d3721aed">&#9670;&#160;</a></span>HAVE_VFORK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_VFORK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00208">208</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ac5b8a9a863350e942e04a4ad13fe905a" name="ac5b8a9a863350e942e04a4ad13fe905a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac5b8a9a863350e942e04a4ad13fe905a">&#9670;&#160;</a></span>HAVE_WORKING_FORK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_WORKING_FORK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00223">223</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a3f110f0b36f0c6ef25501e5a10e9a0de" name="a3f110f0b36f0c6ef25501e5a10e9a0de"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a3f110f0b36f0c6ef25501e5a10e9a0de">&#9670;&#160;</a></span>HAVE_WORKING_VFORK</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define HAVE_WORKING_VFORK&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00226">226</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aca8570fb706c81df371b7f9bc454ae03" name="aca8570fb706c81df371b7f9bc454ae03"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aca8570fb706c81df371b7f9bc454ae03">&#9670;&#160;</a></span>PACKAGE</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE&#160;&#160;&#160;&quot;es40&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00250">250</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a1d1d2d7f8d2f95b376954d649ab03233" name="a1d1d2d7f8d2f95b376954d649ab03233"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1d1d2d7f8d2f95b376954d649ab03233">&#9670;&#160;</a></span>PACKAGE_BUGREPORT</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_BUGREPORT&#160;&#160;&#160;&quot;https://github.com/ES40-Emu/es40/issues/new&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00253">253</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a1c0439e4355794c09b64274849eb0279" name="a1c0439e4355794c09b64274849eb0279"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1c0439e4355794c09b64274849eb0279">&#9670;&#160;</a></span>PACKAGE_NAME</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_NAME&#160;&#160;&#160;&quot;es40&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00256">256</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="ac73e6f903c16eca7710f92e36e1c6fbf" name="ac73e6f903c16eca7710f92e36e1c6fbf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac73e6f903c16eca7710f92e36e1c6fbf">&#9670;&#160;</a></span>PACKAGE_STRING</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_STRING&#160;&#160;&#160;&quot;es40 0.92.2&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00259">259</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="af415af6bfede0e8d5453708afe68651c" name="af415af6bfede0e8d5453708afe68651c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af415af6bfede0e8d5453708afe68651c">&#9670;&#160;</a></span>PACKAGE_TARNAME</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_TARNAME&#160;&#160;&#160;&quot;es40&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00262">262</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a5c93853116d5a50307b6744f147840aa" name="a5c93853116d5a50307b6744f147840aa"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5c93853116d5a50307b6744f147840aa">&#9670;&#160;</a></span>PACKAGE_URL</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_URL&#160;&#160;&#160;&quot;https://github.com/ES40-Emu/es40/issues&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00265">265</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="aa326a05d5e30f9e9a4bb0b4469d5d0c0" name="aa326a05d5e30f9e9a4bb0b4469d5d0c0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa326a05d5e30f9e9a4bb0b4469d5d0c0">&#9670;&#160;</a></span>PACKAGE_VERSION</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define PACKAGE_VERSION&#160;&#160;&#160;&quot;0.92.2&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00268">268</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="adbe5dcee9c146b338794974137c55e70" name="adbe5dcee9c146b338794974137c55e70"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adbe5dcee9c146b338794974137c55e70">&#9670;&#160;</a></span>RETSIGTYPE</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define RETSIGTYPE&#160;&#160;&#160;void</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00276">276</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a9f4c30db127f8c10d9b4f0eaed1d6e8f" name="a9f4c30db127f8c10d9b4f0eaed1d6e8f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9f4c30db127f8c10d9b4f0eaed1d6e8f">&#9670;&#160;</a></span>SELECT_TYPE_ARG1</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define SELECT_TYPE_ARG1&#160;&#160;&#160;int</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00279">279</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a2c1fd0e84b7aaf9617b67596ef9b274f" name="a2c1fd0e84b7aaf9617b67596ef9b274f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2c1fd0e84b7aaf9617b67596ef9b274f">&#9670;&#160;</a></span>SELECT_TYPE_ARG234</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define SELECT_TYPE_ARG234&#160;&#160;&#160;(fd_set *)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00282">282</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="af3f6c94b1def9d6d936270c458f586a0" name="af3f6c94b1def9d6d936270c458f586a0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af3f6c94b1def9d6d936270c458f586a0">&#9670;&#160;</a></span>SELECT_TYPE_ARG5</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define SELECT_TYPE_ARG5&#160;&#160;&#160;(struct timeval *)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00285">285</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a550e5c272cc3cf3814651721167dcd23" name="a550e5c272cc3cf3814651721167dcd23"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a550e5c272cc3cf3814651721167dcd23">&#9670;&#160;</a></span>STDC_HEADERS</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define STDC_HEADERS&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00290">290</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a2b44ef64cf38e064ef11e11f35271380" name="a2b44ef64cf38e064ef11e11f35271380"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2b44ef64cf38e064ef11e11f35271380">&#9670;&#160;</a></span>TIME_WITH_SYS_TIME</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define TIME_WITH_SYS_TIME&#160;&#160;&#160;1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00294">294</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-</div>
-</div>
-<a id="a1c6d5de492ac61ad29aec7aa9a436bbf" name="a1c6d5de492ac61ad29aec7aa9a436bbf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1c6d5de492ac61ad29aec7aa9a436bbf">&#9670;&#160;</a></span>VERSION</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define VERSION&#160;&#160;&#160;&quot;0.92.2&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00188_source.html#l00300">300</a> of file <a class="el" href="../../da/d00/a00188_source.html">config.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d2/d00/a00137_source.html#l00566">es40_banner()</a>, <a class="el" href="../../d7/d00/a00002_source.html#l00308">main()</a>, and <a class="el" href="../../dc/d00/a00053_source.html#l00061">print_es40_banner()</a>.</p>
-
-</div>
-</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -1341,7 +293,7 @@ Macros</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../da/d00/a00188.html">config.h</a></li>
+    <li class="navelem"><a href="../../dir_88cc136c961c47108c264e4aa641465d.html">chipset</a></li><li class="navelem"><a href="../../da/d00/a00188.html">VL82C106_rtc.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

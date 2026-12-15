@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['pciiowritedispatch_0',['PciIoWriteDispatch',['../dc/d00/a01712.html#a99b7593d22606a58722e491bc59ff459',1,'CSystemComponent']]],
-  ['priority_1',['Priority',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769',1,'CThread']]]
+  ['mapping_0',['Mapping',['../d5/d00/a02233.html#ab54e86c4a69f8619d29989305e41fbfe',1,'CXTurbo']]],
+  ['model_1',['Model',['../d6/d00/a02709.html#ab210e0fd5a413d081eca900eb1218ae6',1,'Uart']]]
 ];

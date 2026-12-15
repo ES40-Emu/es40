@@ -1,0 +1,25 @@
+var a02105 =
+[
+    [ "dummy_time", "d7/d00/a02109.html", "d7/d00/a02109" ],
+    [ "before_clock_change", "db/d00/a02105.html#ab89956a9d2de3d5b056960ad5c03a9b9", null ],
+    [ "configure", "db/d00/a02105.html#a1e2eb55a7994e99dbf901596fd54d22f", null ],
+    [ "frame_number", "db/d00/a02105.html#a20bf894bfa64cf20e290ce1aaef49d7a", null ],
+    [ "hblank", "db/d00/a02105.html#a65d6690c3e29b57b3061e11dfa9b74b2", null ],
+    [ "hpos", "db/d00/a02105.html#a8371c29a3376a01365b2500bd15438e9", null ],
+    [ "set_before_clock_change", "db/d00/a02105.html#ab44e349107cbb9fab913a660845a13cf", null ],
+    [ "set_frame_number", "db/d00/a02105.html#a5c6effa798c707391a0e1a821fa3ad7c", null ],
+    [ "set_visible_area", "db/d00/a02105.html#a37513ae5ca7ff25358e7ba5454232821", null ],
+    [ "set_vpos", "db/d00/a02105.html#ae431542e98d6601516d07234e13ee6a1", null ],
+    [ "tick_frame", "db/d00/a02105.html#a569ad84c889c42ad13dd6443e5685036", null ],
+    [ "visible_area", "db/d00/a02105.html#a9611e640be745f7da8519536394e0203", null ],
+    [ "vpos", "db/d00/a02105.html#a7de12cce0d59afae6a87abe39d0db2fc", null ],
+    [ "divisor", "db/d00/a02105.html#af54e62fd21a92359206a8ad7b608afa8", null ],
+    [ "m_before_clock_change", "db/d00/a02105.html#acb46e670af6e746dc8f8dbff46cc3886", null ],
+    [ "m_frame_number", "db/d00/a02105.html#a18c5c82c3ad35f8240e80205967b0f81", null ],
+    [ "m_visarea", "db/d00/a02105.html#a2b426bc0597f4e139bd20aa4018d983e", null ],
+    [ "m_vpos", "db/d00/a02105.html#a9c38c9f98c031696155fcaf5c4e8046b", null ],
+    [ "pixel_clock_hz", "db/d00/a02105.html#a76f32181a8da337a6c673545d000a8c1", null ],
+    [ "refresh_interval_ms", "db/d00/a02105.html#ac52a35a834c9e92bd61cb85b93b099db", null ],
+    [ "vrefresh_hz", "db/d00/a02105.html#a684baf2ef8fb16471694011dcfe479b1", null ],
+    [ "xtal_hz", "db/d00/a02105.html#a2f6de815f4229bb92d1cc65b4c8891d3", null ]
+];

@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/AlphaInstructionSet.h Source File</title>
+<title>ES40: config/tui_win32/include/netbsd_sys/queue.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,148 +109,55 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d7/d00/a00254_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">AlphaInstructionSet.h</div></div>
+  <div class="headertitle"><div class="title">queue.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d7/d00/a00254.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- shared Alpha instruction extension requirements</span></div>
+<a href="../../d7/d00/a00254.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator.</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
 <div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
 <div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_ALPHAINSTRUCTIONSET_H)</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_ALPHAINSTRUCTIONSET_H</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
 <div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment">// Architectural AMASK assignments, shared by feature reporting and execution.</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a923dda732f8ef7095ffccfc14b66ce14">   31</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../d7/d00/a00254.html#a923dda732f8ef7095ffccfc14b66ce14">kAlphaBWX</a> = 0x001;</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a143f446947a59c904a26b3bf2429d7b8">   32</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../d7/d00/a00254.html#a143f446947a59c904a26b3bf2429d7b8">kAlphaFIX</a> = 0x002;</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#aaadda069f4c42dfa4b2e958fa26d0c92">   33</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../d7/d00/a00254.html#aaadda069f4c42dfa4b2e958fa26d0c92">kAlphaCIX</a> = 0x004;</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a61abe17612aeb28581c54a39db7bc95a">   34</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> std::uint64_t <a class="code hl_variable" href="../../d7/d00/a00254.html#a61abe17612aeb28581c54a39db7bc95a">kAlphaMVI</a> = 0x100;</div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span> </div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="comment">// Only extension availability is decided here. Reserved encodings, operand</span></div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment">// restrictions, privilege, and family-specific HW forms remain decoder rules.</span></div>
-<div class="foldopen" id="foldopen00038" data-start="{" data-end="}">
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#aecbb99e781541ce23169f3acadd44a33">   38</a></span><span class="keyword">constexpr</span> std::uint64_t <a class="code hl_function" href="../../d7/d00/a00254.html#aecbb99e781541ce23169f3acadd44a33">alpha_instruction_extensions</a>(std::uint32_t ins)</div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>{</div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  <span class="keywordflow">switch</span> (ins &gt;&gt; 26) {</div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>    <span class="keywordflow">case</span> 0x0a: <span class="keywordflow">case</span> 0x0c: <span class="keywordflow">case</span> 0x0d: <span class="keywordflow">case</span> 0x0e: <span class="comment">// LDBU/LDWU/STW/STB</span></div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>      <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#a923dda732f8ef7095ffccfc14b66ce14">kAlphaBWX</a>;</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    <span class="keywordflow">case</span> 0x14: <span class="comment">// ITFP: ITOF* and all SQRT* forms; absent without FIX.</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>      <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#a143f446947a59c904a26b3bf2429d7b8">kAlphaFIX</a>;</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <span class="keywordflow">case</span> 0x1c:</div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>      <span class="keywordflow">switch</span> ((ins &gt;&gt; 5) &amp; 0x7f) {</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>        <span class="keywordflow">case</span> 0x00: <span class="keywordflow">case</span> 0x01: <span class="comment">// SEXTB/SEXTW</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>          <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#a923dda732f8ef7095ffccfc14b66ce14">kAlphaBWX</a>;</div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>        <span class="keywordflow">case</span> 0x30: <span class="keywordflow">case</span> 0x32: <span class="keywordflow">case</span> 0x33: <span class="comment">// CTPOP/CTLZ/CTTZ</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>          <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#aaadda069f4c42dfa4b2e958fa26d0c92">kAlphaCIX</a>;</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>        <span class="keywordflow">case</span> 0x31: <span class="comment">// PERR</span></div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>        <span class="keywordflow">case</span> 0x34: <span class="keywordflow">case</span> 0x35: <span class="keywordflow">case</span> 0x36: <span class="keywordflow">case</span> 0x37: <span class="comment">// UNPK*/PK*</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>        <span class="keywordflow">case</span> 0x38: <span class="keywordflow">case</span> 0x39: <span class="keywordflow">case</span> 0x3a: <span class="keywordflow">case</span> 0x3b: <span class="comment">// MIN*</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>        <span class="keywordflow">case</span> 0x3c: <span class="keywordflow">case</span> 0x3d: <span class="keywordflow">case</span> 0x3e: <span class="keywordflow">case</span> 0x3f: <span class="comment">// MAX*</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>          <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#a61abe17612aeb28581c54a39db7bc95a">kAlphaMVI</a>;</div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>        <span class="keywordflow">case</span> 0x70: <span class="keywordflow">case</span> 0x78: <span class="comment">// FTOIT/FTOIS</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>          <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d7/d00/a00254.html#a143f446947a59c904a26b3bf2429d7b8">kAlphaFIX</a>;</div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>      }</div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  }</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  <span class="keywordflow">return</span> 0;</div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>}</div>
-</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span> </div>
-<div class="foldopen" id="foldopen00063" data-start="{" data-end="}">
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a5fbf69518a7af9f06bf28b879007c7e9">   63</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d7/d00/a00254.html#a5fbf69518a7af9f06bf28b879007c7e9">alpha_instruction_supported</a>(std::uint64_t amask, std::uint32_t ins)</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>{</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>  <span class="keywordflow">return</span> (<a class="code hl_function" href="../../d7/d00/a00254.html#aecbb99e781541ce23169f3acadd44a33">alpha_instruction_extensions</a>(ins) &amp; ~amask) == 0;</div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>}</div>
-</div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span> </div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment">// Pure family decode rules, after extension checks and zero-register cleanup.</span></div>
-<div class="foldopen" id="foldopen00069" data-start="{" data-end="};">
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno"><a class="line" href="../../dc/d00/a01436.html">   69</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>{</div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>  <span class="comment">// True skips operand checks, execution, and exceptions; null decodes normally.</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno"><a class="line" href="../../dc/d00/a01436.html#ae6b005b61e0145587f50952fa0c16d8a">   72</a></span>  bool (*<a class="code hl_variable" href="../../dc/d00/a01436.html#ae6b005b61e0145587f50952fa0c16d8a">retire_at_decode</a>)(std::uint32_t ins) = <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>  <span class="comment">// Pure encoding-only FEN rule after retirement; null decodes normally.</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="../../dc/d00/a01436.html#a675bb0237ff47aec5905ffd563cdd8d5">   74</a></span>  bool (*<a class="code hl_variable" href="../../dc/d00/a01436.html#a675bb0237ff47aec5905ffd563cdd8d5">fen_at_decode</a>)(std::uint32_t ins) = <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>  <span class="comment">// Pure selector: low four bits mark forbidden FPCR.DYN modes; null permits all.</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno"><a class="line" href="../../dc/d00/a01436.html#ac33bc921ca09aa561d5d3ece366d0792">   76</a></span>  std::uint32_t (*<a class="code hl_variable" href="../../dc/d00/a01436.html#ac33bc921ca09aa561d5d3ece366d0792">fen_rounding_modes</a>)(std::uint32_t ins) = <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>};</div>
-</div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span> </div>
-<div class="foldopen" id="foldopen00079" data-start="{" data-end="}">
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a95b3e551c07115f2390d1e90584c50f2">   79</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d7/d00/a00254.html#a95b3e551c07115f2390d1e90584c50f2">alpha_instruction_retires_at_decode</a>(</div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    <span class="keyword">const</span> <a class="code hl_struct" href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a>&amp; policy, std::uint32_t ins)</div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>{</div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>  <span class="keywordflow">return</span> policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#ae6b005b61e0145587f50952fa0c16d8a">retire_at_decode</a> &amp;&amp; policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#ae6b005b61e0145587f50952fa0c16d8a">retire_at_decode</a>(ins);</div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>}</div>
-</div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span> </div>
-<div class="foldopen" id="foldopen00085" data-start="{" data-end="}">
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a106805f8b7464f24c87f8391a7667a8d">   85</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d7/d00/a00254.html#a106805f8b7464f24c87f8391a7667a8d">alpha_instruction_fen_at_decode</a>(</div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>    <span class="keyword">const</span> <a class="code hl_struct" href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a>&amp; policy, std::uint32_t ins)</div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>{</div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>  <span class="keywordflow">return</span> policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#a675bb0237ff47aec5905ffd563cdd8d5">fen_at_decode</a> &amp;&amp; policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#a675bb0237ff47aec5905ffd563cdd8d5">fen_at_decode</a>(ins);</div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>}</div>
-</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span> </div>
-<div class="foldopen" id="foldopen00091" data-start="{" data-end="}">
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a01f537788c55540a40337f05ad61c17d">   91</a></span><span class="keyword">constexpr</span> std::uint32_t <a class="code hl_function" href="../../d7/d00/a00254.html#a01f537788c55540a40337f05ad61c17d">alpha_instruction_fen_rounding_modes</a>(</div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>    <span class="keyword">const</span> <a class="code hl_struct" href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a>&amp; policy, std::uint32_t ins)</div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>{</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  <span class="keywordflow">return</span> policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#ac33bc921ca09aa561d5d3ece366d0792">fen_rounding_modes</a> ? policy.<a class="code hl_variable" href="../../dc/d00/a01436.html#ac33bc921ca09aa561d5d3ece366d0792">fen_rounding_modes</a>(ins) &amp; 0xfu : 0;</div>
-<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>}</div>
-</div>
-<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span> </div>
-<div class="foldopen" id="foldopen00097" data-start="{" data-end="}">
-<div class="line"><a id="l00097" name="l00097"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#a728d1909c05b237052e7ea62b502d9b0">   97</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d7/d00/a00254.html#a728d1909c05b237052e7ea62b502d9b0">alpha_instruction_fen_for_fpcr</a>(</div>
-<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>    <span class="keyword">const</span> <a class="code hl_struct" href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a>&amp; policy, std::uint32_t ins, std::uint64_t fpcr)</div>
-<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>{</div>
-<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>  <span class="keywordflow">return</span> (<a class="code hl_function" href="../../d7/d00/a00254.html#a01f537788c55540a40337f05ad61c17d">alpha_instruction_fen_rounding_modes</a>(policy, ins)</div>
-<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>      &amp; (1u &lt;&lt; ((fpcr &gt;&gt; 58) &amp; 3))) != 0;</div>
-<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>}</div>
-</div>
-<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span> </div>
-<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00254_html_a01f537788c55540a40337f05ad61c17d"><div class="ttname"><a href="../../d7/d00/a00254.html#a01f537788c55540a40337f05ad61c17d">alpha_instruction_fen_rounding_modes</a></div><div class="ttdeci">constexpr std::uint32_t alpha_instruction_fen_rounding_modes(const AlphaInstructionDecodePolicy &amp;policy, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00091">AlphaInstructionSet.h:91</a></div></div>
-<div class="ttc" id="aa00254_html_a106805f8b7464f24c87f8391a7667a8d"><div class="ttname"><a href="../../d7/d00/a00254.html#a106805f8b7464f24c87f8391a7667a8d">alpha_instruction_fen_at_decode</a></div><div class="ttdeci">constexpr bool alpha_instruction_fen_at_decode(const AlphaInstructionDecodePolicy &amp;policy, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00085">AlphaInstructionSet.h:85</a></div></div>
-<div class="ttc" id="aa00254_html_a143f446947a59c904a26b3bf2429d7b8"><div class="ttname"><a href="../../d7/d00/a00254.html#a143f446947a59c904a26b3bf2429d7b8">kAlphaFIX</a></div><div class="ttdeci">constexpr std::uint64_t kAlphaFIX</div><div class="ttdef"><b>Definition</b> <a href="#l00032">AlphaInstructionSet.h:32</a></div></div>
-<div class="ttc" id="aa00254_html_a5fbf69518a7af9f06bf28b879007c7e9"><div class="ttname"><a href="../../d7/d00/a00254.html#a5fbf69518a7af9f06bf28b879007c7e9">alpha_instruction_supported</a></div><div class="ttdeci">constexpr bool alpha_instruction_supported(std::uint64_t amask, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00063">AlphaInstructionSet.h:63</a></div></div>
-<div class="ttc" id="aa00254_html_a61abe17612aeb28581c54a39db7bc95a"><div class="ttname"><a href="../../d7/d00/a00254.html#a61abe17612aeb28581c54a39db7bc95a">kAlphaMVI</a></div><div class="ttdeci">constexpr std::uint64_t kAlphaMVI</div><div class="ttdef"><b>Definition</b> <a href="#l00034">AlphaInstructionSet.h:34</a></div></div>
-<div class="ttc" id="aa00254_html_a728d1909c05b237052e7ea62b502d9b0"><div class="ttname"><a href="../../d7/d00/a00254.html#a728d1909c05b237052e7ea62b502d9b0">alpha_instruction_fen_for_fpcr</a></div><div class="ttdeci">constexpr bool alpha_instruction_fen_for_fpcr(const AlphaInstructionDecodePolicy &amp;policy, std::uint32_t ins, std::uint64_t fpcr)</div><div class="ttdef"><b>Definition</b> <a href="#l00097">AlphaInstructionSet.h:97</a></div></div>
-<div class="ttc" id="aa00254_html_a923dda732f8ef7095ffccfc14b66ce14"><div class="ttname"><a href="../../d7/d00/a00254.html#a923dda732f8ef7095ffccfc14b66ce14">kAlphaBWX</a></div><div class="ttdeci">constexpr std::uint64_t kAlphaBWX</div><div class="ttdef"><b>Definition</b> <a href="#l00031">AlphaInstructionSet.h:31</a></div></div>
-<div class="ttc" id="aa00254_html_a95b3e551c07115f2390d1e90584c50f2"><div class="ttname"><a href="../../d7/d00/a00254.html#a95b3e551c07115f2390d1e90584c50f2">alpha_instruction_retires_at_decode</a></div><div class="ttdeci">constexpr bool alpha_instruction_retires_at_decode(const AlphaInstructionDecodePolicy &amp;policy, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00079">AlphaInstructionSet.h:79</a></div></div>
-<div class="ttc" id="aa00254_html_aaadda069f4c42dfa4b2e958fa26d0c92"><div class="ttname"><a href="../../d7/d00/a00254.html#aaadda069f4c42dfa4b2e958fa26d0c92">kAlphaCIX</a></div><div class="ttdeci">constexpr std::uint64_t kAlphaCIX</div><div class="ttdef"><b>Definition</b> <a href="#l00033">AlphaInstructionSet.h:33</a></div></div>
-<div class="ttc" id="aa00254_html_aecbb99e781541ce23169f3acadd44a33"><div class="ttname"><a href="../../d7/d00/a00254.html#aecbb99e781541ce23169f3acadd44a33">alpha_instruction_extensions</a></div><div class="ttdeci">constexpr std::uint64_t alpha_instruction_extensions(std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00038">AlphaInstructionSet.h:38</a></div></div>
-<div class="ttc" id="aa01436_html"><div class="ttname"><a href="../../dc/d00/a01436.html">AlphaInstructionDecodePolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00069">AlphaInstructionSet.h:70</a></div></div>
-<div class="ttc" id="aa01436_html_a675bb0237ff47aec5905ffd563cdd8d5"><div class="ttname"><a href="../../dc/d00/a01436.html#a675bb0237ff47aec5905ffd563cdd8d5">AlphaInstructionDecodePolicy::fen_at_decode</a></div><div class="ttdeci">bool(*) fen_at_decode(std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00074">AlphaInstructionSet.h:74</a></div></div>
-<div class="ttc" id="aa01436_html_ac33bc921ca09aa561d5d3ece366d0792"><div class="ttname"><a href="../../dc/d00/a01436.html#ac33bc921ca09aa561d5d3ece366d0792">AlphaInstructionDecodePolicy::fen_rounding_modes</a></div><div class="ttdeci">std::uint32_t(*) fen_rounding_modes(std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00076">AlphaInstructionSet.h:76</a></div></div>
-<div class="ttc" id="aa01436_html_ae6b005b61e0145587f50952fa0c16d8a"><div class="ttname"><a href="../../dc/d00/a01436.html#ae6b005b61e0145587f50952fa0c16d8a">AlphaInstructionDecodePolicy::retire_at_decode</a></div><div class="ttdeci">bool(*) retire_at_decode(std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="#l00072">AlphaInstructionSet.h:72</a></div></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="comment">/* Wraps netbsd-curses&#39; &lt;netbsd_sys/queue.h&gt; for MSVC: its __launder_type() helper holds a</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="comment"> * GCC inline-assembly statement, which these defines reduce to a no-op expression. */</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#ifndef ES40_TUI_NETBSD_SYS_QUEUE_H</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#define ES40_TUI_NETBSD_SYS_QUEUE_H</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#ad423525eaa4fdf67132c12334da80f13">   33</a></span><span class="preprocessor">#define __asm</span></div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno"><a class="line" href="../../d7/d00/a00254.html#aabb9daf94c24340baf461c21965630b4">   34</a></span><span class="preprocessor">#define __volatile(x) ((void)0)</span></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#include &quot;../../../../../third_party/netbsd-curses/netbsd_sys/queue.h&quot;</span></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="preprocessor">#undef __volatile</span></div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="preprocessor">#undef __asm</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="preprocessor">#endif</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d7/d00/a00254.html">AlphaInstructionSet.h</a></li>
+    <li class="navelem"><a href="../../dir_9f351d46ce3cc29445a41dc3a31e6919.html">config</a></li><li class="navelem"><a href="../../dir_6b7d1cab4fc1513651fc64c4a9a49cf4.html">tui_win32</a></li><li class="navelem"><a href="../../dir_2c38ba4e84cb869759378366b3e67103.html">include</a></li><li class="navelem"><a href="../../dir_304f3d4a4fa52d7296628dad24c900ff.html">netbsd_sys</a></li><li class="navelem"><a href="../../d7/d00/a00254.html">queue.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

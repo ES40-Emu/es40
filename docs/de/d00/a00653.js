@@ -1,5 +1,4 @@
 var a00653 =
 [
-    [ "x11_dispatcher", "dc/d00/a02116.html", "dc/d00/a02116" ],
-    [ "x11_dispatcher::call", "d3/d00/a02120.html", "d3/d00/a02120" ]
+    [ "reference_hz", "de/d00/a00653.html#ad3988ad2395d881fb49e1dc2d6ab142c", null ]
 ];

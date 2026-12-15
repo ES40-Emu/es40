@@ -1,7 +1,8 @@
 var a01064 =
 [
-    [ "CWin32Exception", "d9/d00/a01064.html#a129f60e31a71797fbcba60767b5853e5", null ],
-    [ "CWin32Exception", "d9/d00/a01064.html#abd70246c44f51d9a1854cdaaa454b514", null ],
-    [ "CWin32Exception", "d9/d00/a01064.html#a928b733fe3798b4f9bc33ef7cf38a8cc", null ],
-    [ "name", "d9/d00/a01064.html#aa414fba58478419d1602f01c29921ae9", null ]
+    [ "ToBCD", "d9/d00/a01064.html#a4721c7ecd24b545f92bcbfbb0ed9f463", null ],
+    [ "dpr_magic1", "d9/d00/a01064.html#a77be6944c924c2506cb413967113d846", null ],
+    [ "dpr_magic2", "d9/d00/a01064.html#a1922993bc44da1cbdef7f24f0f032f0e", null ],
+    [ "srl", "d9/d00/a01064.html#a4f9a415ffbc2e434e001499a88283ca1", null ],
+    [ "theDPR", "d9/d00/a01064.html#a872e87bc655edce06e62807ebaab70da", null ]
 ];

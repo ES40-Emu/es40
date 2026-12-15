@@ -1,6 +1,4 @@
 var a00515 =
 [
-    [ "CGloriaSynergy", "dc/d00/a01764.html", "dc/d00/a01764" ],
-    [ "CGloriaSynergy::PCIConfig", "de/d00/a01768.html", "de/d00/a01768" ],
-    [ "CGloriaSynergy::OptionROM", "dd/d00/a01772.html", "dd/d00/a01772" ]
+    [ "ev68_ipr_name", "dc/d00/a00515.html#acb48f1f0251c29044591c41cba9757f3", null ]
 ];

@@ -1,4 +1,4 @@
 var a00074 =
 [
-    [ "CSemaphore", "d2/d00/a01108.html", "d2/d00/a01108" ]
+    [ "CSemaphore", "df/d00/a01385.html", "df/d00/a01385" ]
 ];

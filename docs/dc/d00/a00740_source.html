@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: network/NetworkVmnet.h Source File</title>
+<title>ES40: gui/keymap.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,82 +109,109 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dc/d00/a00740_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">NetworkVmnet.h</div></div>
+  <div class="headertitle"><div class="title">keymap.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../dc/d00/a00740.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by Gary Palter</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
+<a href="../../dc/d00/a00740.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator.</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *  This file is based upon Bochs.</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *  Copyright (C) 2002  MandrakeSoft S.A.</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> *    MandrakeSoft S.A.</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *    43, rue d&#39;Aboukir</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *    75002 Paris - France</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    http://www.linux-mandrake.com/</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *    http://www.mandrakesoft.com/</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *  This library is free software; you can redistribute it and/or</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> *  modify it under the terms of the GNU Lesser General Public</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> *  License as published by the Free Software Foundation; either</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> *  version 2 of the License, or (at your option) any later version.</span></div>
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="preprocessor">#ifndef INCLUDED_NETWORK_VMNET_H_</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#define INCLUDED_NETWORK_VMNET_H_</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="preprocessor">#include &quot;<a class="code" href="../../d2/d00/a00716.html">NetworkBackend.h</a>&quot;</span></div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="preprocessor">#if defined(HAVE_VMNET)</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="keyword">class </span><a class="code hl_class" href="../../de/d00/a02236.html">CNetworkVmnetIPC</a>;</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span> </div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="keyword">class </span>CNetworkVmnet: <span class="keyword">public</span> <a class="code hl_class" href="../../de/d00/a02228.html">CNetworkBackend</a> {</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="keyword">public</span>:</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>        CNetworkVmnet();</div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>        <span class="keyword">virtual</span> ~CNetworkVmnet();</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>        <span class="keyword">virtual</span> <span class="keywordtype">bool</span> init(<span class="keyword">const</span> <span class="keywordtype">char</span> *devid_string, CConfigurator *cfg);</div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>        <span class="keyword">virtual</span> <span class="keywordtype">int</span>  send(<span class="keyword">const</span> <a class="code hl_typedef" href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> *data, <span class="keywordtype">int</span> len);</div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>        <span class="keyword">virtual</span> <span class="keywordtype">int</span>  receive(<span class="keyword">const</span> <a class="code hl_typedef" href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> **data, <span class="keywordtype">int</span> *len);</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>        <span class="keyword">virtual</span> <span class="keywordtype">void</span> set_filter(<a class="code hl_typedef" href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> mac_list[][6], <span class="keywordtype">int</span> num_macs,</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>                                <span class="keywordtype">bool</span> promiscuous, <span class="keywordtype">bool</span> receive_all,</div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>                                <span class="keywordtype">bool</span> pass_multicast, <span class="keywordtype">bool</span> inverse);</div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>        <span class="keyword">virtual</span> <span class="keywordtype">void</span> close();</div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span> </div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="keyword">private</span>:</div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>        <span class="keywordtype">void</span> report_dead(<span class="keyword">const</span> <span class="keywordtype">char</span> *why);</div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> *  This library is distributed in the hope that it will be useful,</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> *  but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *  Lesser General Public License for more details.</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> *  You should have received a copy of the GNU Lesser General Public</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="comment"> *  License along with this library; if not, write to the Free Software</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="comment"> *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span></div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="preprocessor">#include &quot;<a class="code" href="../../dd/d00/a00212.html">config/Configurator.h</a>&quot;</span></div>
 <div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span> </div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>        CNetworkVmnetIPC *ipc;</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>        <a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a>          max_packet_size;</div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>        <span class="keywordtype">void</span>             *rx_buf;</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>        <span class="keywordtype">bool</span>              dead;</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>        <span class="keyword">const</span> <span class="keywordtype">char</span>       *devid_for_log;</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>};</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="preprocessor">#endif </span><span class="comment">/* defined(HAVE_VMNET)  */</span><span class="preprocessor"></span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span> </div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="preprocessor">#endif </span><span class="comment">/* !defined(INCLUDED_NETWORK_VMNET_H_)  */</span><span class="preprocessor"></span></div>
-<div class="ttc" id="aa00194_html_aec6fcb673ff035718c238c8c9d544c47"><div class="ttname"><a href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></div><div class="ttdeci">unsigned __int64 uint64_t</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00194_source.html#l00337">config_vms.h:337</a></div></div>
-<div class="ttc" id="aa00461_html_a987e4d6cf789cb59dbb390728271e4d6"><div class="ttname"><a href="../../d5/d00/a00461.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a></div><div class="ttdeci">uint8_t u8</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00461_source.html#l00123">datatypes.h:123</a></div></div>
-<div class="ttc" id="aa00716_html"><div class="ttname"><a href="../../d2/d00/a00716.html">NetworkBackend.h</a></div><div class="ttdoc">Abstract interface separating the emulated DEC 21143 NIC from the host networking method used to get ...</div></div>
-<div class="ttc" id="aa02228_html"><div class="ttname"><a href="../../de/d00/a02228.html">CNetworkBackend</a></div><div class="ttdoc">Abstract network backend interface.</div><div class="ttdef"><b>Definition</b> <a href="../../d2/d00/a00716_source.html#l00049">NetworkBackend.h:49</a></div></div>
-<div class="ttc" id="aa02236_html"><div class="ttname"><a href="../../de/d00/a02236.html">CNetworkVmnetIPC</a></div><div class="ttdef"><b>Definition</b> <a href="../../d4/d00/a00746_source.html#l00035">NetworkVmnetIPC.h:35</a></div></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  <span class="comment">// In case of unknown symbol</span></div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno"><a class="line" href="../../dc/d00/a00740.html#af9df788a41e0e7b2555362f7d2c29e51">   60</a></span><span class="preprocessor">#define BX_KEYMAP_UNKNOWN 0xFFFFFFFF</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span></div>
+<div class="foldopen" id="foldopen00063" data-start="{" data-end="};">
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno"><a class="line" href="../../dd/d00/a02557.html">   63</a></span><span class="keyword">typedef</span> <span class="keyword">struct</span></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>{</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno"><a class="line" href="../../dd/d00/a02557.html#ab4ec2640a5adf80ee9799af608906612">   65</a></span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> <a class="code hl_variable" href="../../dd/d00/a02557.html#ab4ec2640a5adf80ee9799af608906612">baseKey</a>;  <span class="comment">// base key</span></div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="../../dd/d00/a02557.html#ad3fea40a472a0c624b91689af21025c6">   66</a></span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> <a class="code hl_variable" href="../../dd/d00/a02557.html#ad3fea40a472a0c624b91689af21025c6">modKey</a>;   <span class="comment">// modifier key that must be held down</span></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno"><a class="line" href="../../dd/d00/a02557.html#a69cbcfee0fb4bfacb23ceff7320a327d">   67</a></span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a> <a class="code hl_variable" href="../../dd/d00/a02557.html#a69cbcfee0fb4bfacb23ceff7320a327d">ascii</a>;    <span class="comment">// ascii equivalent, if any</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="../../dd/d00/a02557.html#a06d132ce3a7636fd605b050fd3092752">   68</a></span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> <a class="code hl_variable" href="../../dd/d00/a02557.html#a06d132ce3a7636fd605b050fd3092752">hostKey</a>;  <span class="comment">// value that the host&#39;s OS or library recognizes</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>} <a class="code hl_struct" href="../../dd/d00/a02557.html">BXKeyEntry</a>;</div>
+</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span></div>
+<div class="foldopen" id="foldopen00074" data-start="{" data-end="};">
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="../../d1/d00/a02561.html">   74</a></span><span class="keyword">class </span><a class="code hl_function" href="../../d1/d00/a02561.html#ae9d4ae6735f13dfc6247c825a6a52c8c">bx_keymap_c</a></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>{</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="keyword">public</span>:</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>  <a class="code hl_function" href="../../d1/d00/a02561.html#ae9d4ae6735f13dfc6247c825a6a52c8c">bx_keymap_c</a>(<a class="code hl_class" href="../../d2/d00/a01677.html">CConfigurator</a>* cfg);</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>  <a class="code hl_function" href="../../d1/d00/a02561.html#ae9d4ae6735f13dfc6247c825a6a52c8c">~bx_keymap_c</a>(<span class="keywordtype">void</span>);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>  <span class="keywordtype">void</span>          <a class="code hl_function" href="../../d1/d00/a02561.html#af8224621a0f4e615d6c6dbca9d16c162">loadKeymap</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> stringToSymbol(<span class="keyword">const</span> <span class="keywordtype">char</span>*));</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>  <span class="keywordtype">void</span>          <a class="code hl_function" href="../../d1/d00/a02561.html#af8224621a0f4e615d6c6dbca9d16c162">loadKeymap</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> stringToSymbol(<span class="keyword">const</span> <span class="keywordtype">char</span>*),</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>    <span class="keyword">const</span> <span class="keywordtype">char</span>* filename);</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>  <span class="keywordtype">bool</span>          <a class="code hl_function" href="../../d1/d00/a02561.html#a9ba17e2a601febdf4ca20270c18c7321">isKeymapLoaded</a>();</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span> </div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>  <a class="code hl_struct" href="../../dd/d00/a02557.html">BXKeyEntry</a>* <a class="code hl_function" href="../../d1/d00/a02561.html#aab7364d8ec50be3ea8170f8836f1d9d1">findHostKey</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> hostkeynum);</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>  <a class="code hl_struct" href="../../dd/d00/a02557.html">BXKeyEntry</a>* <a class="code hl_function" href="../../d1/d00/a02561.html#a208c80ae898f3abadbb8cf2d712770ac">findAsciiChar</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a> ascii);</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* <a class="code hl_function" href="../../d1/d00/a02561.html#a11b6225705f56445a78ba2dee3af1c34">getBXKeyName</a>(<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> key);</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="keyword">private</span>:</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>             <a class="code hl_function" href="../../d1/d00/a02561.html#a0ce7901c7c0a41402827c3ea4f462e44">convertStringToBXKey</a>(<span class="keyword">const</span> <span class="keywordtype">char</span>*);</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno"><a class="line" href="../../d1/d00/a02561.html#ab336b407e4d779f7d7acaed87b270e6d">   90</a></span>  <a class="code hl_class" href="../../d2/d00/a01677.html">CConfigurator</a>* <a class="code hl_variable" href="../../d1/d00/a02561.html#ab336b407e4d779f7d7acaed87b270e6d">myCfg</a>;</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span> </div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno"><a class="line" href="../../d1/d00/a02561.html#a4681b86f1df1e35654e1f551b51b775f">   92</a></span>  <a class="code hl_struct" href="../../dd/d00/a02557.html">BXKeyEntry</a>* <a class="code hl_variable" href="../../d1/d00/a02561.html#a4681b86f1df1e35654e1f551b51b775f">keymapTable</a>;</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno"><a class="line" href="../../d1/d00/a02561.html#a38e2d3a0b4586a96c863010df7391451">   93</a></span>  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a>             <a class="code hl_variable" href="../../d1/d00/a02561.html#a38e2d3a0b4586a96c863010df7391451">keymapCount</a>;</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>};</div>
+</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span><span class="keyword">extern</span> <a class="code hl_class" href="../../d1/d00/a02561.html">bx_keymap_c</a>* <a class="code hl_variable" href="../../dd/d00/a00737.html#a22fa2cedc0d2a8c49e35953f581847ab">bx_keymap</a>;</div>
+<div class="ttc" id="aa00212_html"><div class="ttname"><a href="../../dd/d00/a00212.html">Configurator.h</a></div><div class="ttdoc">Contains the definitions for the configuration file interpreter.</div></div>
+<div class="ttc" id="aa00566_html_a6dbf9516e516c901604625282c174aa4"><div class="ttname"><a href="../../d0/d00/a00566.html#a6dbf9516e516c901604625282c174aa4">u16</a></div><div class="ttdeci">uint16_t u16</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00124">datatypes.h:124</a></div></div>
+<div class="ttc" id="aa00566_html_a70c1fcc1a4e96af8f6580f708657cd41"><div class="ttname"><a href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a></div><div class="ttdeci">uint32_t u32</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00125">datatypes.h:125</a></div></div>
+<div class="ttc" id="aa00566_html_a987e4d6cf789cb59dbb390728271e4d6"><div class="ttname"><a href="../../d0/d00/a00566.html#a987e4d6cf789cb59dbb390728271e4d6">u8</a></div><div class="ttdeci">uint8_t u8</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00123">datatypes.h:123</a></div></div>
+<div class="ttc" id="aa00566_html_ae5300ed9eabeae78ee9d0c704a9c412a"><div class="ttname"><a href="../../d0/d00/a00566.html#ae5300ed9eabeae78ee9d0c704a9c412a">s32</a></div><div class="ttdeci">int32_t s32</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00130">datatypes.h:130</a></div></div>
+<div class="ttc" id="aa00737_html_a22fa2cedc0d2a8c49e35953f581847ab"><div class="ttname"><a href="../../dd/d00/a00737.html#a22fa2cedc0d2a8c49e35953f581847ab">bx_keymap</a></div><div class="ttdeci">bx_keymap_c * bx_keymap</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00105">keymap.cpp:105</a></div></div>
+<div class="ttc" id="aa01677_html"><div class="ttname"><a href="../../d2/d00/a01677.html">CConfigurator</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00212_source.html#l00150">Configurator.h:151</a></div></div>
+<div class="ttc" id="aa02557_html"><div class="ttname"><a href="../../dd/d00/a02557.html">BXKeyEntry</a></div><div class="ttdoc">Structure of an element of the keymap table.</div><div class="ttdef"><b>Definition</b> <a href="#l00063">keymap.h:64</a></div></div>
+<div class="ttc" id="aa02557_html_a06d132ce3a7636fd605b050fd3092752"><div class="ttname"><a href="../../dd/d00/a02557.html#a06d132ce3a7636fd605b050fd3092752">BXKeyEntry::hostKey</a></div><div class="ttdeci">u32 hostKey</div><div class="ttdef"><b>Definition</b> <a href="#l00068">keymap.h:68</a></div></div>
+<div class="ttc" id="aa02557_html_a69cbcfee0fb4bfacb23ceff7320a327d"><div class="ttname"><a href="../../dd/d00/a02557.html#a69cbcfee0fb4bfacb23ceff7320a327d">BXKeyEntry::ascii</a></div><div class="ttdeci">s32 ascii</div><div class="ttdef"><b>Definition</b> <a href="#l00067">keymap.h:67</a></div></div>
+<div class="ttc" id="aa02557_html_ab4ec2640a5adf80ee9799af608906612"><div class="ttname"><a href="../../dd/d00/a02557.html#ab4ec2640a5adf80ee9799af608906612">BXKeyEntry::baseKey</a></div><div class="ttdeci">u32 baseKey</div><div class="ttdef"><b>Definition</b> <a href="#l00065">keymap.h:65</a></div></div>
+<div class="ttc" id="aa02557_html_ad3fea40a472a0c624b91689af21025c6"><div class="ttname"><a href="../../dd/d00/a02557.html#ad3fea40a472a0c624b91689af21025c6">BXKeyEntry::modKey</a></div><div class="ttdeci">u32 modKey</div><div class="ttdef"><b>Definition</b> <a href="#l00066">keymap.h:66</a></div></div>
+<div class="ttc" id="aa02561_html"><div class="ttname"><a href="../../d1/d00/a02561.html">bx_keymap_c</a></div><div class="ttdoc">Keymap, used to map host keys to scancodes.</div><div class="ttdef"><b>Definition</b> <a href="#l00074">keymap.h:75</a></div></div>
+<div class="ttc" id="aa02561_html_a0ce7901c7c0a41402827c3ea4f462e44"><div class="ttname"><a href="../../d1/d00/a02561.html#a0ce7901c7c0a41402827c3ea4f462e44">bx_keymap_c::convertStringToBXKey</a></div><div class="ttdeci">u32 convertStringToBXKey(const char *)</div><div class="ttdoc">Convert a null-terminate string to a BX_KEY code.</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00348">keymap.cpp:348</a></div></div>
+<div class="ttc" id="aa02561_html_a11b6225705f56445a78ba2dee3af1c34"><div class="ttname"><a href="../../d1/d00/a02561.html#a11b6225705f56445a78ba2dee3af1c34">bx_keymap_c::getBXKeyName</a></div><div class="ttdeci">const char * getBXKeyName(u32 key)</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00411">keymap.cpp:411</a></div></div>
+<div class="ttc" id="aa02561_html_a208c80ae898f3abadbb8cf2d712770ac"><div class="ttname"><a href="../../d1/d00/a02561.html#a208c80ae898f3abadbb8cf2d712770ac">bx_keymap_c::findAsciiChar</a></div><div class="ttdeci">BXKeyEntry * findAsciiChar(u8 ascii)</div><div class="ttdoc">Finds an entry whose ASCII character matches the target value, and returns a pointer to the correspon...</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00391">keymap.cpp:391</a></div></div>
+<div class="ttc" id="aa02561_html_a38e2d3a0b4586a96c863010df7391451"><div class="ttname"><a href="../../d1/d00/a02561.html#a38e2d3a0b4586a96c863010df7391451">bx_keymap_c::keymapCount</a></div><div class="ttdeci">u16 keymapCount</div><div class="ttdef"><b>Definition</b> <a href="#l00093">keymap.h:93</a></div></div>
+<div class="ttc" id="aa02561_html_a4681b86f1df1e35654e1f551b51b775f"><div class="ttname"><a href="../../d1/d00/a02561.html#a4681b86f1df1e35654e1f551b51b775f">bx_keymap_c::keymapTable</a></div><div class="ttdeci">BXKeyEntry * keymapTable</div><div class="ttdef"><b>Definition</b> <a href="#l00092">keymap.h:92</a></div></div>
+<div class="ttc" id="aa02561_html_a9ba17e2a601febdf4ca20270c18c7321"><div class="ttname"><a href="../../d1/d00/a02561.html#a9ba17e2a601febdf4ca20270c18c7321">bx_keymap_c::isKeymapLoaded</a></div><div class="ttdeci">bool isKeymapLoaded()</div><div class="ttdoc">Returns true if the keymap contains any valid key entries.</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00138">keymap.cpp:138</a></div></div>
+<div class="ttc" id="aa02561_html_aab7364d8ec50be3ea8170f8836f1d9d1"><div class="ttname"><a href="../../d1/d00/a02561.html#aab7364d8ec50be3ea8170f8836f1d9d1">bx_keymap_c::findHostKey</a></div><div class="ttdeci">BXKeyEntry * findHostKey(u32 hostkeynum)</div><div class="ttdoc">Finds an entry whose hostKey value matches the target value, and returns a pointer to the correspongi...</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00368">keymap.cpp:368</a></div></div>
+<div class="ttc" id="aa02561_html_ab336b407e4d779f7d7acaed87b270e6d"><div class="ttname"><a href="../../d1/d00/a02561.html#ab336b407e4d779f7d7acaed87b270e6d">bx_keymap_c::myCfg</a></div><div class="ttdeci">CConfigurator * myCfg</div><div class="ttdef"><b>Definition</b> <a href="#l00090">keymap.h:90</a></div></div>
+<div class="ttc" id="aa02561_html_ae9d4ae6735f13dfc6247c825a6a52c8c"><div class="ttname"><a href="../../d1/d00/a02561.html#ae9d4ae6735f13dfc6247c825a6a52c8c">bx_keymap_c::bx_keymap_c</a></div><div class="ttdeci">bx_keymap_c(CConfigurator *cfg)</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00107">keymap.cpp:107</a></div></div>
+<div class="ttc" id="aa02561_html_af8224621a0f4e615d6c6dbca9d16c162"><div class="ttname"><a href="../../d1/d00/a02561.html#af8224621a0f4e615d6c6dbca9d16c162">bx_keymap_c::loadKeymap</a></div><div class="ttdeci">void loadKeymap(u32 stringToSymbol(const char *))</div><div class="ttdoc">Loads the configuration specified keymap file if keymapping is enabled using convertStringToSymbol to...</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00737_source.html#l00129">keymap.cpp:129</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_c901c14b65aa229498a52b725b3d4a2c.html">network</a></li><li class="navelem"><a href="../../dc/d00/a00740.html">NetworkVmnet.h</a></li>
+    <li class="navelem"><a href="../../dir_11bc0974ce736ce9a6fadebbeb7a8314.html">gui</a></li><li class="navelem"><a href="../../dc/d00/a00740.html">keymap.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

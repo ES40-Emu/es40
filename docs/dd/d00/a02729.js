@@ -1,0 +1,25 @@
+var a02729 =
+[
+    [ "State", "df/d00/a02733.html", "df/d00/a02733" ],
+    [ "collect_motion", "dd/d00/a02729.html#a38cec20f3537acb475a3ff75576af45b", null ],
+    [ "command", "dd/d00/a02729.html#a56d036e9df633a41bc08789e04950fa5", null ],
+    [ "mouse_motion", "dd/d00/a02729.html#a92595edd317a0e058395c209d45662e8", null ],
+    [ "next_byte", "dd/d00/a02729.html#a364fc6c0bcbd75f78b637d5e4fc809e8", null ],
+    [ "position_report", "dd/d00/a02729.html#ae917c6fc2b01a8d81e2eb26d2c72acae", null ],
+    [ "prepare_snapshot", "dd/d00/a02729.html#a022b3a307afe60aa065cdcdfb1b0239d", null ],
+    [ "rebase_clock", "dd/d00/a02729.html#a94b8bd7cbfc0614235476bf2bc2937c4", null ],
+    [ "reset", "dd/d00/a02729.html#aff04f5cb03d36b1dba99d5cecb92476a", null ],
+    [ "set_mouse_capture", "dd/d00/a02729.html#a6dd4357318157ea1bdcedfd1e4aa5df5", null ],
+    [ "start_self_test", "dd/d00/a02729.html#a6398461a179928d74e29bf240c04a230", null ],
+    [ "state", "dd/d00/a02729.html#a47a757904aceba82ae603637f179c190", null ],
+    [ "valid_state", "dd/d00/a02729.html#a64486fde5ec559f1c5a9cd675f61097b", null ],
+    [ "buttons_changed", "dd/d00/a02729.html#aa73af9ab3d33d1c6a4d96eb1ad8b2400", null ],
+    [ "captured", "dd/d00/a02729.html#a5045bbe07d6a34ffd41c5ea9a85acf56", null ],
+    [ "device", "dd/d00/a02729.html#a38e71e52e7a8ad4e36b2120e97991689", null ],
+    [ "frame_ns", "dd/d00/a02729.html#a5d7aaa9d630091fc569a10d5c900d0fc", null ],
+    [ "host_buttons", "dd/d00/a02729.html#a0f20ddc49b7c244d4cbc685be23a60e8", null ],
+    [ "input_mutex", "dd/d00/a02729.html#adcb162987209e4831b2c8b8fdf2c99e7", null ],
+    [ "last_ns", "dd/d00/a02729.html#a6b1c1f301b2c06e9c562b6adc8c8a030", null ],
+    [ "pending_x", "dd/d00/a02729.html#a88596a345bff66172bcab9d3aa2d7932", null ],
+    [ "pending_y", "dd/d00/a02729.html#af754755c261adbecc5ea8d3dca79befe", null ]
+];

@@ -1,5 +1,4 @@
 var searchData=
 [
-  ['rejection_0',['Rejection',['../d5/d00/a01900.html#a36eb4b93667f05184f643bcd1264b114',1,'CRealImage2100::StartOperation']]],
-  ['runstate_1',['RunState',['../d6/d00/a02492.html#a57d83d2f468dbd369fc6cbfb06756304',1,'CSystem']]]
+  ['overwritechoice_0',['OverwriteChoice',['../de/d00/a00203.html#a239f4617f0d1d47c2459b354a502b17a',1,'ConfigEditor.cpp']]]
 ];

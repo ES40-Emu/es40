@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/cpu_logical.h Source File</title>
+<title>ES40: CPU/AlphaCycleCounter.cpp Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,90 +109,70 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d3/d00/a00305_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">cpu_logical.h</div></div>
+  <div class="headertitle"><div class="title">AlphaCycleCounter.cpp</div></div>
 </div><!--header-->
 <div class="contents">
 <a href="../../d3/d00/a00305.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * GNU General Public License for more details.</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * the general public.</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a00d46ec3f762fecdf14180a634890996">   53</a></span><span class="preprocessor">#define DO_AND      state.r[REG_3] = state.r[REG_1] &amp; V_2;</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#ab06ae6a6cb53d86fe78d0e1d682e5589">   54</a></span><span class="preprocessor">#define DO_BIC      state.r[REG_3] = state.r[REG_1] &amp;~V_2;</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a9f7dba4dde8222a99d0a3e69d0bfcf5c">   55</a></span><span class="preprocessor">#define DO_BIS      state.r[REG_3] = state.r[REG_1] | V_2;</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#add05eaebb83bc2a6797e2f9a2896754a">   56</a></span><span class="preprocessor">#define DO_EQV      state.r[REG_3] = state.r[REG_1] ^ ~V_2;</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#ac976bc321be108863585602eb0e80291">   57</a></span><span class="preprocessor">#define DO_ORNOT    state.r[REG_3] = state.r[REG_1] | ~V_2;</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a493fcec6ea00498b4f0c15822b8a614f">   58</a></span><span class="preprocessor">#define DO_XOR      state.r[REG_3] = state.r[REG_1] ^ V_2;</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span> </div>
-<div class="foldopen" id="foldopen00060" data-start="" data-end="">
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a77a35e570315202f95105b5ee3c391c2">   60</a></span><span class="preprocessor">#define DO_CMOVEQ   if(!state.r[REG_1]) \</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2025-2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * GNU General Public License for more details.</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * the general public.</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span> </div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &quot;<a class="code" href="../../df/d00/a00962.html">StdAfx.h</a>&quot;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="../../d6/d00/a00287.html">AlphaCPU.h</a>&quot;</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &quot;<a class="code" href="../../d5/d00/a00308.html">AlphaCycleCounter.h</a>&quot;</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
+<div class="foldopen" id="foldopen00031" data-start="{" data-end="}">
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#a32583867344765486c98593de0a73ef7">   31</a></span><span class="keywordtype">bool</span> <a class="code hl_friend" href="../../d0/d00/a01745.html#a32583867344765486c98593de0a73ef7">alpha_cycle_counter_enabled</a>(<span class="keyword">const</span> <a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>)</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>{</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>  <span class="keywordflow">return</span> <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.<a class="code hl_variable" href="../../db/d00/a01757.html#aafd4ea23f5511f01fcbc86a0ac75966a">cc_ena</a>;</div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>}</div>
 </div>
-<div class="foldopen" id="foldopen00062" data-start="" data-end="">
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#af03ff61ce0244cb77b30ffb5317664d0">   62</a></span><span class="preprocessor">#define DO_CMOVGE   if((s64) state.r[REG_1] &gt;= 0) \</span></div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span> </div>
+<div class="foldopen" id="foldopen00036" data-start="{" data-end="}">
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="../../d0/d00/a01745.html#adfd3ad3d2603275c41a63525d17801fd">   36</a></span>std::uint64_t <a class="code hl_friend" href="../../d0/d00/a01745.html#adfd3ad3d2603275c41a63525d17801fd">alpha_read_cycle_counter</a>(<span class="keyword">const</span> <a class="code hl_function" href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU</a>&amp; <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>)</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>{</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>  <span class="keyword">const</span> <span class="keyword">auto</span>&amp; <a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a> = <a class="code hl_variable" href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a>.<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>  <span class="keywordflow">return</span> <a class="code hl_function" href="../../d5/d00/a00308.html#a58d80d9ea4e5736b827cf862ee933e40">alpha_cycle_counter_value</a>(<a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.cc, <a class="code hl_variable" href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">state</a>.cc_offset);</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>}</div>
 </div>
-<div class="foldopen" id="foldopen00064" data-start="" data-end="">
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#aeb67463f3c22efe83ea78d806c3a6ae1">   64</a></span><span class="preprocessor">#define DO_CMOVGT   if((s64) state.r[REG_1] &gt; 0) \</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="foldopen" id="foldopen00066" data-start="" data-end="">
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#aabdaf0c4d11c280bdf712304c886a375">   66</a></span><span class="preprocessor">#define DO_CMOVLBC  if(!(state.r[REG_1] &amp; U64(0x1))) \</span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="foldopen" id="foldopen00068" data-start="" data-end="">
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a529f1a5b728ef3fd6b69e86f761626e4">   68</a></span><span class="preprocessor">#define DO_CMOVLBS  if(state.r[REG_1] &amp; U64(0x1)) \</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="foldopen" id="foldopen00070" data-start="" data-end="">
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#aa7897ea4313b8a59ffca2593e28efa27">   70</a></span><span class="preprocessor">#define DO_CMOVLE   if((s64) state.r[REG_1] &lt;= 0) \</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="foldopen" id="foldopen00072" data-start="" data-end="">
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a355c172fee51de2949a08d2bd6e63fa2">   72</a></span><span class="preprocessor">#define DO_CMOVLT   if((s64) state.r[REG_1] &lt; 0) \</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="foldopen" id="foldopen00074" data-start="" data-end="">
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a0679dd6f65579c079c6e2a87d6f8d603">   74</a></span><span class="preprocessor">#define DO_CMOVNE   if(state.r[REG_1]) \</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="preprocessor">    state.r[REG_3] = V_2;</span></div>
-</div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span> </div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#aa9c5ef75a8fc4f666d59066529c37c6c">   77</a></span><span class="preprocessor">#define DO_SLL      state.r[REG_3] = state.r[REG_1] &lt;&lt; (V_2 &amp; 63);</span></div>
-<div class="foldopen" id="foldopen00078" data-start="" data-end="">
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a133471753e6c10ff034eff677ab1db45">   78</a></span><span class="preprocessor">#define DO_SRA      state.r[REG_3] = (V_2 &amp; 63) ?                      \</span></div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="preprocessor">    (                                                                  \</span></div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">      (state.r[REG_1] &gt;&gt; (V_2 &amp; 63)) |                                 \</span></div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="preprocessor">        ((state.r[REG_1] &gt;&gt; 63) ? (X64_QUAD &lt;&lt; (64 - (V_2 &amp; 63))) : 0) \</span></div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="preprocessor">    ) : state.r[REG_1];</span></div>
-</div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno"><a class="line" href="../../d3/d00/a00305.html#a94b495ce2b14d9beb81c54f5923e4852">   83</a></span><span class="preprocessor">#define DO_SRL      state.r[REG_3] = state.r[REG_1] &gt;&gt; (V_2 &amp; 63);</span></div>
+<div class="ttc" id="aa00287_html"><div class="ttname"><a href="../../d6/d00/a00287.html">AlphaCPU.h</a></div><div class="ttdoc">Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.</div></div>
+<div class="ttc" id="aa00308_html"><div class="ttname"><a href="../../d5/d00/a00308.html">AlphaCycleCounter.h</a></div></div>
+<div class="ttc" id="aa00308_html_a58d80d9ea4e5736b827cf862ee933e40"><div class="ttname"><a href="../../d5/d00/a00308.html#a58d80d9ea4e5736b827cf862ee933e40">alpha_cycle_counter_value</a></div><div class="ttdeci">constexpr std::uint64_t alpha_cycle_counter_value(std::uint64_t counter, std::uint32_t offset)</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00308_source.html#l00032">AlphaCycleCounter.h:32</a></div></div>
+<div class="ttc" id="aa00962_html"><div class="ttname"><a href="../../df/d00/a00962.html">StdAfx.h</a></div><div class="ttdoc">Standard includes.</div></div>
+<div class="ttc" id="aa01070_html_a4e906a1b455653dd9be3d01ef9aadebb"><div class="ttname"><a href="../../d5/d00/a01070.html#a4e906a1b455653dd9be3d01ef9aadebb">cpu</a></div><div class="ttdeci">CAlphaCPU * cpu[4]</div></div>
+<div class="ttc" id="aa01745_html_a307b49a1344c4073d6cf2600aa96be41"><div class="ttname"><a href="../../d0/d00/a01745.html#a307b49a1344c4073d6cf2600aa96be41">CAlphaCPU::state</a></div><div class="ttdeci">struct CAlphaCPU::SCPU_state state</div><div class="ttdoc">Determines CPU state that needs to be saved to the state file.</div></div>
+<div class="ttc" id="aa01745_html_a32583867344765486c98593de0a73ef7"><div class="ttname"><a href="../../d0/d00/a01745.html#a32583867344765486c98593de0a73ef7">CAlphaCPU::alpha_cycle_counter_enabled</a></div><div class="ttdeci">friend bool alpha_cycle_counter_enabled(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="#l00031">AlphaCycleCounter.cpp:31</a></div></div>
+<div class="ttc" id="aa01745_html_a98d0c554957a79bb825eb74ba101bade"><div class="ttname"><a href="../../d0/d00/a01745.html#a98d0c554957a79bb825eb74ba101bade">CAlphaCPU::CAlphaCPU</a></div><div class="ttdeci">CAlphaCPU(CConfigurator *cfg, CSystem *system, const AlphaCPUProfile &amp;profile)</div><div class="ttdoc">Constructor.</div><div class="ttdef"><b>Definition</b> <a href="../../db/d00/a00284_source.html#l01083">AlphaCPU.cpp:1083</a></div></div>
+<div class="ttc" id="aa01745_html_adfd3ad3d2603275c41a63525d17801fd"><div class="ttname"><a href="../../d0/d00/a01745.html#adfd3ad3d2603275c41a63525d17801fd">CAlphaCPU::alpha_read_cycle_counter</a></div><div class="ttdeci">friend std::uint64_t alpha_read_cycle_counter(const CAlphaCPU &amp;cpu)</div><div class="ttdef"><b>Definition</b> <a href="#l00036">AlphaCycleCounter.cpp:36</a></div></div>
+<div class="ttc" id="aa01757_html_aafd4ea23f5511f01fcbc86a0ac75966a"><div class="ttname"><a href="../../db/d00/a01757.html#aafd4ea23f5511f01fcbc86a0ac75966a">CAlphaCPU::SCPU_state::cc_ena</a></div><div class="ttdeci">bool cc_ena</div><div class="ttdoc">IPR CC_CTL: Cycle counter enabled [HRM p 5-3].</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00287_source.html#l00911">AlphaCPU.h:911</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d3/d00/a00305.html">cpu_logical.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d3/d00/a00305.html">AlphaCycleCounter.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

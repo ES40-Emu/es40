@@ -1,8 +1,6 @@
 var a00530 =
 [
-    [ "CPowerStormDisplayLock", "d5/d00/a01820.html", "d5/d00/a01820" ],
-    [ "powerstorm_read_u32", "da/d00/a00530.html#ab10e242e2a16e2fedbf938edbb488a81", null ],
-    [ "powerstorm_setting", "da/d00/a00530.html#a1b7f3442c604512f1a394975cb85128e", null ],
-    [ "powerstorm_vga_window_offset", "da/d00/a00530.html#ad4f454f93828d009d1e259468507e925", null ],
-    [ "powerstorm_write_u32", "da/d00/a00530.html#abf7516a618c32209915a0b806a16e130", null ]
+    [ "ev68_call_pal_name", "da/d00/a00530.html#a1d3ef81b571740bc9bbd725938864952", null ],
+    [ "ev68_trace_address_fallback", "da/d00/a00530.html#add8b3e2f09bcf9765a135e42f4708983", null ],
+    [ "kVmsPalBase", "da/d00/a00530.html#ab494ad3b3c6edbcb17398669fb04f4e9", null ]
 ];

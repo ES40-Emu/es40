@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/jit/jitengine_internal.h File Reference</title>
+<title>ES40: CPU/EV4/Ev4PAL.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,11 +109,338 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d9/d00/a00449.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">jitengine_internal.h File Reference</div></div>
+  <div class="headertitle"><div class="title">Ev4PAL.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
+<div class="textblock"><code>#include &quot;<a class="el" href="../../db/d00/a00353_source.html">../AlphaPAL.h</a>&quot;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for Ev4PAL.h:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../de/d00/a00450.png" border="0" usemap="#a_c_p_u_2_e_v4_2_ev4_p_a_l_8h" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_e_v4_2_ev4_p_a_l_8h" id="a_c_p_u_2_e_v4_2_ev4_p_a_l_8h">
+<area shape="rect" title=" " alt="" coords="5,5,147,32"/>
+<area shape="rect" href="../../db/d00/a00353.html" title=" " alt="" coords="25,80,127,107"/>
+<area shape="poly" title=" " alt="" coords="77,30,79,65,73,64,75,35"/>
+<area shape="rect" title=" " alt="" coords="46,155,106,181"/>
+<area shape="poly" title=" " alt="" coords="78,105,79,140,73,138,74,109"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00451.png" border="0" usemap="#a_c_p_u_2_e_v4_2_ev4_p_a_l_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2_e_v4_2_ev4_p_a_l_8hdep" id="a_c_p_u_2_e_v4_2_ev4_p_a_l_8hdep">
+<area shape="rect" title=" " alt="" coords="26,5,168,32"/>
+<area shape="rect" href="../../da/d00/a00413.html" title=" " alt="" coords="5,80,189,107"/>
+<area shape="poly" title=" " alt="" coords="98,45,100,80,94,79,96,50"/>
+<area shape="rect" href="../../d3/d00/a00209.html" title="Contains the code for the configuration file interpreter." alt="" coords="19,155,175,181"/>
+<area shape="poly" title=" " alt="" coords="99,121,99,155,95,153,95,124"/>
+</map>
+</div>
+</div>
 <p><a href="../../d9/d00/a00449_source.html">Go to the source code of this file.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a9666ccf4cf0947e04b4f5c3bda92d7b2" id="r_a9666ccf4cf0947e04b4f5c3bda92d7b2"><td class="memItemLeft">constexpr <a class="el" href="../../da/d00/a01921.html">AlphaPALExceptionEntry</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9666ccf4cf0947e04b4f5c3bda92d7b2">ev4_pal_exception_entry</a> (<a class="el" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abd">AlphaPALException</a> reason, <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> current_pc)</td></tr>
+<tr class="memitem:ad8c2ddf07fc15ff1dfd53c5800a3d36d" id="r_ad8c2ddf07fc15ff1dfd53c5800a3d36d"><td class="memItemLeft">constexpr bool&#160;</td><td class="memItemRight"><a class="el" href="#ad8c2ddf07fc15ff1dfd53c5800a3d36d">ev4_call_pal_valid</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> function, <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> mode)</td></tr>
+<tr class="memitem:ae5a1ce6accf59ebee7c138a3deb8eb73" id="r_ae5a1ce6accf59ebee7c138a3deb8eb73"><td class="memItemLeft">constexpr <a class="el" href="../../d6/d00/a01925.html">AlphaPALCallEntry</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae5a1ce6accf59ebee7c138a3deb8eb73">ev4_call_pal_entry</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> function, <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a>, <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a> next_pc)</td></tr>
+<tr class="memitem:acc2b3e926a50a5711c9c9b7742cacafa" id="r_acc2b3e926a50a5711c9c9b7742cacafa"><td class="memItemLeft">constexpr <a class="el" href="../../dc/d00/a01929.html">AlphaPALReturnDescriptor</a>&#160;</td><td class="memItemRight"><a class="el" href="#acc2b3e926a50a5711c9c9b7742cacafa">ev4_hardware_return</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
+<tr class="memitem:a809b7f119ee810d5bccc4956a8034bd1" id="r_a809b7f119ee810d5bccc4956a8034bd1"><td class="memItemLeft">constexpr <a class="el" href="../../db/d00/a00353.html#a9fc4dbb2fe4593f94c2162933b2efdaa">AlphaPALInstructionAccess</a>&#160;</td><td class="memItemRight"><a class="el" href="#a809b7f119ee810d5bccc4956a8034bd1">ev4_hardware_instruction_access</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a> instruction)</td></tr>
+</table>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="ae5a1ce6accf59ebee7c138a3deb8eb73" name="ae5a1ce6accf59ebee7c138a3deb8eb73"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae5a1ce6accf59ebee7c138a3deb8eb73">&#9670;&#160;</a></span>ev4_call_pal_entry()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d6/d00/a01925.html">AlphaPALCallEntry</a> ev4_call_pal_entry </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>function</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>next_pc</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00449_source.html#l00061">61</a> of file <a class="el" href="../../d9/d00/a00449_source.html">Ev4PAL.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d9/d00/a00449_source.html#l00061">ev4_call_pal_entry()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a00449_source.html#l00061">ev4_call_pal_entry()</a>, and <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_cgraph.png" border="0" usemap="#ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_cgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_cgraph" id="ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,135,56"/>
+<area shape="poly" title=" " alt="" coords="47,28,43,21,46,11,55,5,70,3,86,5,96,14,90,14,84,10,70,8,57,10,50,14,48,20,52,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_icgraph.png" border="0" usemap="#ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_icgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_icgraph" id="ad9/d00/a00449_ae5a1ce6accf59ebee7c138a3deb8eb73_icgraph">
+<area shape="rect" title=" " alt="" coords="437,37,566,64"/>
+<area shape="poly" title=" " alt="" coords="532,22,523,18,502,16,482,18,472,23,469,28,474,38,469,36,464,29,468,19,481,13,502,11,524,13,537,23"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6" title=" " alt="" coords="239,29,389,72"/>
+<area shape="poly" title=" " alt="" coords="419,51,389,53,389,48,424,51"/>
+<area shape="poly" title=" " alt="" coords="342,13,333,10,314,8,296,10,286,15,281,21,283,30,278,27,276,19,282,10,295,5,314,3,334,5,348,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,191,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="131,14,120,10,98,8,78,10,65,15,60,21,62,29,57,28,55,19,62,10,76,5,98,3,121,5,137,13"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ad8c2ddf07fc15ff1dfd53c5800a3d36d" name="ad8c2ddf07fc15ff1dfd53c5800a3d36d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad8c2ddf07fc15ff1dfd53c5800a3d36d">&#9670;&#160;</a></span>ev4_call_pal_valid()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool ev4_call_pal_valid </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>function</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>mode</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00449_source.html#l00055">55</a> of file <a class="el" href="../../d9/d00/a00449_source.html">Ev4PAL.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d9/d00/a00449_source.html#l00055">ev4_call_pal_valid()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d9/d00/a00449_source.html#l00055">ev4_call_pal_valid()</a>, and <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_cgraph.png" border="0" usemap="#ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_cgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_cgraph" id="ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,133,56"/>
+<area shape="poly" title=" " alt="" coords="46,28,43,21,45,11,54,5,69,3,85,5,94,14,89,14,83,10,69,8,56,10,50,14,48,20,51,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_icgraph.png" border="0" usemap="#ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_icgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_icgraph" id="ad9/d00/a00449_ad8c2ddf07fc15ff1dfd53c5800a3d36d_icgraph">
+<area shape="rect" title=" " alt="" coords="437,37,564,64"/>
+<area shape="poly" title=" " alt="" coords="531,22,521,18,501,16,481,18,471,23,468,28,473,38,469,36,463,29,467,19,480,13,501,11,523,13,536,23"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6" title=" " alt="" coords="239,29,389,72"/>
+<area shape="poly" title=" " alt="" coords="419,51,389,53,389,48,424,51"/>
+<area shape="poly" title=" " alt="" coords="342,13,333,10,314,8,296,10,286,15,282,21,283,30,278,27,276,19,282,10,295,5,314,3,334,5,348,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,191,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="131,14,120,10,98,8,78,10,65,15,60,21,62,29,57,28,55,19,62,10,76,5,98,3,121,5,137,13"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a809b7f119ee810d5bccc4956a8034bd1" name="a809b7f119ee810d5bccc4956a8034bd1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a809b7f119ee810d5bccc4956a8034bd1">&#9670;&#160;</a></span>ev4_hardware_instruction_access()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../db/d00/a00353.html#a9fc4dbb2fe4593f94c2162933b2efdaa">AlphaPALInstructionAccess</a> ev4_hardware_instruction_access </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00449_source.html#l00084">84</a> of file <a class="el" href="../../d9/d00/a00449_source.html">Ev4PAL.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../db/d00/a00353_source.html#l00116">Denied</a>, <a class="el" href="../../d9/d00/a00449_source.html#l00084">ev4_hardware_instruction_access()</a>, and <a class="el" href="../../db/d00/a00353_source.html#l00118">PalOrKernelHwe</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>, and <a class="el" href="../../d9/d00/a00449_source.html#l00084">ev4_hardware_instruction_access()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_cgraph.png" border="0" usemap="#ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_cgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_cgraph" id="ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,175,72"/>
+<area shape="poly" title=" " alt="" coords="57,28,56,19,61,10,73,5,90,3,108,5,121,14,116,14,107,10,90,8,74,10,65,14,61,20,62,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_icgraph.png" border="0" usemap="#ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_icgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_icgraph" id="ad9/d00/a00449_a809b7f119ee810d5bccc4956a8034bd1_icgraph">
+<area shape="rect" title=" " alt="" coords="437,29,606,72"/>
+<area shape="poly" title=" " alt="" coords="554,13,543,10,522,8,502,10,490,15,486,21,487,30,482,27,480,19,487,10,501,5,522,3,544,5,559,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6" title=" " alt="" coords="239,29,389,72"/>
+<area shape="poly" title=" " alt="" coords="419,51,389,53,389,48,424,51"/>
+<area shape="poly" title=" " alt="" coords="346,13,335,10,314,8,294,10,282,15,278,21,279,30,275,27,273,19,279,10,293,5,314,3,336,5,351,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,191,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="131,14,120,10,98,8,78,10,65,15,60,21,62,29,57,28,55,19,62,10,76,5,98,3,121,5,137,13"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="acc2b3e926a50a5711c9c9b7742cacafa" name="acc2b3e926a50a5711c9c9b7742cacafa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acc2b3e926a50a5711c9c9b7742cacafa">&#9670;&#160;</a></span>ev4_hardware_return()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../dc/d00/a01929.html">AlphaPALReturnDescriptor</a> ev4_hardware_return </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">std::uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>instruction</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00449_source.html#l00072">72</a> of file <a class="el" href="../../d9/d00/a00449_source.html">Ev4PAL.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d9/d00/a00449_source.html#l00072">ev4_hardware_return()</a>, <a class="el" href="../../db/d00/a00353_source.html#l00075">ExceptionAddress</a>, and <a class="el" href="../../db/d00/a00353_source.html#l00089">AlphaPALReturnDescriptor::mnemonic</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>, and <a class="el" href="../../d9/d00/a00449_source.html#l00072">ev4_hardware_return()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_cgraph.png" border="0" usemap="#ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_cgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_cgraph" id="ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,148,56"/>
+<area shape="poly" title=" " alt="" coords="51,28,47,21,50,11,60,5,77,3,94,5,104,14,99,14,92,10,76,8,62,10,54,14,53,20,57,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_icgraph.png" border="0" usemap="#ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_icgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_icgraph" id="ad9/d00/a00449_acc2b3e926a50a5711c9c9b7742cacafa_icgraph">
+<area shape="rect" title=" " alt="" coords="437,37,579,64"/>
+<area shape="poly" title=" " alt="" coords="540,22,530,18,508,16,488,18,477,23,474,28,480,38,475,36,469,29,473,19,487,13,508,11,531,13,545,23"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6" title=" " alt="" coords="239,29,389,72"/>
+<area shape="poly" title=" " alt="" coords="419,51,389,53,389,48,424,51"/>
+<area shape="poly" title=" " alt="" coords="344,13,333,10,314,8,296,10,285,15,280,21,281,30,277,27,275,19,281,10,294,5,314,3,335,5,349,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,191,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="131,14,120,10,98,8,78,10,65,15,60,21,62,29,57,28,55,19,62,10,76,5,98,3,121,5,137,13"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a9666ccf4cf0947e04b4f5c3bda92d7b2" name="a9666ccf4cf0947e04b4f5c3bda92d7b2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9666ccf4cf0947e04b4f5c3bda92d7b2">&#9670;&#160;</a></span>ev4_pal_exception_entry()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../da/d00/a01921.html">AlphaPALExceptionEntry</a> ev4_pal_exception_entry </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abd">AlphaPALException</a></td>          <td class="paramname"><span class="paramname"><em>reason</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">std::uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>current_pc</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d00/a00449_source.html#l00031">31</a> of file <a class="el" href="../../d9/d00/a00449_source.html">Ev4PAL.h</a>.</p>
+
+<p class="reference">References <a class="el" href="../../db/d00/a00353_source.html#l00047">Arithmetic</a>, <a class="el" href="../../db/d00/a00353_source.html#l00042">DataFault</a>, <a class="el" href="../../db/d00/a00353_source.html#l00041">DataTlbMiss</a>, <a class="el" href="../../d9/d00/a00449_source.html#l00031">ev4_pal_exception_entry()</a>, <a class="el" href="../../db/d00/a00353_source.html#l00039">FloatingPointDisabled</a>, <a class="el" href="../../db/d00/a00353_source.html#l00044">InstructionAccessViolation</a>, <a class="el" href="../../db/d00/a00353_source.html#l00046">InstructionTlbMiss</a>, <a class="el" href="../../db/d00/a00353_source.html#l00048">Interrupt</a>, <a class="el" href="../../db/d00/a00353_source.html#l00045">MachineCheck</a>, <a class="el" href="../../db/d00/a00353_source.html#l00043">OpcodeDecode</a>, <a class="el" href="../../db/d00/a00353_source.html#l00050">Reset</a>, and <a class="el" href="../../db/d00/a00353_source.html#l00040">Unaligned</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00413_source.html#l00072">CAlphaCPU::ev4_cpu_profile</a>, and <a class="el" href="../../d9/d00/a00449_source.html#l00031">ev4_pal_exception_entry()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_cgraph.png" border="0" usemap="#ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_cgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_cgraph" id="ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,171,56"/>
+<area shape="poly" title=" " alt="" coords="59,28,54,21,58,11,69,5,88,3,108,5,120,14,115,14,106,10,88,8,71,10,62,15,60,20,64,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_icgraph.png" border="0" usemap="#ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_icgraph" loading="lazy" alt=""/></div>
+<map name="ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_icgraph" id="ad9/d00/a00449_a9666ccf4cf0947e04b4f5c3bda92d7b2_icgraph">
+<area shape="rect" title=" " alt="" coords="437,37,602,64"/>
+<area shape="poly" title=" " alt="" coords="553,22,543,18,520,16,498,18,487,23,484,28,489,38,485,36,478,29,483,19,497,13,520,11,544,13,559,23"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a541b1230086d72c9c4004e78664a1ed6" title=" " alt="" coords="239,29,389,72"/>
+<area shape="poly" title=" " alt="" coords="419,51,389,53,389,48,424,51"/>
+<area shape="poly" title=" " alt="" coords="345,13,335,10,314,8,295,10,283,15,278,21,279,30,275,27,273,19,280,10,293,5,314,3,336,5,351,14"/>
+<area shape="rect" href="../../d0/d00/a01745.html#a25f2a94eb8262f34723c04eb9dd3e0ca" title=" " alt="" coords="5,29,191,72"/>
+<area shape="poly" title=" " alt="" coords="221,51,191,53,191,48,226,50"/>
+<area shape="poly" title=" " alt="" coords="131,14,120,10,98,8,78,10,65,15,60,21,62,29,57,28,55,19,62,10,76,5,98,3,121,5,137,13"/>
+</map>
+</div>
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -127,7 +454,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d9/d00/a00449.
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dir_2c260bc9952edac4006fc3f88bbf2931.html">jit</a></li><li class="navelem"><a href="../../d9/d00/a00449.html">jitengine_internal.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../dir_51af2df7bcfbcfa754b902510d8b0d8b.html">EV4</a></li><li class="navelem"><a href="../../d9/d00/a00449.html">Ev4PAL.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

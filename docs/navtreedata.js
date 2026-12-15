@@ -26,57 +26,57 @@ var NAVTREE =
 [
   [ "ES40", "index.html", [
     [ "ES40 Emulator Documentation", "index.html", "index" ],
-    [ "IEEE floating point arithmetic", "d8/d00/a02629.html", [
-      [ "IEEE Floating-point formats", "d8/d00/a02629.html#IEEE_fmt", [
-        [ "S-Floating", "d8/d00/a02629.html#IEEE_S", null ],
-        [ "T-Floating", "d8/d00/a02629.html#IEEE_T", null ]
+    [ "IEEE floating point arithmetic", "da/d00/a03286.html", [
+      [ "IEEE Floating-point formats", "da/d00/a03286.html#IEEE_fmt", [
+        [ "S-Floating", "da/d00/a03286.html#IEEE_S", null ],
+        [ "T-Floating", "da/d00/a03286.html#IEEE_T", null ]
       ] ]
     ] ],
-    [ "Frequently Asked Questions", "d0/d00/a02630.html", [
-      [ "A. Compilation", "d0/d00/a02630.html#a", [
-        [ "A1. SDL not found", "d0/d00/a02630.html#a1", null ],
-        [ "A2. SDL not available", "d0/d00/a02630.html#a2", null ],
-        [ "A3. PCAP not found", "d0/d00/a02630.html#a3", null ],
-        [ "A4. PCAP not available", "d0/d00/a02630.html#a4", null ],
-        [ "A5. Endianess issues", "d0/d00/a02630.html#a5", null ]
+    [ "Frequently Asked Questions", "d8/d00/a03287.html", [
+      [ "A. Compilation", "d8/d00/a03287.html#a", [
+        [ "A1. SDL not found", "d8/d00/a03287.html#a1", null ],
+        [ "A2. SDL not available", "d8/d00/a03287.html#a2", null ],
+        [ "A3. PCAP not found", "d8/d00/a03287.html#a3", null ],
+        [ "A4. PCAP not available", "d8/d00/a03287.html#a4", null ],
+        [ "A5. Endianess issues", "d8/d00/a03287.html#a5", null ]
       ] ],
-      [ "B. Configuration", "d0/d00/a02630.html#b", [
-        [ "B1. Which VGA card?", "d0/d00/a02630.html#b1", null ]
+      [ "B. Configuration", "d8/d00/a03287.html#b", [
+        [ "B1. Which VGA card?", "d8/d00/a03287.html#b1", null ]
       ] ]
     ] ],
-    [ "Consulted Documentation", "d0/d00/a02631.html", null ],
-    [ "Guest OS Notes", "dd/d00/a02632.html", [
-      [ "DEC/Compaq/HP OS-es", "dd/d00/a02632.html#hp", null ],
-      [ "OpenVMS", "dd/d00/a02632.html#vms", [
-        [ "Tru64 Unix", "dd/d00/a02632.html#tru64", null ]
+    [ "Consulted Documentation", "db/d00/a03288.html", null ],
+    [ "Guest OS Notes", "d0/d00/a03289.html", [
+      [ "DEC/Compaq/HP OS-es", "d0/d00/a03289.html#hp", null ],
+      [ "OpenVMS", "d0/d00/a03289.html#vms", [
+        [ "Tru64 Unix", "d0/d00/a03289.html#tru64", null ]
       ] ],
-      [ "Free OS'es", "dd/d00/a02632.html#free", [
-        [ "FreeBSD", "dd/d00/a02632.html#fbsd", null ],
-        [ "NetBSD", "dd/d00/a02632.html#nbsd", null ],
-        [ "OpenBSD", "dd/d00/a02632.html#obsd", null ],
-        [ "Linux", "dd/d00/a02632.html#linux", null ]
+      [ "Free OS'es", "d0/d00/a03289.html#free", [
+        [ "FreeBSD", "d0/d00/a03289.html#fbsd", null ],
+        [ "NetBSD", "d0/d00/a03289.html#nbsd", null ],
+        [ "OpenBSD", "d0/d00/a03289.html#obsd", null ],
+        [ "Linux", "d0/d00/a03289.html#linux", null ]
       ] ],
-      [ "SRM", "dd/d00/a02632.html#srm", null ]
+      [ "SRM", "d0/d00/a03289.html#srm", null ]
     ] ],
-    [ "Building and Installation Guide", "d6/d00/a02633.html", [
-      [ "UNIX, BSD and Linux", "d6/d00/a02633.html#unix", [
-        [ "Prerequisites", "d6/d00/a02633.html#unix_pr", null ],
-        [ "Building and Installation", "d6/d00/a02633.html#unix_bi", null ],
-        [ "Prerequisites", "d6/d00/a02633.html#vms_pr", null ],
-        [ "Building", "d6/d00/a02633.html#vms_b", null ]
+    [ "Building and Installation Guide", "d6/d00/a03290.html", [
+      [ "UNIX, BSD and Linux", "d6/d00/a03290.html#unix", [
+        [ "Prerequisites", "d6/d00/a03290.html#unix_pr", null ],
+        [ "Building and Installation", "d6/d00/a03290.html#unix_bi", null ],
+        [ "Prerequisites", "d6/d00/a03290.html#vms_pr", null ],
+        [ "Building", "d6/d00/a03290.html#vms_b", null ]
       ] ],
-      [ "Microsoft Windows", "d6/d00/a02633.html#win", [
-        [ "Prerequisites", "d6/d00/a02633.html#win_pr", null ],
-        [ "Building", "d6/d00/a02633.html#win_b", null ]
+      [ "Microsoft Windows", "d6/d00/a03290.html#win", [
+        [ "Prerequisites", "d6/d00/a03290.html#win_pr", null ],
+        [ "Building", "d6/d00/a03290.html#win_b", null ]
       ] ]
     ] ],
-    [ "Developer's Guide", "df/d00/a02634.html", [
-      [ "Devices", "df/d00/a02634.html#d_dev", [
-        [ "Threading", "df/d00/a02634.html#d_dev_thr", null ]
+    [ "Developer's Guide", "da/d00/a03291.html", [
+      [ "Devices", "da/d00/a03291.html#d_dev", [
+        [ "Threading", "da/d00/a03291.html#d_dev_thr", null ]
       ] ]
     ] ],
-    [ "Todo List", "d7/d00/a00887.html", null ],
-    [ "Bug List", "dd/d00/a00888.html", null ],
+    [ "Todo List", "d5/d00/a01154.html", null ],
+    [ "Bug List", "db/d00/a01155.html", null ],
     [ "Topics", "topics.html", "topics" ],
     [ "Namespaces", "namespaces.html", [
       [ "Namespace List", "namespaces.html", "namespaces_dup" ],
@@ -98,7 +98,7 @@ var NAVTREE =
         [ "Variables", "functions_vars.html", "functions_vars" ],
         [ "Typedefs", "functions_type.html", null ],
         [ "Enumerations", "functions_enum.html", null ],
-        [ "Enumerator", "functions_eval.html", null ],
+        [ "Enumerator", "functions_eval.html", "functions_eval" ],
         [ "Related Symbols", "functions_rela.html", null ]
       ] ]
     ] ],
@@ -120,52 +120,61 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"d0/d00/a00692.html#a51f3002e89252621918b0315501b4260",
-"d0/d00/a01124.html#a410a801217e346ddd9ca1c82f18db6bd",
-"d0/d00/a01924.html#a5485843255e6a3a4d9b6bcfe94cf9025",
-"d0/d00/a02412.html#ace6c4088f27699eab627a9ccda652589",
-"d1/d00/a01744.html#a50623057cf5a98cd169a3d660458205f",
-"d1/d00/a02600.html#af53905022409250976e51054f71942e2",
-"d2/d00/a01824.html#a778849794733b0caf9d70994d8e270a6",
-"d3/d00/a01100.html#a854be1ace1f9330a34fd15bafbdead42",
-"d4/d00/a00110.html#a84f8ad60474641ca7025ea219f0a4b9d",
-"d4/d00/a01116.html#abc6da40be2ad89ff5b6c980e60df7fb2",
-"d4/d00/a02476.html#a84e0bf2cccc8b5dd24a3b04533336575",
-"d5/d00/a00695.html#a13fdb8a7ade16bc18fa57551062dfd17",
-"d5/d00/a00695.html#a645e10b8b5ce4cb6c1961ef8f521c5b5",
-"d5/d00/a00695.html#aab65d6e009a87ca99bbd5e607cb8e074",
-"d5/d00/a00749.html#a41001c1dee37072dcccb49e65462a74ca573b858587c676813644270dd06f8a2a",
-"d5/d00/a01980.html#a8d7ae9a3d40f7d69826cd8c13291c53d",
-"d6/d00/a00293.html#a2a6e1a417b2aad8ed3e6e3cbbdb2509e",
-"d6/d00/a00988.html#a60a0067789f7618eefd91765ed0d993d",
-"d6/d00/a01784.html#a611bc1477beced62d75dae25b4f1c84f",
-"d6/d00/a01816.html#a7c2e9828d3e3e51e35a357cd7df9dc6a",
-"d6/d00/a02344.html#aa6da5a4a7877cc95a63352c1f843c197",
-"d7/d00/a00002.html",
-"d7/d00/a00845.html#a7c46870bfe91b5003852967b8e79fa84",
-"d7/d00/a01384.html",
-"d8/d00/a00824.html#aff06e8be5696e84299f27b13e7b3c9c7",
-"d9/d00/a00272.html#ae16c5f4c7b5de3aba54dc894468b1f44",
-"d9/d00/a01152.html#afdf081c95d383185f0ce9fd2a88d6951",
-"d9/d00/a01332.html#ac2c11f1fb8607d1897091705b1a77c7b",
-"da/d00/a00011.html#ae48e74bc9d656c3aa324228eda90d732",
-"da/d00/a00964.html",
-"da/d00/a01852.html#a7903bf887277650ea8fb4747531a9d0d",
-"da/d00/a02348.html#aee7945f198fd4672a22007c8ceeda862",
-"db/d00/a01944.html#acb6e8d5842e2e63f7271a54209b28065",
-"db/d00/a02388.html#ac2b0019c72e98975d726c7f8642f3f23",
-"dc/d00/a00554.html#aaa1560fa6fd9d19d13d9adf8330b465a",
-"dc/d00/a01120.html#a0872e4fd7f89f64be295e6fdb7ba50d1",
-"dc/d00/a01764.html#ab96b055c9c9448982c1f5137d8c46a7b",
-"dd/d00/a00221.html#a646ec754e4903e73db78fab15a9cc65f",
-"dd/d00/a01772.html#ab3e24674888a3f06065a6410a945536c",
-"dd/d00/a02436.html#ab8ddfedb4dbe2da6cd5a98dfc68d5a4b",
-"de/d00/a00891.html",
-"de/d00/a02140.html#a67b07e30e77d3d9a7884f2283ca181d0",
-"df/d00/a00122.html#aea360290a299efa384c56028ccf2dc36",
-"df/d00/a00851.html#ac48a23b35b524ed74f159d5f1fe6e42e",
-"df/d00/a02340.html#a03bcba286682b7d3f6b93136c2d5055d",
-"index.html"
+"d0/d00/a00971.html#ae421fb91138882300c979d2573348a17",
+"d0/d00/a01745.html#a5d893d3125ceeb67d54171174a26b7f3",
+"d0/d00/a02281.html#a02eb2fcd88d96400bfafa5729117e15e",
+"d0/d00/a02281.html#ad2c69f87b7d04349927a13f6fc8803b6",
+"d0/d00/a03105.html#a66112a639a400bb96cf335dd6f4f99de",
+"d1/d00/a00689.html#ac0747ceabb4eb02457a630d8011c797e",
+"d1/d00/a01097.html#a63ad732223c85b502a51b134fb36f6d1",
+"d1/d00/a03045.html#a3f71d406d945581ce31f6729184660df",
+"d2/d00/a01713.html#a0229dcf7f41643b75a1e5598b5dfe260",
+"d2/d00/a03285.html#aa091e1700d2dbce148af960f34a14f45",
+"d3/d00/a00761.html",
+"d3/d00/a01393.html#a2fd73e50654148e7ecf7bc2816070d50",
+"d3/d00/a02389.html#a24cadd173051e6cd709ad2f0e0586932",
+"d4/d00/a00608.html#acdddca9641fa0f7b677049e76411ae70",
+"d4/d00/a02681.html#aaeed364bcf041e08eef158d151f2f9a0",
+"d5/d00/a00374.html#a50cb336402eca0f18fa5c8344b6af341",
+"d5/d00/a00938_source.html",
+"d5/d00/a02849.html#ac395aa55f396495e28a14a018b1061d1",
+"d6/d00/a00941.html#a41001c1dee37072dcccb49e65462a74ca90c8931f538ccd3ee7107982079f71e9",
+"d6/d00/a03053.html#a66255a117a1f63c0788d4d76708cd5c8",
+"d7/d00/a00863.html#aaa21ffd9a5b58f1e341c1901e10f3143",
+"d7/d00/a01805.html#a98efe11793518dd549e0956e08609fb1",
+"d7/d00/a02945.html#ac6981b5525a276714414ecbe332c7a68",
+"d8/d00/a01477.html#ac62c6bf47e871055c95ef8b7d2684456",
+"d8/d00/a02661.html#a052d6ed20ff76280d5d6f34af83e8eea",
+"d9/d00/a00575.html#a2d5f3551461b9cee7681f67ad89950cd",
+"d9/d00/a01103.html",
+"d9/d00/a02425.html#aca50f64c2b42d9e6b181ae7be83c0793",
+"da/d00/a00011.html#a423fc7bb588d4bdf7d7fa74df32f9f6f",
+"da/d00/a01046.html#a3830054bd5f301cfbcd8ed9f5f880fd6",
+"da/d00/a01265.html#a95db3e35544e3884b2c487e5f15b059d",
+"da/d00/a02217.html#aee9aaf0c3045ba103a07cb2be974a7d9",
+"da/d00/a02421.html#a7c59dee630f2f0a8b340e87611b66439",
+"da/d00/a02657.html#a2f3396ad7c37ac287e121a286f53de8e",
+"db/d00/a00722.html#a15058ab614cba4888f5c03e18939550a",
+"db/d00/a01501.html#a12c12b18634eca51926e4dcd76c8aa21",
+"db/d00/a02129.html#ae803f235773219f83f6899b9e945f6cd",
+"dc/d00/a00218.html#acb1fea10b65ac2c6c32952e3276a4110",
+"dc/d00/a01461.html#af69c7b77febbbac28292290a42991032",
+"dc/d00/a02349.html#a9745fead99bd7685bc3cee69eaeda7ed",
+"dc/d00/a02977.html#a4373c8958733460ebf5fe951c709f8b7",
+"dd/d00/a00701.html#a50e0c839b89e61eabcec4e8be8cc355fa725a15787b5a6d310beee52baa869ebc",
+"dd/d00/a00884.html#a37dbe5e1429914d4f590d3c27c1a124a",
+"dd/d00/a00884.html#a81f23a78fdc4718a0e1353c6c50d007f",
+"dd/d00/a00884.html#ad04f6c48785f2f641965dfd8dda0e469",
+"dd/d00/a02185.html#af1f776211e9bd7bb061df37e49989989",
+"dd/d00/a02445.html#aced623e44fc7163a8104d5c46fa916d6",
+"dd/d00/a03141.html#abcebd98445a939d523490d523763f332",
+"de/d00/a00362.html#a0fe5add645871be608cdfe4e42dd38e5",
+"de/d00/a02257.html#abfa271cf12169661e0bf6866d56553fa",
+"de/d00/a02641.html#af156c69e3b37156c72ab829a9d205bce",
+"df/d00/a00881.html#a4da13eedf703cbc58a3ae863f3dc908d",
+"df/d00/a01357.html#ac9dee0db00120cbc909844abcebef8e9",
+"df/d00/a02973.html#a16a102bff997762392c3bff527a63177",
+"globals_defs_a.html"
 ];
 
 const SYNCONMSG = 'click to disable panel synchronization';

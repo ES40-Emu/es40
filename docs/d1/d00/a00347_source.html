@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev4PAL.h Source File</title>
+<title>ES40: CPU/AlphaLLSC.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,152 +109,62 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d1/d00/a00347_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev4PAL.h</div></div>
+  <div class="headertitle"><div class="title">AlphaLLSC.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d1/d00/a00347.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV4 PAL rules</span></div>
+<a href="../../d1/d00/a00347.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- Alpha LL/SC policy</span></div>
 <div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
 <div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
 <div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_EV4PAL_H)</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_EV4PAL_H</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="../../d9/d00/a00272.html">AlphaPAL.h</a>&quot;</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#if !defined(INCLUDED_ALPHALLSC_H)</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#define INCLUDED_ALPHALLSC_H</span></div>
 <div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment">// EV4 PAL entry offsets; reservations remain with PALcode and system logic.</span></div>
-<div class="foldopen" id="foldopen00031" data-start="{" data-end="}">
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno"><a class="line" href="../../d1/d00/a00347.html#a9666ccf4cf0947e04b4f5c3bda92d7b2">   31</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d1/d00/a01496.html">AlphaPALExceptionEntry</a> <a class="code hl_function" href="../../d1/d00/a00347.html#a9666ccf4cf0947e04b4f5c3bda92d7b2">ev4_pal_exception_entry</a>(<a class="code hl_enumeration" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abd">AlphaPALException</a> reason,</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>                                                        std::uint64_t current_pc)</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>{</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>  <span class="keyword">const</span> <span class="keyword">auto</span> saved_pc = current_pc &amp; ~std<a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">::uint64_t</a>(2);</div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>  <span class="keywordflow">switch</span> (reason)</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>  {</div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda526d688f37a86d3c3f27d0c5016eb71d">AlphaPALException::Reset</a>:                       <span class="keywordflow">return</span> {0x0000, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>  <span class="comment">// EXC_ADDR[1] marks the restart PC as correct for MCHK/ARITH.</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda76a0985ad3414f385d1ac16e9c297b7f">AlphaPALException::MachineCheck</a>:                <span class="keywordflow">return</span> {0x0020, saved_pc | 2, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>  <span class="comment">// Arithmetic completes with no trap shadow.</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda9b8f0983ed147f0f68955c511141037e">AlphaPALException::Arithmetic</a>:                  <span class="keywordflow">return</span> {0x0060, (saved_pc + 4) | 2, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda1ce92afa20b1c7f6a4e5d0dc73e5c92a">AlphaPALException::Interrupt</a>:                   <span class="keywordflow">return</span> {0x00e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda01a70564dac2a781cf3b11f85fde90ba">AlphaPALException::DataFault</a>:                    <span class="keywordflow">return</span> {0x01e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda41cf96ed58ab05378c27c3ed54cfe00e">AlphaPALException::InstructionTlbMiss</a>:           <span class="keywordflow">return</span> {0x03e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda503818f8e36c70133791cb193014a806">AlphaPALException::InstructionAccessViolation</a>:  <span class="keywordflow">return</span> {0x07e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abdab7b098553ebc1f6249f61942f47fdda7">AlphaPALException::DataTlbMiss</a>:</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    <span class="keywordflow">return</span> {(current_pc &amp; 1) ? 0x09e0u : 0x08e0u, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda9f19679888db198f8dd45606487e6cd6">AlphaPALException::Unaligned</a>:                   <span class="keywordflow">return</span> {0x11e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>:                <span class="keywordflow">return</span> {0x13e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>  <span class="keywordflow">case</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abdae077220a4410c229d421d6134c90c968">AlphaPALException::FloatingPointDisabled</a>:       <span class="keywordflow">return</span> {0x17e0, saved_pc, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  <span class="keywordflow">default</span>: <span class="keywordflow">return</span> {0, saved_pc, <span class="keyword">false</span>, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  }</div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>}</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &lt;cstdint&gt;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment">// Pure family rules; reservation storage and consumption stay shared.</span></div>
+<div class="foldopen" id="foldopen00033" data-start="{" data-end="};">
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="../../d9/d00/a01889.html">   33</a></span><span class="keyword">struct </span><a class="code hl_struct" href="../../d9/d00/a01889.html">AlphaLLSCPolicy</a></div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>{</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>  <span class="comment">// RAM matches must remain within one shared 64-byte range.</span></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno"><a class="line" href="../../d9/d00/a01889.html#a4a79fd205b6b44ca194aa76c65f39e2a">   36</a></span>  bool (*<a class="code hl_variable" href="../../d9/d00/a01889.html#a4a79fd205b6b44ca194aa76c65f39e2a">matches</a>)(std::uint64_t locked_address, std::uint64_t address) = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>  <span class="comment">// Non-RAM stores allowed without a reservation.</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno"><a class="line" href="../../d9/d00/a01889.html#ad5dea2b94273e20b1a4a028cfb8257e1">   38</a></span>  bool (*<a class="code hl_variable" href="../../d9/d00/a01889.html#ad5dea2b94273e20b1a4a028cfb8257e1">unreserved_store</a>)(std::uint64_t address) = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>};</div>
 </div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span> </div>
-<div class="foldopen" id="foldopen00055" data-start="{" data-end="}">
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno"><a class="line" href="../../d1/d00/a00347.html#ad8c2ddf07fc15ff1dfd53c5800a3d36d">   55</a></span><span class="keyword">constexpr</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="../../d1/d00/a00347.html#ad8c2ddf07fc15ff1dfd53c5800a3d36d">ev4_call_pal_valid</a>(std::uint32_t function, std::uint32_t mode)</div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>{</div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>  <span class="keywordflow">return</span> function &lt;= 0x3f ? mode == 0 : function &gt;= 0x80 &amp;&amp; function &lt;= 0xbf;</div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>}</div>
-</div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span> </div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment">// CALL_PAL saves the next PC in EXC_ADDR without a GPR link.</span></div>
-<div class="foldopen" id="foldopen00061" data-start="{" data-end="}">
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno"><a class="line" href="../../d1/d00/a00347.html#ae5a1ce6accf59ebee7c138a3deb8eb73">   61</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../de/d00/a01500.html">AlphaPALCallEntry</a> <a class="code hl_function" href="../../d1/d00/a00347.html#ae5a1ce6accf59ebee7c138a3deb8eb73">ev4_call_pal_entry</a>(std::uint32_t function,</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>                                               std::uint64_t,</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>                                               std::uint64_t next_pc)</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>{</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>  <span class="keyword">const</span> std::uint64_t offset = std::uint64_t(0x2000)</div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>    | (std::uint64_t(function &amp; 0x80) &lt;&lt; 5)</div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>    | (std::uint64_t(function &amp; 0x3f) &lt;&lt; 6) | 1;</div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>  <span class="keywordflow">return</span> {offset, next_pc &amp; ~std<a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">::uint64_t</a>(2), 0, 0, 0, <span class="keyword">false</span>};</div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>}</div>
-</div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span> </div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment">// HW_REI uses EXC_ADDR; PALcode handles reservation clearing.</span></div>
-<div class="foldopen" id="foldopen00072" data-start="{" data-end="}">
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno"><a class="line" href="../../d1/d00/a00347.html#acc2b3e926a50a5711c9c9b7742cacafa">   72</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../dd/d00/a01504.html">AlphaPALReturnDescriptor</a> <a class="code hl_function" href="../../d1/d00/a00347.html#acc2b3e926a50a5711c9c9b7742cacafa">ev4_hardware_return</a>(std::uint32_t instruction)</div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>{</div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>  <span class="keywordflow">if</span> ((instruction &gt;&gt; 26) != 0x1e)</div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    <span class="keywordflow">return</span> {};</div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>  <a class="code hl_struct" href="../../dd/d00/a01504.html">AlphaPALReturnDescriptor</a> entry{<span class="keyword">true</span>, ~std<a class="code hl_typedef" href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">::uint64_t</a>(2), 0, <span class="keyword">false</span>, <span class="keyword">true</span>,</div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>                                 <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#abe2cb4252e2cc545a2b40fbb27c9c72badafc6570cf5b3ae702f66aec1b191110">AlphaPALReturnSource::ExceptionAddress</a>};</div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="preprocessor">#if defined(IDB)</span></div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>  entry.<a class="code hl_variable" href="../../dd/d00/a01504.html#a8b55d46a644e1e12acdb8ffc5ca11ebc">mnemonic</a> = <span class="stringliteral">&quot;HW_REI&quot;</span>;</div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>  <span class="keywordflow">return</span> entry;</div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>}</div>
-</div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
-<div class="foldopen" id="foldopen00084" data-start="{" data-end="}">
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="../../d1/d00/a00347.html#a809b7f119ee810d5bccc4956a8034bd1">   84</a></span><span class="keyword">constexpr</span> <a class="code hl_enumeration" href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaa">AlphaPALInstructionAccess</a> <a class="code hl_function" href="../../d1/d00/a00347.html#a809b7f119ee810d5bccc4956a8034bd1">ev4_hardware_instruction_access</a>(std::uint32_t instruction)</div>
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>{</div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>  <span class="keywordflow">switch</span> (instruction &gt;&gt; 26)</div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>  {</div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>  <span class="keywordflow">case</span> 0x19: <span class="comment">// HW_MFPR.</span></div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>  <span class="keywordflow">case</span> 0x1b: <span class="comment">// HW_LD.</span></div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>  <span class="keywordflow">case</span> 0x1d: <span class="comment">// HW_MTPR.</span></div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>  <span class="keywordflow">case</span> 0x1e: <span class="comment">// HW_REI.</span></div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>  <span class="keywordflow">case</span> 0x1f: <span class="comment">// HW_ST.</span></div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>    <span class="keywordflow">return</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa9fd789a41cb6b7e351712ccde52c328e">AlphaPALInstructionAccess::PalOrKernelHwe</a>;</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  <span class="keywordflow">default</span>:</div>
-<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>    <span class="keywordflow">return</span> <a class="code hl_enumvalue" href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa58d036b9b7f0e7eb38cfb90f1cc70a73">AlphaPALInstructionAccess::Denied</a>;</div>
-<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>  }</div>
-<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>}</div>
-</div>
-<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span> </div>
-<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00194_html_aec6fcb673ff035718c238c8c9d544c47"><div class="ttname"><a href="../../dc/d00/a00194.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></div><div class="ttdeci">unsigned __int64 uint64_t</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00194_source.html#l00337">config_vms.h:337</a></div></div>
-<div class="ttc" id="aa00272_html"><div class="ttname"><a href="../../d9/d00/a00272.html">AlphaPAL.h</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abd"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abd">AlphaPALException</a></div><div class="ttdeci">AlphaPALException</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00035">AlphaPAL.h:36</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda01a70564dac2a781cf3b11f85fde90ba"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda01a70564dac2a781cf3b11f85fde90ba">AlphaPALException::DataFault</a></div><div class="ttdeci">@ DataFault</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00042">AlphaPAL.h:42</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda1ce92afa20b1c7f6a4e5d0dc73e5c92a"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda1ce92afa20b1c7f6a4e5d0dc73e5c92a">AlphaPALException::Interrupt</a></div><div class="ttdeci">@ Interrupt</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00048">AlphaPAL.h:48</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda41cf96ed58ab05378c27c3ed54cfe00e"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda41cf96ed58ab05378c27c3ed54cfe00e">AlphaPALException::InstructionTlbMiss</a></div><div class="ttdeci">@ InstructionTlbMiss</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00046">AlphaPAL.h:46</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda503818f8e36c70133791cb193014a806"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda503818f8e36c70133791cb193014a806">AlphaPALException::InstructionAccessViolation</a></div><div class="ttdeci">@ InstructionAccessViolation</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00044">AlphaPAL.h:44</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda526d688f37a86d3c3f27d0c5016eb71d"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda526d688f37a86d3c3f27d0c5016eb71d">AlphaPALException::Reset</a></div><div class="ttdeci">@ Reset</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00050">AlphaPAL.h:50</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a></div><div class="ttdeci">@ OpcodeDecode</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00043">AlphaPAL.h:43</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda76a0985ad3414f385d1ac16e9c297b7f"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda76a0985ad3414f385d1ac16e9c297b7f">AlphaPALException::MachineCheck</a></div><div class="ttdeci">@ MachineCheck</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00045">AlphaPAL.h:45</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda9b8f0983ed147f0f68955c511141037e"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda9b8f0983ed147f0f68955c511141037e">AlphaPALException::Arithmetic</a></div><div class="ttdeci">@ Arithmetic</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00047">AlphaPAL.h:47</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abda9f19679888db198f8dd45606487e6cd6"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abda9f19679888db198f8dd45606487e6cd6">AlphaPALException::Unaligned</a></div><div class="ttdeci">@ Unaligned</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00040">AlphaPAL.h:40</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abdab7b098553ebc1f6249f61942f47fdda7"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abdab7b098553ebc1f6249f61942f47fdda7">AlphaPALException::DataTlbMiss</a></div><div class="ttdeci">@ DataTlbMiss</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00041">AlphaPAL.h:41</a></div></div>
-<div class="ttc" id="aa00272_html_a5c9934e3a54f06127616037536160abdae077220a4410c229d421d6134c90c968"><div class="ttname"><a href="../../d9/d00/a00272.html#a5c9934e3a54f06127616037536160abdae077220a4410c229d421d6134c90c968">AlphaPALException::FloatingPointDisabled</a></div><div class="ttdeci">@ FloatingPointDisabled</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00039">AlphaPAL.h:39</a></div></div>
-<div class="ttc" id="aa00272_html_a9fc4dbb2fe4593f94c2162933b2efdaa"><div class="ttname"><a href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaa">AlphaPALInstructionAccess</a></div><div class="ttdeci">AlphaPALInstructionAccess</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00114">AlphaPAL.h:115</a></div></div>
-<div class="ttc" id="aa00272_html_a9fc4dbb2fe4593f94c2162933b2efdaaa58d036b9b7f0e7eb38cfb90f1cc70a73"><div class="ttname"><a href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa58d036b9b7f0e7eb38cfb90f1cc70a73">AlphaPALInstructionAccess::Denied</a></div><div class="ttdeci">@ Denied</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00116">AlphaPAL.h:116</a></div></div>
-<div class="ttc" id="aa00272_html_a9fc4dbb2fe4593f94c2162933b2efdaaa9fd789a41cb6b7e351712ccde52c328e"><div class="ttname"><a href="../../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa9fd789a41cb6b7e351712ccde52c328e">AlphaPALInstructionAccess::PalOrKernelHwe</a></div><div class="ttdeci">@ PalOrKernelHwe</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00118">AlphaPAL.h:118</a></div></div>
-<div class="ttc" id="aa00272_html_abe2cb4252e2cc545a2b40fbb27c9c72badafc6570cf5b3ae702f66aec1b191110"><div class="ttname"><a href="../../d9/d00/a00272.html#abe2cb4252e2cc545a2b40fbb27c9c72badafc6570cf5b3ae702f66aec1b191110">AlphaPALReturnSource::ExceptionAddress</a></div><div class="ttdeci">@ ExceptionAddress</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00075">AlphaPAL.h:75</a></div></div>
-<div class="ttc" id="aa00347_html_a809b7f119ee810d5bccc4956a8034bd1"><div class="ttname"><a href="../../d1/d00/a00347.html#a809b7f119ee810d5bccc4956a8034bd1">ev4_hardware_instruction_access</a></div><div class="ttdeci">constexpr AlphaPALInstructionAccess ev4_hardware_instruction_access(std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00084">Ev4PAL.h:84</a></div></div>
-<div class="ttc" id="aa00347_html_a9666ccf4cf0947e04b4f5c3bda92d7b2"><div class="ttname"><a href="../../d1/d00/a00347.html#a9666ccf4cf0947e04b4f5c3bda92d7b2">ev4_pal_exception_entry</a></div><div class="ttdeci">constexpr AlphaPALExceptionEntry ev4_pal_exception_entry(AlphaPALException reason, std::uint64_t current_pc)</div><div class="ttdef"><b>Definition</b> <a href="#l00031">Ev4PAL.h:31</a></div></div>
-<div class="ttc" id="aa00347_html_acc2b3e926a50a5711c9c9b7742cacafa"><div class="ttname"><a href="../../d1/d00/a00347.html#acc2b3e926a50a5711c9c9b7742cacafa">ev4_hardware_return</a></div><div class="ttdeci">constexpr AlphaPALReturnDescriptor ev4_hardware_return(std::uint32_t instruction)</div><div class="ttdef"><b>Definition</b> <a href="#l00072">Ev4PAL.h:72</a></div></div>
-<div class="ttc" id="aa00347_html_ad8c2ddf07fc15ff1dfd53c5800a3d36d"><div class="ttname"><a href="../../d1/d00/a00347.html#ad8c2ddf07fc15ff1dfd53c5800a3d36d">ev4_call_pal_valid</a></div><div class="ttdeci">constexpr bool ev4_call_pal_valid(std::uint32_t function, std::uint32_t mode)</div><div class="ttdef"><b>Definition</b> <a href="#l00055">Ev4PAL.h:55</a></div></div>
-<div class="ttc" id="aa00347_html_ae5a1ce6accf59ebee7c138a3deb8eb73"><div class="ttname"><a href="../../d1/d00/a00347.html#ae5a1ce6accf59ebee7c138a3deb8eb73">ev4_call_pal_entry</a></div><div class="ttdeci">constexpr AlphaPALCallEntry ev4_call_pal_entry(std::uint32_t function, std::uint64_t, std::uint64_t next_pc)</div><div class="ttdef"><b>Definition</b> <a href="#l00061">Ev4PAL.h:61</a></div></div>
-<div class="ttc" id="aa01496_html"><div class="ttname"><a href="../../d1/d00/a01496.html">AlphaPALExceptionEntry</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00053">AlphaPAL.h:54</a></div></div>
-<div class="ttc" id="aa01500_html"><div class="ttname"><a href="../../de/d00/a01500.html">AlphaPALCallEntry</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00061">AlphaPAL.h:62</a></div></div>
-<div class="ttc" id="aa01504_html"><div class="ttname"><a href="../../dd/d00/a01504.html">AlphaPALReturnDescriptor</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00080">AlphaPAL.h:81</a></div></div>
-<div class="ttc" id="aa01504_html_a8b55d46a644e1e12acdb8ffc5ca11ebc"><div class="ttname"><a href="../../dd/d00/a01504.html#a8b55d46a644e1e12acdb8ffc5ca11ebc">AlphaPALReturnDescriptor::mnemonic</a></div><div class="ttdeci">const char * mnemonic</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d00/a00272_source.html#l00089">AlphaPAL.h:89</a></div></div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aa01889_html"><div class="ttname"><a href="../../d9/d00/a01889.html">AlphaLLSCPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="#l00033">AlphaLLSC.h:34</a></div></div>
+<div class="ttc" id="aa01889_html_a4a79fd205b6b44ca194aa76c65f39e2a"><div class="ttname"><a href="../../d9/d00/a01889.html#a4a79fd205b6b44ca194aa76c65f39e2a">AlphaLLSCPolicy::matches</a></div><div class="ttdeci">bool(*) matches(std::uint64_t locked_address, std::uint64_t address)</div><div class="ttdef"><b>Definition</b> <a href="#l00036">AlphaLLSC.h:36</a></div></div>
+<div class="ttc" id="aa01889_html_ad5dea2b94273e20b1a4a028cfb8257e1"><div class="ttname"><a href="../../d9/d00/a01889.html#ad5dea2b94273e20b1a4a028cfb8257e1">AlphaLLSCPolicy::unreserved_store</a></div><div class="ttdeci">bool(*) unreserved_store(std::uint64_t address)</div><div class="ttdef"><b>Definition</b> <a href="#l00038">AlphaLLSC.h:38</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d1/d00/a00347.html">Ev4PAL.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d1/d00/a00347.html">AlphaLLSC.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

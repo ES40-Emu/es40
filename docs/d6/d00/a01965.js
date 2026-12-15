@@ -1,0 +1,25 @@
+var a01965 =
+[
+    [ "Line", "db/d00/a01969.html", "db/d00/a01969" ],
+    [ "active", "d6/d00/a01965.html#ae8da883cb0ce5d49ea570168c1de1f0a", null ],
+    [ "base", "d6/d00/a01965.html#af74ef0b7661af20fdcc6dcd58ae65bc6", null ],
+    [ "fill", "d6/d00/a01965.html#a153d534e1f68852432e2cda7c22e1b67", null ],
+    [ "hits", "d6/d00/a01965.html#aa9d877d208cd318be0bf278e07833d07", null ],
+    [ "index", "d6/d00/a01965.html#a43788fd47f63fd28f16c3af195609206", null ],
+    [ "invalidate", "d6/d00/a01965.html#a48595b5b322c0c8f977b3ee6ab32b7d3", null ],
+    [ "read_hit", "d6/d00/a01965.html#a791ed1ab3ba7945209ef6571ab9cdeba", null ],
+    [ "store", "d6/d00/a01965.html#a63e5aef0eb659526f8554718833e5dd4", null ],
+    [ "valid_lines", "d6/d00/a01965.html#a77839ee3b39283f7269fa8abddc20721", null ],
+    [ "control", "d6/d00/a01965.html#a0bf6437582983929a9e4e6905712e676", null ],
+    [ "control_mask", "d6/d00/a01965.html#af55aca70ede484038abea8238b382717", null ],
+    [ "dc_hit", "d6/d00/a01965.html#a76b2a8406fcfbf5a21ca9f55345a502a", null ],
+    [ "dtb_rr", "d6/d00/a01965.html#a65d0cc560e1d55f849e14b2f63349b80", null ],
+    [ "enable", "d6/d00/a01965.html#adcff00073d05de4c74d24d94eba26f4d", null ],
+    [ "force_hit", "d6/d00/a01965.html#a2382597eadcdacfba71b4008dbd20c12", null ],
+    [ "line_bytes", "d6/d00/a01965.html#af534b8e3e0909822dc00c05cce2b8e26", null ],
+    [ "line_count", "d6/d00/a01965.html#ac5ce871ab32f105b18b79ced7a307972", null ],
+    [ "lines", "d6/d00/a01965.html#aa61583c6a85d6cf4b73f08faef999c27", null ],
+    [ "ncache_ndisturb", "d6/d00/a01965.html#a0518d9ec9ad72da8c44041f0affc3d7c", null ],
+    [ "spe_1", "d6/d00/a01965.html#a2fe2879aa2668c740c9f39711eeacb2c", null ],
+    [ "spe_2", "d6/d00/a01965.html#a1e3345f4e312dcf68a9d4caf2965001c", null ]
+];

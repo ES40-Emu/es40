@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CRWLock Class Reference</title>
+<title>ES40: system/PelicanIOCTL.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,751 +109,182 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d3/d00/a01100.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">CRWLock Class Reference</div></div>
+  <div class="headertitle"><div class="title">PelicanIOCTL.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p><code>#include &lt;<a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>&gt;</code></p>
+<div class="textblock"><code>#include &quot;<a class="el" href="../../df/d00/a00062_source.html">base/HostWakeEvent.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d4/d00/a00110_source.html">chipset/Am79C30A.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../df/d00/a00122_source.html">chipset/DS1287A.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dc/d00/a00194_source.html">chipset/Z85C30.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dc/d00/a00596_source.html">emu/SystemComponent.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../db/d00/a00179_source.html">chipset/TurboChannel.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d6/d00/a00821_source.html">io/LK401.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d7/d00/a00845_source.html">io/SerialListener.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d0/d00/a00857_source.html">io/VSXXXMouse.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dd/d00/a00866_source.html">network/Am7990.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d7/d00/a00887_source.html">network/DecStationRom.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../da/d00/a01088_source.html">system/IOCTLFlash.h</a>&quot;</code><br />
+<code>#include &lt;array&gt;</code><br />
+<code>#include &lt;exception&gt;</code><br />
+<code>#include &lt;memory&gt;</code><br />
+<code>#include &lt;optional&gt;</code><br />
+<code>#include &lt;thread&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for PelicanIOCTL.h:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../de/d00/a01101.png" border="0" usemap="#asystem_2_pelican_i_o_c_t_l_8h" loading="lazy" alt=""/></div>
+<map name="asystem_2_pelican_i_o_c_t_l_8h" id="asystem_2_pelican_i_o_c_t_l_8h">
+<area shape="rect" title=" " alt="" coords="1607,5,1769,32"/>
+<area shape="rect" href="../../df/d00/a00062.html" title=" " alt="" coords="400,155,560,181"/>
+<area shape="poly" title=" " alt="" coords="1604,22,1358,30,1038,41,746,58,641,69,580,83,556,95,535,111,501,145,497,141,532,107,554,90,578,77,640,64,745,53,1038,35,1358,24,1609,21"/>
+<area shape="rect" href="../../d4/d00/a00110.html" title=" " alt="" coords="893,229,1038,256"/>
+<area shape="poly" title=" " alt="" coords="1604,31,1490,52,1361,83,1258,117,1159,156,1005,225,1003,220,1157,151,1256,112,1359,77,1489,47,1609,30"/>
+<area shape="rect" href="../../df/d00/a00122.html" title=" " alt="" coords="205,229,339,256"/>
+<area shape="poly" title=" " alt="" coords="1604,21,1468,26,1286,36,1082,53,878,83,748,111,624,157,599,171,573,184,477,207,355,230,354,225,476,202,571,179,596,166,622,152,747,106,877,77,1082,48,1286,30,1468,21,1609,20"/>
+<area shape="rect" href="../../dc/d00/a00194.html" title=" " alt="" coords="1284,229,1409,256"/>
+<area shape="poly" title=" " alt="" coords="1604,27,1543,36,1478,47,1422,62,1401,72,1386,82,1365,112,1353,147,1348,183,1347,215,1343,212,1343,182,1348,146,1360,109,1382,78,1398,67,1420,57,1477,42,1543,31,1609,26"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="2599,229,2772,256"/>
+<area shape="poly" title=" " alt="" coords="1769,19,2045,35,2217,52,2390,77,2471,86,2538,90,2568,96,2599,107,2629,125,2662,153,2672,166,2680,182,2686,215,2682,212,2675,184,2668,169,2658,157,2626,129,2596,112,2567,101,2537,95,2471,91,2389,83,2217,57,2045,40,1769,25"/>
+<area shape="rect" title=" " alt="" coords="2903,304,2972,331"/>
+<area shape="poly" title=" " alt="" coords="1769,20,2154,39,2359,55,2444,66,2509,77,2561,92,2601,109,2688,152,2761,186,2831,227,2876,260,2915,295,2910,293,2873,264,2828,232,2759,191,2686,157,2598,114,2559,97,2507,83,2443,71,2359,61,2153,44,1769,25"/>
+<area shape="rect" href="../../db/d00/a00179.html" title=" " alt="" coords="2146,80,2305,107"/>
+<area shape="poly" title=" " alt="" coords="1769,28,2133,79,2128,80,1769,34"/>
+<area shape="rect" title=" " alt="" coords="2582,155,2648,181"/>
+<area shape="poly" title=" " alt="" coords="1769,20,2016,37,2167,53,2318,77,2454,111,2569,150,2564,149,2453,116,2317,83,2166,59,2015,42,1769,26"/>
+<area shape="rect" href="../../d6/d00/a00821.html" title=" " alt="" coords="634,155,718,181"/>
+<area shape="poly" title=" " alt="" coords="1604,23,1336,41,1168,58,999,83,852,116,729,152,728,147,850,111,998,77,1167,53,1336,36,1609,22"/>
+<area shape="rect" href="../../d7/d00/a00845.html" title=" " alt="" coords="1512,155,1637,181"/>
+<area shape="poly" title=" " alt="" coords="1681,31,1595,144,1592,140,1676,34"/>
+<area shape="rect" title=" " alt="" coords="2948,229,2998,256"/>
+<area shape="poly" title=" " alt="" coords="1769,19,2418,38,2743,55,2852,66,2904,78,2923,100,2940,137,2968,216,2963,213,2935,139,2918,103,2901,82,2851,71,2743,61,2418,44,1769,24"/>
+<area shape="rect" href="../../d0/d00/a00857.html" title=" " alt="" coords="742,155,872,181"/>
+<area shape="poly" title=" " alt="" coords="1604,25,1385,45,1250,61,1117,83,976,116,859,152,858,147,975,111,1115,77,1250,56,1384,40,1609,24"/>
+<area shape="rect" href="../../dd/d00/a00866.html" title=" " alt="" coords="1623,229,1753,256"/>
+<area shape="poly" title=" " alt="" coords="1690,31,1690,216,1686,213,1686,34"/>
+<area shape="rect" href="../../d7/d00/a00887.html" title=" " alt="" coords="2972,155,3148,181"/>
+<area shape="poly" title=" " alt="" coords="1769,18,2049,23,2418,33,2759,51,2882,63,2954,77,2980,90,3004,107,3042,144,3037,142,3000,111,2977,95,2952,83,2881,68,2759,56,2418,39,2049,28,1769,24"/>
+<area shape="rect" href="../../da/d00/a01088.html" title=" " alt="" coords="1396,80,1546,107"/>
+<area shape="poly" title=" " alt="" coords="1653,32,1524,77,1522,72,1648,33"/>
+<area shape="rect" title=" " alt="" coords="3023,80,3100,107"/>
+<area shape="poly" title=" " alt="" coords="1769,17,1984,17,2290,24,2644,43,2826,58,3004,77,3011,81,3005,81,3004,83,2826,63,2644,48,2290,30,1984,23,1769,22"/>
+<area shape="rect" title=" " alt="" coords="3125,80,3182,107"/>
+<area shape="poly" title=" " alt="" coords="1769,18,2047,23,2428,33,2815,50,2980,63,3112,80,3107,80,2980,68,2815,56,2428,38,2047,28,1770,24"/>
+<area shape="rect" title=" " alt="" coords="1778,229,1838,256"/>
+<area shape="poly" title=" " alt="" coords="560,174,623,179,795,187,942,188,1193,185,1314,185,1444,190,1590,203,1765,229,1760,229,1590,209,1443,196,1314,191,1193,190,942,194,795,192,623,184,561,179"/>
+<area shape="rect" title=" " alt="" coords="5,229,131,256"/>
+<area shape="poly" title=" " alt="" coords="407,184,146,230,145,225,409,179"/>
+<area shape="rect" title=" " alt="" coords="935,304,996,331"/>
+<area shape="poly" title=" " alt="" coords="397,171,315,177,234,191,204,202,186,216,183,224,182,232,195,254,209,263,233,271,306,285,403,296,516,303,746,311,922,316,917,316,746,317,515,308,403,301,305,290,232,276,207,268,191,258,177,234,177,222,182,213,202,197,233,186,314,172,402,169"/>
+<area shape="rect" title=" " alt="" coords="811,229,869,256"/>
+<area shape="poly" title=" " alt="" coords="543,179,799,232,793,233,543,185"/>
+<area shape="poly" title=" " alt="" coords="967,255,967,290,963,287,964,259"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1225,304,1314,331"/>
+<area shape="poly" title=" " alt="" coords="1019,254,1212,302,1206,302,1018,259"/>
+<area shape="poly" title=" " alt="" coords="339,252,352,253,677,288,922,312,917,313,677,294,352,259,340,257"/>
+<area shape="poly" title=" " alt="" coords="339,252,352,253,532,268,778,285,1212,312,1207,313,777,290,532,274,352,259,340,257"/>
+<area shape="rect" title=" " alt="" coords="1913,379,1967,405"/>
+<area shape="poly" title=" " alt="" coords="340,252,596,289,923,328,1215,352,1500,369,1900,389,1895,389,1499,374,1214,357,922,333,595,295,340,257"/>
+<area shape="poly" title=" " alt="" coords="1287,255,1011,310,1010,305,1281,256"/>
+<area shape="poly" title=" " alt="" coords="1336,255,1295,296,1293,291,1331,258"/>
+<area shape="rect" title=" " alt="" coords="1655,304,1732,331"/>
+<area shape="poly" title=" " alt="" coords="1408,254,1642,305,1637,305,1407,259"/>
+<area shape="poly" title=" " alt="" coords="2601,249,2106,282,1751,307,1747,307,1746,302,1750,301,2106,277,2596,249"/>
+<area shape="rect" href="../../dd/d00/a00212.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="2416,304,2558,331"/>
+<area shape="poly" title=" " alt="" coords="2653,256,2536,301,2535,296,2648,257"/>
+<area shape="rect" title=" " alt="" coords="2350,379,2407,405"/>
+<area shape="poly" title=" " alt="" coords="2674,256,2630,295,2571,333,2494,364,2423,384,2422,379,2492,359,2568,328,2626,291,2669,258"/>
+<area shape="rect" title=" " alt="" coords="2632,304,2685,331"/>
+<area shape="poly" title=" " alt="" coords="2683,255,2670,292,2667,287,2679,258"/>
+<area shape="poly" title=" " alt="" coords="2730,254,2891,302,2885,302,2729,259"/>
+<area shape="rect" title=" " alt="" coords="2709,304,2787,331"/>
+<area shape="poly" title=" " alt="" coords="2697,254,2730,293,2725,291,2695,259"/>
+<area shape="rect" title=" " alt="" coords="2310,304,2392,331"/>
+<area shape="poly" title=" " alt="" coords="2628,256,2407,306,2406,301,2623,257"/>
+<area shape="rect" title=" " alt="" coords="2812,304,2879,331"/>
+<area shape="poly" title=" " alt="" coords="2714,254,2806,298,2801,297,2713,259"/>
+<area shape="poly" title=" " alt="" coords="2418,329,2404,333,1982,388,1982,383,2404,328,2412,329"/>
+<area shape="poly" title=" " alt="" coords="2470,330,2411,372,2409,367,2465,332"/>
+<area shape="poly" title=" " alt="" coords="2223,105,2187,193,2166,235,2151,258,2116,275,2069,286,1956,297,1840,300,1751,307,1747,307,1746,302,1750,301,1840,295,1956,291,2068,281,2114,270,2148,254,2162,232,2182,190,2218,109"/>
+<area shape="poly" title=" " alt="" coords="2272,105,2405,140,2570,179,2643,192,2701,198,2758,207,2830,227,2879,239,2920,249,2954,266,2971,281,2986,303,2992,318,2986,332,2955,347,2900,360,2740,377,2562,387,2423,392,2423,387,2561,382,2739,372,2899,354,2954,342,2982,329,2987,318,2982,305,2967,285,2951,271,2918,254,2878,245,2829,232,2757,213,2700,204,2642,197,2569,184,2404,145,2271,110"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="2214,155,2338,181"/>
+<area shape="poly" title=" " alt="" coords="2235,105,2261,143,2256,141,2233,110"/>
+<area shape="poly" title=" " alt="" coords="2303,105,2563,152,2569,156,2564,155,2562,157,2303,110"/>
+<area shape="rect" title=" " alt="" coords="2084,155,2137,181"/>
+<area shape="poly" title=" " alt="" coords="2208,106,2145,148,2143,143,2203,108"/>
+<area shape="poly" title=" " alt="" coords="2216,179,1854,237,1854,232,2211,179"/>
+<area shape="poly" title=" " alt="" coords="2211,176,2150,184,1958,193,1795,195,1516,189,1382,188,1238,192,1076,206,884,232,884,227,1075,201,1238,187,1382,182,1516,183,1795,189,1958,188,2149,179,2216,176"/>
+<area shape="poly" title=" " alt="" coords="2274,180,2259,219,2247,239,2231,258,2202,282,2170,304,2102,340,2037,366,1982,383,1981,378,2035,361,2100,335,2167,300,2199,278,2227,254,2243,236,2255,216,2270,183"/>
+<area shape="poly" title=" " alt="" coords="2339,178,2601,226,2596,226,2338,183"/>
+<area shape="poly" title=" " alt="" coords="2339,173,2366,180,2393,191,2417,207,2437,228,2442,243,2437,257,2421,273,2403,281,2366,283,2330,284,2314,291,2300,305,2295,322,2303,339,2319,355,2341,372,2336,370,2316,359,2298,342,2290,323,2295,303,2311,287,2329,279,2366,277,2402,276,2418,269,2432,255,2437,243,2432,231,2414,211,2390,196,2364,185,2338,179"/>
+<area shape="poly" title=" " alt="" coords="2339,171,2575,192,2697,208,2785,227,2841,255,2907,296,2902,295,2838,259,2783,232,2696,213,2574,197,2339,176"/>
+<area shape="poly" title=" " alt="" coords="2339,173,2451,192,2500,207,2519,217,2532,228,2537,243,2531,258,2515,268,2485,279,2407,303,2407,298,2483,274,2513,263,2527,254,2532,243,2527,231,2516,221,2498,212,2450,197,2339,178"/>
+<area shape="rect" href="../../dc/d00/a00563.html" title="Contains the definitions for the CPU tracing engine." alt="" coords="1999,229,2137,256"/>
+<area shape="poly" title=" " alt="" coords="2242,181,2119,226,2118,221,2237,182"/>
+<area shape="rect" title=" " alt="" coords="1914,229,1974,256"/>
+<area shape="poly" title=" " alt="" coords="2216,181,1990,231,1989,226,2211,181"/>
+<area shape="rect" title=" " alt="" coords="1762,304,1827,331"/>
+<area shape="poly" title=" " alt="" coords="2270,181,2241,221,2219,242,2195,258,2165,270,2126,280,2030,296,1842,315,1842,310,2029,291,2125,275,2164,265,2192,254,2216,238,2237,218,2266,183"/>
+<area shape="rect" title=" " alt="" coords="2313,229,2423,256"/>
+<area shape="poly" title=" " alt="" coords="2293,179,2343,220,2338,219,2291,184"/>
+<area shape="poly" title=" " alt="" coords="2001,254,1987,259,1614,294,1330,315,1329,310,1613,289,1986,253,1996,255"/>
+<area shape="poly" title=" " alt="" coords="705,179,800,223,795,223,704,185"/>
+<area shape="rect" href="../../d8/d00/a00815.html" title=" " alt="" coords="495,229,612,256"/>
+<area shape="poly" title=" " alt="" coords="657,181,589,223,587,219,652,183"/>
+<area shape="rect" title=" " alt="" coords="364,229,420,256"/>
+<area shape="poly" title=" " alt="" coords="631,181,439,232,436,233,435,228,438,227,636,179"/>
+<area shape="poly" title=" " alt="" coords="612,252,923,307,917,309,612,257"/>
+<area shape="poly" title=" " alt="" coords="612,252,623,253,954,289,1212,312,1206,312,953,294,622,259,612,257"/>
+<area shape="poly" title=" " alt="" coords="1509,169,1428,174,1324,183,1212,201,1156,215,1102,232,1054,259,996,297,994,292,1051,254,1100,227,1155,210,1211,196,1324,178,1428,169,1514,168"/>
+<area shape="poly" title=" " alt="" coords="1509,171,1396,178,1242,188,1066,205,885,232,884,227,1065,200,1242,182,1396,173,1514,170"/>
+<area shape="poly" title=" " alt="" coords="1540,181,1510,198,1485,214,1471,234,1470,244,1474,254,1501,280,1545,302,1601,323,1664,340,1794,367,1901,386,1895,385,1793,372,1663,345,1599,328,1543,307,1498,284,1470,258,1465,245,1466,232,1481,210,1507,193,1535,183"/>
+<area shape="poly" title=" " alt="" coords="1638,175,1740,195,1852,227,1877,240,1902,254,2023,297,2145,332,2337,382,2332,381,2143,338,2022,302,1900,258,1875,245,1850,232,1738,200,1638,181"/>
+<area shape="poly" title=" " alt="" coords="1638,177,1895,227,1901,230,1896,230,1894,232,1637,183"/>
+<area shape="rect" href="../../d9/d00/a00944.html" title="Contains TCP/IP declarations used by the serial port emulator and lock&#45;step code." alt="" coords="1484,229,1598,256"/>
+<area shape="poly" title=" " alt="" coords="1571,180,1555,217,1552,213,1567,183"/>
+<area shape="poly" title=" " alt="" coords="1638,169,2114,192,2784,227,2935,239,2930,239,2784,232,2113,197,1638,175"/>
+<area shape="poly" title=" " alt="" coords="738,181,579,212,484,231,480,243,485,254,506,265,547,275,669,292,922,313,917,314,668,297,546,280,504,270,481,258,474,243,481,227,578,206,744,180"/>
+<area shape="poly" title=" " alt="" coords="814,180,830,216,825,214,811,184"/>
+<area shape="poly" title=" " alt="" coords="803,180,793,218,794,238,802,254,821,264,859,274,970,290,1212,313,1207,313,969,296,858,279,819,269,798,258,789,239,788,218,799,184"/>
+<area shape="rect" href="../../d8/d00/a00824.html" title=" " alt="" coords="635,229,736,256"/>
+<area shape="poly" title=" " alt="" coords="788,181,721,223,719,219,783,183"/>
+<area shape="poly" title=" " alt="" coords="1625,254,1611,259,1266,295,1011,315,1010,310,1266,289,1610,253,1620,255"/>
+<area shape="poly" title=" " alt="" coords="1625,255,1329,308,1329,303,1620,256"/>
+<area shape="poly" title=" " alt="" coords="1691,255,1693,290,1689,287,1687,259"/>
+<area shape="poly" title=" " alt="" coords="1707,254,1766,296,1761,294,1706,259"/>
+<area shape="poly" title=" " alt="" coords="2974,179,2794,203,2587,232,2511,246,2435,259,2199,277,1878,294,1330,317,1329,311,1878,289,2199,272,2434,253,2510,241,2586,227,2793,198,2969,180"/>
+<area shape="poly" title=" " alt="" coords="3047,181,3001,222,2999,217,3042,183"/>
+<area shape="rect" title=" " alt="" coords="3207,229,3281,256"/>
+<area shape="poly" title=" " alt="" coords="3092,179,3200,224,3195,223,3092,185"/>
+<area shape="rect" title=" " alt="" coords="3023,229,3097,256"/>
+<area shape="poly" title=" " alt="" coords="3062,180,3062,215,3058,212,3058,184"/>
+<area shape="rect" title=" " alt="" coords="3122,229,3182,256"/>
+<area shape="poly" title=" " alt="" coords="3077,179,3127,221,3122,219,3075,184"/>
+<area shape="rect" href="../../d5/d00/a00140.html" title=" " alt="" coords="1114,229,1260,256"/>
+<area shape="poly" title=" " alt="" coords="1449,106,1225,224,1223,219,1444,108"/>
+<area shape="poly" title=" " alt="" coords="1151,256,1011,304,1010,299,1145,257"/>
+<area shape="poly" title=" " alt="" coords="1202,254,1246,294,1241,293,1200,259"/>
+<area shape="poly" title=" " alt="" coords="1188,254,1194,293,1202,313,1215,328,1260,335,1369,343,1704,361,2338,389,2332,389,1704,366,1369,349,1259,341,1212,333,1197,316,1189,295,1185,259"/>
+</map>
+</div>
+</div><div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../d4/d00/a01102.png" border="0" usemap="#asystem_2_pelican_i_o_c_t_l_8hdep" loading="lazy" alt=""/></div>
+<map name="asystem_2_pelican_i_o_c_t_l_8hdep" id="asystem_2_pelican_i_o_c_t_l_8hdep">
+<area shape="rect" title=" " alt="" coords="115,5,276,32"/>
+<area shape="rect" href="../../d1/d00/a01097.html" title=" " alt="" coords="5,80,181,107"/>
+<area shape="poly" title=" " alt="" coords="168,41,112,82,110,77,163,42"/>
+<area shape="rect" href="../../d1/d00/a01136.html" title=" " alt="" coords="205,80,392,107"/>
+<area shape="poly" title=" " alt="" coords="227,39,283,79,278,79,225,44"/>
+</map>
+</div>
+</div>
+<p><a href="../../d3/d00/a01100_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
-Public Types</h2></td></tr>
-<tr class="memitem:a73e1350988c4adbc065bd81534a6764b" id="r_a73e1350988c4adbc065bd81534a6764b"><td class="memItemLeft">typedef <a class="el" href="../../dd/d00/a01104.html">CScopedRWLock</a>&#160;</td><td class="memItemRight"><a class="el" href="#a73e1350988c4adbc065bd81534a6764b">CScopedLock</a></td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
-Public Member Functions</h2></td></tr>
-<tr class="memitem:a2f739b2d2fa1f4c85919d6d9f4dfb088" id="r_a2f739b2d2fa1f4c85919d6d9f4dfb088"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a2f739b2d2fa1f4c85919d6d9f4dfb088">CRWLock</a> ()</td></tr>
-<tr class="memitem:a4d5d808aa121faeedb43e2499dd4a31e" id="r_a4d5d808aa121faeedb43e2499dd4a31e"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a4d5d808aa121faeedb43e2499dd4a31e">CRWLock</a> (const char *lName)</td></tr>
-<tr class="memitem:a31c613d73071126d58610dffae467af6" id="r_a31c613d73071126d58610dffae467af6"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a31c613d73071126d58610dffae467af6">~CRWLock</a> ()=default</td></tr>
-<tr class="memitem:ac6a77b3c2572f3731d131255ba489e9d" id="r_ac6a77b3c2572f3731d131255ba489e9d"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac6a77b3c2572f3731d131255ba489e9d">readLock</a> ()</td></tr>
-<tr class="memitem:a1a8109fcb5867f6e06711a397026b9cf" id="r_a1a8109fcb5867f6e06711a397026b9cf"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a1a8109fcb5867f6e06711a397026b9cf">writeLock</a> ()</td></tr>
-<tr class="memitem:a025ab7e2fc5b8670745ee9355b5bce9f" id="r_a025ab7e2fc5b8670745ee9355b5bce9f"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a025ab7e2fc5b8670745ee9355b5bce9f">readLock</a> (long milliseconds)</td></tr>
-<tr class="memitem:a40af17d2cd33d24c4c905ad772d002fe" id="r_a40af17d2cd33d24c4c905ad772d002fe"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a40af17d2cd33d24c4c905ad772d002fe">writeLock</a> (long milliseconds)</td></tr>
-<tr class="memitem:a26b2590f5ed37d5912750cfc9e116341" id="r_a26b2590f5ed37d5912750cfc9e116341"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a26b2590f5ed37d5912750cfc9e116341">tryReadLock</a> ()</td></tr>
-<tr class="memitem:aa2f491bb0b17ae34e1e59f154a1c648d" id="r_aa2f491bb0b17ae34e1e59f154a1c648d"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#aa2f491bb0b17ae34e1e59f154a1c648d">tryWriteLock</a> ()</td></tr>
-<tr class="memitem:a1a2c94055869d16996472f785a1a5966" id="r_a1a2c94055869d16996472f785a1a5966"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a1a2c94055869d16996472f785a1a5966">tryReadLock</a> (long milliseconds)</td></tr>
-<tr class="memitem:a94bff5930d0028c7c60694d3dca8f25c" id="r_a94bff5930d0028c7c60694d3dca8f25c"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a94bff5930d0028c7c60694d3dca8f25c">tryWriteLock</a> (long milliseconds)</td></tr>
-<tr class="memitem:aec0b4a6a1c658ea6ab627e114c23b08a" id="r_aec0b4a6a1c658ea6ab627e114c23b08a"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aec0b4a6a1c658ea6ab627e114c23b08a">unlockRead</a> ()</td></tr>
-<tr class="memitem:ac2b25b703f63a592f5be473a079384ff" id="r_ac2b25b703f63a592f5be473a079384ff"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac2b25b703f63a592f5be473a079384ff">unlockWrite</a> ()</td></tr>
-<tr class="memitem:aa7a6b222965f55b7555b7fce1bbbbf5c" id="r_aa7a6b222965f55b7555b7fce1bbbbf5c"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa7a6b222965f55b7555b7fce1bbbbf5c">unlock</a> ()</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
-Data Fields</h2></td></tr>
-<tr class="memitem:a2d8ba07e42d872d243a8a925b63e84a9" id="r_a2d8ba07e42d872d243a8a925b63e84a9"><td class="memItemLeft">char *&#160;</td><td class="memItemRight"><a class="el" href="#a2d8ba07e42d872d243a8a925b63e84a9">lockName</a></td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pri-methods" class="groupheader"><a id="pri-methods" name="pri-methods"></a>
-Private Member Functions</h2></td></tr>
-<tr class="memitem:a95c38286de6576805f91e12a443b6f60" id="r_a95c38286de6576805f91e12a443b6f60"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a95c38286de6576805f91e12a443b6f60">CRWLock</a> (const <a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp;)=delete</td></tr>
-<tr class="memitem:aaa44308146f0284d3a2a417200f5457d" id="r_aaa44308146f0284d3a2a417200f5457d"><td class="memItemLeft"><a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#aaa44308146f0284d3a2a417200f5457d">operator=</a> (const <a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp;)=delete</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pri-attribs" class="groupheader"><a id="pri-attribs" name="pri-attribs"></a>
-Private Attributes</h2></td></tr>
-<tr class="memitem:a854be1ace1f9330a34fd15bafbdead42" id="r_a854be1ace1f9330a34fd15bafbdead42"><td class="memItemLeft">std::shared_mutex&#160;</td><td class="memItemRight"><a class="el" href="#a854be1ace1f9330a34fd15bafbdead42">_mutex</a></td></tr>
-<tr class="memitem:a8fc6b04b9c4d370959d124c373c2464e" id="r_a8fc6b04b9c4d370959d124c373c2464e"><td class="memItemLeft">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a8fc6b04b9c4d370959d124c373c2464e">_exclusiveHeld</a> { false }</td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:PelicanIOCTL" id="r_PelicanIOCTL"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../d5/d00/a03081.html">PelicanIOCTL</a></td></tr>
 </table>
-<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock">
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00081">81</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-</div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
-<a id="a73e1350988c4adbc065bd81534a6764b" name="a73e1350988c4adbc065bd81534a6764b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a73e1350988c4adbc065bd81534a6764b">&#9670;&#160;</a></span>CScopedLock</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">typedef <a class="el" href="../../dd/d00/a01104.html">CScopedRWLock</a> <a class="el" href="#a73e1350988c4adbc065bd81534a6764b">CRWLock::CScopedLock</a></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00084">84</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-</div>
-</div>
-<a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
-<a id="a2f739b2d2fa1f4c85919d6d9f4dfb088" name="a2f739b2d2fa1f4c85919d6d9f4dfb088"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2f739b2d2fa1f4c85919d6d9f4dfb088">&#9670;&#160;</a></span>CRWLock() <span class="overload">[1/3]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">CRWLock::CRWLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00086">86</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="#a95c38286de6576805f91e12a443b6f60">CRWLock()</a>, <a class="el" href="../../db/d00/a00089_source.html#l00327">CAliM1543C_ide::init()</a>, and <a class="el" href="#aaa44308146f0284d3a2a417200f5457d">operator=()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a2f739b2d2fa1f4c85919d6d9f4dfb088_icgraph.png" border="0" usemap="#ad3/d00/a01100_a2f739b2d2fa1f4c85919d6d9f4dfb088_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a2f739b2d2fa1f4c85919d6d9f4dfb088_icgraph" id="ad3/d00/a01100_a2f739b2d2fa1f4c85919d6d9f4dfb088_icgraph">
-<area shape="rect" title=" " alt="" coords="203,56,352,83"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a95c38286de6576805f91e12a443b6f60" title=" " alt="" coords="5,5,155,32"/>
-<area shape="poly" title=" " alt="" coords="205,53,135,35,135,30,210,50"/>
-<area shape="rect" href="../../d0/d00/a01124.html#aa97edec62190b494fb7e430817a7feb7" title="Initialize the IDE device." alt="" coords="8,56,152,83"/>
-<area shape="poly" title=" " alt="" coords="185,70,153,72,152,67,190,69"/>
-<area shape="rect" href="../../d3/d00/a01100.html#aaa44308146f0284d3a2a417200f5457d" title=" " alt="" coords="8,107,152,133"/>
-<area shape="poly" title=" " alt="" coords="210,87,136,109,134,103,205,88"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a4d5d808aa121faeedb43e2499dd4a31e" name="a4d5d808aa121faeedb43e2499dd4a31e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4d5d808aa121faeedb43e2499dd4a31e">&#9670;&#160;</a></span>CRWLock() <span class="overload">[2/3]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">CRWLock::CRWLock </td>
-          <td>(</td>
-          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>lName</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel explicit">explicit</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00088">88</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-</div>
-</div>
-<a id="a31c613d73071126d58610dffae467af6" name="a31c613d73071126d58610dffae467af6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a31c613d73071126d58610dffae467af6">&#9670;&#160;</a></span>~CRWLock()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">CRWLock::~CRWLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a95c38286de6576805f91e12a443b6f60" name="a95c38286de6576805f91e12a443b6f60"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a95c38286de6576805f91e12a443b6f60">&#9670;&#160;</a></span>CRWLock() <span class="overload">[3/3]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">CRWLock::CRWLock </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel private">private</span><span class="mlabel delete">delete</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00086">CRWLock()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a95c38286de6576805f91e12a443b6f60_cgraph.png" border="0" usemap="#ad3/d00/a01100_a95c38286de6576805f91e12a443b6f60_cgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a95c38286de6576805f91e12a443b6f60_cgraph" id="ad3/d00/a01100_a95c38286de6576805f91e12a443b6f60_cgraph">
-<area shape="rect" title=" " alt="" coords="5,5,155,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a2f739b2d2fa1f4c85919d6d9f4dfb088" title=" " alt="" coords="203,5,352,32"/>
-<area shape="poly" title=" " alt="" coords="155,16,190,19,185,19,155,21"/>
-</map>
-</div>
-
-</div>
-</div>
-<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="aaa44308146f0284d3a2a417200f5457d" name="aaa44308146f0284d3a2a417200f5457d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aaa44308146f0284d3a2a417200f5457d">&#9670;&#160;</a></span>operator=()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp; CRWLock::operator= </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="../../d3/d00/a01100.html">CRWLock</a> &amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel private">private</span><span class="mlabel delete">delete</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00086">CRWLock()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_aaa44308146f0284d3a2a417200f5457d_cgraph.png" border="0" usemap="#ad3/d00/a01100_aaa44308146f0284d3a2a417200f5457d_cgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_aaa44308146f0284d3a2a417200f5457d_cgraph" id="ad3/d00/a01100_aaa44308146f0284d3a2a417200f5457d_cgraph">
-<area shape="rect" title=" " alt="" coords="5,5,150,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a2f739b2d2fa1f4c85919d6d9f4dfb088" title=" " alt="" coords="198,5,347,32"/>
-<area shape="poly" title=" " alt="" coords="150,16,185,19,179,19,150,21"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="ac6a77b3c2572f3731d131255ba489e9d" name="ac6a77b3c2572f3731d131255ba489e9d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac6a77b3c2572f3731d131255ba489e9d">&#9670;&#160;</a></span>readLock() <span class="overload">[1/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::readLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00094">94</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00255">CScopedRWLock::CScopedRWLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_ac6a77b3c2572f3731d131255ba489e9d_icgraph.png" border="0" usemap="#ad3/d00/a01100_ac6a77b3c2572f3731d131255ba489e9d_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_ac6a77b3c2572f3731d131255ba489e9d_icgraph" id="ad3/d00/a01100_ac6a77b3c2572f3731d131255ba489e9d_icgraph">
-<area shape="rect" title=" " alt="" coords="576,31,718,57"/>
-<area shape="rect" href="../../dd/d00/a01104.html#a116b042bb25e902bbbff40200db4199f" title=" " alt="" coords="291,31,528,57"/>
-<area shape="poly" title=" " alt="" coords="558,44,528,47,528,41,563,44"/>
-<area shape="rect" href="../../dd/d00/a01104.html#aa1c1affbefe7645d4843654ad8afa0f9" title=" " alt="" coords="5,5,243,32"/>
-<area shape="poly" title=" " alt="" coords="272,32,243,32,243,27,278,32"/>
-<area shape="rect" href="../../dd/d00/a01104.html#aedf692251a03ba76ac5af1a4df7dc3a7" title=" " alt="" coords="30,56,218,83"/>
-<area shape="poly" title=" " alt="" coords="272,56,219,64,218,58,278,56"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a025ab7e2fc5b8670745ee9355b5bce9f" name="a025ab7e2fc5b8670745ee9355b5bce9f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a025ab7e2fc5b8670745ee9355b5bce9f">&#9670;&#160;</a></span>readLock() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::readLock </td>
-          <td>(</td>
-          <td class="paramtype">long</td>          <td class="paramname"><span class="paramname"><em>milliseconds</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00118">118</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00150">tryReadLock()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a025ab7e2fc5b8670745ee9355b5bce9f_cgraph.png" border="0" usemap="#ad3/d00/a01100_a025ab7e2fc5b8670745ee9355b5bce9f_cgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a025ab7e2fc5b8670745ee9355b5bce9f_cgraph" id="ad3/d00/a01100_a025ab7e2fc5b8670745ee9355b5bce9f_cgraph">
-<area shape="rect" title=" " alt="" coords="5,5,148,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a26b2590f5ed37d5912750cfc9e116341" title=" " alt="" coords="196,5,359,32"/>
-<area shape="poly" title=" " alt="" coords="148,16,183,19,178,19,148,21"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a26b2590f5ed37d5912750cfc9e116341" name="a26b2590f5ed37d5912750cfc9e116341"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a26b2590f5ed37d5912750cfc9e116341">&#9670;&#160;</a></span>tryReadLock() <span class="overload">[1/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool CRWLock::tryReadLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00150">150</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00118">readLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a26b2590f5ed37d5912750cfc9e116341_icgraph.png" border="0" usemap="#ad3/d00/a01100_a26b2590f5ed37d5912750cfc9e116341_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a26b2590f5ed37d5912750cfc9e116341_icgraph" id="ad3/d00/a01100_a26b2590f5ed37d5912750cfc9e116341_icgraph">
-<area shape="rect" title=" " alt="" coords="196,5,359,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a025ab7e2fc5b8670745ee9355b5bce9f" title=" " alt="" coords="5,5,148,32"/>
-<area shape="poly" title=" " alt="" coords="178,19,148,21,148,16,183,19"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a1a2c94055869d16996472f785a1a5966" name="a1a2c94055869d16996472f785a1a5966"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1a2c94055869d16996472f785a1a5966">&#9670;&#160;</a></span>tryReadLock() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool CRWLock::tryReadLock </td>
-          <td>(</td>
-          <td class="paramtype">long</td>          <td class="paramname"><span class="paramname"><em>milliseconds</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00174">174</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-</div>
-</div>
-<a id="aa2f491bb0b17ae34e1e59f154a1c648d" name="aa2f491bb0b17ae34e1e59f154a1c648d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa2f491bb0b17ae34e1e59f154a1c648d">&#9670;&#160;</a></span>tryWriteLock() <span class="overload">[1/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool CRWLock::tryWriteLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00162">162</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00134">writeLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_aa2f491bb0b17ae34e1e59f154a1c648d_icgraph.png" border="0" usemap="#ad3/d00/a01100_aa2f491bb0b17ae34e1e59f154a1c648d_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_aa2f491bb0b17ae34e1e59f154a1c648d_icgraph" id="ad3/d00/a01100_aa2f491bb0b17ae34e1e59f154a1c648d_icgraph">
-<area shape="rect" title=" " alt="" coords="199,5,361,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#a40af17d2cd33d24c4c905ad772d002fe" title=" " alt="" coords="5,5,151,32"/>
-<area shape="poly" title=" " alt="" coords="180,19,151,21,151,16,186,19"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a94bff5930d0028c7c60694d3dca8f25c" name="a94bff5930d0028c7c60694d3dca8f25c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a94bff5930d0028c7c60694d3dca8f25c">&#9670;&#160;</a></span>tryWriteLock() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool CRWLock::tryWriteLock </td>
-          <td>(</td>
-          <td class="paramtype">long</td>          <td class="paramname"><span class="paramname"><em>milliseconds</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00196">196</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-</div>
-</div>
-<a id="aa7a6b222965f55b7555b7fce1bbbbf5c" name="aa7a6b222965f55b7555b7fce1bbbbf5c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa7a6b222965f55b7555b7fce1bbbbf5c">&#9670;&#160;</a></span>unlock()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::unlock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00234">234</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00218">unlockRead()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00226">unlockWrite()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_aa7a6b222965f55b7555b7fce1bbbbf5c_cgraph.png" border="0" usemap="#ad3/d00/a01100_aa7a6b222965f55b7555b7fce1bbbbf5c_cgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_aa7a6b222965f55b7555b7fce1bbbbf5c_cgraph" id="ad3/d00/a01100_aa7a6b222965f55b7555b7fce1bbbbf5c_cgraph">
-<area shape="rect" title=" " alt="" coords="5,31,133,57"/>
-<area shape="rect" href="../../d3/d00/a01100.html#aec0b4a6a1c658ea6ab627e114c23b08a" title=" " alt="" coords="181,5,339,32"/>
-<area shape="poly" title=" " alt="" coords="132,33,167,31,162,32,134,38"/>
-<area shape="rect" href="../../d3/d00/a01100.html#ac2b25b703f63a592f5be473a079384ff" title=" " alt="" coords="181,56,338,83"/>
-<area shape="poly" title=" " alt="" coords="133,50,168,57,163,57,133,55"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="aec0b4a6a1c658ea6ab627e114c23b08a" name="aec0b4a6a1c658ea6ab627e114c23b08a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aec0b4a6a1c658ea6ab627e114c23b08a">&#9670;&#160;</a></span>unlockRead()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::unlockRead </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00218">218</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00234">unlock()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00264">CScopedRWLock::~CScopedRWLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_aec0b4a6a1c658ea6ab627e114c23b08a_icgraph.png" border="0" usemap="#ad3/d00/a01100_aec0b4a6a1c658ea6ab627e114c23b08a_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_aec0b4a6a1c658ea6ab627e114c23b08a_icgraph" id="ad3/d00/a01100_aec0b4a6a1c658ea6ab627e114c23b08a_icgraph">
-<area shape="rect" title=" " alt="" coords="299,31,457,57"/>
-<area shape="rect" href="../../d3/d00/a01100.html#aa7a6b222965f55b7555b7fce1bbbbf5c" title=" " alt="" coords="64,5,192,32"/>
-<area shape="poly" title=" " alt="" coords="281,35,192,28,192,22,286,34"/>
-<area shape="rect" href="../../dd/d00/a01104.html#a9ef85316e97214b84519fbcc20b38199" title=" " alt="" coords="5,56,251,83"/>
-<area shape="poly" title=" " alt="" coords="281,54,252,59,251,54,286,53"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="ac2b25b703f63a592f5be473a079384ff" name="ac2b25b703f63a592f5be473a079384ff"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac2b25b703f63a592f5be473a079384ff">&#9670;&#160;</a></span>unlockWrite()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::unlockWrite </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00226">226</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00234">unlock()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00264">CScopedRWLock::~CScopedRWLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_ac2b25b703f63a592f5be473a079384ff_icgraph.png" border="0" usemap="#ad3/d00/a01100_ac2b25b703f63a592f5be473a079384ff_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_ac2b25b703f63a592f5be473a079384ff_icgraph" id="ad3/d00/a01100_ac2b25b703f63a592f5be473a079384ff_icgraph">
-<area shape="rect" title=" " alt="" coords="299,31,456,57"/>
-<area shape="rect" href="../../d3/d00/a01100.html#aa7a6b222965f55b7555b7fce1bbbbf5c" title=" " alt="" coords="64,5,192,32"/>
-<area shape="poly" title=" " alt="" coords="281,35,192,28,192,22,286,34"/>
-<area shape="rect" href="../../dd/d00/a01104.html#a9ef85316e97214b84519fbcc20b38199" title=" " alt="" coords="5,56,251,83"/>
-<area shape="poly" title=" " alt="" coords="281,54,252,59,251,54,286,53"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a1a8109fcb5867f6e06711a397026b9cf" name="a1a8109fcb5867f6e06711a397026b9cf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1a8109fcb5867f6e06711a397026b9cf">&#9670;&#160;</a></span>writeLock() <span class="overload">[1/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::writeLock </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00106">106</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d0/d00/a00071_source.html#l00246">_exclusiveHeld</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00245">_mutex</a>, <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00255">CScopedRWLock::CScopedRWLock()</a>.</p>
-<div class="dynheader">
-Here is the caller graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a1a8109fcb5867f6e06711a397026b9cf_icgraph.png" border="0" usemap="#ad3/d00/a01100_a1a8109fcb5867f6e06711a397026b9cf_icgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a1a8109fcb5867f6e06711a397026b9cf_icgraph" id="ad3/d00/a01100_a1a8109fcb5867f6e06711a397026b9cf_icgraph">
-<area shape="rect" title=" " alt="" coords="576,31,721,57"/>
-<area shape="rect" href="../../dd/d00/a01104.html#a116b042bb25e902bbbff40200db4199f" title=" " alt="" coords="291,31,528,57"/>
-<area shape="poly" title=" " alt="" coords="558,44,529,47,528,41,563,44"/>
-<area shape="rect" href="../../dd/d00/a01104.html#aa1c1affbefe7645d4843654ad8afa0f9" title=" " alt="" coords="5,5,243,32"/>
-<area shape="poly" title=" " alt="" coords="272,32,243,32,243,27,278,32"/>
-<area shape="rect" href="../../dd/d00/a01104.html#aedf692251a03ba76ac5af1a4df7dc3a7" title=" " alt="" coords="30,56,218,83"/>
-<area shape="poly" title=" " alt="" coords="272,56,219,64,218,58,278,56"/>
-</map>
-</div>
-
-</div>
-</div>
-<a id="a40af17d2cd33d24c4c905ad772d002fe" name="a40af17d2cd33d24c4c905ad772d002fe"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a40af17d2cd33d24c4c905ad772d002fe">&#9670;&#160;</a></span>writeLock() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void CRWLock::writeLock </td>
-          <td>(</td>
-          <td class="paramtype">long</td>          <td class="paramname"><span class="paramname"><em>milliseconds</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00134">134</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">References <a class="el" href="../../de/d00/a00065_source.html#l00048">CURRENT_THREAD_NAME</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00242">lockName</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00162">tryWriteLock()</a>.</p>
-<div class="dynheader">
-Here is the call graph for this function:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a01100_a40af17d2cd33d24c4c905ad772d002fe_cgraph.png" border="0" usemap="#ad3/d00/a01100_a40af17d2cd33d24c4c905ad772d002fe_cgraph" loading="lazy" alt=""/></div>
-<map name="ad3/d00/a01100_a40af17d2cd33d24c4c905ad772d002fe_cgraph" id="ad3/d00/a01100_a40af17d2cd33d24c4c905ad772d002fe_cgraph">
-<area shape="rect" title=" " alt="" coords="5,5,151,32"/>
-<area shape="rect" href="../../d3/d00/a01100.html#aa2f491bb0b17ae34e1e59f154a1c648d" title=" " alt="" coords="199,5,361,32"/>
-<area shape="poly" title=" " alt="" coords="151,16,186,19,181,19,151,21"/>
-</map>
-</div>
-
-</div>
-</div>
-<a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
-<a id="a8fc6b04b9c4d370959d124c373c2464e" name="a8fc6b04b9c4d370959d124c373c2464e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8fc6b04b9c4d370959d124c373c2464e">&#9670;&#160;</a></span>_exclusiveHeld</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">std::atomic&lt;bool&gt; CRWLock::_exclusiveHeld { false }</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel private">private</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00246">246</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00094">readLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00150">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00174">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00162">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00196">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00234">unlock()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00106">writeLock()</a>.</p>
-
-</div>
-</div>
-<a id="a854be1ace1f9330a34fd15bafbdead42" name="a854be1ace1f9330a34fd15bafbdead42"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a854be1ace1f9330a34fd15bafbdead42">&#9670;&#160;</a></span>_mutex</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">std::shared_mutex CRWLock::_mutex</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel private">private</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00245">245</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00094">readLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00150">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00174">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00162">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00196">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00218">unlockRead()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00226">unlockWrite()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00106">writeLock()</a>.</p>
-
-</div>
-</div>
-<a id="a2d8ba07e42d872d243a8a925b63e84a9" name="a2d8ba07e42d872d243a8a925b63e84a9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2d8ba07e42d872d243a8a925b63e84a9">&#9670;&#160;</a></span>lockName</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">char* CRWLock::lockName</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../d0/d00/a00071_source.html#l00242">242</a> of file <a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../d0/d00/a00071_source.html#l00086">CRWLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00088">CRWLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00094">readLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00118">readLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00150">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00174">tryReadLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00162">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00196">tryWriteLock()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00218">unlockRead()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00226">unlockWrite()</a>, <a class="el" href="../../d0/d00/a00071_source.html#l00106">writeLock()</a>, and <a class="el" href="../../d0/d00/a00071_source.html#l00134">writeLock()</a>.</p>
-
-</div>
-</div>
-<hr/>The documentation for this class was generated from the following file:<ul>
-<li>base/<a class="el" href="../../d0/d00/a00071_source.html">RWLock.h</a></li>
-</ul>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -867,7 +298,7 @@ Here is the call graph for this function:</div>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../d3/d00/a01100.html">CRWLock</a></li>
+    <li class="navelem"><a href="../../dir_e8522150b400a43ebfdbd1fed060b8e2.html">system</a></li><li class="navelem"><a href="../../d3/d00/a01100.html">PelicanIOCTL.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

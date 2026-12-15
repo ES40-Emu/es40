@@ -1,6 +1,10 @@
 var searchData=
 [
-  ['helper_0',['Helper',['../df/d00/a00263.html#ac4dcb3fde2c4af4411f1df03597b592daec34cd6f057c4737bfc8df7590ecb87e',1,'Helper:&#160;AlphaIPR.h'],['../df/d00/a00263.html#afbd8d11c1a31419c9f7e00562b943eefaec34cd6f057c4737bfc8df7590ecb87e',1,'Helper:&#160;AlphaIPR.h']]],
-  ['helperterminator_1',['HelperTerminator',['../df/d00/a00263.html#afbd8d11c1a31419c9f7e00562b943eefa6cd2db502632e6e1ac06880a776dac16',1,'AlphaIPR.h']]],
-  ['hostbounds_2',['HostBounds',['../d5/d00/a01900.html#a36eb4b93667f05184f643bcd1264b114aef04209a81979df55707a7fed79703f4',1,'CRealImage2100::StartOperation']]]
+  ['g2cntrl_0',['G2CNTRL',['../dc/d00/a02853.html#a5c59e4340d8a39bbec5b077b0106a5f6ac3c8a3a5d77880667b38da90fd67a7ea',1,'AHA1742']]],
+  ['g2intst_1',['G2INTST',['../dc/d00/a02853.html#a5c59e4340d8a39bbec5b077b0106a5f6a2589026944fe8970506a4e6a4059f81e',1,'AHA1742']]],
+  ['g2stat_2',['G2STAT',['../dc/d00/a02853.html#a5c59e4340d8a39bbec5b077b0106a5f6a200168bdf04f3ec239034c59305320c6',1,'AHA1742']]],
+  ['gc_5freg_3',['GC_REG',['../d9/d00/a02481.html#a253f53c585c86bf528477defc4a18bd4a0fa7170f4438c6e46deb778ffb2d7fe7',1,'vga_device']]],
+  ['gp0_4',['GP0',['../da/d00/a00629.html#a40ddfbf222c03a913b6d17da75ef9405a08fc114684e66ac63e8464751f0b6764',1,'CXTurbo.cpp']]],
+  ['gp1_5',['GP1',['../da/d00/a00629.html#a40ddfbf222c03a913b6d17da75ef9405a003d6603d39fec7a0d006408881d3050',1,'CXTurbo.cpp']]],
+  ['group2_6',['Group2',['../dc/d00/a02853.html#a0463e371de312371350121d72c179261a152ab40b51e80aaf2c098761ab28ba55',1,'AHA1742']]]
 ];

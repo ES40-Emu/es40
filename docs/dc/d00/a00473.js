@@ -1,8 +1,5 @@
 var a00473 =
 [
-    [ "BIT", "d7/d00/a00890.html#ga92560fcd09692e2e3836b9bacdf6d956", null ],
-    [ "BIT", "d7/d00/a00890.html#gaa07fbe38c6e20e2040006c8945464b24", null ],
-    [ "bitswap", "d7/d00/a00890.html#ga1b8f1def956d0b8414880cc564dd9660", null ],
-    [ "bitswap", "d7/d00/a00890.html#ga4c9d87a69dc4875e8591d5cc1ac07bb9", null ],
-    [ "make_bitmask", "d7/d00/a00890.html#ga93f0204024d45c489281351a962c40fb", null ]
+    [ "Ev68FPCR", "d8/d00/a02009.html", "d8/d00/a02009" ],
+    [ "kEv68FPCRPolicy", "dc/d00/a00473.html#adb8a34fd4393af309b660bf13306d9de", null ]
 ];

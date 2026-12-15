@@ -1,0 +1,35 @@
+var a01597 =
+[
+    [ "ChannelState", "d7/d00/a01601.html", "d7/d00/a01601" ],
+    [ "State", "d5/d00/a01605.html", "d5/d00/a01605" ],
+    [ "Transmit", "d0/d00/a01597.html#a597aa50019169cbbc876b0544b1585f8", null ],
+    [ "Channel", "d0/d00/a01597.html#aeaec4dd7814f3766f13be312754eed88", [
+      [ "A", "d0/d00/a01597.html#aeaec4dd7814f3766f13be312754eed88a7fc56270e7a70fa81a5935b72eacbe29", null ],
+      [ "B", "d0/d00/a01597.html#aeaec4dd7814f3766f13be312754eed88a9d5ed678fe57bcca610140957afab571", null ]
+    ] ],
+    [ "Z85C30", "d0/d00/a01597.html#ab1d940fc19786a8909648801bf2e86b7", null ],
+    [ "accept_rx", "d0/d00/a01597.html#a1683dc8cc1b1e9141a18c18615681c7d", null ],
+    [ "active_source", "d0/d00/a01597.html#a8b28feb17426c97d667fdc7796206e5d", null ],
+    [ "can_receive", "d0/d00/a01597.html#a26572168e9edb5e7e87c2b6498595833", null ],
+    [ "interrupt", "d0/d00/a01597.html#a93cdba0e7ff8591d5cb1855ecdf5a847", null ],
+    [ "pending", "d0/d00/a01597.html#a36d55b74dbc1d8aa3a0874d9bc15543c", null ],
+    [ "pop_rx", "d0/d00/a01597.html#a489f04a4337655a7fefe9209f5e6d9ff", null ],
+    [ "port", "d0/d00/a01597.html#a4e99e1c59e14029fd681e06920f378e9", null ],
+    [ "port", "d0/d00/a01597.html#a9ca484c529809ef0256b5395d4f3da37", null ],
+    [ "read_control", "d0/d00/a01597.html#ada31030bdc02320a0d6735bbc6959586", null ],
+    [ "read_data", "d0/d00/a01597.html#af6cc19aa7b47dc6a1e25beffae50af7a", null ],
+    [ "read_vector", "d0/d00/a01597.html#ab0c70382fe15ee2dc34c9c82cca502ed", null ],
+    [ "receive", "d0/d00/a01597.html#ae25f2daead375613dd7d3356de73c114", null ],
+    [ "receive_dma_request", "d0/d00/a01597.html#a9dc8cbf07add7e1427606b4f3ba28bed", null ],
+    [ "reset", "d0/d00/a01597.html#ac7e1ca278e49a08e6c68dc6bad586de2", null ],
+    [ "reset_port", "d0/d00/a01597.html#aaaa08c7dc39df913518f3764ead32830", null ],
+    [ "set_transmit", "d0/d00/a01597.html#ab8f442983b44e64e5750b506b3c1127f", null ],
+    [ "state", "d0/d00/a01597.html#acc23cd30ada681ba19c5ecb7ad7a1fea", null ],
+    [ "transmit", "d0/d00/a01597.html#ab18a7e65662c3b8c0a60d66e2a1cb79a", null ],
+    [ "transmit_dma_request", "d0/d00/a01597.html#a95c2d595c9e9066c3a7c1557199a11cf", null ],
+    [ "valid_state", "d0/d00/a01597.html#a1d6e2d32b69bb0a4d81dd176ce5c8e06", null ],
+    [ "write_control", "d0/d00/a01597.html#a1a8e168d7005543f767e935bf4e3423e", null ],
+    [ "write_data", "d0/d00/a01597.html#a9412a11c71734d6ece965699c1c1a205", null ],
+    [ "chip", "d0/d00/a01597.html#a46ae1870e2c023b1827e5e7e61ca1b7d", null ],
+    [ "send", "d0/d00/a01597.html#a1310d5086686ccb493363ad68696517a", null ]
+];

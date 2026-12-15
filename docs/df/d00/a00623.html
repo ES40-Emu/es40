@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: gui/ShmFramebuffer.h File Reference</title>
+<title>ES40: graphics/Cirrus.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,42 +109,688 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('df/d00/a00623.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">ShmFramebuffer.h File Reference</div></div>
+  <div class="headertitle"><div class="title">Cirrus.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &lt;cstdint&gt;</code><br />
-<code>#include &lt;memory&gt;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="../../df/d00/a00962_source.html">StdAfx.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d8/d00/a00581_source.html">emu.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d6/d00/a00626_source.html">Cirrus.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../dd/d00/a01118_source.html">system/System.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="../../d5/d00/a00599_source.html">emu/xtal.h</a>&quot;</code><br />
+<code>#include &lt;chrono&gt;</code><br />
+<code>#include &lt;type_traits&gt;</code><br />
+<code>#include &quot;<a class="el" href="../../d2/d00/a00860_source.html">logmacro.h</a>&quot;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for ShmFramebuffer.h:</div>
+Include dependency graph for Cirrus.cpp:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d3/d00/a00624.png" border="0" usemap="#agui_2_shm_framebuffer_8h" loading="lazy" alt=""/></div>
-<map name="agui_2_shm_framebuffer_8h" id="agui_2_shm_framebuffer_8h">
-<area shape="rect" title=" " alt="" coords="5,5,155,32"/>
-<area shape="rect" title=" " alt="" coords="6,80,66,107"/>
-<area shape="poly" title=" " alt="" coords="74,31,54,68,49,65,70,34"/>
-<area shape="rect" title=" " alt="" coords="90,80,158,107"/>
-<area shape="poly" title=" " alt="" coords="89,30,111,67,106,67,86,35"/>
-</map>
-</div>
-</div><div class="textblock"><div class="dynheader">
-This graph shows which files directly or indirectly include this file:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d2/d00/a00625.png" border="0" usemap="#agui_2_shm_framebuffer_8hdep" loading="lazy" alt=""/></div>
-<map name="agui_2_shm_framebuffer_8hdep" id="agui_2_shm_framebuffer_8hdep">
-<area shape="rect" title=" " alt="" coords="86,5,235,32"/>
-<area shape="rect" href="../../dc/d00/a00620.html" title=" " alt="" coords="5,80,169,107"/>
-<area shape="poly" title=" " alt="" coords="139,42,101,82,98,77,134,44"/>
-<area shape="rect" href="../../d6/d00/a00572.html" title="Contains code for the bx_gui_c base class used for interfacing with SDL and other device interfaces." alt="" coords="193,80,277,107"/>
-<area shape="poly" title=" " alt="" coords="185,40,225,80,219,79,183,45"/>
+<div class="center"><img src="../../d3/d00/a00624.png" border="0" usemap="#agraphics_2_cirrus_8cpp" loading="lazy" alt=""/></div>
+<map name="agraphics_2_cirrus_8cpp" id="agraphics_2_cirrus_8cpp">
+<area shape="rect" title=" " alt="" coords="1479,5,1613,32"/>
+<area shape="rect" href="../../df/d00/a00962.html" title="Standard includes." alt="" coords="942,304,1014,331"/>
+<area shape="poly" title=" " alt="" coords="1476,24,1219,46,1098,63,1057,72,1034,82,1015,104,1000,129,990,157,983,186,977,243,978,290,973,287,972,243,978,185,985,156,996,127,1011,101,1031,78,1055,67,1097,57,1218,41,1481,23"/>
+<area shape="rect" title=" " alt="" coords="1911,528,1971,555"/>
+<area shape="poly" title=" " alt="" coords="1614,18,1912,25,2109,34,2312,47,2503,65,2663,90,2725,106,2773,123,2804,143,2813,154,2815,166,2815,394,2810,428,2794,450,2771,463,2741,470,2669,474,2630,476,2591,483,2505,500,2418,514,2245,532,2095,540,1987,543,1987,537,2095,535,2245,527,2417,509,2504,495,2590,477,2629,471,2668,468,2740,465,2769,458,2791,446,2805,426,2810,393,2810,167,2808,157,2800,147,2771,128,2724,111,2662,96,2502,70,2312,52,2108,39,1912,30,1614,23"/>
+<area shape="rect" href="../../d8/d00/a00581.html" title=" " alt="" coords="1400,80,1458,107"/>
+<area shape="poly" title=" " alt="" coords="1528,31,1463,74,1461,69,1523,34"/>
+<area shape="rect" title=" " alt="" coords="1586,379,1669,405"/>
+<area shape="poly" title=" " alt="" coords="1476,26,1355,44,1215,71,1152,89,1101,112,1066,138,1057,152,1054,167,1054,244,1056,292,1063,311,1080,329,1119,349,1172,362,1236,369,1307,372,1451,372,1573,379,1568,379,1451,377,1307,377,1236,374,1171,367,1117,354,1077,333,1059,313,1051,293,1049,244,1049,166,1052,150,1062,134,1098,107,1150,84,1214,66,1354,39,1481,25"/>
+<area shape="rect" href="../../d5/d00/a00599.html" title=" " alt="" coords="1174,229,1228,256"/>
+<area shape="poly" title=" " alt="" coords="1479,33,1425,51,1360,76,1296,111,1266,132,1240,156,1221,185,1209,217,1205,213,1216,183,1236,153,1263,128,1293,106,1358,71,1423,46,1484,32"/>
+<area shape="rect" href="../../d6/d00/a00626.html" title=" " alt="" coords="2212,80,2280,107"/>
+<area shape="poly" title=" " alt="" coords="1614,24,2200,86,2195,88,1614,30"/>
+<area shape="rect" href="../../dd/d00/a01118.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="1896,229,2020,256"/>
+<area shape="poly" title=" " alt="" coords="1570,30,1925,222,1919,222,1569,35"/>
+<area shape="rect" href="../../d2/d00/a00860.html" title=" " alt="" coords="2850,80,2936,107"/>
+<area shape="poly" title=" " alt="" coords="1613,17,1820,19,2121,26,2473,44,2654,59,2832,77,2838,80,2832,80,2831,83,2654,64,2473,50,2121,32,1820,24,1614,22"/>
+<area shape="rect" href="../../d9/d00/a00272.html" title=" " alt="" coords="398,379,508,405"/>
+<area shape="poly" title=" " alt="" coords="939,323,766,347,523,381,522,376,765,342,944,322"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1382,379,1471,405"/>
+<area shape="poly" title=" " alt="" coords="1015,324,1033,328,1199,352,1369,378,1363,378,1198,357,1032,333,1015,330"/>
+<area shape="rect" title=" " alt="" coords="1495,379,1562,405"/>
+<area shape="poly" title=" " alt="" coords="1014,325,1033,328,1157,344,1255,350,1354,358,1482,378,1477,378,1354,363,1255,356,1157,349,1032,333,1015,330"/>
+<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="1081,379,1203,405"/>
+<area shape="poly" title=" " alt="" coords="1007,329,1102,372,1097,372,1006,334"/>
+<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="540,453,640,480"/>
+<area shape="poly" title=" " alt="" coords="955,330,879,369,784,408,651,451,650,446,783,403,876,364,950,332"/>
+<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="953,379,1057,405"/>
+<area shape="poly" title=" " alt="" coords="984,329,997,365,993,363,981,334"/>
+<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="225,453,312,480"/>
+<area shape="poly" title=" " alt="" coords="939,319,782,324,564,333,457,340,364,351,295,364,272,372,259,380,252,393,250,408,258,440,253,438,245,408,247,391,255,377,270,367,293,359,363,345,457,335,564,328,782,319,944,318"/>
+<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="1228,379,1358,405"/>
+<area shape="poly" title=" " alt="" coords="1015,324,1226,375,1220,375,1015,330"/>
+<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="657,379,771,405"/>
+<area shape="poly" title=" " alt="" coords="944,328,776,377,774,372,939,329"/>
+<area shape="rect" href="../../d0/d00/a00605.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="531,379,633,405"/>
+<area shape="poly" title=" " alt="" coords="939,326,649,381,648,375,944,324"/>
+<area shape="rect" href="../../d4/d00/a00608.html" title="Contains byte&#45;order conversion helpers." alt="" coords="268,379,374,405"/>
+<area shape="poly" title=" " alt="" coords="939,322,713,344,389,381,388,376,713,338,944,321"/>
+<area shape="rect" title=" " alt="" coords="1413,453,1490,480"/>
+<area shape="poly" title=" " alt="" coords="1197,403,1401,453,1395,453,1196,409"/>
+<area shape="rect" title=" " alt="" coords="1850,453,1904,480"/>
+<area shape="poly" title=" " alt="" coords="1204,401,1216,403,1376,419,1502,428,1627,436,1788,451,1837,459,1832,459,1787,456,1627,441,1501,433,1376,425,1215,408,1204,406"/>
+<area shape="rect" title=" " alt="" coords="1562,528,1619,555"/>
+<area shape="poly" title=" " alt="" coords="641,475,660,477,878,498,1048,507,1218,513,1437,525,1549,536,1544,536,1437,531,1218,519,1047,513,877,504,659,483,641,480"/>
+<area shape="poly" title=" " alt="" coords="641,475,660,477,875,491,1244,508,1898,538,1892,538,1243,514,875,496,659,483,641,480"/>
+<area shape="rect" title=" " alt="" coords="474,528,531,555"/>
+<area shape="poly" title=" " alt="" coords="577,480,530,520,528,516,572,481"/>
+<area shape="rect" title=" " alt="" coords="562,528,618,555"/>
+<area shape="poly" title=" " alt="" coords="592,479,592,514,588,511,588,482"/>
+<area shape="rect" title=" " alt="" coords="1347,528,1425,555"/>
+<area shape="poly" title=" " alt="" coords="641,475,660,477,853,499,1044,515,1334,537,1329,537,1043,521,853,504,659,483,641,480"/>
+<area shape="poly" title=" " alt="" coords="1057,401,1069,403,1271,423,1428,430,1586,435,1788,451,1837,459,1832,459,1787,456,1585,441,1428,435,1270,428,1069,408,1057,406"/>
+<area shape="poly" title=" " alt="" coords="1058,401,1294,451,1326,464,1358,477,1459,507,1549,531,1544,530,1457,512,1356,483,1324,469,1292,456,1057,406"/>
+<area shape="poly" title=" " alt="" coords="1058,401,1069,403,1147,414,1208,421,1268,431,1344,451,1373,465,1402,477,1470,494,1540,508,1680,525,1804,534,1898,540,1893,540,1803,540,1679,531,1540,513,1469,499,1400,483,1371,469,1343,456,1267,436,1207,426,1146,420,1068,408,1058,406"/>
+<area shape="poly" title=" " alt="" coords="950,397,708,420,591,437,551,446,529,455,519,467,512,482,505,514,501,511,507,480,514,464,526,451,549,441,590,432,707,415,955,396"/>
+<area shape="poly" title=" " alt="" coords="955,401,859,424,755,456,684,488,624,522,622,517,682,483,753,451,858,419,950,402"/>
+<area shape="poly" title=" " alt="" coords="1058,402,1164,426,1250,451,1310,483,1361,519,1355,518,1307,487,1248,456,1162,431,1057,407"/>
+<area shape="rect" title=" " alt="" coords="1715,453,1775,480"/>
+<area shape="poly" title=" " alt="" coords="1058,401,1069,403,1232,421,1360,429,1488,437,1652,451,1702,459,1697,459,1651,456,1487,442,1360,435,1232,426,1068,408,1057,406"/>
+<area shape="rect" title=" " alt="" coords="1168,453,1236,480"/>
+<area shape="poly" title=" " alt="" coords="1040,403,1156,448,1150,447,1039,409"/>
+<area shape="rect" title=" " alt="" coords="1514,453,1640,480"/>
+<area shape="poly" title=" " alt="" coords="1058,401,1069,403,1188,418,1282,427,1501,453,1496,453,1282,433,1188,424,1068,408,1057,406"/>
+<area shape="rect" title=" " alt="" coords="2235,453,2303,480"/>
+<area shape="poly" title=" " alt="" coords="1057,401,1069,403,1317,422,1656,440,2222,464,2217,464,1656,445,1317,428,1069,408,1057,406"/>
+<area shape="rect" title=" " alt="" coords="766,453,862,480"/>
+<area shape="poly" title=" " alt="" coords="974,405,862,450,861,445,969,406"/>
+<area shape="poly" title=" " alt="" coords="952,401,328,462,328,457,953,396"/>
+<area shape="rect" title=" " alt="" coords="886,453,961,480"/>
+<area shape="poly" title=" " alt="" coords="993,405,950,445,948,441,988,407"/>
+<area shape="rect" title=" " alt="" coords="986,453,1053,480"/>
+<area shape="poly" title=" " alt="" coords="1009,404,1016,440,1012,437,1006,408"/>
+<area shape="rect" title=" " alt="" coords="1077,453,1143,480"/>
+<area shape="poly" title=" " alt="" coords="1024,403,1082,445,1077,444,1022,408"/>
+<area shape="poly" title=" " alt="" coords="1359,401,1370,403,1466,406,1590,405,1653,408,1710,416,1757,429,1775,439,1790,452,1800,471,1796,489,1780,503,1756,514,1695,530,1634,539,1634,533,1694,525,1754,509,1777,498,1791,486,1795,472,1785,455,1772,444,1755,434,1709,421,1652,413,1590,411,1466,411,1370,408,1359,406"/>
+<area shape="poly" title=" " alt="" coords="1359,401,1370,403,1424,406,1493,406,1653,403,1734,405,1808,413,1871,427,1896,438,1917,451,1929,464,1936,480,1943,514,1938,511,1931,482,1924,467,1914,455,1894,443,1869,432,1807,418,1733,411,1653,409,1493,411,1424,411,1370,408,1359,407"/>
+<area shape="poly" title=" " alt="" coords="1359,401,1653,451,1660,467,1654,482,1639,494,1618,504,1563,520,1500,531,1441,538,1441,533,1499,526,1562,515,1617,499,1636,489,1649,478,1654,467,1650,455,1358,406"/>
+<area shape="poly" title=" " alt="" coords="1343,403,1515,449,1510,449,1342,409"/>
+<area shape="rect" title=" " alt="" coords="2393,453,2457,480"/>
+<area shape="poly" title=" " alt="" coords="1359,401,1370,403,1636,424,1843,430,2050,435,2316,451,2380,460,2374,459,2315,456,2050,440,1842,436,1635,429,1370,408,1359,407"/>
+<area shape="poly" title=" " alt="" coords="695,405,626,448,624,443,690,407"/>
+<area shape="poly" title=" " alt="" coords="717,404,729,443,740,462,755,478,907,489,1248,506,1898,538,1892,538,1248,511,907,494,753,482,736,466,724,445,714,408"/>
+<area shape="poly" title=" " alt="" coords="654,405,510,436,424,455,420,463,419,471,426,488,443,504,465,521,460,519,440,508,422,491,414,472,415,462,421,451,509,430,659,404"/>
+<area shape="poly" title=" " alt="" coords="654,404,518,433,460,447,435,455,430,466,435,478,449,487,477,499,550,527,545,526,475,504,446,492,431,482,425,466,431,451,459,441,517,428,659,403"/>
+<area shape="poly" title=" " alt="" coords="659,403,580,427,549,440,530,455,525,467,530,478,545,488,571,497,651,512,759,522,882,530,1137,537,1334,540,1329,540,1137,542,882,535,758,528,650,517,570,502,542,493,525,482,519,467,525,452,546,436,579,422,654,405"/>
+<area shape="poly" title=" " alt="" coords="772,394,1213,420,1652,451,1702,459,1697,459,1651,456,1213,425,772,399"/>
+<area shape="rect" title=" " alt="" coords="97,453,200,480"/>
+<area shape="poly" title=" " alt="" coords="654,404,645,408,526,423,432,431,337,440,217,456,215,450,337,435,432,426,526,417,644,403,659,403"/>
+<area shape="rect" title=" " alt="" coords="5,453,74,480"/>
+<area shape="poly" title=" " alt="" coords="528,404,520,408,400,422,305,429,210,438,90,455,88,450,210,432,305,424,400,417,519,403,533,403"/>
+<area shape="poly" title=" " alt="" coords="1397,103,1326,126,1239,157,1169,191,1102,232,1008,297,1005,292,1099,227,1166,186,1237,152,1325,121,1402,101"/>
+<area shape="rect" href="../../d7/d00/a00584.html" title=" " alt="" coords="1374,229,1484,256"/>
+<area shape="poly" title=" " alt="" coords="1431,105,1431,215,1427,212,1427,109"/>
+<area shape="rect" href="../../d6/d00/a00572.html" title=" " alt="" coords="1516,155,1627,181"/>
+<area shape="poly" title=" " alt="" coords="1454,105,1536,147,1530,147,1453,110"/>
+<area shape="poly" title=" " alt="" coords="1397,102,1338,122,1304,137,1272,157,1241,186,1217,219,1214,214,1237,183,1269,153,1301,133,1336,117,1402,100"/>
+<area shape="poly" title=" " alt="" coords="1371,253,1030,310,1029,305,1376,252"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="1570,304,1744,331"/>
+<area shape="poly" title=" " alt="" coords="1469,254,1605,299,1600,299,1468,259"/>
+<area shape="poly" title=" " alt="" coords="1432,254,1443,292,1452,312,1465,329,1483,340,1509,352,1574,376,1568,375,1507,357,1480,345,1462,333,1448,314,1438,294,1429,259"/>
+<area shape="rect" title=" " alt="" coords="1795,379,1852,405"/>
+<area shape="poly" title=" " alt="" coords="1484,247,1634,267,1706,283,1757,302,1790,331,1813,366,1808,364,1786,334,1754,306,1705,288,1633,272,1484,252"/>
+<area shape="rect" title=" " alt="" coords="1171,304,1231,331"/>
+<area shape="poly" title=" " alt="" coords="1392,256,1246,304,1245,299,1387,257"/>
+<area shape="rect" title=" " alt="" coords="1090,304,1147,331"/>
+<area shape="poly" title=" " alt="" coords="1376,255,1162,306,1161,301,1370,256"/>
+<area shape="rect" title=" " alt="" coords="2306,304,2370,331"/>
+<area shape="poly" title=" " alt="" coords="1484,244,1807,265,2244,301,2293,309,2288,309,2243,307,1806,270,1484,250"/>
+<area shape="poly" title=" " alt="" coords="1637,330,1565,373,1564,368,1632,332"/>
+<area shape="poly" title=" " alt="" coords="1665,328,1692,366,1710,386,1732,403,1763,417,1800,425,1874,433,1903,437,1924,445,1929,451,1930,460,1917,482,1897,490,1854,497,1722,513,1441,538,1441,533,1722,508,1853,492,1895,484,1914,478,1925,459,1924,454,1921,449,1902,442,1873,438,1799,430,1761,422,1729,408,1707,390,1688,370,1663,333"/>
+<area shape="poly" title=" " alt="" coords="1671,329,1719,367,1751,387,1784,403,1821,413,1870,423,1991,440,2222,462,2217,462,1991,445,1870,428,1820,419,1783,408,1748,392,1716,371,1670,334"/>
+<area shape="poly" title=" " alt="" coords="1654,330,1640,366,1637,362,1650,333"/>
+<area shape="poly" title=" " alt="" coords="1686,329,1783,372,1778,372,1685,334"/>
+<area shape="poly" title=" " alt="" coords="1627,166,1809,166,2053,172,2179,179,2295,190,2394,206,2467,227,2497,241,2523,259,2546,280,2563,303,2574,328,2578,354,2572,381,2556,407,2523,422,2460,437,2319,461,2318,456,2459,432,2521,417,2552,403,2567,379,2572,354,2569,329,2559,306,2542,283,2520,263,2494,246,2465,232,2393,211,2294,196,2178,185,2053,177,1809,171,1627,171"/>
+<area shape="poly" title=" " alt="" coords="1549,181,1468,224,1466,219,1544,183"/>
+<area shape="poly" title=" " alt="" coords="1567,180,1555,211,1543,248,1539,290,1542,310,1549,329,1565,351,1588,371,1583,370,1561,355,1544,332,1536,312,1534,290,1538,247,1550,209,1563,184"/>
+<area shape="poly" title=" " alt="" coords="1605,179,1647,198,1696,225,1747,260,1791,302,1809,332,1820,365,1815,362,1804,335,1787,306,1743,264,1694,230,1645,203,1604,185"/>
+<area shape="poly" title=" " alt="" coords="1518,181,1443,204,1363,232,1294,265,1234,298,1232,293,1291,260,1361,227,1441,199,1513,183"/>
+<area shape="poly" title=" " alt="" coords="1203,254,1203,290,1199,287,1199,259"/>
+<area shape="poly" title=" " alt="" coords="1189,255,1145,296,1143,291,1184,258"/>
+<area shape="poly" title=" " alt="" coords="2264,104,2322,146,2374,179,2405,192,2437,201,2503,209,2629,208,2683,212,2706,218,2726,227,2742,241,2755,260,2762,285,2765,316,2765,394,2757,410,2737,424,2706,437,2666,450,2563,473,2439,493,2181,523,1987,539,1986,534,2180,517,2439,487,2562,468,2665,445,2704,432,2735,419,2753,406,2760,393,2760,316,2757,286,2750,262,2738,244,2723,232,2704,223,2682,217,2629,214,2502,214,2436,206,2403,197,2372,184,2319,150,2262,110"/>
+<area shape="poly" title=" " alt="" coords="2280,96,2386,116,2436,132,2455,142,2468,153,2483,178,2490,204,2490,228,2483,252,2471,275,2453,296,2406,333,2370,347,2307,363,2131,400,1791,461,1790,455,2130,395,2305,358,2368,342,2404,328,2450,292,2466,272,2478,250,2485,228,2485,204,2478,180,2464,156,2453,146,2434,137,2385,121,2280,102"/>
+<area shape="poly" title=" " alt="" coords="2209,94,2065,97,1858,103,1751,110,1651,121,1567,136,1506,157,1487,169,1471,185,1445,219,1442,214,1467,181,1484,165,1504,152,1566,131,1650,116,1750,104,1858,97,2065,91,2215,94"/>
+<area shape="poly" title=" " alt="" coords="2210,99,1642,162,1642,157,2215,98"/>
+<area shape="rect" href="../../d4/d00/a00710.html" title=" " alt="" coords="2385,155,2454,181"/>
+<area shape="poly" title=" " alt="" coords="2277,105,2378,148,2373,148,2276,110"/>
+<area shape="rect" href="../../db/d00/a00722.html" title="Contains the definitions for the bx_gui_c base class used for interfacing with SDL and other device i..." alt="" coords="2384,229,2455,256"/>
+<area shape="poly" title=" " alt="" coords="2257,105,2290,140,2331,179,2387,221,2382,220,2327,183,2286,144,2256,110"/>
+<area shape="rect" href="../../dd/d00/a00578.html" title=" " alt="" coords="2249,229,2360,256"/>
+<area shape="poly" title=" " alt="" coords="2252,105,2281,180,2295,217,2290,214,2276,182,2249,109"/>
+<area shape="rect" href="../../d9/d00/a00575.html" title="Support functions for working with attotime data." alt="" coords="1283,155,1391,181"/>
+<area shape="poly" title=" " alt="" coords="2209,97,1905,122,1461,157,1407,162,1406,157,1461,152,1904,117,2215,97"/>
+<area shape="poly" title=" " alt="" coords="2423,254,2423,293,2418,314,2407,332,2371,359,2318,382,2252,402,2180,420,2034,447,1919,463,1919,458,2033,442,2179,415,2251,397,2316,377,2368,354,2403,329,2413,312,2418,293,2419,258"/>
+<area shape="poly" title=" " alt="" coords="2455,251,2496,270,2515,284,2530,303,2544,330,2549,356,2545,381,2530,407,2515,419,2495,429,2439,445,2376,457,2319,464,2318,458,2376,451,2438,440,2493,424,2512,414,2525,404,2540,379,2544,356,2539,332,2525,305,2511,288,2493,274,2455,256"/>
+<area shape="poly" title=" " alt="" coords="2408,255,2365,296,2362,291,2403,258"/>
+<area shape="poly" title=" " alt="" coords="2337,254,2373,274,2407,302,2448,348,2481,392,2491,414,2493,436,2487,459,2471,482,2454,489,2422,495,2318,505,2016,519,1550,531,1441,538,1441,533,1550,525,2015,514,2317,500,2421,490,2453,484,2467,478,2482,457,2488,436,2486,415,2477,394,2444,351,2403,306,2370,278,2336,259"/>
+<area shape="poly" title=" " alt="" coords="2330,254,2356,269,2379,288,2391,310,2391,321,2384,333,1684,389,1684,384,2381,328,2386,320,2386,311,2375,292,2353,274,2329,259"/>
+<area shape="poly" title=" " alt="" coords="2312,254,2328,291,2324,289,2309,259"/>
+<area shape="poly" title=" " alt="" coords="1299,181,1163,232,1017,299,1015,294,1161,227,1294,183"/>
+<area shape="poly" title=" " alt="" coords="1391,171,1505,179,1988,190,2289,203,2401,213,2467,227,2529,258,2556,278,2578,300,2593,324,2600,350,2597,378,2583,407,2560,430,2532,447,2502,457,2472,464,2471,459,2500,452,2530,442,2557,426,2579,404,2592,376,2595,350,2588,326,2574,303,2553,282,2527,263,2465,232,2400,219,2289,209,1988,196,1505,184,1391,176"/>
+<area shape="poly" title=" " alt="" coords="1327,180,1290,219,1241,258,1201,282,1162,301,1160,296,1199,277,1238,254,1287,215,1323,183"/>
+<area shape="poly" title=" " alt="" coords="1316,181,1239,224,1237,219,1311,183"/>
+<area shape="poly" title=" " alt="" coords="1961,255,1961,291,1954,331,1928,393,1896,443,1893,438,1923,390,1949,330,1956,290,1957,259"/>
+<area shape="poly" title=" " alt="" coords="1964,254,1975,299,1982,360,1981,393,1975,426,1963,456,1943,482,1920,497,1887,509,1803,526,1712,536,1634,541,1634,536,1711,531,1803,521,1886,504,1918,492,1939,478,1958,453,1970,424,1976,393,1977,361,1970,300,1961,259"/>
+<area shape="poly" title=" " alt="" coords="1993,254,2027,273,2042,287,2055,303,2080,349,2090,392,2085,434,2063,481,2048,500,2029,514,1987,533,1986,527,2026,509,2044,496,2059,479,2080,433,2085,392,2075,351,2051,305,2039,290,2024,278,1992,259"/>
+<area shape="poly" title=" " alt="" coords="1956,255,1926,327,1900,369,1867,407,1829,434,1790,453,1789,448,1827,429,1863,403,1895,366,1921,324,1952,258"/>
+<area shape="poly" title=" " alt="" coords="2020,246,2083,254,2149,265,2207,281,2230,291,2245,302,2266,334,2275,371,2278,407,2275,440,2271,436,2272,407,2270,372,2261,336,2242,306,2227,295,2206,286,2148,270,2082,259,2021,252"/>
+<area shape="poly" title=" " alt="" coords="1908,256,1725,302,1724,297,1903,257"/>
+<area shape="poly" title=" " alt="" coords="1893,244,1806,250,1705,258,1658,266,1615,276,1582,290,1560,306,1555,321,1561,337,1575,353,1595,371,1590,369,1572,357,1556,340,1549,321,1556,302,1579,285,1614,271,1656,261,1705,253,1806,244,1898,244"/>
+<area shape="poly" title=" " alt="" coords="1949,255,1847,369,1844,365,1944,258"/>
+<area shape="poly" title=" " alt="" coords="2021,252,2288,301,2293,305,2288,305,2287,307,2021,257"/>
+<area shape="rect" href="../../dc/d00/a00563.html" title="Contains the definitions for the CPU tracing engine." alt="" coords="1256,304,1394,331"/>
+<area shape="poly" title=" " alt="" coords="1893,252,1410,309,1409,304,1898,251"/>
+<area shape="rect" title=" " alt="" coords="2122,304,2232,331"/>
+<area shape="poly" title=" " alt="" coords="1997,254,2127,299,2121,298,1996,259"/>
+<area shape="poly" title=" " alt="" coords="1343,329,1399,370,1393,369,1342,334"/>
 </map>
 </div>
 </div>
 <p><a href="../../df/d00/a00623_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
-Data Structures</h2></td></tr>
-<tr class="memitem:CShmFramebuffer" id="r_CShmFramebuffer"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../d8/d00/a02112.html">CShmFramebuffer</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:ab6f1afff1865d07e48e001f0d6de4a0e" id="r_ab6f1afff1865d07e48e001f0d6de4a0e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab6f1afff1865d07e48e001f0d6de4a0e">LOG_REGS</a>&#160;&#160;&#160;(1U &lt;&lt; 1)</td></tr>
+<tr class="memitem:a482347b889da621ee24ac3e37666ae38" id="r_a482347b889da621ee24ac3e37666ae38"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a482347b889da621ee24ac3e37666ae38">LOG_BLIT</a>&#160;&#160;&#160;(1U &lt;&lt; 2)</td></tr>
+<tr class="memitem:a5a33674fe6105cfd952915a42fa8dc1a" id="r_a5a33674fe6105cfd952915a42fa8dc1a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a5a33674fe6105cfd952915a42fa8dc1a">LOG_HDAC</a>&#160;&#160;&#160;(1U &lt;&lt; 3)</td></tr>
+<tr class="memitem:aae585bf91fe9e3a84a5067d7fad33dd9" id="r_aae585bf91fe9e3a84a5067d7fad33dd9"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aae585bf91fe9e3a84a5067d7fad33dd9">LOG_BANK</a>&#160;&#160;&#160;(1U &lt;&lt; 4)</td></tr>
+<tr class="memitem:af28319df471aa57b18262a415976b1dd" id="r_af28319df471aa57b18262a415976b1dd"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af28319df471aa57b18262a415976b1dd">LOG_PLL</a>&#160;&#160;&#160;(1U &lt;&lt; 5)</td></tr>
+<tr class="memitem:a42f8c497a1968074f38bf5055c650dca" id="r_a42f8c497a1968074f38bf5055c650dca"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a42f8c497a1968074f38bf5055c650dca">VERBOSE</a>&#160;&#160;&#160;(<a class="el" href="../../d5/d00/a00695.html#af9a86285a265da1d934e6afeac099a5c">LOG_GENERAL</a> | <a class="el" href="#a5a33674fe6105cfd952915a42fa8dc1a">LOG_HDAC</a> | <a class="el" href="#ab6f1afff1865d07e48e001f0d6de4a0e">LOG_REGS</a> | <a class="el" href="#a482347b889da621ee24ac3e37666ae38">LOG_BLIT</a>)</td></tr>
+<tr class="memitem:a321ae946de24c36489276616d13c46cd" id="r_a321ae946de24c36489276616d13c46cd"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a321ae946de24c36489276616d13c46cd">LINES</a>&#160;&#160;&#160;((vga.crtc.vert_disp_end + 1) * (get_interlace_mode() + 1))</td></tr>
+<tr class="memitem:a0aae61f24e1156f489dfda729685fa9c" id="r_a0aae61f24e1156f489dfda729685fa9c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0aae61f24e1156f489dfda729685fa9c">GRAPHIC_MODE</a>&#160;&#160;&#160;(vga.gc.alpha_dis)</td></tr>
+<tr class="memitem:a0d6fca6b3c681e20c85e328a6d76a733" id="r_a0d6fca6b3c681e20c85e328a6d76a733"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0d6fca6b3c681e20c85e328a6d76a733">VGA_CH_WIDTH</a>&#160;&#160;&#160;((vga.sequencer.data[1]&amp;1)?8:9)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:afa104e830f0dd8d9a16c690bd79bbfaa" id="r_afa104e830f0dd8d9a16c690bd79bbfaa"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
+<tr class="memitem:afa104e830f0dd8d9a16c690bd79bbfaa template"><td class="memItemLeft">static bool&#160;</td><td class="memItemRight"><a class="el" href="#afa104e830f0dd8d9a16c690bd79bbfaa">cirrus_write_record</a> (FILE *f, const T &amp;value)</td></tr>
+<tr class="memitem:a27094f2e444cd46399cc1aec69d82758" id="r_a27094f2e444cd46399cc1aec69d82758"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
+<tr class="memitem:a27094f2e444cd46399cc1aec69d82758 template"><td class="memItemLeft">static bool&#160;</td><td class="memItemRight"><a class="el" href="#a27094f2e444cd46399cc1aec69d82758">cirrus_read_record</a> (FILE *f, T &amp;value)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:a8a7936795fd2506384638dcb4f8a2b83" id="r_a8a7936795fd2506384638dcb4f8a2b83"><td class="memItemLeft">static char&#160;</td><td class="memItemRight"><a class="el" href="#a8a7936795fd2506384638dcb4f8a2b83">CIRRUS_GD5401_VGA_token</a></td></tr>
+<tr class="memitem:a8d86a6f384ad25d7489b676f38f8bda4" id="r_a8d86a6f384ad25d7489b676f38f8bda4"><td class="memItemLeft"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const&#160;</td><td class="memItemRight"><a class="el" href="#a8d86a6f384ad25d7489b676f38f8bda4">CIRRUS_GD5401_VGA</a> = &amp;<a class="el" href="#a8a7936795fd2506384638dcb4f8a2b83">CIRRUS_GD5401_VGA_token</a></td></tr>
+<tr class="memitem:a038027b3441a775f36dbe13425b9412a" id="r_a038027b3441a775f36dbe13425b9412a"><td class="memItemLeft">static char&#160;</td><td class="memItemRight"><a class="el" href="#a038027b3441a775f36dbe13425b9412a">CIRRUS_GD5428_VGA_token</a></td></tr>
+<tr class="memitem:ad5dcc78d595ce21df205bb71324f2171" id="r_ad5dcc78d595ce21df205bb71324f2171"><td class="memItemLeft"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const&#160;</td><td class="memItemRight"><a class="el" href="#ad5dcc78d595ce21df205bb71324f2171">CIRRUS_GD5428_VGA</a> = &amp;<a class="el" href="#a038027b3441a775f36dbe13425b9412a">CIRRUS_GD5428_VGA_token</a></td></tr>
+<tr class="memitem:a59a5e71f6bfb7661fbbdf6557e47244b" id="r_a59a5e71f6bfb7661fbbdf6557e47244b"><td class="memItemLeft">static char&#160;</td><td class="memItemRight"><a class="el" href="#a59a5e71f6bfb7661fbbdf6557e47244b">CIRRUS_GD5430_VGA_token</a></td></tr>
+<tr class="memitem:a1d5ffcd4c57c02e24690227daa084a5d" id="r_a1d5ffcd4c57c02e24690227daa084a5d"><td class="memItemLeft"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const&#160;</td><td class="memItemRight"><a class="el" href="#a1d5ffcd4c57c02e24690227daa084a5d">CIRRUS_GD5430_VGA</a> = &amp;<a class="el" href="#a59a5e71f6bfb7661fbbdf6557e47244b">CIRRUS_GD5430_VGA_token</a></td></tr>
+<tr class="memitem:a8943a08a3b84d6fe89ec2134ebcf06af" id="r_a8943a08a3b84d6fe89ec2134ebcf06af"><td class="memItemLeft">static char&#160;</td><td class="memItemRight"><a class="el" href="#a8943a08a3b84d6fe89ec2134ebcf06af">CIRRUS_GD5446_VGA_token</a></td></tr>
+<tr class="memitem:aeb8a7bab662c60b0ad52f5cb6be54157" id="r_aeb8a7bab662c60b0ad52f5cb6be54157"><td class="memItemLeft"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const&#160;</td><td class="memItemRight"><a class="el" href="#aeb8a7bab662c60b0ad52f5cb6be54157">CIRRUS_GD5446_VGA</a> = &amp;<a class="el" href="#a8943a08a3b84d6fe89ec2134ebcf06af">CIRRUS_GD5446_VGA_token</a></td></tr>
+<tr class="memitem:a34927c7be15b1174265d03a35c4a69ba" id="r_a34927c7be15b1174265d03a35c4a69ba"><td class="memItemLeft">static constexpr <a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>&#160;</td><td class="memItemRight"><a class="el" href="#a34927c7be15b1174265d03a35c4a69ba">cirrus_video_magic</a> = 0x32564c43</td></tr>
 </table>
+<a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="a0aae61f24e1156f489dfda729685fa9c" name="a0aae61f24e1156f489dfda729685fa9c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0aae61f24e1156f489dfda729685fa9c">&#9670;&#160;</a></span>GRAPHIC_MODE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define GRAPHIC_MODE&#160;&#160;&#160;(vga.gc.alpha_dis)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02292">2292</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a321ae946de24c36489276616d13c46cd" name="a321ae946de24c36489276616d13c46cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a321ae946de24c36489276616d13c46cd">&#9670;&#160;</a></span>LINES</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LINES&#160;&#160;&#160;((vga.crtc.vert_disp_end + 1) * (get_interlace_mode() + 1))</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02291">2291</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d1/d00/a00707_source.html#l00085">svga_device::svga_vh_rgb8()</a>, and <a class="el" href="../../d1/d00/a00713_source.html#l01437">vga_device::vga_vh_vga()</a>.</p>
+
+</div>
+</div>
+<a id="aae585bf91fe9e3a84a5067d7fad33dd9" name="aae585bf91fe9e3a84a5067d7fad33dd9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aae585bf91fe9e3a84a5067d7fad33dd9">&#9670;&#160;</a></span>LOG_BANK</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LOG_BANK&#160;&#160;&#160;(1U &lt;&lt; 4)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00064">64</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a482347b889da621ee24ac3e37666ae38" name="a482347b889da621ee24ac3e37666ae38"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a482347b889da621ee24ac3e37666ae38">&#9670;&#160;</a></span>LOG_BLIT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LOG_BLIT&#160;&#160;&#160;(1U &lt;&lt; 2)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00062">62</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a5a33674fe6105cfd952915a42fa8dc1a" name="a5a33674fe6105cfd952915a42fa8dc1a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5a33674fe6105cfd952915a42fa8dc1a">&#9670;&#160;</a></span>LOG_HDAC</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LOG_HDAC&#160;&#160;&#160;(1U &lt;&lt; 3)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00063">63</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l00155">cirrus_gd5428_vga_device::ramdac_hidden_mask_r()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l00173">cirrus_gd5428_vga_device::ramdac_hidden_mask_w()</a>.</p>
+
+</div>
+</div>
+<a id="af28319df471aa57b18262a415976b1dd" name="af28319df471aa57b18262a415976b1dd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af28319df471aa57b18262a415976b1dd">&#9670;&#160;</a></span>LOG_PLL</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LOG_PLL&#160;&#160;&#160;(1U &lt;&lt; 5)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00065">65</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="ab6f1afff1865d07e48e001f0d6de4a0e" name="ab6f1afff1865d07e48e001f0d6de4a0e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab6f1afff1865d07e48e001f0d6de4a0e">&#9670;&#160;</a></span>LOG_REGS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define LOG_REGS&#160;&#160;&#160;(1U &lt;&lt; 1)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00061">61</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l00250">cirrus_gd5428_vga_device::crtc_map()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l01725">cirrus_gd5430_vga_device::mmio_r()</a>.</p>
+
+</div>
+</div>
+<a id="a42f8c497a1968074f38bf5055c650dca" name="a42f8c497a1968074f38bf5055c650dca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a42f8c497a1968074f38bf5055c650dca">&#9670;&#160;</a></span>VERBOSE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define VERBOSE&#160;&#160;&#160;(<a class="el" href="../../d5/d00/a00695.html#af9a86285a265da1d934e6afeac099a5c">LOG_GENERAL</a> | <a class="el" href="#a5a33674fe6105cfd952915a42fa8dc1a">LOG_HDAC</a> | <a class="el" href="#ab6f1afff1865d07e48e001f0d6de4a0e">LOG_REGS</a> | <a class="el" href="#a482347b889da621ee24ac3e37666ae38">LOG_BLIT</a>)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00067">67</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a0d6fca6b3c681e20c85e328a6d76a733" name="a0d6fca6b3c681e20c85e328a6d76a733"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0d6fca6b3c681e20c85e328a6d76a733">&#9670;&#160;</a></span>VGA_CH_WIDTH</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define VGA_CH_WIDTH&#160;&#160;&#160;((vga.sequencer.data[1]&amp;1)?8:9)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02293">2293</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a27094f2e444cd46399cc1aec69d82758" name="a27094f2e444cd46399cc1aec69d82758"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a27094f2e444cd46399cc1aec69d82758">&#9670;&#160;</a></span>cirrus_read_record()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool cirrus_read_record </td>
+          <td>(</td>
+          <td class="paramtype">FILE *</td>          <td class="paramname"><span class="paramname"><em>f</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">T &amp;</td>          <td class="paramname"><span class="paramname"><em>value</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02635">2635</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../df/d00/a00623_source.html#l02644">cirrus_video_magic</a>, <a class="el" href="../../df/d00/a00623_source.html#l02625">cirrus_write_record()</a>, and <a class="el" href="../../dc/d00/a00596_source.html#l00176">CSystemComponent::devid_string</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l02649">CCirrus::SaveState()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../df/d00/a00623_a27094f2e444cd46399cc1aec69d82758_cgraph.png" border="0" usemap="#adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_cgraph" loading="lazy" alt=""/></div>
+<map name="adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_cgraph" id="adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_cgraph">
+<area shape="rect" title=" " alt="" coords="5,56,134,83"/>
+<area shape="rect" href="../../df/d00/a00623.html#afa104e830f0dd8d9a16c690bd79bbfaa" title=" " alt="" coords="182,56,313,83"/>
+<area shape="poly" title=" " alt="" coords="134,67,169,69,164,70,134,72"/>
+<area shape="rect" href="../../dd/d00/a02201.html#abf629c7d43f548908b035455c7c463c4" title=" " alt="" coords="384,5,542,32"/>
+<area shape="poly" title=" " alt="" coords="307,53,391,35,386,37,308,58"/>
+<area shape="rect" href="../../d0/d00/a03105.html#a66112a639a400bb96cf335dd6f4f99de" title=" " alt="" coords="361,56,564,83"/>
+<area shape="poly" title=" " alt="" coords="313,67,348,69,342,70,314,72"/>
+<area shape="rect" href="../../d7/d00/a02165.html#a918dfd1dfb7a5bfaba599c86b783e168" title="Save state to a Virtual Machine State file." alt="" coords="380,107,545,133"/>
+<area shape="poly" title=" " alt="" coords="308,81,391,102,385,103,307,86"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../df/d00/a00623_a27094f2e444cd46399cc1aec69d82758_icgraph.png" border="0" usemap="#adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_icgraph" loading="lazy" alt=""/></div>
+<map name="adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_icgraph" id="adf/d00/a00623_a27094f2e444cd46399cc1aec69d82758_icgraph">
+<area shape="rect" title=" " alt="" coords="189,5,317,32"/>
+<area shape="rect" href="../../dd/d00/a02201.html#a23b6bfa81b89926d59d0ec7700a2b2de" title="Save state to a Virtual Machine State file." alt="" coords="5,5,141,32"/>
+<area shape="poly" title=" " alt="" coords="170,19,141,21,141,16,175,18"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="afa104e830f0dd8d9a16c690bd79bbfaa" name="afa104e830f0dd8d9a16c690bd79bbfaa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afa104e830f0dd8d9a16c690bd79bbfaa">&#9670;&#160;</a></span>cirrus_write_record()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool cirrus_write_record </td>
+          <td>(</td>
+          <td class="paramtype">FILE *</td>          <td class="paramname"><span class="paramname"><em>f</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const T &amp;</td>          <td class="paramname"><span class="paramname"><em>value</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02625">2625</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../df/d00/a00623_source.html#l02318">CCirrus::advance_scan()</a>, <a class="el" href="../../dc/d00/a00596_source.html#l00226">CSystemComponent::cSystem</a>, <a class="el" href="../../df/d00/a01115_source.html#l00364">CSystem::device_access_time()</a>, <a class="el" href="../../d2/d00/a03293_source.html#l00255">vga_device::vga_t::memory</a>, <a class="el" href="../../de/d00/a00587_source.html#l00689">CPCIDevice::SaveState()</a>, <a class="el" href="../../d8/d00/a02485.html#a7e88ed0493a36c18b05a065fbdfda3d5">vga_device::vga_t::svga_intf</a>, and <a class="el" href="../../d9/d00/a02481.html#a826baf65911a3540a5ae739e547d4571">vga_device::vga</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l02635">cirrus_read_record()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../df/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_cgraph.png" border="0" usemap="#adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_cgraph" loading="lazy" alt=""/></div>
+<map name="adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_cgraph" id="adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_cgraph">
+<area shape="rect" title=" " alt="" coords="5,56,137,83"/>
+<area shape="rect" href="../../dd/d00/a02201.html#abf629c7d43f548908b035455c7c463c4" title=" " alt="" coords="207,5,366,32"/>
+<area shape="poly" title=" " alt="" coords="130,53,214,35,210,38,132,58"/>
+<area shape="rect" href="../../d0/d00/a03105.html#a66112a639a400bb96cf335dd6f4f99de" title=" " alt="" coords="185,56,388,83"/>
+<area shape="poly" title=" " alt="" coords="137,67,171,69,166,70,138,72"/>
+<area shape="rect" href="../../d7/d00/a02165.html#a918dfd1dfb7a5bfaba599c86b783e168" title="Save state to a Virtual Machine State file." alt="" coords="204,107,368,133"/>
+<area shape="poly" title=" " alt="" coords="131,81,214,102,209,104,131,86"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../df/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_icgraph.png" border="0" usemap="#adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_icgraph" loading="lazy" alt=""/></div>
+<map name="adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_icgraph" id="adf/d00/a00623_afa104e830f0dd8d9a16c690bd79bbfaa_icgraph">
+<area shape="rect" title=" " alt="" coords="365,5,496,32"/>
+<area shape="rect" href="../../df/d00/a00623.html#a27094f2e444cd46399cc1aec69d82758" title=" " alt="" coords="189,5,317,32"/>
+<area shape="poly" title=" " alt="" coords="347,19,318,21,317,16,352,19"/>
+<area shape="rect" href="../../dd/d00/a02201.html#a23b6bfa81b89926d59d0ec7700a2b2de" title="Save state to a Virtual Machine State file." alt="" coords="5,5,141,32"/>
+<area shape="poly" title=" " alt="" coords="170,19,141,21,141,16,175,18"/>
+</map>
+</div>
+
+</div>
+</div>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="a8d86a6f384ad25d7489b676f38f8bda4" name="a8d86a6f384ad25d7489b676f38f8bda4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8d86a6f384ad25d7489b676f38f8bda4">&#9670;&#160;</a></span>CIRRUS_GD5401_VGA</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const CIRRUS_GD5401_VGA = &amp;<a class="el" href="#a8a7936795fd2506384638dcb4f8a2b83">CIRRUS_GD5401_VGA_token</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00072">72</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l00085">cirrus_gd5401_vga_device::cirrus_gd5401_vga_device()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l01786">cirrus_gd5446_vga_device::crtc_map()</a>.</p>
+
+</div>
+</div>
+<a id="a8a7936795fd2506384638dcb4f8a2b83" name="a8a7936795fd2506384638dcb4f8a2b83"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8a7936795fd2506384638dcb4f8a2b83">&#9670;&#160;</a></span>CIRRUS_GD5401_VGA_token</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">char CIRRUS_GD5401_VGA_token</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00072">72</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="ad5dcc78d595ce21df205bb71324f2171" name="ad5dcc78d595ce21df205bb71324f2171"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad5dcc78d595ce21df205bb71324f2171">&#9670;&#160;</a></span>CIRRUS_GD5428_VGA</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const CIRRUS_GD5428_VGA = &amp;<a class="el" href="#a038027b3441a775f36dbe13425b9412a">CIRRUS_GD5428_VGA_token</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00073">73</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l00110">cirrus_gd5428_vga_device::cirrus_gd5428_vga_device()</a>.</p>
+
+</div>
+</div>
+<a id="a038027b3441a775f36dbe13425b9412a" name="a038027b3441a775f36dbe13425b9412a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a038027b3441a775f36dbe13425b9412a">&#9670;&#160;</a></span>CIRRUS_GD5428_VGA_token</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">char CIRRUS_GD5428_VGA_token</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00073">73</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a1d5ffcd4c57c02e24690227daa084a5d" name="a1d5ffcd4c57c02e24690227daa084a5d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d5ffcd4c57c02e24690227daa084a5d">&#9670;&#160;</a></span>CIRRUS_GD5430_VGA</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const CIRRUS_GD5430_VGA = &amp;<a class="el" href="#a59a5e71f6bfb7661fbbdf6557e47244b">CIRRUS_GD5430_VGA_token</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00074">74</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l00127">cirrus_gd5430_vga_device::cirrus_gd5430_vga_device()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l01791">cirrus_gd5446_vga_device::gc_map()</a>.</p>
+
+</div>
+</div>
+<a id="a59a5e71f6bfb7661fbbdf6557e47244b" name="a59a5e71f6bfb7661fbbdf6557e47244b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a59a5e71f6bfb7661fbbdf6557e47244b">&#9670;&#160;</a></span>CIRRUS_GD5430_VGA_token</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">char CIRRUS_GD5430_VGA_token</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00074">74</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="aeb8a7bab662c60b0ad52f5cb6be54157" name="aeb8a7bab662c60b0ad52f5cb6be54157"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeb8a7bab662c60b0ad52f5cb6be54157">&#9670;&#160;</a></span>CIRRUS_GD5446_VGA</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d7/d00/a00584.html#a7f6d47b636a726d44a36b2c1cc94e9f0">device_type</a> const CIRRUS_GD5446_VGA = &amp;<a class="el" href="#a8943a08a3b84d6fe89ec2134ebcf06af">CIRRUS_GD5446_VGA_token</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00075">75</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l01825">CCirrus::CCirrus()</a>, <a class="el" href="../../df/d00/a00623_source.html#l00140">cirrus_gd5446_vga_device::cirrus_gd5446_vga_device()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l01791">cirrus_gd5446_vga_device::gc_map()</a>.</p>
+
+</div>
+</div>
+<a id="a8943a08a3b84d6fe89ec2134ebcf06af" name="a8943a08a3b84d6fe89ec2134ebcf06af"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8943a08a3b84d6fe89ec2134ebcf06af">&#9670;&#160;</a></span>CIRRUS_GD5446_VGA_token</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">char CIRRUS_GD5446_VGA_token</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l00075">75</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a34927c7be15b1174265d03a35c4a69ba" name="a34927c7be15b1174265d03a35c4a69ba"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a34927c7be15b1174265d03a35c4a69ba">&#9670;&#160;</a></span>cirrus_video_magic</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a> cirrus_video_magic = 0x32564c43</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../df/d00/a00623_source.html#l02644">2644</a> of file <a class="el" href="../../df/d00/a00623_source.html">Cirrus.cpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d00/a00623_source.html#l02635">cirrus_read_record()</a>, and <a class="el" href="../../df/d00/a00623_source.html#l02649">CCirrus::SaveState()</a>.</p>
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -158,7 +804,7 @@ Data Structures</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_11bc0974ce736ce9a6fadebbeb7a8314.html">gui</a></li><li class="navelem"><a href="../../df/d00/a00623.html">ShmFramebuffer.h</a></li>
+    <li class="navelem"><a href="../../dir_e79632891301b850df87e9c0030293fa.html">graphics</a></li><li class="navelem"><a href="../../df/d00/a00623.html">Cirrus.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

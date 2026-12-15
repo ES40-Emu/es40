@@ -1,0 +1,26 @@
+var a02677 =
+[
+    [ "State", "d4/d00/a02681.html", "d4/d00/a02681" ],
+    [ "collect_input", "d0/d00/a02677.html#a52e11ebc0c7061b93c4dfad06c8d9fa4", null ],
+    [ "command", "d0/d00/a02677.html#aab5959c6572915cb3d5b0cf0f03f2f4b", null ],
+    [ "defaults", "d0/d00/a02677.html#a8a1673780e0a0ba68bd974fb0bf75020", null ],
+    [ "execute", "d0/d00/a02677.html#aa0673378cedd0c848c4287de8ff01849", null ],
+    [ "gen_scancode", "d0/d00/a02677.html#a3d7b0276a9093933bfb552eafa649213", null ],
+    [ "key_event", "d0/d00/a02677.html#a41e3d4c37fb9f94eb6788d37e7016b39", null ],
+    [ "next_byte", "d0/d00/a02677.html#acb17f4cfd97c877aeda1297d92154cbb", null ],
+    [ "power_up_reply", "d0/d00/a02677.html#a819463c6938ed5b40ca2d487a357e0c8", null ],
+    [ "prepare_snapshot", "d0/d00/a02677.html#ad53905f8b255916f1b07d78609499278", null ],
+    [ "queue", "d0/d00/a02677.html#a13e78cbe1e18a14fda4ed7b5d97308a8", null ],
+    [ "rebase_clock", "d0/d00/a02677.html#a95408b7c614240a5bb507a37b86879ce", null ],
+    [ "reset", "d0/d00/a02677.html#ab01254e99bf5292c4ab6dc6a308fc8a7", null ],
+    [ "set_mode", "d0/d00/a02677.html#a1af144568fd19fcce7616e193f4d78a4", null ],
+    [ "set_repeat", "d0/d00/a02677.html#a2ec33951cc2e2e4b17c75b16607c46b5", null ],
+    [ "state", "d0/d00/a02677.html#a553c3315fcdcbff662eea26acd05fee4", null ],
+    [ "valid_state", "d0/d00/a02677.html#a4b5567811ac4ad8f28a3e71bc07b468d", null ],
+    [ "device", "d0/d00/a02677.html#ae155fae5676f06163dfee4cd6f740d34", null ],
+    [ "frame_ns", "d0/d00/a02677.html#a16027d5fd6aca38a567fd5977ab9abcb", null ],
+    [ "host_down", "d0/d00/a02677.html#a136e0827b20b120b223ff04c846a8c1c", null ],
+    [ "input", "d0/d00/a02677.html#ab19ad6e6f3b2f0c6106b99b10d552c19", null ],
+    [ "input_mutex", "d0/d00/a02677.html#a1e0b23224a9db4d2c2e0d0871920ca8e", null ],
+    [ "last_ns", "d0/d00/a02677.html#a40eabb117d3d3c12c645ff7c7a7597a0", null ]
+];

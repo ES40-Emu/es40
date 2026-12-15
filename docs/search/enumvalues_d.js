@@ -1,21 +1,12 @@
 var searchData=
 [
-  ['palbase_0',['PalBase',['../df/d00/a00263.html#ac4dcb3fde2c4af4411f1df03597b592dacc686cbc1a19109e79fa697c0de4fa7a',1,'AlphaIPR.h']]],
-  ['palonly_1',['PalOnly',['../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa847f47d6f694062626164e5471cf3da5',1,'AlphaPAL.h']]],
-  ['palorkernelhwe_2',['PalOrKernelHwe',['../d9/d00/a00272.html#a9fc4dbb2fe4593f94c2162933b2efdaaa9fd789a41cb6b7e351712ccde52c328e',1,'AlphaPAL.h']]],
-  ['pattern_3',['Pattern',['../da/d00/a01248.html#a6a99f48b4c9542637cde11cf669fa575a57391192dfa1f247ad015a0fe2eca48e',1,'EditorField::Pattern'],['../d5/d00/a01900.html#a9fe5de39b6d78220675531184cde0f5ca57391192dfa1f247ad015a0fe2eca48e',1,'CRealImage2100::StartOperation::Pattern']]],
-  ['paused_4',['Paused',['../d6/d00/a02492.html#a57d83d2f468dbd369fc6cbfb06756304ae99180abf47a8b3a856e0bcb2656990a',1,'CSystem']]],
-  ['physical_5',['Physical',['../d0/d00/a00239.html#aa3ad26f561afb9009c452480177375e7ace898d62ed9ca7653a01fe0c781e97e9',1,'Physical:&#160;AlphaHWLoad.h'],['../d2/d00/a00242.html#a6889a01466ae6a205075559fff83ebceace898d62ed9ca7653a01fe0c781e97e9',1,'Physical:&#160;AlphaHWStore.h']]],
-  ['pnp_5fconfig_6',['PNP_CONFIG',['../d4/d00/a01116.html#a90011be8934800425c9afa922a1f198aac76552e136218520bb50c980784c281f',1,'CAliM1543C']]],
-  ['pnp_5fisolation_7',['PNP_ISOLATION',['../d4/d00/a01116.html#a90011be8934800425c9afa922a1f198aa3e467041c85b013677f0bb66f6c7c450',1,'CAliM1543C']]],
-  ['pnp_5fsleep_8',['PNP_SLEEP',['../d4/d00/a01116.html#a90011be8934800425c9afa922a1f198aaeb5acb174023d40bb3f17151b5d5993b',1,'CAliM1543C']]],
-  ['pnp_5fwait_5ffor_5fkey_9',['PNP_WAIT_FOR_KEY',['../d4/d00/a01116.html#a90011be8934800425c9afa922a1f198aa817c6549c88a287b81941caa5e8c5680',1,'CAliM1543C']]],
-  ['positive_10',['Positive',['../dc/d00/a01200.html#aab992bcec6df24c070997cf534d4721da3289297424e01eda5b788c083bbf3147',1,'CISABus']]],
-  ['prelaunch_11',['Prelaunch',['../d6/d00/a02492.html#a57d83d2f468dbd369fc6cbfb06756304abe0579749c20486be0dea4f1b5fd4b14',1,'CSystem']]],
-  ['prio_5fhigh_12',['PRIO_HIGH',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769acf439e6a8930329cdfaffc5db5cbbc26',1,'CThread']]],
-  ['prio_5fhighest_13',['PRIO_HIGHEST',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769aeb11e23480c13e8cbfcb6aecafbdddd8',1,'CThread']]],
-  ['prio_5flow_14',['PRIO_LOW',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769ae2dbc97fc5db026193de30f95cfb8c5f',1,'CThread']]],
-  ['prio_5flowest_15',['PRIO_LOWEST',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769a98b99e32319a8246d3c1642eebce2824',1,'CThread']]],
-  ['prio_5fnormal_16',['PRIO_NORMAL',['../d0/d00/a01112.html#a8429d91477b8f26edffd40b06733e769ab2beb11f1a615edfd97bf95c8b857bd5',1,'CThread']]],
-  ['profile_17',['Profile',['../d5/d00/a01900.html#a36eb4b93667f05184f643bcd1264b114acce99c598cfdb9773ab041d54c3d973a',1,'CRealImage2100::StartOperation']]]
+  ['offscreen_0',['Offscreen',['../da/d00/a00629.html#a40ddfbf222c03a913b6d17da75ef9405a268313d7340e0512d42fa1306b31b9ac',1,'CXTurbo.cpp']]],
+  ['offscreenalias_1',['OffscreenAlias',['../da/d00/a00629.html#a40ddfbf222c03a913b6d17da75ef9405a725fa02bb47fa385dcaf10aed859adca',1,'CXTurbo.cpp']]],
+  ['opcodedecode_2',['OpcodeDecode',['../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952',1,'AlphaPAL.h']]],
+  ['or_3',['Or',['../d0/d00/a03105.html#a4c99645e9406c389b794a1b7fad447c6a3a2d5fe857d8f9541136a124c2edec6c',1,'CSystem']]],
+  ['output_4',['Output',['../d1/d00/a01653.html#a389ef18904cd0c0eb6e8ff52f5a94436a29c2c02a361c9d7028472e5d92cd4a54',1,'EditorField']]],
+  ['overrunorunderrun_5',['OverrunOrUnderrun',['../dc/d00/a02853.html#a87ec5d7989a551dff3a6aa086e99d7fcacc8bb052863b4e3fcaf4aa2147c1c9ea',1,'AHA1742']]],
+  ['overwrite_5fback_6',['OVERWRITE_BACK',['../de/d00/a00203.html#a239f4617f0d1d47c2459b354a502b17aa9cd7d0471131a1df02f645ae1c2367ab',1,'ConfigEditor.cpp']]],
+  ['overwrite_5fquit_7',['OVERWRITE_QUIT',['../de/d00/a00203.html#a239f4617f0d1d47c2459b354a502b17aaac67ec02de82902af622441bc01505af',1,'ConfigEditor.cpp']]],
+  ['overwrite_5fyes_8',['OVERWRITE_YES',['../de/d00/a00203.html#a239f4617f0d1d47c2459b354a502b17aa112f777588d12e944e9e95c2e29f6814',1,'ConfigEditor.cpp']]]
 ];

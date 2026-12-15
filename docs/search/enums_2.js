@@ -1,5 +1,19 @@
 var searchData=
 [
-  ['classid_0',['classid',['../d7/d00/a00131.html#a89f25b52ad6e937437ba0b4585d05d78',1,'Configurator.h']]],
-  ['cuetrackmode_1',['CueTrackMode',['../dd/d00/a00809.html#a30508746728eeb6c8de7c2fd3374615a',1,'DiskFileBinCue.h']]]
+  ['channel_0',['Channel',['../d0/d00/a01597.html#aeaec4dd7814f3766f13be312754eed88',1,'Z85C30']]],
+  ['chip_1',['Chip',['../dd/d00/a02445.html#aced623e44fc7163a8104d5c46fa916d6',1,'CS3Trio64']]],
+  ['classid_2',['classid',['../dd/d00/a00212.html#a89f25b52ad6e937437ba0b4585d05d78',1,'Configurator.h']]],
+  ['command_5f0_5fmask_3',['command_0_mask',['../d8/d00/a02189.html#aacf58cafe9e7bf38e3bec625f24e9d7b',1,'bt459_device']]],
+  ['command_5f1_5fmask_4',['command_1_mask',['../d8/d00/a02189.html#a10c415d8435e47be345faf21138cc17e',1,'bt459_device']]],
+  ['command_5f2_5fmask_5',['command_2_mask',['../d8/d00/a02189.html#a00fd21e3a74b7fd9a0031a5c1a8a3c34',1,'bt459_device']]],
+  ['cr0100_5fmask_6',['cr0100_mask',['../d8/d00/a02189.html#aa7573f0787a446ff5006078f44000134',1,'bt459_device']]],
+  ['cr0302_5fmask_7',['cr0302_mask',['../d8/d00/a02189.html#a1633545e26c4777998fe40abed92cec3',1,'bt459_device']]],
+  ['cr0706_5fmask_8',['cr0706_mask',['../d8/d00/a02189.html#a89ba45f4526c5e2380c4bb9be7e0f331',1,'bt459_device']]],
+  ['cr2524_5fmask_9',['cr2524_mask',['../d8/d00/a02189.html#ab1baeaa98a0d478802c048d12794656e',1,'bt459_device']]],
+  ['cr3432_5fmask_10',['cr3432_mask',['../d8/d00/a02189.html#a3c6728c3897f462536c7d9c8f0979e31',1,'bt459_device']]],
+  ['cr3735_5fmask_11',['cr3735_mask',['../d8/d00/a02189.html#a22b5d921846f7eaeed50576151fc3bdb',1,'bt459_device']]],
+  ['cr4241_5fmask_12',['cr4241_mask',['../d8/d00/a02189.html#a9e97e8ddb42d9edb019dcefe7acbd690',1,'bt459_device']]],
+  ['cuetrackmode_13',['CueTrackMode',['../d9/d00/a00998.html#a30508746728eeb6c8de7c2fd3374615a',1,'DiskFileBinCue.h']]],
+  ['cursor_5fcommand_5fmask_14',['cursor_command_mask',['../d8/d00/a02189.html#af76f0ac220a1e4c8e641176d80308339',1,'bt459_device']]],
+  ['cxturborange_15',['CXTurboRange',['../da/d00/a00629.html#a40ddfbf222c03a913b6d17da75ef9405',1,'CXTurbo.cpp']]]
 ];

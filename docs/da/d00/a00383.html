@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68Idle.cpp File Reference</title>
+<title>ES40: CPU/cpu_fp_operate.h File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,163 +109,1236 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('da/d00/a00383.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68Idle.cpp File Reference</div></div>
+  <div class="headertitle"><div class="title">cpu_fp_operate.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &quot;<a class="el" href="../../d3/d00/a00779_source.html">StdAfx.h</a>&quot;</code><br />
-<code>#include &quot;<a class="el" href="../../d5/d00/a00206_source.html">AlphaCPU.h</a>&quot;</code><br />
-<code>#include &quot;<a class="el" href="../../dd/d00/a00386_source.html">Ev68Idle.h</a>&quot;</code><br />
-</div><div class="textblock"><div class="dynheader">
-Include dependency graph for Ev68Idle.cpp:</div>
+
+<p>Contains code macros for the processor floating-point operate instructions.  
+<a href="#details">More...</a></p>
+<div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d2/d00/a00384.png" border="0" usemap="#a_c_p_u_2_ev68_idle_8cpp" loading="lazy" alt=""/></div>
-<map name="a_c_p_u_2_ev68_idle_8cpp" id="a_c_p_u_2_ev68_idle_8cpp">
-<area shape="rect" title=" " alt="" coords="1834,5,1964,32"/>
-<area shape="rect" href="../../d3/d00/a00779.html" title="Standard includes." alt="" coords="717,80,790,107"/>
-<area shape="poly" title=" " alt="" coords="1832,27,805,91,805,86,1834,22"/>
-<area shape="rect" href="../../d5/d00/a00206.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="1852,80,1946,107"/>
-<area shape="poly" title=" " alt="" coords="1901,31,1901,66,1897,63,1897,35"/>
-<area shape="rect" href="../../dd/d00/a00386.html" title=" " alt="" coords="2480,80,2563,107"/>
-<area shape="poly" title=" " alt="" coords="1964,25,2467,85,2462,86,1964,30"/>
-<area shape="rect" href="../../d9/d00/a00191.html" title=" " alt="" coords="346,155,455,181"/>
-<area shape="poly" title=" " alt="" coords="715,103,471,155,470,150,719,101"/>
-<area shape="rect" href="../../d5/d00/a00461.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1820,304,1909,331"/>
-<area shape="poly" title=" " alt="" coords="790,95,925,110,1129,136,1369,175,1492,199,1613,227,1726,261,1822,298,1817,298,1724,266,1612,232,1491,204,1368,180,1128,142,924,115,790,101"/>
-<area shape="rect" title=" " alt="" coords="2204,304,2271,331"/>
-<area shape="poly" title=" " alt="" coords="790,92,1070,91,1492,96,1708,103,1899,114,2047,130,2098,140,2131,152,2167,181,2196,217,2217,255,2231,291,2226,288,2212,258,2191,220,2163,185,2128,157,2096,145,2046,135,1899,119,1708,108,1492,101,1070,96,791,97"/>
-<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="43,155,165,181"/>
-<area shape="poly" title=" " alt="" coords="716,101,182,161,181,156,717,96"/>
-<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="939,229,1040,256"/>
-<area shape="poly" title=" " alt="" coords="774,105,959,221,954,221,773,110"/>
-<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="344,229,448,256"/>
-<area shape="poly" title=" " alt="" coords="714,101,625,121,571,137,519,157,466,188,423,221,420,217,463,183,516,152,569,132,624,116,719,99"/>
-<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="31,304,119,331"/>
-<area shape="poly" title=" " alt="" coords="714,96,645,101,548,109,441,127,387,141,335,157,287,181,224,219,107,297,104,293,222,214,284,176,333,152,385,135,440,122,548,104,644,95,720,94"/>
-<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="734,229,864,256"/>
-<area shape="poly" title=" " alt="" coords="759,105,776,154,794,216,789,213,771,155,757,109"/>
-<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="995,155,1109,181"/>
-<area shape="poly" title=" " alt="" coords="790,101,988,150,982,151,790,106"/>
-<area shape="rect" href="../../de/d00/a00500.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="529,155,631,181"/>
-<area shape="poly" title=" " alt="" coords="726,106,626,151,624,146,721,108"/>
-<area shape="rect" href="../../d4/d00/a00503.html" title="Contains byte&#45;order conversion helpers." alt="" coords="656,155,761,181"/>
-<area shape="poly" title=" " alt="" coords="748,106,726,143,722,139,744,109"/>
-<area shape="rect" title=" " alt="" coords="66,229,143,256"/>
-<area shape="poly" title=" " alt="" coords="105,179,107,214,102,213,103,184"/>
-<area shape="rect" title=" " alt="" coords="1282,379,1335,405"/>
-<area shape="poly" title=" " alt="" coords="87,184,59,213,26,251,15,272,9,292,10,311,21,329,39,336,77,344,202,357,376,367,578,374,986,384,1269,390,1264,390,986,389,578,380,376,372,202,362,76,349,37,341,17,333,5,313,4,292,10,270,22,248,55,209,90,179"/>
-<area shape="rect" title=" " alt="" coords="1402,304,1460,331"/>
-<area shape="poly" title=" " alt="" coords="1040,251,1051,253,1390,309,1384,310,1050,259,1040,257"/>
-<area shape="rect" title=" " alt="" coords="1275,304,1336,331"/>
-<area shape="poly" title=" " alt="" coords="1041,253,1263,306,1257,306,1040,258"/>
-<area shape="rect" title=" " alt="" coords="1141,304,1198,331"/>
-<area shape="poly" title=" " alt="" coords="1021,254,1129,299,1124,298,1020,259"/>
-<area shape="rect" title=" " alt="" coords="687,304,743,331"/>
-<area shape="poly" title=" " alt="" coords="942,256,759,306,757,301,936,257"/>
-<area shape="rect" title=" " alt="" coords="1004,304,1082,331"/>
-<area shape="poly" title=" " alt="" coords="1000,254,1027,292,1022,290,998,259"/>
-<area shape="poly" title=" " alt="" coords="449,252,533,272,625,302,651,316,676,328,728,340,797,350,966,367,1269,389,1263,389,966,373,797,356,727,345,674,333,648,320,623,306,532,277,449,257"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,595,267,709,275,904,280,1099,284,1213,290,1349,301,1390,309,1384,309,1348,307,1213,295,1099,289,904,286,709,281,595,273,460,259,449,257"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,671,274,835,281,1000,286,1211,301,1263,310,1257,310,1211,307,1000,292,835,286,670,279,460,259,449,257"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,638,272,777,279,916,285,1094,301,1128,308,1123,308,1093,307,915,291,777,284,638,277,460,259,449,257"/>
-<area shape="poly" title=" " alt="" coords="449,252,669,301,674,305,669,305,668,307,449,258"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,607,269,723,275,840,282,991,304,986,304,840,288,723,281,607,274,460,259,449,257"/>
-<area shape="rect" title=" " alt="" coords="1687,304,1748,331"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,744,280,965,289,1187,292,1472,301,1675,314,1669,314,1472,307,1187,297,965,294,744,285,460,259,449,257"/>
-<area shape="rect" title=" " alt="" coords="142,304,210,331"/>
-<area shape="poly" title=" " alt="" coords="356,258,226,302,224,297,360,255"/>
-<area shape="rect" title=" " alt="" coords="855,304,980,331"/>
-<area shape="poly" title=" " alt="" coords="449,251,461,253,649,278,842,303,837,304,648,283,460,259,449,257"/>
-<area shape="rect" title=" " alt="" coords="2005,304,2073,331"/>
-<area shape="poly" title=" " alt="" coords="449,252,461,253,682,274,870,285,1036,288,1190,287,1511,285,1699,290,1922,301,1992,310,1987,310,1921,307,1699,295,1511,291,1190,293,1035,293,870,290,682,279,460,259,449,257"/>
-<area shape="rect" title=" " alt="" coords="235,304,331,331"/>
-<area shape="poly" title=" " alt="" coords="379,255,317,298,314,293,374,258"/>
-<area shape="poly" title=" " alt="" coords="343,258,134,305,133,300,344,253"/>
-<area shape="rect" title=" " alt="" coords="355,304,430,331"/>
-<area shape="poly" title=" " alt="" coords="397,255,396,290,392,287,394,259"/>
-<area shape="rect" title=" " alt="" coords="455,304,522,331"/>
-<area shape="poly" title=" " alt="" coords="413,254,463,295,458,294,412,259"/>
-<area shape="rect" title=" " alt="" coords="546,304,612,331"/>
-<area shape="poly" title=" " alt="" coords="428,254,535,298,530,298,428,259"/>
-<area shape="poly" title=" " alt="" coords="865,248,1080,270,1349,301,1389,309,1384,309,1348,307,1079,275,864,253"/>
-<area shape="poly" title=" " alt="" coords="865,251,1263,309,1257,310,864,256"/>
-<area shape="poly" title=" " alt="" coords="842,254,992,300,986,300,841,259"/>
-<area shape="poly" title=" " alt="" coords="820,254,887,296,881,295,819,259"/>
-<area shape="rect" title=" " alt="" coords="767,304,831,331"/>
-<area shape="poly" title=" " alt="" coords="801,255,801,290,797,287,797,259"/>
-<area shape="poly" title=" " alt="" coords="1044,181,1012,220,1009,215,1039,183"/>
-<area shape="poly" title=" " alt="" coords="1093,179,1147,199,1203,227,1248,259,1285,294,1280,292,1244,263,1200,232,1145,204,1093,185"/>
-<area shape="poly" title=" " alt="" coords="1110,179,1150,197,1167,211,1181,228,1187,243,1189,259,1183,291,1179,288,1183,259,1182,244,1177,231,1163,215,1147,202,1109,184"/>
-<area shape="poly" title=" " alt="" coords="992,172,921,180,840,190,768,207,741,218,724,231,716,244,712,258,711,290,707,287,706,257,711,242,720,228,739,213,766,202,839,185,921,174,997,171"/>
-<area shape="poly" title=" " alt="" coords="998,181,959,202,942,215,929,231,925,241,925,251,938,269,961,285,992,300,986,300,959,290,934,273,920,253,920,240,925,228,939,211,956,198,993,183"/>
-<area shape="poly" title=" " alt="" coords="1110,170,1350,191,1476,207,1566,227,1635,258,1691,295,1686,294,1632,262,1565,232,1475,213,1349,197,1110,176"/>
-<area shape="rect" title=" " alt="" coords="1063,229,1167,256"/>
-<area shape="poly" title=" " alt="" coords="1064,179,1097,218,1092,217,1062,184"/>
-<area shape="rect" title=" " alt="" coords="473,229,541,256"/>
-<area shape="poly" title=" " alt="" coords="570,181,532,220,529,216,565,183"/>
-<area shape="rect" href="../../d7/d00/a00182.html" title=" " alt="" coords="566,229,659,256"/>
-<area shape="poly" title=" " alt="" coords="694,181,642,222,640,217,689,183"/>
-<area shape="poly" title=" " alt="" coords="1876,107,1567,258,1474,300,1473,295,1564,254,1871,108"/>
-<area shape="poly" title=" " alt="" coords="1849,98,1706,117,1617,134,1529,157,1452,186,1421,204,1383,231,1351,262,1324,294,1322,289,1347,258,1380,227,1418,200,1449,181,1527,152,1616,128,1705,112,1854,97"/>
-<area shape="poly" title=" " alt="" coords="1848,95,1773,101,1673,110,1561,128,1452,157,1377,188,1307,226,1199,297,1197,292,1304,222,1375,183,1450,152,1560,123,1672,105,1773,96,1854,95"/>
-<area shape="poly" title=" " alt="" coords="1891,106,1739,294,1736,290,1886,108"/>
-<area shape="rect" href="../../df/d00/a00062.html" title=" " alt="" coords="1394,229,1553,256"/>
-<area shape="poly" title=" " alt="" coords="1849,96,1793,102,1722,112,1646,130,1573,157,1530,186,1495,220,1492,215,1526,182,1571,152,1645,124,1721,107,1793,97,1854,95"/>
-<area shape="rect" href="../../d4/d00/a00437.html" title=" " alt="" coords="2478,155,2573,181"/>
-<area shape="poly" title=" " alt="" coords="1947,97,2465,159,2460,160,1946,103"/>
-<area shape="rect" href="../../d6/d00/a00491.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="2298,229,2471,256"/>
-<area shape="poly" title=" " alt="" coords="1946,92,2014,94,2099,103,2191,122,2236,135,2280,152,2328,182,2366,219,2361,217,2324,187,2278,157,2235,140,2190,127,2098,109,2014,100,1946,97"/>
-<area shape="rect" href="../../d5/d00/a00878.html" title="Contains the definitions for the emulated Typhoon Chipset devices." alt="" coords="1993,155,2117,181"/>
-<area shape="poly" title=" " alt="" coords="1927,105,2017,148,2011,147,1926,110"/>
-<area shape="rect" href="../../d6/d00/a00293.html" title="Contains some macro definitions and some inline functions for the Alpha CPU." alt="" coords="2598,155,2683,181"/>
-<area shape="poly" title=" " alt="" coords="1947,94,2213,111,2395,128,2585,154,2580,154,2394,133,2213,116,1947,99"/>
-<area shape="rect" href="../../d3/d00/a00209.html" title=" " alt="" coords="2707,155,2838,181"/>
-<area shape="poly" title=" " alt="" coords="1947,94,2256,113,2469,130,2694,154,2688,154,2469,135,2255,118,1947,100"/>
-<area shape="poly" title=" " alt="" coords="1468,255,1447,293,1444,288,1464,258"/>
-<area shape="poly" title=" " alt="" coords="1447,256,1350,300,1348,295,1442,257"/>
-<area shape="poly" title=" " alt="" coords="1396,253,996,306,995,301,1391,253"/>
-<area shape="rect" title=" " alt="" coords="2742,304,2802,331"/>
-<area shape="poly" title=" " alt="" coords="1554,243,2031,260,2352,277,2679,301,2729,310,2724,309,2679,307,2352,282,2030,265,1554,248"/>
-<area shape="poly" title=" " alt="" coords="2574,177,2635,196,2668,210,2698,227,2732,257,2758,292,2753,290,2728,261,2695,231,2665,215,2634,201,2574,182"/>
-<area shape="rect" title=" " alt="" coords="2546,229,2599,256"/>
-<area shape="poly" title=" " alt="" coords="2535,179,2558,218,2554,215,2532,184"/>
-<area shape="rect" title=" " alt="" coords="2623,229,2684,256"/>
-<area shape="poly" title=" " alt="" coords="2548,179,2621,222,2615,221,2547,184"/>
-<area shape="rect" href="../../d6/d00/a00245.html" title=" " alt="" coords="2809,229,2895,256"/>
-<area shape="poly" title=" " alt="" coords="2574,177,2796,229,2791,228,2574,183"/>
-<area shape="poly" title=" " alt="" coords="2841,256,2798,296,2796,291,2836,258"/>
-<area shape="poly" title=" " alt="" coords="2361,256,2278,299,2276,294,2356,257"/>
-<area shape="poly" title=" " alt="" coords="2294,248,1657,279,1130,307,1098,310,1097,305,1129,301,1657,273,2300,248"/>
-<area shape="poly" title=" " alt="" coords="2319,256,2089,306,2088,301,2314,257"/>
-<area shape="rect" href="../../d7/d00/a00131.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="2296,304,2438,331"/>
-<area shape="poly" title=" " alt="" coords="2383,255,2375,291,2372,287,2379,258"/>
-<area shape="rect" title=" " alt="" coords="2524,379,2581,405"/>
-<area shape="poly" title=" " alt="" coords="2445,254,2490,272,2511,286,2529,302,2546,332,2552,365,2548,362,2541,334,2525,306,2507,290,2487,277,2444,259"/>
-<area shape="rect" title=" " alt="" coords="2590,304,2667,331"/>
-<area shape="poly" title=" " alt="" coords="2427,254,2577,300,2572,300,2426,259"/>
-<area shape="rect" title=" " alt="" coords="2462,304,2514,331"/>
-<area shape="poly" title=" " alt="" coords="2403,254,2460,296,2455,294,2402,259"/>
-<area shape="rect" title=" " alt="" coords="2098,304,2180,331"/>
-<area shape="poly" title=" " alt="" coords="2344,256,2195,302,2194,297,2339,257"/>
-<area shape="poly" title=" " alt="" coords="2298,329,2283,333,2005,357,1733,375,1351,392,1350,387,1732,369,2004,352,2283,328,2293,329"/>
-<area shape="poly" title=" " alt="" coords="2400,329,2512,374,2507,374,2399,334"/>
-<area shape="poly" title=" " alt="" coords="2067,180,2087,216,2091,237,2085,258,2057,276,2006,300,1922,333,1842,352,1759,367,1596,385,1453,393,1350,394,1350,389,1453,387,1595,380,1758,362,1841,347,1921,328,2004,295,2055,272,2081,254,2086,237,2082,218,2064,184"/>
-<area shape="poly" title=" " alt="" coords="2004,182,1475,308,1474,303,1999,182"/>
-<area shape="poly" title=" " alt="" coords="1995,178,1850,202,1682,232,1351,308,1350,303,1681,227,1850,197,1990,178"/>
-<area shape="poly" title=" " alt="" coords="2029,181,1761,300,1759,295,2024,182"/>
-<area shape="poly" title=" " alt="" coords="2079,179,2101,194,2121,212,2132,233,2133,245,2129,257,2110,281,2085,299,2084,294,2107,277,2125,255,2128,245,2127,235,2116,215,2098,198,2078,184"/>
-<area shape="poly" title=" " alt="" coords="2113,179,2315,226,2309,225,2112,185"/>
-<area shape="poly" title=" " alt="" coords="2118,169,2193,174,2285,184,2385,201,2484,227,2510,240,2535,254,2577,264,2615,267,2649,275,2666,285,2681,303,2687,317,2686,330,2678,342,2666,353,2633,370,2596,383,2595,377,2631,365,2663,348,2674,339,2681,328,2682,318,2677,305,2662,289,2647,279,2614,272,2577,270,2533,258,2507,244,2482,232,2384,206,2285,189,2193,179,2118,174"/>
-<area shape="poly" title=" " alt="" coords="2090,179,2123,199,2138,212,2149,228,2155,243,2156,259,2151,291,2147,287,2151,259,2149,244,2145,231,2134,216,2120,203,2089,185"/>
-<area shape="rect" href="../../da/d00/a00458.html" title="Contains the definitions for the CPU tracing engine." alt="" coords="1932,229,2071,256"/>
-<area shape="poly" title=" " alt="" coords="2048,181,2021,219,2018,214,2043,183"/>
-<area shape="poly" title=" " alt="" coords="1980,256,1902,299,1901,294,1975,257"/>
-<area shape="poly" title=" " alt="" coords="2774,180,2774,290,2770,287,2770,184"/>
-<area shape="poly" title=" " alt="" coords="2787,179,2830,220,2825,218,2785,184"/>
-<area shape="poly" title=" " alt="" coords="2563,93,2637,98,2723,108,2801,126,2831,138,2852,153,2860,167,2864,183,2861,216,2858,212,2858,184,2855,169,2848,156,2829,142,2800,131,2722,113,2637,103,2564,99"/>
+<div class="center"><img src="../../d5/d00/a00385.png" border="0" usemap="#a_c_p_u_2cpu__fp__operate_8hdep" loading="lazy" alt=""/></div>
+<map name="a_c_p_u_2cpu__fp__operate_8hdep" id="a_c_p_u_2cpu__fp__operate_8hdep">
+<area shape="rect" title="Contains code macros for the processor floating&#45;point operate instructions." alt="" coords="5,5,160,32"/>
+<area shape="rect" href="../../db/d00/a00284.html" title="Contains the code for the emulated DecChip 21264CB EV68 Alpha processor." alt="" coords="12,80,153,107"/>
+<area shape="poly" title=" " alt="" coords="84,46,85,81,80,79,81,50"/>
 </map>
 </div>
 </div>
 <p><a href="../../da/d00/a00383_source.html">Go to the source code of this file.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:a35cbff736c397d624b27c6ba10d4b26e" id="r_a35cbff736c397d624b27c6ba10d4b26e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(val)</td></tr>
+<tr class="memitem:a6f52790b6d3c56191d155e4a701ffd39" id="r_a6f52790b6d3c56191d155e4a701ffd39"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a>(val)</td></tr>
+<tr class="memitem:ad57db0ffa7dfd010e5162eb6d4bf468b" id="r_ad57db0ffa7dfd010e5162eb6d4bf468b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad57db0ffa7dfd010e5162eb6d4bf468b">DO_CPYS</a></td></tr>
+<tr class="memitem:abcddc4bdc8a88d5b164de5fc57213d75" id="r_abcddc4bdc8a88d5b164de5fc57213d75"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#abcddc4bdc8a88d5b164de5fc57213d75">DO_CPYSN</a></td></tr>
+<tr class="memitem:a734f5a5cab9a323aaf0fea89b4cf4634" id="r_a734f5a5cab9a323aaf0fea89b4cf4634"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a734f5a5cab9a323aaf0fea89b4cf4634">DO_CPYSE</a></td></tr>
+<tr class="memitem:a6d2632d7255b2a7a7febc35528e57a3f" id="r_a6d2632d7255b2a7a7febc35528e57a3f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6d2632d7255b2a7a7febc35528e57a3f">DO_FCMOVEQ</a></td></tr>
+<tr class="memitem:a8ef1ed57db7479b15238156c8d37f322" id="r_a8ef1ed57db7479b15238156c8d37f322"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a8ef1ed57db7479b15238156c8d37f322">DO_FCMOVGE</a></td></tr>
+<tr class="memitem:a22a7581c28697121b07cc8f9b90a9fa6" id="r_a22a7581c28697121b07cc8f9b90a9fa6"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a22a7581c28697121b07cc8f9b90a9fa6">DO_FCMOVGT</a></td></tr>
+<tr class="memitem:aae3f716919c3c5975d25bf951731b9a4" id="r_aae3f716919c3c5975d25bf951731b9a4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aae3f716919c3c5975d25bf951731b9a4">DO_FCMOVLE</a></td></tr>
+<tr class="memitem:a13043d0468053df6b9ffcbb0b202dadb" id="r_a13043d0468053df6b9ffcbb0b202dadb"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a13043d0468053df6b9ffcbb0b202dadb">DO_FCMOVLT</a></td></tr>
+<tr class="memitem:a5597b4a0ede1de8816dc9573e4b1580e" id="r_a5597b4a0ede1de8816dc9573e4b1580e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a5597b4a0ede1de8816dc9573e4b1580e">DO_FCMOVNE</a></td></tr>
+<tr class="memitem:a7968b086f06bc9736092d0fd1c7f289e" id="r_a7968b086f06bc9736092d0fd1c7f289e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a7968b086f06bc9736092d0fd1c7f289e">DO_MF_FPCR</a></td></tr>
+<tr class="memitem:a4f2e1a9ed8e1869ca9b9b08ae2df3ea4" id="r_a4f2e1a9ed8e1869ca9b9b08ae2df3ea4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a4f2e1a9ed8e1869ca9b9b08ae2df3ea4">DO_MT_FPCR</a></td></tr>
+<tr class="memitem:a9a52dacf7810e116a15f558230c4e5f6" id="r_a9a52dacf7810e116a15f558230c4e5f6"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9a52dacf7810e116a15f558230c4e5f6">DO_ADDG</a></td></tr>
+<tr class="memitem:ad7ea8645ef991d40f6b7cb930ae250e9" id="r_ad7ea8645ef991d40f6b7cb930ae250e9"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad7ea8645ef991d40f6b7cb930ae250e9">DO_ADDF</a></td></tr>
+<tr class="memitem:a9d146781cce61df1f383be941f63a952" id="r_a9d146781cce61df1f383be941f63a952"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9d146781cce61df1f383be941f63a952">DO_ADDT</a></td></tr>
+<tr class="memitem:adc4dc280ac872752f7780b12de7c9d0f" id="r_adc4dc280ac872752f7780b12de7c9d0f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#adc4dc280ac872752f7780b12de7c9d0f">DO_ADDS</a></td></tr>
+<tr class="memitem:a8eabd789cc49a3ca6598c48e2c0a34b4" id="r_a8eabd789cc49a3ca6598c48e2c0a34b4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a8eabd789cc49a3ca6598c48e2c0a34b4">DO_SUBG</a></td></tr>
+<tr class="memitem:af630b70c14c7bbc4444dcd2d91de7bca" id="r_af630b70c14c7bbc4444dcd2d91de7bca"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af630b70c14c7bbc4444dcd2d91de7bca">DO_SUBF</a></td></tr>
+<tr class="memitem:a6b6e96c1c3b2822a9530f34a0357602b" id="r_a6b6e96c1c3b2822a9530f34a0357602b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a6b6e96c1c3b2822a9530f34a0357602b">DO_SUBT</a></td></tr>
+<tr class="memitem:ad73287e50aaca50f51d3d161221d3531" id="r_ad73287e50aaca50f51d3d161221d3531"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad73287e50aaca50f51d3d161221d3531">DO_SUBS</a></td></tr>
+<tr class="memitem:afd954482a32f16f9690ba8478fa78689" id="r_afd954482a32f16f9690ba8478fa78689"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afd954482a32f16f9690ba8478fa78689">DO_CMPGEQ</a></td></tr>
+<tr class="memitem:a734a449a6d501dc55467a4c5be883bfe" id="r_a734a449a6d501dc55467a4c5be883bfe"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a734a449a6d501dc55467a4c5be883bfe">DO_CMPGLE</a></td></tr>
+<tr class="memitem:a10965bbb16ac78e513df49e4896a337b" id="r_a10965bbb16ac78e513df49e4896a337b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a10965bbb16ac78e513df49e4896a337b">DO_CMPGLT</a></td></tr>
+<tr class="memitem:a7748d2ac4231b13142c46493d62babc4" id="r_a7748d2ac4231b13142c46493d62babc4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a7748d2ac4231b13142c46493d62babc4">DO_CMPTEQ</a></td></tr>
+<tr class="memitem:a9525fd72df943c7f2119e109d59cacb0" id="r_a9525fd72df943c7f2119e109d59cacb0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9525fd72df943c7f2119e109d59cacb0">DO_CMPTLE</a></td></tr>
+<tr class="memitem:ab0b51ee5192f35a1c0806c0695bd7a3d" id="r_ab0b51ee5192f35a1c0806c0695bd7a3d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab0b51ee5192f35a1c0806c0695bd7a3d">DO_CMPTLT</a></td></tr>
+<tr class="memitem:a141f796f44752d1b37e674497682e423" id="r_a141f796f44752d1b37e674497682e423"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a141f796f44752d1b37e674497682e423">DO_CMPTUN</a></td></tr>
+<tr class="memitem:acdcf3d65eee1d33aff9de950ef64431e" id="r_acdcf3d65eee1d33aff9de950ef64431e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#acdcf3d65eee1d33aff9de950ef64431e">DO_CVTQL</a></td></tr>
+<tr class="memitem:a66127f3d4e7750227755f3af13afe158" id="r_a66127f3d4e7750227755f3af13afe158"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a66127f3d4e7750227755f3af13afe158">DO_CVTLQ</a></td></tr>
+<tr class="memitem:a88fcab13dee9142db241a9fa1f0c8f9b" id="r_a88fcab13dee9142db241a9fa1f0c8f9b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a88fcab13dee9142db241a9fa1f0c8f9b">DO_CVTGQ</a></td></tr>
+<tr class="memitem:a28b37768c9012b40fd82e14198ddf4ca" id="r_a28b37768c9012b40fd82e14198ddf4ca"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a28b37768c9012b40fd82e14198ddf4ca">DO_CVTQG</a></td></tr>
+<tr class="memitem:a263d77ea21cb38bdc1fc6358634256b3" id="r_a263d77ea21cb38bdc1fc6358634256b3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a263d77ea21cb38bdc1fc6358634256b3">DO_CVTQF</a></td></tr>
+<tr class="memitem:aee310986a572e807c67baa4db96d9b31" id="r_aee310986a572e807c67baa4db96d9b31"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aee310986a572e807c67baa4db96d9b31">DO_CVTTQ</a></td></tr>
+<tr class="memitem:a53e87f7b166512ec1a15e8a79d89d8b8" id="r_a53e87f7b166512ec1a15e8a79d89d8b8"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a53e87f7b166512ec1a15e8a79d89d8b8">DO_CVTQT</a></td></tr>
+<tr class="memitem:a35114c46db6621bf92b49ca60e3c8865" id="r_a35114c46db6621bf92b49ca60e3c8865"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a35114c46db6621bf92b49ca60e3c8865">DO_CVTQS</a></td></tr>
+<tr class="memitem:afc61207c5baa9b2b324d596bdcf2672e" id="r_afc61207c5baa9b2b324d596bdcf2672e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afc61207c5baa9b2b324d596bdcf2672e">DO_CVTGD</a></td></tr>
+<tr class="memitem:abcd047b7115c84114ed0ece5ab5ed8b3" id="r_abcd047b7115c84114ed0ece5ab5ed8b3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#abcd047b7115c84114ed0ece5ab5ed8b3">DO_CVTDG</a></td></tr>
+<tr class="memitem:ad78dfd41f96bdf1d2dab09e728f85390" id="r_ad78dfd41f96bdf1d2dab09e728f85390"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad78dfd41f96bdf1d2dab09e728f85390">DO_CVTGF</a></td></tr>
+<tr class="memitem:a82e54a5f19e6f81d85eac1acc318c5d0" id="r_a82e54a5f19e6f81d85eac1acc318c5d0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a82e54a5f19e6f81d85eac1acc318c5d0">DO_CVTST</a></td></tr>
+<tr class="memitem:ac09dd0175a73461e761b39d33f117adb" id="r_ac09dd0175a73461e761b39d33f117adb"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ac09dd0175a73461e761b39d33f117adb">DO_CVTTS</a></td></tr>
+<tr class="memitem:a8ba41d9e8b3e9b46f7178e4a981faef4" id="r_a8ba41d9e8b3e9b46f7178e4a981faef4"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a8ba41d9e8b3e9b46f7178e4a981faef4">DO_FTOIS</a></td></tr>
+<tr class="memitem:a9d1866497a7a9a318c5630c963c8bdcf" id="r_a9d1866497a7a9a318c5630c963c8bdcf"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9d1866497a7a9a318c5630c963c8bdcf">DO_FTOIT</a></td></tr>
+<tr class="memitem:a366306d697cc5d270dcf897479f7b1f3" id="r_a366306d697cc5d270dcf897479f7b1f3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a366306d697cc5d270dcf897479f7b1f3">DO_ITOFT</a></td></tr>
+<tr class="memitem:a35b61b3e0fa60f345e08fdc6071b0153" id="r_a35b61b3e0fa60f345e08fdc6071b0153"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a35b61b3e0fa60f345e08fdc6071b0153">DO_ITOFS</a></td></tr>
+<tr class="memitem:a2e9b435ac2f7d57b7b81a2bfa4a2147a" id="r_a2e9b435ac2f7d57b7b81a2bfa4a2147a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a2e9b435ac2f7d57b7b81a2bfa4a2147a">DO_ITOFF</a></td></tr>
+<tr class="memitem:af538883e36b52fca9f053bdc87e900cd" id="r_af538883e36b52fca9f053bdc87e900cd"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#af538883e36b52fca9f053bdc87e900cd">DO_MULG</a></td></tr>
+<tr class="memitem:a252b71b76dc552e91fadbc7464c85a5b" id="r_a252b71b76dc552e91fadbc7464c85a5b"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a252b71b76dc552e91fadbc7464c85a5b">DO_MULF</a></td></tr>
+<tr class="memitem:a20ee898a32ff0e2f3899d027619e4314" id="r_a20ee898a32ff0e2f3899d027619e4314"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a20ee898a32ff0e2f3899d027619e4314">DO_MULT</a></td></tr>
+<tr class="memitem:a458e4d7971fdfbd957c749dd566ec31d" id="r_a458e4d7971fdfbd957c749dd566ec31d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a458e4d7971fdfbd957c749dd566ec31d">DO_MULS</a></td></tr>
+<tr class="memitem:aa8c5ea625671732e4d6aa23e22de0066" id="r_aa8c5ea625671732e4d6aa23e22de0066"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aa8c5ea625671732e4d6aa23e22de0066">DO_DIVG</a></td></tr>
+<tr class="memitem:a261114a05080ea9a402260c81b101e11" id="r_a261114a05080ea9a402260c81b101e11"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a261114a05080ea9a402260c81b101e11">DO_DIVF</a></td></tr>
+<tr class="memitem:ad56a41647e1a517ec0862375fe8125b2" id="r_ad56a41647e1a517ec0862375fe8125b2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ad56a41647e1a517ec0862375fe8125b2">DO_DIVT</a></td></tr>
+<tr class="memitem:acaad0e20c3191a867f8a16f8c3e9311e" id="r_acaad0e20c3191a867f8a16f8c3e9311e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#acaad0e20c3191a867f8a16f8c3e9311e">DO_DIVS</a></td></tr>
+<tr class="memitem:afc6b9671eb4a9312655f6f5b118560e6" id="r_afc6b9671eb4a9312655f6f5b118560e6"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afc6b9671eb4a9312655f6f5b118560e6">DO_SQRTG</a></td></tr>
+<tr class="memitem:a66a99906f7386519baa577aa05c9510a" id="r_a66a99906f7386519baa577aa05c9510a"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a66a99906f7386519baa577aa05c9510a">DO_SQRTF</a></td></tr>
+<tr class="memitem:a324dbbc58b61013ccab38ddcbf6457d6" id="r_a324dbbc58b61013ccab38ddcbf6457d6"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a324dbbc58b61013ccab38ddcbf6457d6">DO_SQRTT</a></td></tr>
+<tr class="memitem:afb2585495f8152e23023e4b71b712c3d" id="r_afb2585495f8152e23023e4b71b712c3d"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#afb2585495f8152e23023e4b71b712c3d">DO_SQRTS</a></td></tr>
+</table>
+<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
+<div class="textblock"><p>Contains code macros for the processor floating-point operate instructions. </p>
+<p>Based on ARM chapter 4.10.</p>
+<p>$Id$</p>
+<p>X-1.20 Camiel Vanderhoeven 14-MAR-2008</p><ol type="1">
+<li>More meaningful exceptions replace throwing (int) 1.</li>
+<li>U64 macro replaces X64 macro.</li>
+</ol>
+<p>X-1.19 Brian Wheeler 27-FEB-2008 Avoid compiler warnings.</p>
+<p>X-1.18 Camiel Vanderhoeven 06-FEB-2008 Check for FPEN in old floating point code.</p>
+<p>X-1.17 Camiel Vanderhoeven 05-FEB-2008 Only use new floating-point code when HAVE_NEW_FP has been defined.</p>
+<p>X-1.16 Camiel Vanderhoeven 05-feb-2008 Put X64 around 64-bit constants in DO_CVTQL.</p>
+<p>X-1.15 Camiel Vanderhoeven 28-JAN-2008 Better floating-point exception handling.</p>
+<p>X-1.14 Camiel Vanderhoeven 27-JAN-2008 Minor floating-point improvements.</p>
+<p>X-1.13 Camiel Vanderhoeven 22-JAN-2008 Completed new floating-point code.</p>
+<p>X-1.12 Camiel Vanderhoeven 21-JAN-2008 Implement new floating-point code for most operations.</p>
+<p>X-1.11 Camiel Vanderhoeven 18-JAN-2008 Replaced sext_64 inlines with sext_u64_&lt;bits&gt; inlines for performance reasons (thanks to David Hittner for spotting this!);</p>
+<p>X-1.10 Camiel Vanderhoeven 2-DEC-2007 Use sext_64 inline.</p>
+<p>X-1.9 Camiel Vanderhoeven 16-NOV-2007 Avoid more compiler warnings.</p>
+<p>X-1.8 Camiel Vanderhoeven 08-NOV-2007 Added ITOFS, ITOFF.</p>
+<p>X-1.7 Camiel Vanderhoeven 08-NOV-2007 Restructured conversion routines.</p>
+<p>X-1.6 Camiel Vanderhoeven 02-NOV-2007 Added missing floating point instructions.</p>
+<p>X-1.5 Marcelo Eduardo Serrat 31-OCT-2007 Added CVTDG, CVTGD, CVTGF, MULG instructions.</p>
+<p>X-1.4 Camiel Vanderhoeven 11-APR-2007 Moved all data that should be saved to a state file to a structure "state".</p>
+<p>X-1.3 Camiel Vanderhoeven 30-MAR-2007 Added old changelog comments.</p>
+<p>X-1.2 Camiel Vanderhoeven 13-MAR-2007 Basic floating point support added.</p>
+<p>X-1.1 Camiel Vanderhoeven 18-FEB-2007 File created. Contains code previously found in <a class="el" href="../../d6/d00/a00287.html" title="Contains the definitions for the emulated DecChip 21264CB EV68 Alpha processor.">AlphaCPU.h</a></p>
+<dl class="section author"><dt>Author</dt><dd>Camiel Vanderhoeven </dd></dl>
+
+<p class="definition">Definition in file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="ad7ea8645ef991d40f6b7cb930ae250e9" name="ad7ea8645ef991d40f6b7cb930ae250e9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad7ea8645ef991d40f6b7cb930ae250e9">&#9670;&#160;</a></span>DO_ADDF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ADDF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>,  <span class="keyword">false</span>);</div>
+<div class="ttc" id="aa00374_html_a29d129d2f45aa7c3558ed295c8e4958f"><div class="ttname"><a href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a></div><div class="ttdeci">#define FREG_2</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00778">cpu_defs.h:778</a></div></div>
+<div class="ttc" id="aa00374_html_a5591e9ff8152342313b8c38f14c437b7"><div class="ttname"><a href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a></div><div class="ttdeci">#define FREG_1</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00777">cpu_defs.h:777</a></div></div>
+<div class="ttc" id="aa00374_html_ab0813d80598693a82bb2c295cc7c69b7"><div class="ttname"><a href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a></div><div class="ttdeci">#define FREG_3</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00779">cpu_defs.h:779</a></div></div>
+<div class="ttc" id="aa00374_html_adaa245d6bc2073b49c4a609ddcac8d4a"><div class="ttname"><a href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a></div><div class="ttdeci">#define FPSTART</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00804">cpu_defs.h:804</a></div></div>
+<div class="ttc" id="aa00374_html_adfe98457df4b407795d721952fa12e83"><div class="ttname"><a href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a></div><div class="ttdeci">#define DT_F</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00203">cpu_defs.h:203</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00155">155</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a9a52dacf7810e116a15f558230c4e5f6" name="a9a52dacf7810e116a15f558230c4e5f6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9a52dacf7810e116a15f558230c4e5f6">&#9670;&#160;</a></span>DO_ADDG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ADDG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>,  <span class="keyword">false</span>);</div>
+<div class="ttc" id="aa00374_html_ad6e682b44ca5b016f3597dd085568b11"><div class="ttname"><a href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a></div><div class="ttdeci">#define DT_G</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00204">cpu_defs.h:204</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00152">152</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="adc4dc280ac872752f7780b12de7c9d0f" name="adc4dc280ac872752f7780b12de7c9d0f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adc4dc280ac872752f7780b12de7c9d0f">&#9670;&#160;</a></span>DO_ADDS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ADDS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>,  <span class="keyword">false</span>);</div>
+<div class="ttc" id="aa00374_html_a7cd2aa50731dcccc13b40fa8c4d81077"><div class="ttname"><a href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a></div><div class="ttdeci">#define DT_S</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00205">cpu_defs.h:205</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00161">161</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a9d146781cce61df1f383be941f63a952" name="a9d146781cce61df1f383be941f63a952"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9d146781cce61df1f383be941f63a952">&#9670;&#160;</a></span>DO_ADDT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ADDT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>,  <span class="keyword">false</span>);</div>
+<div class="ttc" id="aa00374_html_a28614ef2ea6b8fb90342ccab672bd319"><div class="ttname"><a href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a></div><div class="ttdeci">#define DT_T</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00206">cpu_defs.h:206</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00158">158</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="afd954482a32f16f9690ba8478fa78689" name="afd954482a32f16f9690ba8478fa78689"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afd954482a32f16f9690ba8478fa78689">&#9670;&#160;</a></span>DO_CMPGEQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPGEQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = vax_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c == 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+<div class="ttc" id="aa00566_html_a87a27db8f6877dc5bbc36ec833e88c58"><div class="ttname"><a href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a></div><div class="ttdeci">#define U64(a)</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00119">datatypes.h:119</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00178">178</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a734a449a6d501dc55467a4c5be883bfe" name="a734a449a6d501dc55467a4c5be883bfe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a734a449a6d501dc55467a4c5be883bfe">&#9670;&#160;</a></span>DO_CMPGLE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPGLE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = vax_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c &lt;= 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00182">182</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a10965bbb16ac78e513df49e4896a337b" name="a10965bbb16ac78e513df49e4896a337b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a10965bbb16ac78e513df49e4896a337b">&#9670;&#160;</a></span>DO_CMPGLT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPGLT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = vax_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c &lt; 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00186">186</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a7748d2ac4231b13142c46493d62babc4" name="a7748d2ac4231b13142c46493d62babc4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7748d2ac4231b13142c46493d62babc4">&#9670;&#160;</a></span>DO_CMPTEQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPTEQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = ieee_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, 0); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c == 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00192">192</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a9525fd72df943c7f2119e109d59cacb0" name="a9525fd72df943c7f2119e109d59cacb0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9525fd72df943c7f2119e109d59cacb0">&#9670;&#160;</a></span>DO_CMPTLE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPTLE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = ieee_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, 1); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c &lt;= 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00196">196</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ab0b51ee5192f35a1c0806c0695bd7a3d" name="ab0b51ee5192f35a1c0806c0695bd7a3d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab0b51ee5192f35a1c0806c0695bd7a3d">&#9670;&#160;</a></span>DO_CMPTLT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPTLT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = ieee_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, 1); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c &lt; 0) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00200">200</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a141f796f44752d1b37e674497682e423" name="a141f796f44752d1b37e674497682e423"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a141f796f44752d1b37e674497682e423">&#9670;&#160;</a></span>DO_CMPTUN</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CMPTUN</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">{ <span class="keywordtype">int</span> c = ieee_fcmp(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, 0); \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (c == 2) ? <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x4000000000000000) : 0; }</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00206">206</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ad57db0ffa7dfd010e5162eb6d4bf468b" name="ad57db0ffa7dfd010e5162eb6d4bf468b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad57db0ffa7dfd010e5162eb6d4bf468b">&#9670;&#160;</a></span>DO_CPYS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CPYS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>] &amp; <a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>) | (state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>] &amp;~<a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>);</div>
+<div class="ttc" id="aa00374_html_a48f0868c2774aad1501138b9f9c01ef0"><div class="ttname"><a href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a></div><div class="ttdeci">#define FPR_SIGN</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00259">cpu_defs.h:259</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00103">103</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a734f5a5cab9a323aaf0fea89b4cf4634" name="a734f5a5cab9a323aaf0fea89b4cf4634"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a734f5a5cab9a323aaf0fea89b4cf4634">&#9670;&#160;</a></span>DO_CPYSE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CPYSE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = (state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>] &amp; (<a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a> | <a class="code hl_define" href="../../d5/d00/a00374.html#a78f2a9280808026a86dd8bff85cc66b4">FPR_EXP</a>)) | (state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>] &amp;~(<a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a> | <a class="code hl_define" href="../../d5/d00/a00374.html#a78f2a9280808026a86dd8bff85cc66b4">FPR_EXP</a>));</div>
+<div class="ttc" id="aa00374_html_a78f2a9280808026a86dd8bff85cc66b4"><div class="ttname"><a href="../../d5/d00/a00374.html#a78f2a9280808026a86dd8bff85cc66b4">FPR_EXP</a></div><div class="ttdeci">#define FPR_EXP</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00263">cpu_defs.h:263</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00109">109</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="abcddc4bdc8a88d5b164de5fc57213d75" name="abcddc4bdc8a88d5b164de5fc57213d75"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abcddc4bdc8a88d5b164de5fc57213d75">&#9670;&#160;</a></span>DO_CPYSN</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CPYSN</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ((state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>] &amp; <a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>) ^ <a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>) | (state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>] &amp;~<a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00106">106</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="abcd047b7115c84114ed0ece5ab5ed8b3" name="abcd047b7115c84114ed0ece5ab5ed8b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abcd047b7115c84114ed0ece5ab5ed8b3">&#9670;&#160;</a></span>DO_CVTDG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTDG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                   \</div>
+<div class="line">vax_unpack_d(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], &amp;ufp2, ins); \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_rpack(&amp;ufp2, ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00250">250</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="afc61207c5baa9b2b324d596bdcf2672e" name="afc61207c5baa9b2b324d596bdcf2672e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afc61207c5baa9b2b324d596bdcf2672e">&#9670;&#160;</a></span>DO_CVTGD</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTGD</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                 \</div>
+<div class="line">vax_unpack(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], &amp;ufp2, ins); \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_rpack_d(&amp;ufp2, ins);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00246">246</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ad78dfd41f96bdf1d2dab09e728f85390" name="ad78dfd41f96bdf1d2dab09e728f85390"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad78dfd41f96bdf1d2dab09e728f85390">&#9670;&#160;</a></span>DO_CVTGF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTGF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                 \</div>
+<div class="line">vax_unpack(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], &amp;ufp2, ins); \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_rpack(&amp;ufp2, ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00254">254</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a88fcab13dee9142db241a9fa1f0c8f9b" name="a88fcab13dee9142db241a9fa1f0c8f9b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88fcab13dee9142db241a9fa1f0c8f9b">&#9670;&#160;</a></span>DO_CVTGQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTGQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_cvtfi(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00228">228</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a66127f3d4e7750227755f3af13afe158" name="a66127f3d4e7750227755f3af13afe158"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a66127f3d4e7750227755f3af13afe158">&#9670;&#160;</a></span>DO_CVTLQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTLQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                                               \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = <a class="code hl_function" href="../../d0/d00/a00566.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>(((state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>] &gt;&gt; 32) &amp; 0xC0000000) | \</div>
+<div class="line">                                ((state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>] &gt;&gt; 29) &amp; 0x3FFFFFFF));</div>
+<div class="ttc" id="aa00566_html_ab6397ea9cae4b1b067118eacffc71ab7"><div class="ttname"><a href="../../d0/d00/a00566.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a></div><div class="ttdeci">u64 sext_u64_32(u64 a)</div><div class="ttdoc">Sign-extend a 32-bit value to 64 bits.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00226">datatypes.h:226</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00224">224</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a263d77ea21cb38bdc1fc6358634256b3" name="a263d77ea21cb38bdc1fc6358634256b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a263d77ea21cb38bdc1fc6358634256b3">&#9670;&#160;</a></span>DO_CVTQF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTQF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_cvtif(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00234">234</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a28b37768c9012b40fd82e14198ddf4ca" name="a28b37768c9012b40fd82e14198ddf4ca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a28b37768c9012b40fd82e14198ddf4ca">&#9670;&#160;</a></span>DO_CVTQG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTQG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_cvtif(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00231">231</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="acdcf3d65eee1d33aff9de950ef64431e" name="acdcf3d65eee1d33aff9de950ef64431e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acdcf3d65eee1d33aff9de950ef64431e">&#9670;&#160;</a></span>DO_CVTQL</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTQL</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                                                                           \</div>
+<div class="line">{                                                                                                  \</div>
+<div class="line">  <a class="code hl_typedef" href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a> cvtql_src = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];                                                                 \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ((cvtql_src &amp; 0xC0000000) &lt;&lt; 32) | ((cvtql_src &amp; 0x3FFFFFFF) &lt;&lt; 29);            \</div>
+<div class="line">  if(<a class="code hl_define" href="../../d5/d00/a00374.html#a22aca3bf34a94c41f8db01ef670bce1b">FPR_GETSIGN</a>(cvtql_src) ? (cvtql_src &lt; <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0xFFFFFFFF80000000)) :                              \</div>
+<div class="line">       (cvtql_src &gt; <a class="code hl_define" href="../../d0/d00/a00566.html#a87a27db8f6877dc5bbc36ec833e88c58">U64</a>(0x000000007FFFFFFF)))                                                      \</div>
+<div class="line">  {                                                                                                \</div>
+<div class="line">    record_cvtql_overflow();                                                                      \</div>
+<div class="line">    if(ins &amp; <a class="code hl_define" href="../../d5/d00/a00374.html#a25cad10602d7583e985e0e96938286bd">I_FTRP_V</a>)                                                                             \</div>
+<div class="line">      vax_trap(<a class="code hl_define" href="../../d5/d00/a00374.html#a161e193f4ff9d271b7cc6ed12c4463ac">TRAP_IOV</a>, ins);                                                                     \</div>
+<div class="line">  }                                                                                                \</div>
+<div class="line">}</div>
+<div class="ttc" id="aa00374_html_a161e193f4ff9d271b7cc6ed12c4463ac"><div class="ttname"><a href="../../d5/d00/a00374.html#a161e193f4ff9d271b7cc6ed12c4463ac">TRAP_IOV</a></div><div class="ttdeci">#define TRAP_IOV</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00817">cpu_defs.h:817</a></div></div>
+<div class="ttc" id="aa00374_html_a22aca3bf34a94c41f8db01ef670bce1b"><div class="ttname"><a href="../../d5/d00/a00374.html#a22aca3bf34a94c41f8db01ef670bce1b">FPR_GETSIGN</a></div><div class="ttdeci">#define FPR_GETSIGN(x)</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00267">cpu_defs.h:267</a></div></div>
+<div class="ttc" id="aa00374_html_a25cad10602d7583e985e0e96938286bd"><div class="ttname"><a href="../../d5/d00/a00374.html#a25cad10602d7583e985e0e96938286bd">I_FTRP_V</a></div><div class="ttdeci">#define I_FTRP_V</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00157">cpu_defs.h:157</a></div></div>
+<div class="ttc" id="aa00566_html_a1af9f95651e921615e75917a6dd1b574"><div class="ttname"><a href="../../d0/d00/a00566.html#a1af9f95651e921615e75917a6dd1b574">u64</a></div><div class="ttdeci">uint64_t u64</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00126">datatypes.h:126</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00211">211</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a35114c46db6621bf92b49ca60e3c8865" name="a35114c46db6621bf92b49ca60e3c8865"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a35114c46db6621bf92b49ca60e3c8865">&#9670;&#160;</a></span>DO_CVTQS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTQS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_cvtif(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00243">243</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a53e87f7b166512ec1a15e8a79d89d8b8" name="a53e87f7b166512ec1a15e8a79d89d8b8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a53e87f7b166512ec1a15e8a79d89d8b8">&#9670;&#160;</a></span>DO_CVTQT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTQT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_cvtif(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00240">240</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a82e54a5f19e6f81d85eac1acc318c5d0" name="a82e54a5f19e6f81d85eac1acc318c5d0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a82e54a5f19e6f81d85eac1acc318c5d0">&#9670;&#160;</a></span>DO_CVTST</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTST</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_cvtst(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00258">258</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="aee310986a572e807c67baa4db96d9b31" name="aee310986a572e807c67baa4db96d9b31"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aee310986a572e807c67baa4db96d9b31">&#9670;&#160;</a></span>DO_CVTTQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTTQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_cvtfi(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00237">237</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ac09dd0175a73461e761b39d33f117adb" name="ac09dd0175a73461e761b39d33f117adb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac09dd0175a73461e761b39d33f117adb">&#9670;&#160;</a></span>DO_CVTTS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_CVTTS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_cvtts(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00261">261</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a261114a05080ea9a402260c81b101e11" name="a261114a05080ea9a402260c81b101e11"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a261114a05080ea9a402260c81b101e11">&#9670;&#160;</a></span>DO_DIVF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_DIVF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fdiv(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00317">317</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="aa8c5ea625671732e4d6aa23e22de0066" name="aa8c5ea625671732e4d6aa23e22de0066"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa8c5ea625671732e4d6aa23e22de0066">&#9670;&#160;</a></span>DO_DIVG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_DIVG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fdiv(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00314">314</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="acaad0e20c3191a867f8a16f8c3e9311e" name="acaad0e20c3191a867f8a16f8c3e9311e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acaad0e20c3191a867f8a16f8c3e9311e">&#9670;&#160;</a></span>DO_DIVS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_DIVS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fdiv(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00323">323</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ad56a41647e1a517ec0862375fe8125b2" name="ad56a41647e1a517ec0862375fe8125b2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad56a41647e1a517ec0862375fe8125b2">&#9670;&#160;</a></span>DO_DIVT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_DIVT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fdiv(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00320">320</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a6d2632d7255b2a7a7febc35528e57a3f" name="a6d2632d7255b2a7a7febc35528e57a3f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6d2632d7255b2a7a7febc35528e57a3f">&#9670;&#160;</a></span>DO_FCMOVEQ</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVEQ</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (<a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+<div class="ttc" id="aa00377_html_a35cbff736c397d624b27c6ba10d4b26e"><div class="ttname"><a href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a></div><div class="ttdeci">#define FP_IS_ZERO(val)</div><div class="ttdef"><b>Definition</b> <a href="../../d4/d00/a00377_source.html#l00074">cpu_fp_branch.h:74</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00115">115</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a8ef1ed57db7479b15238156c8d37f322" name="a8ef1ed57db7479b15238156c8d37f322"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8ef1ed57db7479b15238156c8d37f322">&#9670;&#160;</a></span>DO_FCMOVGE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVGE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (!<a class="code hl_define" href="../../d4/d00/a00377.html#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]) || <a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+<div class="ttc" id="aa00377_html_a6f52790b6d3c56191d155e4a701ffd39"><div class="ttname"><a href="../../d4/d00/a00377.html#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a></div><div class="ttdeci">#define FP_IS_NEGATIVE(val)</div><div class="ttdef"><b>Definition</b> <a href="../../d4/d00/a00377_source.html#l00075">cpu_fp_branch.h:75</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00120">120</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a22a7581c28697121b07cc8f9b90a9fa6" name="a22a7581c28697121b07cc8f9b90a9fa6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a22a7581c28697121b07cc8f9b90a9fa6">&#9670;&#160;</a></span>DO_FCMOVGT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVGT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (!<a class="code hl_define" href="../../d4/d00/a00377.html#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]) &amp;&amp; !<a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00125">125</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="aae3f716919c3c5975d25bf951731b9a4" name="aae3f716919c3c5975d25bf951731b9a4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aae3f716919c3c5975d25bf951731b9a4">&#9670;&#160;</a></span>DO_FCMOVLE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVLE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (<a class="code hl_define" href="../../d4/d00/a00377.html#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]) || <a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00130">130</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a13043d0468053df6b9ffcbb0b202dadb" name="a13043d0468053df6b9ffcbb0b202dadb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a13043d0468053df6b9ffcbb0b202dadb">&#9670;&#160;</a></span>DO_FCMOVLT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVLT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (<a class="code hl_define" href="../../d4/d00/a00377.html#a6f52790b6d3c56191d155e4a701ffd39">FP_IS_NEGATIVE</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]) &amp;&amp; !<a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00135">135</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a5597b4a0ede1de8816dc9573e4b1580e" name="a5597b4a0ede1de8816dc9573e4b1580e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5597b4a0ede1de8816dc9573e4b1580e">&#9670;&#160;</a></span>DO_FCMOVNE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FCMOVNE</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">if (!<a class="code hl_define" href="../../d4/d00/a00377.html#a35cbff736c397d624b27c6ba10d4b26e">FP_IS_ZERO</a>(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])) \</div>
+<div class="line">  state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>];</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00140">140</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a8ba41d9e8b3e9b46f7178e4a981faef4" name="a8ba41d9e8b3e9b46f7178e4a981faef4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8ba41d9e8b3e9b46f7178e4a981faef4">&#9670;&#160;</a></span>DO_FTOIS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FTOIS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { \</div>
+<div class="line">  if (<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">  <span class="keywordflow">else</span> { state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a14e5d5a6641dfac1ed51225a7b87bc92">REG_3</a>] = <a class="code hl_function" href="../../d0/d00/a00566.html#ab6397ea9cae4b1b067118eacffc71ab7">sext_u64_32</a>(ieee_sts(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>])); } \</div>
+<div class="line">} <span class="keywordflow">while</span> (0)</div>
+<div class="ttc" id="aa00353_html_a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952"><div class="ttname"><a href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a></div><div class="ttdeci">@ OpcodeDecode</div><div class="ttdef"><b>Definition</b> <a href="../../db/d00/a00353_source.html#l00043">AlphaPAL.h:43</a></div></div>
+<div class="ttc" id="aa00371_html_a6e0aaa4a706eeb77b476e170dfb26f97"><div class="ttname"><a href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a></div><div class="ttdeci">#define GO_PAL(reason)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d00/a00371_source.html#l00167">cpu_debug.h:167</a></div></div>
+<div class="ttc" id="aa00374_html_a14e5d5a6641dfac1ed51225a7b87bc92"><div class="ttname"><a href="../../d5/d00/a00374.html#a14e5d5a6641dfac1ed51225a7b87bc92">REG_3</a></div><div class="ttdeci">#define REG_3</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00776">cpu_defs.h:776</a></div></div>
+<div class="ttc" id="aa00374_html_afc0e94c6f29d79352470dfd56076e09f"><div class="ttname"><a href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a></div><div class="ttdeci">#define REG_2</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00775">cpu_defs.h:775</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00267">267</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a9d1866497a7a9a318c5630c963c8bdcf" name="a9d1866497a7a9a318c5630c963c8bdcf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9d1866497a7a9a318c5630c963c8bdcf">&#9670;&#160;</a></span>DO_FTOIT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_FTOIT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { \</div>
+<div class="line">  if (<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">  <span class="keywordflow">else</span> { state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a14e5d5a6641dfac1ed51225a7b87bc92">REG_3</a>] = state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]; } \</div>
+<div class="line">} <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00273">273</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a2e9b435ac2f7d57b7b81a2bfa4a2147a" name="a2e9b435ac2f7d57b7b81a2bfa4a2147a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2e9b435ac2f7d57b7b81a2bfa4a2147a">&#9670;&#160;</a></span>DO_ITOFF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ITOFF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { \</div>
+<div class="line">  if (<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">  <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_ldf(<a class="code hl_define" href="../../d5/d00/a00374.html#aa57d8839405fb974153684a006535b97">SWAP_VAXF</a>((<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>)state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>])); } \</div>
+<div class="line">} <span class="keywordflow">while</span> (0)</div>
+<div class="ttc" id="aa00374_html_a3cc7326bd3140cc269e686fc46179a21"><div class="ttname"><a href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a></div><div class="ttdeci">#define REG_1</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00774">cpu_defs.h:774</a></div></div>
+<div class="ttc" id="aa00374_html_aa57d8839405fb974153684a006535b97"><div class="ttname"><a href="../../d5/d00/a00374.html#aa57d8839405fb974153684a006535b97">SWAP_VAXF</a></div><div class="ttdeci">#define SWAP_VAXF(x)</div><div class="ttdef"><b>Definition</b> <a href="../../d5/d00/a00374_source.html#l00217">cpu_defs.h:217</a></div></div>
+<div class="ttc" id="aa00566_html_a70c1fcc1a4e96af8f6580f708657cd41"><div class="ttname"><a href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a></div><div class="ttdeci">uint32_t u32</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d00/a00566_source.html#l00125">datatypes.h:125</a></div></div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00294">294</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a35b61b3e0fa60f345e08fdc6071b0153" name="a35b61b3e0fa60f345e08fdc6071b0153"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a35b61b3e0fa60f345e08fdc6071b0153">&#9670;&#160;</a></span>DO_ITOFS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ITOFS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { \</div>
+<div class="line">  if (<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">  <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_lds((<a class="code hl_typedef" href="../../d0/d00/a00566.html#a70c1fcc1a4e96af8f6580f708657cd41">u32</a>)state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]); } \</div>
+<div class="line">} <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00287">287</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a366306d697cc5d270dcf897479f7b1f3" name="a366306d697cc5d270dcf897479f7b1f3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a366306d697cc5d270dcf897479f7b1f3">&#9670;&#160;</a></span>DO_ITOFT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_ITOFT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { \</div>
+<div class="line">  if (<a class="code hl_define" href="../../d5/d00/a00374.html#afc0e94c6f29d79352470dfd56076e09f">REG_2</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">  <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = state.r[<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a>]; } \</div>
+<div class="line">} <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00280">280</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a7968b086f06bc9736092d0fd1c7f289e" name="a7968b086f06bc9736092d0fd1c7f289e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7968b086f06bc9736092d0fd1c7f289e">&#9670;&#160;</a></span>DO_MF_FPCR</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MF_FPCR</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                             \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>] = read_fpcr_arch();</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00145">145</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a4f2e1a9ed8e1869ca9b9b08ae2df3ea4" name="a4f2e1a9ed8e1869ca9b9b08ae2df3ea4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4f2e1a9ed8e1869ca9b9b08ae2df3ea4">&#9670;&#160;</a></span>DO_MT_FPCR</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MT_FPCR</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>;                         \</div>
+<div class="line">write_fpcr_arch(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>]);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00148">148</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a252b71b76dc552e91fadbc7464c85a5b" name="a252b71b76dc552e91fadbc7464c85a5b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a252b71b76dc552e91fadbc7464c85a5b">&#9670;&#160;</a></span>DO_MULF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MULF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fmul(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00304">304</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="af538883e36b52fca9f053bdc87e900cd" name="af538883e36b52fca9f053bdc87e900cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af538883e36b52fca9f053bdc87e900cd">&#9670;&#160;</a></span>DO_MULG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MULG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fmul(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00301">301</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a458e4d7971fdfbd957c749dd566ec31d" name="a458e4d7971fdfbd957c749dd566ec31d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a458e4d7971fdfbd957c749dd566ec31d">&#9670;&#160;</a></span>DO_MULS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MULS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fmul(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00310">310</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a20ee898a32ff0e2f3899d027619e4314" name="a20ee898a32ff0e2f3899d027619e4314"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a20ee898a32ff0e2f3899d027619e4314">&#9670;&#160;</a></span>DO_MULT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_MULT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fmul(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00307">307</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a66a99906f7386519baa577aa05c9510a" name="a66a99906f7386519baa577aa05c9510a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a66a99906f7386519baa577aa05c9510a">&#9670;&#160;</a></span>DO_SQRTF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SQRTF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { <span class="keywordflow">if</span> (<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">     <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_sqrt(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>); } } <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00331">331</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="afc6b9671eb4a9312655f6f5b118560e6" name="afc6b9671eb4a9312655f6f5b118560e6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afc6b9671eb4a9312655f6f5b118560e6">&#9670;&#160;</a></span>DO_SQRTG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SQRTG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { <span class="keywordflow">if</span> (<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">     <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_sqrt(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>); } } <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00327">327</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="afb2585495f8152e23023e4b71b712c3d" name="afb2585495f8152e23023e4b71b712c3d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afb2585495f8152e23023e4b71b712c3d">&#9670;&#160;</a></span>DO_SQRTS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SQRTS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { <span class="keywordflow">if</span> (<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">     <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_sqrt(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>); } } <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00339">339</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a324dbbc58b61013ccab38ddcbf6457d6" name="a324dbbc58b61013ccab38ddcbf6457d6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a324dbbc58b61013ccab38ddcbf6457d6">&#9670;&#160;</a></span>DO_SQRTT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SQRTT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line"><span class="keywordflow">do</span> { <span class="keywordflow">if</span> (<a class="code hl_define" href="../../d5/d00/a00374.html#a3cc7326bd3140cc269e686fc46179a21">REG_1</a> != 31) { <a class="code hl_define" href="../../d6/d00/a00371.html#a6e0aaa4a706eeb77b476e170dfb26f97">GO_PAL</a>(<a class="code hl_enumvalue" href="../../db/d00/a00353.html#a5c9934e3a54f06127616037536160abda63458a13f289bb736a9af99d72741952">AlphaPALException::OpcodeDecode</a>); } \</div>
+<div class="line">     <span class="keywordflow">else</span> { state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_sqrt(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>); } } <span class="keywordflow">while</span> (0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00335">335</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="af630b70c14c7bbc4444dcd2d91de7bca" name="af630b70c14c7bbc4444dcd2d91de7bca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af630b70c14c7bbc4444dcd2d91de7bca">&#9670;&#160;</a></span>DO_SUBF</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SUBF</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#adfe98457df4b407795d721952fa12e83">DT_F</a>,  <span class="keyword">true</span>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00168">168</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a8eabd789cc49a3ca6598c48e2c0a34b4" name="a8eabd789cc49a3ca6598c48e2c0a34b4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8eabd789cc49a3ca6598c48e2c0a34b4">&#9670;&#160;</a></span>DO_SUBG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SUBG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = vax_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#ad6e682b44ca5b016f3597dd085568b11">DT_G</a>,  <span class="keyword">true</span>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00165">165</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="ad73287e50aaca50f51d3d161221d3531" name="ad73287e50aaca50f51d3d161221d3531"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad73287e50aaca50f51d3d161221d3531">&#9670;&#160;</a></span>DO_SUBS</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SUBS</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a7cd2aa50731dcccc13b40fa8c4d81077">DT_S</a>,  <span class="keyword">true</span>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00174">174</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a6b6e96c1c3b2822a9530f34a0357602b" name="a6b6e96c1c3b2822a9530f34a0357602b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6b6e96c1c3b2822a9530f34a0357602b">&#9670;&#160;</a></span>DO_SUBT</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DO_SUBT</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="../../d5/d00/a00374.html#adaa245d6bc2073b49c4a609ddcac8d4a">FPSTART</a>; \</div>
+<div class="line">state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#ab0813d80598693a82bb2c295cc7c69b7">FREG_3</a>] = ieee_fadd(state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a5591e9ff8152342313b8c38f14c437b7">FREG_1</a>], state.f[<a class="code hl_define" href="../../d5/d00/a00374.html#a29d129d2f45aa7c3558ed295c8e4958f">FREG_2</a>], ins, <a class="code hl_define" href="../../d5/d00/a00374.html#a28614ef2ea6b8fb90342ccab672bd319">DT_T</a>,  <span class="keyword">true</span>);</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00171">171</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a6f52790b6d3c56191d155e4a701ffd39" name="a6f52790b6d3c56191d155e4a701ffd39"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6f52790b6d3c56191d155e4a701ffd39">&#9670;&#160;</a></span>FP_IS_NEGATIVE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define FP_IS_NEGATIVE</td>
+          <td>(</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>val</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line">(((val) &amp; <a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">FPR_SIGN</a>) != 0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00100">100</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
+<a id="a35cbff736c397d624b27c6ba10d4b26e" name="a35cbff736c397d624b27c6ba10d4b26e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a35cbff736c397d624b27c6ba10d4b26e">&#9670;&#160;</a></span>FP_IS_ZERO</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define FP_IS_ZERO</td>
+          <td>(</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>val</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<b>Value:</b><div class="fragment"><div class="line">(((val) &amp; <a class="code hl_define" href="../../d5/d00/a00374.html#a48f0868c2774aad1501138b9f9c01ef0">~FPR_SIGN</a>) == 0)</div>
+</div><!-- fragment -->
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00383_source.html#l00099">99</a> of file <a class="el" href="../../da/d00/a00383_source.html">cpu_fp_operate.h</a>.</p>
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
@@ -279,7 +1352,7 @@ Include dependency graph for Ev68Idle.cpp:</div>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../da/d00/a00383.html">Ev68Idle.cpp</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../da/d00/a00383.html">cpu_fp_operate.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

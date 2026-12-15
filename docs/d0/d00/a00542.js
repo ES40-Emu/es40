@@ -1,17 +1,26 @@
 var a00542 =
 [
-    [ "block_pattern_layout", "d0/d00/a00542.html#afb256efd72cdae6043c799ac0364ea5b", null ],
-    [ "crc32", "d0/d00/a00542.html#a5a6d84344421b01ef49c2ba596df4f51", null ],
-    [ "dma_board_update", "d0/d00/a00542.html#aec9518fe1fc8f0b9f4b9dfaf034d188d", null ],
-    [ "flat_vertex_register", "d0/d00/a00542.html#a32c84a53d8e48590bbce9328169561bb", null ],
-    [ "get32", "d0/d00/a00542.html#aac621ee1f1d2161eae7440dba39a604b", null ],
-    [ "integer_vertex_color_register", "d0/d00/a00542.html#a7df5e1c662c82f6bed9287c8d46caebe", null ],
-    [ "integer_vertex_register", "d0/d00/a00542.html#a51d1d9bcc84fb9d39dafb3bec0fc0a6d", null ],
-    [ "put32", "d0/d00/a00542.html#a215350a465910796cbd4c44060f66856", null ],
-    [ "realimage_repeat_fraction", "d0/d00/a00542.html#a5846a13383d210c2fa58a8593acda2b3", null ],
-    [ "valid_width", "d0/d00/a00542.html#abce886dbd3eb7ebdc6175bdd0a6a947f", null ],
-    [ "vertex_register", "d0/d00/a00542.html#acea70135caeea34c8f196f123a42dd0a", null ],
-    [ "width_mask", "d0/d00/a00542.html#ad32b76e68f842e1bfbbbbfb9bb8f550d", null ],
-    [ "zero_context_register", "d0/d00/a00542.html#a9bf47d903f51e98e36d9a9128d39a8e4", null ],
-    [ "FixedPayload", "d0/d00/a00542.html#a135cf04d00845327f83b3b93110c1580", null ]
+    [ "SIdleMethod", "d2/d00/a02057.html", "d2/d00/a02057" ],
+    [ "EIdleLoop", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8", [
+      [ "IDLE_LOOP_UNKNOWN", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8a69573a8cf87547b7802be9d541bff698", null ],
+      [ "IDLE_LOOP_POLLS", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8afaf5a3bb8c6c4d83a04aed419325552a", null ],
+      [ "IDLE_LOOP_STORES", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8aee78fd3e02a98ef40040a1815f25e883", null ],
+      [ "IDLE_LOOP_WALKS", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8a6894220e928a6a67d0ab510e106ca2ea", null ],
+      [ "IDLE_LOOP_COMPUTES", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8a70e8d720021f3f3340de45f9ff816809", null ],
+      [ "IDLE_LOOP_CALLS", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8a1f066662377f1e124238b1190944af0e", null ],
+      [ "IDLE_LOOP_UNREADABLE", "d0/d00/a00542.html#a66f6a3a5d944cc3d217f1e7d59357db8a76e606e311d1d99641fe765c176763fe", null ]
+    ] ],
+    [ "EIdleRule", "d0/d00/a00542.html#ae1cb99b7c446a716f09351f157acec25", [
+      [ "RULE_NONE", "d0/d00/a00542.html#ae1cb99b7c446a716f09351f157acec25a592187f3a6746679fc32286eefb524dc", null ],
+      [ "RULE_SPIN", "d0/d00/a00542.html#ae1cb99b7c446a716f09351f157acec25a4eea9d49dcf47b30f12a0029f534f5c4", null ],
+      [ "RULE_SPIN_IPL3", "d0/d00/a00542.html#ae1cb99b7c446a716f09351f157acec25ad67b92be79262bd9f85e921c9a6f99af", null ],
+      [ "RULE_SPIN_KERNEL", "d0/d00/a00542.html#ae1cb99b7c446a716f09351f157acec25a000096f976ec0bb99c9319ee3706f94f", null ]
+    ] ],
+    [ "idle_loop_check", "d0/d00/a00542.html#adfc7edd2196b27b290a355863bad0a21", null ],
+    [ "idle_loop_trace", "d0/d00/a00542.html#a90ac78d6308a278ace2e3d8e3e39ba25", null ],
+    [ "idle_method_by_name", "d0/d00/a00542.html#a737b2141c4f39691fac007695b10419c", null ],
+    [ "idle_methods", "d0/d00/a00542.html#aa859dbb982061717cc9142be2fdcbc87", null ],
+    [ "kIdleLoopMax", "d0/d00/a00542.html#a1919b1497102355eca3c37a825d830da", null ],
+    [ "kIdleSpanMax", "d0/d00/a00542.html#ab243ccbe8f97fc920ec096fe03b317a5", null ],
+    [ "kIdleTraceSteps", "d0/d00/a00542.html#a263261f2fbed23dbdef07bf872df6cca", null ]
 ];

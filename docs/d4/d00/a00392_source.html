@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: CPU/Ev68IEEETrap.h Source File</title>
+<title>ES40: CPU/cpu_misc.h Source File</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,80 +109,117 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('d4/d00/a00392_
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Ev68IEEETrap.h</div></div>
+  <div class="headertitle"><div class="title">cpu_misc.h</div></div>
 </div><!--header-->
 <div class="contents">
-<a href="../../d4/d00/a00392.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 emulator -- EV68 IEEE exceptions</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2026 by gdwnldsKSC</span></div>
-<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * All rights reserved.</span></div>
-<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * SPDX-License-Identifier: BSD-1-Clause</span></div>
-<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> * Redistribution and use in source and binary forms, with or without</span></div>
-<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * modification, are permitted provided that the following conditions are met:</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * 1. Redistributions of source code must retain the above copyright notice,</span></div>
-<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> *    this list of conditions and the following disclaimer.</span></div>
+<a href="../../d4/d00/a00392.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/* ES40 Emulator.</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright (C) 2007-2008 by the ES40 Emulator Project</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * Copyright (C) 2025-2026 by gdwnldsKSC</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> * Copyright (C) 2026 by Scott Klein</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment"> * WWW    : https://github.com/ES40-Emu/es40</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment"> * This program is free software; you can redistribute it and/or</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment"> * modify it under the terms of the GNU General Public License</span></div>
+<div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment"> * as published by the Free Software Foundation; either version 2</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment"> * of the License, or (at your option) any later version.</span></div>
 <div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE</span></div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * POSSIBILITY OF SUCH DAMAGE.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#if !defined(INCLUDED_EV68IEEETRAP_H)</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#define INCLUDED_EV68IEEETRAP_H</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span> </div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="../../dd/d00/a00248.html">AlphaIEEETrap.h</a>&quot;</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span> </div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><a class="code hl_struct" href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a> <a class="code hl_function" href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">ev68_ieee_evaluate</a>(std::uint64_t fpcr, std::uint64_t trap,</div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>    std::uint32_t instruction_enable, <a class="code hl_enumeration" href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a> masking,</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>    std::uint32_t instruction);</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span> </div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>std::uint64_t <a class="code hl_function" href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">ev68_ieee_underflow_result</a>(<span class="keywordtype">bool</span> negative);</div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="keywordtype">bool</span> <a class="code hl_function" href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">ev68_ieee_denormal_input_zero</a>(std::uint64_t fpcr);</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
-<div class="foldopen" id="foldopen00037" data-start="{" data-end="}">
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#ad573e951a8356138c21e16819d2ce0de">   37</a></span><span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a> <a class="code hl_function" href="../../d4/d00/a00392.html#ad573e951a8356138c21e16819d2ce0de">ev68_ieee_describe_inexact</a>(std::uint32_t)</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>{</div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>  <span class="keywordflow">return</span> {<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251">AlphaIEEEInexactKind::FpcrBitSet</a>, 56}; <span class="comment">// FPCR.INE already set.</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>}</div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment"> * This program is distributed in the hope that it will be useful,</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment"> * but WITHOUT ANY WARRANTY; without even the implied warranty of</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"> * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment"> * GNU General Public License for more details.</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * You should have received a copy of the GNU General Public License</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * along with this program; if not, write to the Free Software</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * Although this is not required, the author would appreciate being notified of,</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * and receiving any modifications you may make to the source code that might serve</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * the general public.</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="preprocessor">#include &lt;atomic&gt;</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span> </div>
+<div class="foldopen" id="foldopen00077" data-start="" data-end="">
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a1551be9c2752014edf0d9116c9861590">   77</a></span><span class="preprocessor">#define DO_AMASK                                  \</span></div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="preprocessor">  do {                                            \</span></div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="preprocessor">    </span><span class="comment">/* RA must be R31 per AHB / QEMU */</span><span class="preprocessor">           \</span></div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">    if (REG_1 != 31) {                            \</span></div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="preprocessor">      GO_PAL(AlphaPALException::OpcodeDecode);                                \</span></div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="preprocessor">    } else {                                      \</span></div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span><span class="preprocessor">      state.r[REG_3] = V_2 &amp; ~get_profile().amask; \</span></div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span><span class="preprocessor">    }                                             \</span></div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span><span class="preprocessor">  } while (0)</span></div>
 </div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span> </div>
-<div class="foldopen" id="foldopen00042" data-start="{" data-end="};">
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a7198f279b54410d5bfe6dd4c9f0bdae0">   42</a></span><span class="keyword">inline</span> <span class="keyword">constexpr</span> <a class="code hl_struct" href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a> <a class="code hl_variable" href="../../d4/d00/a00392.html#a7198f279b54410d5bfe6dd4c9f0bdae0">kEv68IEEETrapPolicy</a>{</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  &amp;<a class="code hl_function" href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">ev68_ieee_evaluate</a>, &amp;<a class="code hl_function" href="../../d4/d00/a00392.html#ad573e951a8356138c21e16819d2ce0de">ev68_ieee_describe_inexact</a>, &amp;<a class="code hl_function" href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">ev68_ieee_underflow_result</a>,</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  &amp;<a class="code hl_function" href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">ev68_ieee_denormal_input_zero</a>,</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  <span class="keyword">static_cast&lt;</span>std::uint32_t<span class="keyword">&gt;</span>(<a class="code hl_enumvalue" href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a>), <span class="keyword">true</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>};</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span> </div>
+<div class="foldopen" id="foldopen00087" data-start="" data-end="">
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a20dfe7400f7f63664fb544376d8b4700">   87</a></span><span class="preprocessor">#define ENTER_NATIVE_CALL_PAL()                                       \</span></div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="preprocessor">  do {                                                                \</span></div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span><span class="preprocessor">    enter_native_call_pal(function);                                  \</span></div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span><span class="preprocessor">    TRC(true, false)                                                  \</span></div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span><span class="preprocessor">  } while (0)</span></div>
 </div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="preprocessor">#endif</span></div>
-<div class="ttc" id="aa00248_html"><div class="ttname"><a href="../../dd/d00/a00248.html">AlphaIEEETrap.h</a></div></div>
-<div class="ttc" id="aa00248_html_a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8"><div class="ttname"><a href="../../dd/d00/a00248.html#a1724134c85a96c5499dc8d4152bf10a6ae895e2f2464e7dc5bc8d6abf30b2d6f8">AlphaIEEENonfiniteInput::SignalingNaN</a></div><div class="ttdeci">@ SignalingNaN</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00059">AlphaIEEETrap.h:59</a></div></div>
-<div class="ttc" id="aa00248_html_a30aba9db4a74bb9372479295f2787bf4"><div class="ttname"><a href="../../dd/d00/a00248.html#a30aba9db4a74bb9372479295f2787bf4">AlphaIEEETrapMasking</a></div><div class="ttdeci">AlphaIEEETrapMasking</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00063">AlphaIEEETrap.h:64</a></div></div>
-<div class="ttc" id="aa00248_html_a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251"><div class="ttname"><a href="../../dd/d00/a00248.html#a8ee8f1dc2a1d2eae7c5a63989dc55b9ca0f470b5c41655a73edd1e7b50102e251">AlphaIEEEInexactKind::FpcrBitSet</a></div><div class="ttdeci">@ FpcrBitSet</div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00041">AlphaIEEETrap.h:41</a></div></div>
-<div class="ttc" id="aa00389_html_a7c1087838b06dbc6b1bb1d5da0bd4e5c"><div class="ttname"><a href="../../dc/d00/a00389.html#a7c1087838b06dbc6b1bb1d5da0bd4e5c">ev68_ieee_evaluate</a></div><div class="ttdeci">AlphaIEEETrapResult ev68_ieee_evaluate(std::uint64_t fpcr, std::uint64_t trap, std::uint32_t instenb, AlphaIEEETrapMasking masking, std::uint32_t ins)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00389_source.html#l00095">Ev68IEEETrap.cpp:95</a></div></div>
-<div class="ttc" id="aa00389_html_aa0ef396715ff9c12146fe5c8bbe04325"><div class="ttname"><a href="../../dc/d00/a00389.html#aa0ef396715ff9c12146fe5c8bbe04325">ev68_ieee_denormal_input_zero</a></div><div class="ttdeci">bool ev68_ieee_denormal_input_zero(std::uint64_t fpcr)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00389_source.html#l00084">Ev68IEEETrap.cpp:84</a></div></div>
-<div class="ttc" id="aa00389_html_aacb37db5aa69de495ca4778fd0e15a1b"><div class="ttname"><a href="../../dc/d00/a00389.html#aacb37db5aa69de495ca4778fd0e15a1b">ev68_ieee_underflow_result</a></div><div class="ttdeci">std::uint64_t ev68_ieee_underflow_result(bool negative)</div><div class="ttdef"><b>Definition</b> <a href="../../dc/d00/a00389_source.html#l00089">Ev68IEEETrap.cpp:89</a></div></div>
-<div class="ttc" id="aa00392_html_a7198f279b54410d5bfe6dd4c9f0bdae0"><div class="ttname"><a href="../../d4/d00/a00392.html#a7198f279b54410d5bfe6dd4c9f0bdae0">kEv68IEEETrapPolicy</a></div><div class="ttdeci">constexpr AlphaIEEETrapPolicy kEv68IEEETrapPolicy</div><div class="ttdef"><b>Definition</b> <a href="#l00042">Ev68IEEETrap.h:42</a></div></div>
-<div class="ttc" id="aa00392_html_ad573e951a8356138c21e16819d2ce0de"><div class="ttname"><a href="../../d4/d00/a00392.html#ad573e951a8356138c21e16819d2ce0de">ev68_ieee_describe_inexact</a></div><div class="ttdeci">constexpr AlphaIEEEInexactRule ev68_ieee_describe_inexact(std::uint32_t)</div><div class="ttdef"><b>Definition</b> <a href="#l00037">Ev68IEEETrap.h:37</a></div></div>
-<div class="ttc" id="aa01416_html"><div class="ttname"><a href="../../d5/d00/a01416.html">AlphaIEEETrapResult</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00030">AlphaIEEETrap.h:31</a></div></div>
-<div class="ttc" id="aa01420_html"><div class="ttname"><a href="../../d0/d00/a01420.html">AlphaIEEEInexactRule</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00044">AlphaIEEETrap.h:45</a></div></div>
-<div class="ttc" id="aa01424_html"><div class="ttname"><a href="../../d5/d00/a01424.html">AlphaIEEETrapPolicy</a></div><div class="ttdef"><b>Definition</b> <a href="../../dd/d00/a00248_source.html#l00069">AlphaIEEETrap.h:70</a></div></div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span> </div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span> </div>
+<div class="foldopen" id="foldopen00094" data-start="" data-end="">
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#ad5cb6ed3d167e6e2e1f5db9e4c64c8ff">   94</a></span><span class="preprocessor">#define DO_CALL_PAL if(!m_profile.pal.call_pal_valid(function, pal_access_context().mode)) \</span></div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span><span class="preprocessor">  {                                                                    \</span></div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span><span class="preprocessor">    UNKNOWN2                                                           \</span></div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span><span class="preprocessor">  }                                                                    \</span></div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span><span class="preprocessor">  else                                                                 \</span></div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span><span class="preprocessor">  {                                                                    \</span></div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span><span class="preprocessor">    if (function == 0x00 &amp;&amp; exit_on_pal_halt)                          \</span></div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span><span class="preprocessor">      {FAILURE(Graceful, &quot;HALT invoked, exit_on_pal_halt configured&quot;);}\</span></div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span><span class="preprocessor">    else if (handle_call_pal_override(function)) {}                  \</span></div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span><span class="preprocessor">    else if (handle_call_pal_compatibility(function)) {}             \</span></div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span><span class="preprocessor">    else                                                               \</span></div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span><span class="preprocessor">    {                                                                  \</span></div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span><span class="preprocessor">      </span><span class="comment">/* all other native PAL calls */</span><span class="preprocessor">                                 \</span></div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span><span class="preprocessor">      ENTER_NATIVE_CALL_PAL();                                         \</span></div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span><span class="preprocessor">    }                                                                  \</span></div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span><span class="preprocessor">  }</span></div>
+</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span> </div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#afc5cbeed1b87bfe62eb3f12f9ebce8af">  111</a></span><span class="preprocessor">#define DO_IMPLVER  state.r[REG_3] = get_profile().implver;</span></div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span> </div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span><span class="comment">// state.cc is wall-clock in both engines; each RPCC read syncs it to now so the</span></div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span><span class="comment">// guest never samples a stale batch-start value, with forward progress on host-clock collisions</span></div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span><span class="comment">// (see rpcc_read). _cc_accum only feeds cc_large for the legacy check_state</span></div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span><span class="comment">// speed-factor feedback.</span></div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a7b84b1644227e47426c32e3ce2395ff5">  117</a></span><span class="preprocessor">#define DO_RPCC     { state.r[REG_1] = rpcc_read(); }</span></div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span> </div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>  <span class="comment">// The following ops have no function right now (at least, not until multiple CPU&#39;s are supported).</span></div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>  <span class="comment">// well, let&#39;s set up to have that happen soon.... </span></div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>  <span class="comment">// Alpha ordering approximations (conservative):</span></div>
+<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>  <span class="comment">// TRAPB: serialize exceptions + memory; use full fence.</span></div>
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#ad85b264ab70048fa0241949dc50ad2dd">  123</a></span><span class="preprocessor">#define DO_TRAPB    std::atomic_thread_fence(std::memory_order_seq_cst);</span></div>
+<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span><span class="comment">// EXCB/MB: full fence (data+io ordering).</span></div>
+<div class="line"><a id="l00125" name="l00125"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#ad0443843c170ca308169ea500ea0a521">  125</a></span><span class="preprocessor">#define DO_EXCB     std::atomic_thread_fence(std::memory_order_seq_cst);</span></div>
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a984b2e637d57c3343a4ab8f98f9953e4">  126</a></span><span class="preprocessor">#define DO_MB       std::atomic_thread_fence(std::memory_order_seq_cst);</span></div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="comment">// WMB: HRM 4.11.1 requires WMB to order all prior stores from this CPU</span></div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span><span class="comment">// before all subsequent stores, as observed by every other CPU/DMA agent.</span></div>
+<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span><span class="comment">// A standalone atomic_thread_fence(release) only synchronizes with a matching</span></div>
+<div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span><span class="comment">// acquire fence/load on another thread; it does NOT impose store-store</span></div>
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span><span class="comment">// ordering visible to unsynchronized observers. </span></div>
+<div class="line"><a id="l00132" name="l00132"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a5e4a6d6c44fc93fac88b784ab08e348f">  132</a></span><span class="preprocessor">#define DO_WMB      std::atomic_thread_fence(std::memory_order_seq_cst);</span></div>
+<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span><span class="comment">// FETCH/FETCH_M/ECB/WH64/WH64EN are hints — safe as no-ops.</span></div>
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a76fdee6a43c18514cbb7eb0ef839fa15">  134</a></span><span class="preprocessor">#define DO_FETCH    ;    </span><span class="comment">/* hint: no effect */</span><span class="preprocessor"></span></div>
+<div class="line"><a id="l00135" name="l00135"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a372ccbae35bf1b423149bfb9ed0118ce">  135</a></span><span class="preprocessor">#define DO_FETCH_M  ;    </span><span class="comment">/* hint: no effect */</span><span class="preprocessor"></span></div>
+<div class="line"><a id="l00136" name="l00136"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#a24217b6a1cfcd3b3d5f659af57eace19">  136</a></span><span class="preprocessor">#define DO_ECB      ;    </span><span class="comment">/* cache hint: no effect */</span><span class="preprocessor"></span></div>
+<div class="line"><a id="l00137" name="l00137"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#abd999677c1203a257788601d3c29be23">  137</a></span><span class="preprocessor">#define DO_WH64     ;    </span><span class="comment">/* write hint: no effect */</span><span class="preprocessor"></span></div>
+<div class="line"><a id="l00138" name="l00138"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#af0507a22d73d61f6618e6b0735002a55">  138</a></span><span class="preprocessor">#define DO_WH64EN   ;    </span><span class="comment">/* write hint enable: no effect */</span><span class="preprocessor"></span></div>
+<div class="line"><a id="l00139" name="l00139"></a><span class="lineno">  139</span> </div>
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span><span class="comment">// IMB (Instruction Memory Barrier): ensure instruction fetch observes prior stores.</span></div>
+<div class="line"><a id="l00141" name="l00141"></a><span class="lineno">  141</span><span class="comment">// Architecturally this invalidates any stale I-cache state visible to this CPU.</span></div>
+<div class="line"><a id="l00142" name="l00142"></a><span class="lineno"><a class="line" href="../../d4/d00/a00392.html#af832bbabef7025d50ceb2c1b85120094">  142</a></span><span class="preprocessor">#define DO_IMB      do { flush_icache(); tbia(ACCESS_EXEC); } while (0)</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d4/d00/a00392.html">Ev68IEEETrap.h</a></li>
+    <li class="navelem"><a href="../../dir_3e504b0d3bcf24da5cd743a5b933950b.html">CPU</a></li><li class="navelem"><a href="../../d4/d00/a00392.html">cpu_misc.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>ES40: io/Keyboard.h File Reference</title>
+<title>ES40: graphics/Permedia2.cpp File Reference</title>
 <link href="../../tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="../../dynsections.js"></script>
 <script type="text/javascript" src="../../codefolding.js"></script>
@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">ES40<span id="projectnumber">&#160;0.95</span>
+   <div id="projectname">ES40<span id="projectnumber">&#160;0.96</span>
    </div>
   </td>
  </tr>
@@ -109,256 +109,219 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('da/d00/a00665.
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Keyboard.h File Reference</div></div>
+  <div class="headertitle"><div class="title">Permedia2.cpp File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p>Contains the definitions for the emulated Keyboard and mouse devices and controller.  
-<a href="#details">More...</a></p>
-<div class="textblock"><code>#include &quot;<a class="el" href="../../d6/d00/a00491_source.html">emu/SystemComponent.h</a>&quot;</code><br />
-<code>#include &quot;<a class="el" href="../../d9/d00/a00575_source.html">gui/gui.h</a>&quot;</code><br />
-<code>#include &lt;array&gt;</code><br />
-<code>#include &lt;atomic&gt;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="../../d0/d00/a00668_source.html">Permedia2.h</a>&quot;</code><br />
+<code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;cmath&gt;</code><br />
+<code>#include &lt;cstring&gt;</code><br />
+<code>#include &lt;cstdlib&gt;</code><br />
+<code>#include &lt;istream&gt;</code><br />
+<code>#include &lt;limits&gt;</code><br />
+<code>#include &lt;ostream&gt;</code><br />
+<code>#include &lt;stdexcept&gt;</code><br />
+<code>#include &lt;utility&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for Keyboard.h:</div>
+Include dependency graph for Permedia2.cpp:</div>
 <div class="dyncontent">
-<div class="center"><img src="../../d9/d00/a00666.png" border="0" usemap="#aio_2_keyboard_8h" loading="lazy" alt=""/></div>
-<map name="aio_2_keyboard_8h" id="aio_2_keyboard_8h">
-<area shape="rect" title="Contains the definitions for the emulated Keyboard and mouse devices and controller." alt="" coords="765,5,866,32"/>
-<area shape="rect" href="../../d6/d00/a00491.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="321,80,494,107"/>
-<area shape="poly" title=" " alt="" coords="761,30,494,79,493,74,766,28"/>
-<area shape="rect" href="../../d9/d00/a00575.html" title="Contains the definitions for the bx_gui_c base class used for interfacing with SDL and other device i..." alt="" coords="739,80,809,107"/>
-<area shape="poly" title=" " alt="" coords="810,31,790,69,787,65,806,34"/>
-<area shape="rect" title=" " alt="" coords="833,80,883,107"/>
-<area shape="poly" title=" " alt="" coords="824,30,845,68,840,66,822,35"/>
-<area shape="rect" title=" " alt="" coords="908,80,968,107"/>
-<area shape="poly" title=" " alt="" coords="837,30,906,72,901,71,836,35"/>
-<area shape="rect" href="../../d7/d00/a00131.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="24,155,166,181"/>
-<area shape="poly" title=" " alt="" coords="351,110,165,153,164,148,354,105"/>
-<area shape="rect" title=" " alt="" coords="20,229,77,256"/>
-<area shape="poly" title=" " alt="" coords="318,96,234,102,142,112,63,129,34,142,15,156,9,170,10,185,29,217,24,219,5,187,3,169,10,153,31,137,62,124,142,106,233,97,323,94"/>
-<area shape="rect" title=" " alt="" coords="190,155,267,181"/>
-<area shape="poly" title=" " alt="" coords="379,106,275,151,273,146,374,108"/>
-<area shape="rect" title=" " alt="" coords="292,155,344,181"/>
-<area shape="poly" title=" " alt="" coords="394,106,346,147,344,142,389,108"/>
-<area shape="rect" title=" " alt="" coords="668,155,736,181"/>
-<area shape="poly" title=" " alt="" coords="461,105,655,153,650,155,460,110"/>
-<area shape="rect" title=" " alt="" coords="368,155,446,181"/>
-<area shape="poly" title=" " alt="" coords="409,105,409,140,405,138,406,109"/>
-<area shape="rect" title=" " alt="" coords="470,155,552,181"/>
-<area shape="poly" title=" " alt="" coords="426,105,483,146,478,145,425,110"/>
-<area shape="rect" title=" " alt="" coords="576,155,644,181"/>
-<area shape="poly" title=" " alt="" coords="443,105,564,149,559,150,442,110"/>
-<area shape="rect" title=" " alt="" coords="115,229,169,256"/>
-<area shape="poly" title=" " alt="" coords="105,180,128,216,123,216,102,184"/>
-<area shape="poly" title=" " alt="" coords="89,180,67,218,63,215,85,183"/>
-<area shape="poly" title=" " alt="" coords="776,105,772,145,764,166,750,183,718,197,661,208,500,225,322,236,185,243,184,237,322,231,499,220,660,202,716,191,747,179,760,163,767,144,772,109"/>
-<area shape="poly" title=" " alt="" coords="764,106,726,146,724,141,759,108"/>
-<area shape="rect" title=" " alt="" coords="811,155,875,181"/>
-<area shape="poly" title=" " alt="" coords="787,105,823,144,818,142,785,110"/>
-<area shape="rect" href="../../dd/d00/a02639.html" title="Definitions for VGA cards." alt="" coords="899,155,953,181"/>
-<area shape="poly" title=" " alt="" coords="801,105,888,148,883,147,800,110"/>
-</map>
-</div>
-</div><div class="textblock"><div class="dynheader">
-This graph shows which files directly or indirectly include this file:</div>
-<div class="dyncontent">
-<div class="center"><img src="../../d2/d00/a00667.png" border="0" usemap="#aio_2_keyboard_8hdep" loading="lazy" alt=""/></div>
-<map name="aio_2_keyboard_8hdep" id="aio_2_keyboard_8hdep">
-<area shape="rect" title="Contains the definitions for the emulated Keyboard and mouse devices and controller." alt="" coords="346,5,448,32"/>
-<area shape="rect" href="../../d1/d00/a00128.html" title="Contains the code for the configuration file interpreter." alt="" coords="5,80,162,107"/>
-<area shape="poly" title=" " alt="" coords="332,38,139,82,138,77,330,33"/>
-<area shape="rect" href="../../d6/d00/a00572.html" title="Contains code for the bx_gui_c base class used for interfacing with SDL and other device interfaces." alt="" coords="185,80,270,107"/>
-<area shape="poly" title=" " alt="" coords="356,38,258,82,256,77,351,39"/>
-<area shape="rect" href="../../d0/d00/a00605.html" title="Contains the code for the bx_sdl_gui_c class used for interfacing with SDL." alt="" coords="293,80,378,107"/>
-<area shape="poly" title=" " alt="" coords="379,43,347,82,345,77,374,45"/>
-<area shape="rect" href="../../dc/d00/a00662.html" title="Contains the code for the emulated Keyboard and mouse devices and controller." alt="" coords="402,80,517,107"/>
-<area shape="poly" title=" " alt="" coords="419,42,451,80,446,79,417,46"/>
-<area shape="rect" href="../../d3/d00/a00764.html" title=" " alt="" coords="541,80,674,107"/>
-<area shape="poly" title=" " alt="" coords="448,35,573,79,568,79,447,40"/>
-<area shape="rect" href="../../d1/d00/a00875.html" title="Contains the code for the emulated Typhoon Chipset devices." alt="" coords="698,80,837,107"/>
-<area shape="poly" title=" " alt="" coords="463,30,705,79,700,80,462,35"/>
+<div class="center"><img src="../../d9/d00/a00666.png" border="0" usemap="#agraphics_2_permedia2_8cpp" loading="lazy" alt=""/></div>
+<map name="agraphics_2_permedia2_8cpp" id="agraphics_2_permedia2_8cpp">
+<area shape="rect" title=" " alt="" coords="2118,5,2279,32"/>
+<area shape="rect" href="../../d0/d00/a00668.html" title=" " alt="" coords="1620,80,1714,107"/>
+<area shape="poly" title=" " alt="" coords="2115,32,1730,86,1729,81,2120,30"/>
+<area shape="rect" title=" " alt="" coords="1096,304,1149,331"/>
+<area shape="poly" title=" " alt="" coords="2115,20,1896,27,1756,34,1610,45,1467,62,1338,85,1281,100,1231,117,1190,136,1158,157,1145,170,1136,185,1124,220,1121,257,1121,290,1117,287,1115,256,1119,219,1131,183,1141,166,1154,153,1187,131,1229,112,1280,95,1337,80,1467,57,1609,40,1756,28,1895,22,2120,19"/>
+<area shape="rect" title=" " alt="" coords="814,528,892,555"/>
+<area shape="poly" title=" " alt="" coords="2115,22,1620,34,1275,44,913,58,569,77,280,102,167,116,80,132,26,150,12,159,8,167,8,393,12,419,22,437,38,449,59,457,113,466,172,477,274,492,451,508,801,536,796,537,451,514,273,497,172,483,112,471,58,462,36,454,18,441,7,421,3,394,3,166,8,155,24,145,79,127,166,111,279,97,569,72,912,53,1275,39,1620,28,2120,21"/>
+<area shape="rect" title=" " alt="" coords="2148,379,2201,405"/>
+<area shape="poly" title=" " alt="" coords="2210,30,2249,81,2271,117,2291,158,2307,201,2315,246,2312,290,2296,332,2280,351,2260,366,2217,384,2215,379,2257,361,2276,347,2291,329,2307,289,2310,246,2302,203,2286,160,2266,120,2244,84,2208,35"/>
+<area shape="rect" title=" " alt="" coords="1944,304,2005,331"/>
+<area shape="poly" title=" " alt="" coords="2194,31,2156,99,2099,183,2047,245,1999,295,1997,291,2043,241,2095,180,2151,96,2190,34"/>
+<area shape="rect" title=" " alt="" coords="2030,304,2104,331"/>
+<area shape="poly" title=" " alt="" coords="2200,30,2198,73,2190,130,2173,195,2160,227,2144,258,2125,279,2103,298,2101,293,2121,276,2139,254,2155,225,2168,194,2185,129,2193,72,2197,34"/>
+<area shape="rect" title=" " alt="" coords="2179,304,2237,331"/>
+<area shape="poly" title=" " alt="" coords="2201,30,2209,290,2205,287,2197,34"/>
+<area shape="rect" title=" " alt="" coords="2312,80,2371,107"/>
+<area shape="poly" title=" " alt="" coords="2224,30,2305,73,2300,72,2223,35"/>
+<area shape="rect" title=" " alt="" coords="2394,80,2459,107"/>
+<area shape="poly" title=" " alt="" coords="2239,30,2382,77,2377,77,2238,35"/>
+<area shape="rect" title=" " alt="" coords="2483,80,2552,107"/>
+<area shape="poly" title=" " alt="" coords="2259,30,2470,79,2465,79,2259,35"/>
+<area shape="rect" href="../../d6/d00/a00572.html" title=" " alt="" coords="1597,155,1736,181"/>
+<area shape="poly" title=" " alt="" coords="1668,105,1669,141,1665,137,1665,109"/>
+<area shape="rect" title=" " alt="" coords="223,379,300,405"/>
+<area shape="poly" title=" " alt="" coords="1627,106,1502,145,1349,184,1061,245,834,285,607,324,316,381,315,375,606,318,833,280,1060,240,1347,179,1500,140,1622,108"/>
+<area shape="rect" title=" " alt="" coords="1224,304,1285,331"/>
+<area shape="poly" title=" " alt="" coords="1646,106,1292,299,1290,294,1641,108"/>
+<area shape="poly" title=" " alt="" coords="1617,95,1515,100,1387,108,1324,116,1267,126,1220,140,1187,157,1161,186,1144,221,1133,257,1127,290,1123,286,1128,256,1139,219,1157,183,1184,153,1218,135,1266,121,1323,110,1387,103,1515,94,1622,94"/>
+<area shape="rect" title=" " alt="" coords="1874,453,1931,480"/>
+<area shape="poly" title=" " alt="" coords="1714,101,1815,123,1933,152,2043,187,2150,227,2221,254,2249,271,2273,303,2278,318,2277,334,2265,367,2248,394,2236,407,2214,420,2183,430,2104,447,2020,458,1947,465,1947,460,2019,453,2104,442,2181,425,2212,415,2233,403,2244,390,2261,364,2272,333,2272,319,2268,305,2245,275,2219,258,2148,232,2041,192,1931,157,1814,128,1714,106"/>
+<area shape="rect" title=" " alt="" coords="1717,453,1771,480"/>
+<area shape="poly" title=" " alt="" coords="1711,105,1846,145,2017,200,2171,256,2223,281,2251,302,2257,317,2251,332,2219,348,2156,373,2058,408,1909,442,1786,462,1786,457,1908,437,2057,403,2154,368,2217,343,2247,329,2252,317,2247,306,2221,286,2169,261,2015,205,1844,150,1710,110"/>
+<area shape="rect" title=" " alt="" coords="1754,304,1819,331"/>
+<area shape="poly" title=" " alt="" coords="1693,105,1723,125,1750,153,1768,187,1779,224,1788,290,1784,287,1774,225,1763,189,1746,156,1720,129,1692,110"/>
+<area shape="rect" title=" " alt="" coords="2035,155,2085,181"/>
+<area shape="poly" title=" " alt="" coords="1714,99,1851,120,2017,152,2023,156,2017,156,2015,157,1850,125,1714,104"/>
+<area shape="rect" title=" " alt="" coords="1197,155,1254,181"/>
+<area shape="poly" title=" " alt="" coords="1617,100,1467,122,1269,157,1268,152,1466,116,1622,99"/>
+<area shape="rect" title=" " alt="" coords="1277,155,1336,181"/>
+<area shape="poly" title=" " alt="" coords="1616,104,1355,157,1352,158,1351,153,1354,152,1622,102"/>
+<area shape="poly" title=" " alt="" coords="1617,181,1539,205,1454,232,1392,259,1341,273,1301,281,1262,290,1213,306,1188,321,1162,333,1038,362,930,376,834,379,744,375,555,366,445,368,316,381,315,376,444,363,555,361,744,370,834,373,930,370,1037,357,1160,328,1186,316,1211,302,1261,285,1300,276,1340,268,1390,253,1452,227,1537,200,1612,183"/>
+<area shape="rect" title=" " alt="" coords="1623,453,1692,480"/>
+<area shape="poly" title=" " alt="" coords="1693,179,1783,227,1858,278,1890,302,1933,328,1975,346,2017,360,2033,368,2043,378,2045,391,2037,407,2012,424,1978,436,1936,443,1888,447,1791,451,1707,457,1706,451,1790,446,1888,442,1935,438,1976,431,2010,420,2033,404,2040,391,2039,381,2030,372,2015,365,1973,351,1931,333,1887,306,1855,283,1780,232,1692,185"/>
+<area shape="poly" title=" " alt="" coords="1641,181,1557,219,1454,259,1300,306,1299,301,1452,253,1555,214,1635,183"/>
+<area shape="rect" title=" " alt="" coords="1940,379,2022,405"/>
+<area shape="poly" title=" " alt="" coords="1684,179,1890,328,1951,371,1946,370,1886,333,1682,184"/>
+<area shape="poly" title=" " alt="" coords="1613,181,1417,232,1165,306,1163,301,1415,227,1608,183"/>
+<area shape="poly" title=" " alt="" coords="1727,179,1854,210,2004,255,2076,282,2138,311,2187,343,2204,360,2216,377,2221,393,2215,407,2197,422,2169,433,2097,451,2017,461,1947,466,1947,461,2016,456,2096,445,2168,428,2194,417,2211,404,2215,393,2211,380,2200,363,2183,347,2136,316,2074,286,2002,260,1852,215,1727,185"/>
+<area shape="rect" href="../../d7/d00/a00584.html" title=" " alt="" coords="1612,229,1722,256"/>
+<area shape="poly" title=" " alt="" coords="1668,180,1669,215,1665,212,1665,184"/>
+<area shape="poly" title=" " alt="" coords="1609,250,1489,270,1418,286,1349,306,1324,320,1298,333,1206,350,1090,361,958,366,818,368,540,370,418,373,316,381,315,376,417,368,540,364,818,362,958,360,1090,355,1205,345,1296,328,1322,316,1347,302,1417,281,1488,265,1614,249"/>
+<area shape="poly" title=" " alt="" coords="1609,252,1472,276,1305,307,1301,307,1299,302,1303,301,1471,271,1614,251"/>
+<area shape="poly" title=" " alt="" coords="1675,254,1703,292,1722,312,1744,328,1816,350,1928,379,1923,378,1815,355,1741,333,1719,316,1699,295,1673,259"/>
+<area shape="poly" title=" " alt="" coords="1608,252,1212,307,1164,313,1164,308,1212,301,1614,251"/>
+<area shape="poly" title=" " alt="" coords="1670,254,1683,292,1693,312,1707,329,1727,342,1745,349,1783,352,1822,355,1842,363,1863,377,1885,406,1898,440,1894,437,1881,408,1860,381,1840,367,1821,361,1783,358,1744,354,1724,347,1704,333,1689,315,1678,294,1667,259"/>
+<area shape="rect" href="../../df/d00/a00962.html" title="Standard includes." alt="" coords="1360,304,1432,331"/>
+<area shape="poly" title=" " alt="" coords="1622,256,1448,305,1447,300,1617,257"/>
+<area shape="rect" href="../../dc/d00/a00596.html" title="Contains definitions for the base class for devices that connect to the chipset." alt="" coords="1456,304,1629,331"/>
+<area shape="poly" title=" " alt="" coords="1648,256,1578,298,1576,293,1643,257"/>
+<area shape="poly" title=" " alt="" coords="1721,254,1932,305,1927,305,1720,259"/>
+<area shape="poly" title=" " alt="" coords="1722,250,1852,271,2017,303,2011,303,1851,276,1722,255"/>
+<area shape="poly" title=" " alt="" coords="1722,249,2166,310,2161,310,1722,254"/>
+<area shape="poly" title=" " alt="" coords="1688,254,1755,296,1750,295,1687,259"/>
+<area shape="rect" href="../../d9/d00/a00272.html" title=" " alt="" coords="1036,379,1145,405"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1159,377,1158,372,1357,328"/>
+<area shape="rect" href="../../d0/d00/a00566.html" title="Contains the datatype definitions for use with Microsoft Visual C++ and Linux." alt="" coords="1170,379,1259,405"/>
+<area shape="poly" title=" " alt="" coords="1367,331,1261,375,1260,370,1362,332"/>
+<area shape="rect" title=" " alt="" coords="1481,379,1548,405"/>
+<area shape="poly" title=" " alt="" coords="1417,329,1484,371,1478,370,1416,334"/>
+<area shape="rect" href="../../d3/d00/a00059.html" title=" " alt="" coords="1335,379,1457,405"/>
+<area shape="poly" title=" " alt="" coords="1398,329,1398,365,1394,361,1394,333"/>
+<area shape="rect" href="../../de/d00/a00065.html" title=" " alt="" coords="331,453,432,480"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1227,346,1130,350,963,346,883,345,798,348,702,359,590,381,542,395,496,413,418,448,416,444,494,408,541,390,589,376,701,354,798,343,883,340,963,341,1130,345,1227,340,1341,328,1357,328"/>
+<area shape="rect" href="../../d1/d00/a00077.html" title=" " alt="" coords="601,379,706,405"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1169,353,1033,360,898,365,724,381,722,382,721,376,724,376,897,360,1033,354,1168,348,1341,328,1357,328"/>
+<area shape="rect" href="../../da/d00/a00068.html" title=" " alt="" coords="1204,453,1292,480"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1231,338,1047,343,867,355,803,366,782,373,770,380,765,392,770,404,783,415,801,424,847,438,903,445,965,448,1090,447,1186,451,1192,454,1187,454,1185,456,1090,452,965,453,903,450,846,443,799,429,780,419,766,407,759,392,766,377,780,368,802,361,867,350,1047,338,1231,333,1341,328,1357,328"/>
+<area shape="rect" href="../../db/d00/a00074.html" title=" " alt="" coords="1316,453,1446,480"/>
+<area shape="poly" title=" " alt="" coords="1374,330,1346,353,1325,380,1322,396,1328,412,1339,428,1353,444,1348,443,1335,431,1323,415,1317,397,1320,378,1342,349,1369,332"/>
+<area shape="rect" href="../../d0/d00/a00071.html" title=" " alt="" coords="324,379,438,405"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1214,349,1106,358,922,365,738,369,502,381,454,386,453,380,501,376,738,363,922,360,1106,353,1214,343,1341,328,1357,328"/>
+<area shape="rect" href="../../d0/d00/a00605.html" title="Contains macro&#39;s and prototypes for debugging." alt="" coords="780,379,882,405"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1219,350,1121,358,1023,366,898,381,897,376,1022,361,1121,353,1218,345,1341,328,1357,328"/>
+<area shape="rect" href="../../d4/d00/a00608.html" title="Contains byte&#45;order conversion helpers." alt="" coords="906,379,1011,405"/>
+<area shape="poly" title=" " alt="" coords="1362,327,1342,333,1186,358,1027,381,1026,376,1185,353,1341,328,1357,327"/>
+<area shape="rect" title=" " alt="" coords="1471,453,1548,480"/>
+<area shape="poly" title=" " alt="" coords="1416,403,1479,445,1474,444,1415,408"/>
+<area shape="poly" title=" " alt="" coords="1458,401,1568,421,1705,453,1699,453,1567,426,1458,406"/>
+<area shape="rect" title=" " alt="" coords="1087,528,1145,555"/>
+<area shape="poly" title=" " alt="" coords="432,471,495,477,1073,534,1071,538,494,483,432,476"/>
+<area shape="rect" title=" " alt="" coords="558,528,618,555"/>
+<area shape="poly" title=" " alt="" coords="418,478,546,524,541,525,417,483"/>
+<area shape="rect" title=" " alt="" coords="353,528,410,555"/>
+<area shape="poly" title=" " alt="" coords="383,479,383,514,379,511,379,482"/>
+<area shape="rect" title=" " alt="" coords="265,528,322,555"/>
+<area shape="poly" title=" " alt="" coords="369,480,321,520,319,516,363,481"/>
+<area shape="poly" title=" " alt="" coords="432,473,801,530,797,533,432,478"/>
+<area shape="poly" title=" " alt="" coords="706,397,768,403,991,418,1164,425,1338,434,1560,451,1610,459,1605,459,1560,456,1337,439,1164,431,990,423,768,408,706,402"/>
+<area shape="poly" title=" " alt="" coords="706,397,768,403,909,411,1029,414,1235,413,1334,413,1441,418,1561,430,1705,454,1700,454,1561,435,1440,424,1334,419,1235,418,1029,419,909,416,768,408,706,402"/>
+<area shape="poly" title=" " alt="" coords="706,397,919,425,1016,440,1064,451,1079,464,1092,480,1109,515,1104,512,1087,483,1075,468,1061,456,1015,445,918,431,706,402"/>
+<area shape="poly" title=" " alt="" coords="665,403,688,439,693,460,688,481,664,508,634,527,632,522,660,504,683,479,687,460,683,441,663,408"/>
+<area shape="poly" title=" " alt="" coords="613,405,555,428,496,456,448,487,407,520,405,515,445,483,493,451,553,423,608,407"/>
+<area shape="poly" title=" " alt="" coords="598,397,527,405,444,416,369,432,340,443,320,455,310,468,303,482,296,514,292,511,298,480,306,465,317,451,338,438,367,427,443,410,527,400,603,396"/>
+<area shape="poly" title=" " alt="" coords="706,397,908,424,998,439,1042,451,1052,470,1049,486,1036,499,1016,510,964,527,908,537,908,531,963,521,1014,506,1033,495,1044,484,1046,471,1038,455,997,444,907,429,706,402"/>
+<area shape="rect" title=" " alt="" coords="195,453,256,480"/>
+<area shape="poly" title=" " alt="" coords="598,401,454,424,275,456,271,457,270,452,274,451,453,419,604,400"/>
+<area shape="rect" title=" " alt="" coords="839,453,908,480"/>
+<area shape="poly" title=" " alt="" coords="692,403,827,449,822,449,691,409"/>
+<area shape="rect" title=" " alt="" coords="1185,528,1311,555"/>
+<area shape="poly" title=" " alt="" coords="706,397,927,424,1033,439,1094,451,1163,482,1221,520,1216,518,1161,487,1093,456,1032,444,927,429,706,402"/>
+<area shape="rect" title=" " alt="" coords="932,453,1028,480"/>
+<area shape="poly" title=" " alt="" coords="706,402,919,451,914,452,706,408"/>
+<area shape="poly" title=" " alt="" coords="706,400,724,403,854,418,955,426,1056,434,1186,451,1192,454,1187,454,1185,456,1056,440,955,431,853,423,724,408,706,405"/>
+<area shape="rect" title=" " alt="" coords="506,453,582,480"/>
+<area shape="poly" title=" " alt="" coords="637,405,577,447,574,442,632,407"/>
+<area shape="rect" title=" " alt="" coords="606,453,674,480"/>
+<area shape="poly" title=" " alt="" coords="653,404,647,440,643,436,649,408"/>
+<area shape="rect" title=" " alt="" coords="748,453,814,480"/>
+<area shape="poly" title=" " alt="" coords="676,403,748,446,743,445,675,408"/>
+<area shape="poly" title=" " alt="" coords="1338,480,1160,531,1159,525,1332,481"/>
+<area shape="poly" title=" " alt="" coords="1318,478,1304,483,1109,503,917,520,634,540,634,535,917,515,1109,498,1304,477,1313,479"/>
+<area shape="poly" title=" " alt="" coords="1318,478,1304,483,908,536,908,530,1304,477,1313,479"/>
+<area shape="poly" title=" " alt="" coords="1361,480,1285,523,1284,518,1356,481"/>
+<area shape="rect" title=" " alt="" coords="1349,528,1414,555"/>
+<area shape="poly" title=" " alt="" coords="1383,479,1383,514,1379,511,1379,482"/>
+<area shape="poly" title=" " alt="" coords="383,404,384,439,379,436,380,408"/>
+<area shape="poly" title=" " alt="" coords="322,405,211,430,164,444,141,455,136,467,141,478,156,484,192,491,304,507,545,535,540,537,303,512,191,496,154,489,137,482,130,467,137,452,162,439,209,425,326,402"/>
+<area shape="poly" title=" " alt="" coords="322,406,176,436,90,455,85,467,90,478,116,504,142,518,168,524,196,524,259,520,295,520,334,525,341,529,335,529,333,531,294,525,259,525,197,530,168,529,140,523,113,508,86,482,80,467,86,451,175,430,326,402"/>
+<area shape="poly" title=" " alt="" coords="322,406,170,435,79,455,70,474,75,489,91,502,117,513,184,528,252,537,247,538,183,533,116,518,89,507,71,492,65,474,76,451,169,430,325,402"/>
+<area shape="poly" title=" " alt="" coords="326,407,239,433,202,445,185,455,180,467,184,478,209,486,266,495,440,511,801,536,796,538,440,517,265,500,208,491,181,482,174,467,181,452,200,440,237,428,331,405"/>
+<area shape="poly" title=" " alt="" coords="357,405,267,449,265,444,352,407"/>
+<area shape="poly" title=" " alt="" coords="1453,330,1444,333,1273,344,1128,348,880,347,760,347,632,351,487,361,316,381,315,376,486,356,632,346,760,342,880,342,1128,343,1273,339,1444,328,1458,329"/>
+<area shape="poly" title=" " alt="" coords="1558,329,1606,377,1646,441,1641,439,1602,380,1556,334"/>
+<area shape="poly" title=" " alt="" coords="1620,329,1928,381,1922,381,1619,334"/>
+<area shape="poly" title=" " alt="" coords="1630,328,1743,349,1793,362,1828,376,1864,406,1890,442,1885,440,1860,410,1825,381,1791,367,1742,354,1630,334"/>
+<area shape="poly" title=" " alt="" coords="1540,330,1527,366,1523,362,1536,333"/>
+<area shape="poly" title=" " alt="" coords="1551,329,1566,360,1578,401,1580,444,1574,464,1561,482,1477,495,1292,511,908,539,908,534,1291,506,1476,490,1559,478,1569,462,1574,443,1572,401,1561,362,1548,333"/>
+<area shape="rect" href="../../dd/d00/a00212.html" title="Contains the definitions for the configuration file interpreter." alt="" coords="1673,379,1815,405"/>
+<area shape="poly" title=" " alt="" coords="1578,329,1697,373,1692,373,1577,334"/>
+<area shape="poly" title=" " alt="" coords="1630,326,2136,386,2131,386,1630,331"/>
+<area shape="poly" title=" " alt="" coords="1772,403,1864,447,1858,446,1771,408"/>
+<area shape="poly" title=" " alt="" coords="1746,404,1746,439,1742,436,1742,408"/>
 </map>
 </div>
 </div>
 <p><a href="../../da/d00/a00665_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
-Data Structures</h2></td></tr>
-<tr class="memitem:CKeyboard" id="r_CKeyboard"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="../../de/d00/a02140.html">CKeyboard</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Emulated keyboard controller, keyboard and mouse.  <a href="../../de/d00/a02140.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CKeyboard_3A_3AInputEvent" id="r_CKeyboard_3A_3AInputEvent"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../dc/d00/a02144.html">CKeyboard::InputEvent</a></td></tr>
-<tr class="memitem:CKeyboard_3A_3AInputStatus" id="r_CKeyboard_3A_3AInputStatus"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d2/d00/a02148.html">CKeyboard::InputStatus</a></td></tr>
-<tr class="memitem:CKeyboard_3A_3ASKb_5Fstate" id="r_CKeyboard_3A_3ASKb_5Fstate"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../df/d00/a02152.html">CKeyboard::SKb_state</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The state structure contains all elements that need to be saved to the statefile.  <a href="../../df/d00/a02152.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fkbdc_5Fstatus" id="r_CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fkbdc_5Fstatus"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../dd/d00/a02156.html">CKeyboard::SKb_state::SAli_kbdc_status</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">status bits matching the status port  <a href="../../dd/d00/a02156.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fmouse" id="r_CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fmouse"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../dc/d00/a02160.html">CKeyboard::SKb_state::SAli_mouse</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">mouse status  <a href="../../dc/d00/a02160.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fkbdib" id="r_CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fkbdib"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d7/d00/a02164.html">CKeyboard::SKb_state::SAli_kbdib</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">internal keyboard buffer  <a href="../../d7/d00/a02164.html#details">More...</a><br /></td></tr>
-<tr class="memitem:CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fmib" id="r_CKeyboard_3A_3ASKb_5Fstate_3A_3ASAli_5Fmib"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="../../d1/d00/a02168.html">CKeyboard::SKb_state::SAli_mib</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">internal mouse buffer  <a href="../../d1/d00/a02168.html#details">More...</a><br /></td></tr>
-</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
 Macros</h2></td></tr>
-<tr class="memitem:ab54834adc0d9778b79aabc26f454e70e" id="r_ab54834adc0d9778b79aabc26f454e70e"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab54834adc0d9778b79aabc26f454e70e">BX_KBD_ELEMENTS</a>&#160;&#160;&#160;16</td></tr>
-<tr class="memitem:a0face81d50c3975e3e54824871a7e5f3" id="r_a0face81d50c3975e3e54824871a7e5f3"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a0face81d50c3975e3e54824871a7e5f3">BX_MOUSE_BUFF_SIZE</a>&#160;&#160;&#160;48</td></tr>
-<tr class="memitem:a141e44f441cdb3ee00fcab7d65261eee" id="r_a141e44f441cdb3ee00fcab7d65261eee"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a141e44f441cdb3ee00fcab7d65261eee">MOUSE_MODE_RESET</a>&#160;&#160;&#160;10</td></tr>
-<tr class="memitem:ae0e9d97da52309b03b69503cc40093fc" id="r_ae0e9d97da52309b03b69503cc40093fc"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ae0e9d97da52309b03b69503cc40093fc">MOUSE_MODE_STREAM</a>&#160;&#160;&#160;11</td></tr>
-<tr class="memitem:a9465864c741dba68706e5374a15a27f1" id="r_a9465864c741dba68706e5374a15a27f1"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#a9465864c741dba68706e5374a15a27f1">MOUSE_MODE_REMOTE</a>&#160;&#160;&#160;12</td></tr>
-<tr class="memitem:ab2f9345f7ca2b4a84c513372bfdc0451" id="r_ab2f9345f7ca2b4a84c513372bfdc0451"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ab2f9345f7ca2b4a84c513372bfdc0451">MOUSE_MODE_WRAP</a>&#160;&#160;&#160;13</td></tr>
-<tr class="memitem:aaba8190169ebf10c290c81126899d924" id="r_aaba8190169ebf10c290c81126899d924"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aaba8190169ebf10c290c81126899d924">BX_KBD_CONTROLLER_QSIZE</a>&#160;&#160;&#160;5</td></tr>
+<tr class="memitem:aa9732a31f97de6fe2211561a3847e7fc" id="r_aa9732a31f97de6fe2211561a3847e7fc"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#aa9732a31f97de6fe2211561a3847e7fc">R</a>(x)</td></tr>
 </table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
-Variables</h2></td></tr>
-<tr class="memitem:a4ea2122889fd4c8e556305c40b617cd3" id="r_a4ea2122889fd4c8e556305c40b617cd3"><td class="memItemLeft"><a class="el" href="../../de/d00/a02140.html">CKeyboard</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a4ea2122889fd4c8e556305c40b617cd3">theKeyboard</a></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a2f32611fcb5d9160c4bd4b6f2f1c2fa9" id="r_a2f32611fcb5d9160c4bd4b6f2f1c2fa9"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a2f32611fcb5d9160c4bd4b6f2f1c2fa9">swap32</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> x)</td></tr>
+<tr class="memitem:af9b6fae98cfd5e9df4a1147e9fc816f1" id="r_af9b6fae98cfd5e9df4a1147e9fc816f1"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#ad9080ea95592da1b0ffe7ab607c56289">int32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#af9b6fae98cfd5e9df4a1147e9fc816f1">sx</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> x, unsigned bits)</td></tr>
+<tr class="memitem:a4ccf653e66cad67cfd63b75e421d5665" id="r_a4ccf653e66cad67cfd63b75e421d5665"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a4ccf653e66cad67cfd63b75e421d5665">fixed_integer</a> (<a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a> x)</td></tr>
+<tr class="memitem:af7e5766d72e74ee41dbec906425dc60b" id="r_af7e5766d72e74ee41dbec906425dc60b"><td class="memItemLeft">static bool&#160;</td><td class="memItemRight"><a class="el" href="#af7e5766d72e74ee41dbec906425dc60b">valid_width</a> (unsigned bits)</td></tr>
+<tr class="memitem:a655eab783240720a34d14cf1025dcb45" id="r_a655eab783240720a34d14cf1025dcb45"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a655eab783240720a34d14cf1025dcb45">width_mask</a> (unsigned bits)</td></tr>
+<tr class="memitem:ac79055c7fac45906e3f34e4ac5d60944" id="r_ac79055c7fac45906e3f34e4ac5d60944"><td class="memItemLeft">static bool&#160;</td><td class="memItemRight"><a class="el" href="#ac79055c7fac45906e3f34e4ac5d60944">host_tag</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> a)</td></tr>
+<tr class="memitem:a8c37bec3c3064485f6ec0b5f5df1766d" id="r_a8c37bec3c3064485f6ec0b5f5df1766d"><td class="memItemLeft">static float&#160;</td><td class="memItemRight"><a class="el" href="#a8c37bec3c3064485f6ec0b5f5df1766d">vertex_float</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> bits)</td></tr>
+<tr class="memitem:a9c5be4ade326ee108e60b5d875235876" id="r_a9c5be4ade326ee108e60b5d875235876"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9c5be4ade326ee108e60b5d875235876">vertex_bits</a> (float value)</td></tr>
+<tr class="memitem:a7a321446d48b99c110183b1740a9fd91" id="r_a7a321446d48b99c110183b1740a9fd91"><td class="memItemLeft">static void&#160;</td><td class="memItemRight"><a class="el" href="#a7a321446d48b99c110183b1740a9fd91">put32</a> (std::ostream &amp;s, <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> v)</td></tr>
+<tr class="memitem:a3be482507e43587a31de2891aacaa1b7" id="r_a3be482507e43587a31de2891aacaa1b7"><td class="memItemLeft">static void&#160;</td><td class="memItemRight"><a class="el" href="#a3be482507e43587a31de2891aacaa1b7">put64</a> (std::ostream &amp;s, <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a> v)</td></tr>
+<tr class="memitem:aa61b133450b7d0ed4a617c12d868fa90" id="r_aa61b133450b7d0ed4a617c12d868fa90"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#aa61b133450b7d0ed4a617c12d868fa90">get32</a> (std::istream &amp;s)</td></tr>
+<tr class="memitem:af5f173750d09164b5a74a3284d56813f" id="r_af5f173750d09164b5a74a3284d56813f"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#af5f173750d09164b5a74a3284d56813f">get64</a> (std::istream &amp;s)</td></tr>
+<tr class="memitem:a870d72c69ed817604bb107e572409fc3" id="r_a870d72c69ed817604bb107e572409fc3"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#a870d72c69ed817604bb107e572409fc3">signed64</a> (<a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a> v)</td></tr>
+<tr class="memitem:ad456e610ef36121394b6c38424538dfe" id="r_ad456e610ef36121394b6c38424538dfe"><td class="memItemLeft">static <a class="el" href="../../d3/d00/a00275.html#ad9080ea95592da1b0ffe7ab607c56289">int32_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ad456e610ef36121394b6c38424538dfe">signed32</a> (<a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> v)</td></tr>
+<tr class="memitem:af2924410fa11dba14e75e6c4ef0f18f0" id="r_af2924410fa11dba14e75e6c4ef0f18f0"><td class="memItemLeft">static bool&#160;</td><td class="memItemRight"><a class="el" href="#af2924410fa11dba14e75e6c4ef0f18f0">getbool</a> (std::istream &amp;s)</td></tr>
+<tr class="memitem:a20ed6a4a33f4470e0889e97889e34f0e" id="r_a20ed6a4a33f4470e0889e97889e34f0e"><td class="memItemLeft">static void&#160;</td><td class="memItemRight"><a class="el" href="#a20ed6a4a33f4470e0889e97889e34f0e">require</a> (bool p)</td></tr>
 </table>
-<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Contains the definitions for the emulated Keyboard and mouse devices and controller. </p>
-<p>$Id$</p>
-<p>X-1.6 Camiel Vanderhoeven 31-MAY-2008 Changes to include parts of Poco.</p>
-<p>X-1.5 Camiel Vanderhoeven 14-MAR-2008 Formatting.</p>
-<p>X-1.4 Camiel Vanderhoeven 14-MAR-2008</p><ol type="1">
-<li>More meaningful exceptions replace throwing (int) 1.</li>
-<li>U64 macro replaces X64 macro.</li>
-</ol>
-<p>X-1.3 Camiel Vanderhoeven 13-MAR-2008 Create init(), start_threads() and stop_threads() functions.</p>
-<p>X-1.2 Camiel Vanderhoeven 05-MAR-2008 Multi-threading version.</p>
-<p>X-1.1 Camiel Vanderhoeven 12-FEB-2008 Created. Contains code previously found in <a class="el" href="../../da/d00/a00086.html" title="Contains the definitions for the ISA part of the emulated Ali M1543C chipset.">AliM1543C.h</a></p>
-<dl class="section author"><dt>Author</dt><dd>Camiel Vanderhoeven </dd></dl>
-
-<p class="definition">Definition in file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-</div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
-<a id="aaba8190169ebf10c290c81126899d924" name="aaba8190169ebf10c290c81126899d924"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aaba8190169ebf10c290c81126899d924">&#9670;&#160;</a></span>BX_KBD_CONTROLLER_QSIZE</h2>
+<a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="aa9732a31f97de6fe2211561a3847e7fc" name="aa9732a31f97de6fe2211561a3847e7fc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa9732a31f97de6fe2211561a3847e7fc">&#9670;&#160;</a></span>R</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">#define BX_KBD_CONTROLLER_QSIZE&#160;&#160;&#160;5</td>
+          <td class="memname">#define R</td>
+          <td>(</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>x</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00312">312</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l01360">CKeyboard::controller_enQ()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l00116">CKeyboard::init()</a>.</p>
-
-</div>
-</div>
-<a id="ab54834adc0d9778b79aabc26f454e70e" name="ab54834adc0d9778b79aabc26f454e70e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab54834adc0d9778b79aabc26f454e70e">&#9670;&#160;</a></span>BX_KBD_ELEMENTS</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define BX_KBD_ELEMENTS&#160;&#160;&#160;16</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00067">67</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l00789">CKeyboard::enQ()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l00603">CKeyboard::gen_scancode_locked()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l02318">CKeyboard::kbd_service()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l00760">CKeyboard::resetinternals()</a>.</p>
+<b>Value:</b><div class="fragment"><div class="line"><span class="keywordflow">case</span> x:                                                                    \</div>
+<div class="line">        <span class="keywordflow">return</span> #x;</div>
+</div><!-- fragment -->
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l00549">CPermedia2::register_name()</a>.</p>
 
 </div>
 </div>
-<a id="a0face81d50c3975e3e54824871a7e5f3" name="a0face81d50c3975e3e54824871a7e5f3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0face81d50c3975e3e54824871a7e5f3">&#9670;&#160;</a></span>BX_MOUSE_BUFF_SIZE</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define BX_MOUSE_BUFF_SIZE&#160;&#160;&#160;48</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00068">68</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l00116">CKeyboard::init()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l02318">CKeyboard::kbd_service()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l02120">CKeyboard::mouse_enQ()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l02097">CKeyboard::mouse_enQ_packet()</a>.</p>
-
-</div>
-</div>
-<a id="a9465864c741dba68706e5374a15a27f1" name="a9465864c741dba68706e5374a15a27f1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9465864c741dba68706e5374a15a27f1">&#9670;&#160;</a></span>MOUSE_MODE_REMOTE</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define MOUSE_MODE_REMOTE&#160;&#160;&#160;12</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00072">72</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l01813">CKeyboard::ctrl_to_mouse()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l00253">CKeyboard::SKb_state::SAli_mouse::get_status_byte()</a>.</p>
-
-</div>
-</div>
-<a id="a141e44f441cdb3ee00fcab7d65261eee" name="a141e44f441cdb3ee00fcab7d65261eee"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a141e44f441cdb3ee00fcab7d65261eee">&#9670;&#160;</a></span>MOUSE_MODE_RESET</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define MOUSE_MODE_RESET&#160;&#160;&#160;10</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00070">70</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l01813">CKeyboard::ctrl_to_mouse()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l00116">CKeyboard::init()</a>.</p>
-
-</div>
-</div>
-<a id="ae0e9d97da52309b03b69503cc40093fc" name="ae0e9d97da52309b03b69503cc40093fc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae0e9d97da52309b03b69503cc40093fc">&#9670;&#160;</a></span>MOUSE_MODE_STREAM</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define MOUSE_MODE_STREAM&#160;&#160;&#160;11</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00071">71</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l02186">CKeyboard::create_mouse_packet()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l01813">CKeyboard::ctrl_to_mouse()</a>, <a class="el" href="../../dc/d00/a00662_source.html#l00447">CKeyboard::input_available()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l02154">CKeyboard::mouse_motion()</a>.</p>
-
-</div>
-</div>
-<a id="ab2f9345f7ca2b4a84c513372bfdc0451" name="ab2f9345f7ca2b4a84c513372bfdc0451"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab2f9345f7ca2b4a84c513372bfdc0451">&#9670;&#160;</a></span>MOUSE_MODE_WRAP</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define MOUSE_MODE_WRAP&#160;&#160;&#160;13</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00073">73</a> of file <a class="el" href="../../da/d00/a00665_source.html">Keyboard.h</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l01813">CKeyboard::ctrl_to_mouse()</a>.</p>
-
-</div>
-</div>
-<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
-<a id="a4ea2122889fd4c8e556305c40b617cd3" name="a4ea2122889fd4c8e556305c40b617cd3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4ea2122889fd4c8e556305c40b617cd3">&#9670;&#160;</a></span>theKeyboard</h2>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a4ccf653e66cad67cfd63b75e421d5665" name="a4ccf653e66cad67cfd63b75e421d5665"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4ccf653e66cad67cfd63b75e421d5665">&#9670;&#160;</a></span>fixed_integer()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -367,19 +330,1288 @@ Variables</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="../../de/d00/a02140.html">CKeyboard</a>* theKeyboard</td>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a> fixed_integer </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a></td>          <td class="paramname"><span class="paramname"><em>x</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel extern">extern</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../dc/d00/a00662_source.html#l02517">2517</a> of file <a class="el" href="../../dc/d00/a00662_source.html">Keyboard.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00052">52</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../dc/d00/a00662_source.html#l00082">CKeyboard::CKeyboard()</a>, <a class="el" href="../../d0/d00/a00605_source.html#l00374">bx_sdl_gui_c::main_thread_init()</a>, <a class="el" href="../../d6/d00/a00572_source.html#l00207">bx_gui_c::mouse_enabled_changed()</a>, and <a class="el" href="../../dc/d00/a00662_source.html#l00219">CKeyboard::~CKeyboard()</a>.</p>
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00052">fixed_integer()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l02583">CPermedia2::continue_render()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02022">CPermedia2::depth_test()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02844">CPermedia2::draw_block()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02921">CPermedia2::draw_step()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01567">CPermedia2::draw_triangle()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00052">fixed_integer()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01994">CPermedia2::fragment_color()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02766">CPermedia2::set_span()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l02140">CPermedia2::validate_packed_trapezoid()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_cgraph.png" border="0" usemap="#ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_cgraph" id="ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,101,56"/>
+<area shape="poly" title=" " alt="" coords="35,29,32,20,34,11,42,5,53,3,65,5,72,14,67,14,62,10,53,8,44,10,39,14,38,20,40,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_icgraph.png" border="0" usemap="#ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_icgraph" id="ada/d00/a00665_a4ccf653e66cad67cfd63b75e421d5665_icgraph">
+<area shape="rect" title=" " alt="" coords="1989,255,2085,282"/>
+<area shape="poly" title=" " alt="" coords="2066,239,2057,236,2037,234,2019,235,2009,240,2007,246,2011,256,2007,253,2001,246,2005,236,2017,230,2037,228,2058,231,2071,240"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a5e9fd0fbc6b42caa7ad31192006f546a" title=" " alt="" coords="1564,356,1714,399"/>
+<area shape="poly" title=" " alt="" coords="1977,285,1715,360,1714,354,1971,286"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a0bf15c1b9adab10d17eb04beaa8a3233" title=" " alt="" coords="1779,103,1941,130"/>
+<area shape="poly" title=" " alt="" coords="2018,240,1985,196,1964,172,1940,150,1908,133,1908,127,1943,146,1968,168,1990,193,2023,242"/>
+<area shape="rect" href="../../d0/d00/a02281.html#acdf289faea1102e5cf985d0127fe96e6" title=" " alt="" coords="1326,146,1493,172"/>
+<area shape="poly" title=" " alt="" coords="2002,246,1973,231,1940,217,1882,201,1821,188,1700,170,1587,162,1494,160,1493,155,1587,157,1700,165,1822,183,1883,196,1942,212,1976,226,2007,247"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a80fecaa3a016bdf261223728d104b36e" title=" " alt="" coords="1092,200,1254,227"/>
+<area shape="poly" title=" " alt="" coords="2028,238,2017,205,2000,163,1975,124,1959,107,1940,93,1856,49,1780,22,1709,10,1640,11,1569,22,1494,43,1321,105,1280,126,1243,152,1188,202,1186,197,1239,148,1277,121,1319,100,1493,38,1568,17,1639,5,1709,4,1782,17,1858,44,1943,89,1962,103,1979,120,2005,161,2022,203,2032,241"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af98b9f79aa8b71a50725ab930ff95283" title=" " alt="" coords="1320,415,1499,442"/>
+<area shape="poly" title=" " alt="" coords="2033,295,2023,336,2006,381,1980,425,1963,445,1943,461,1891,492,1843,512,1798,522,1754,523,1708,518,1659,508,1546,480,1521,469,1498,456,1464,445,1465,439,1500,451,1523,464,1548,475,1661,503,1709,513,1754,518,1797,516,1842,507,1889,487,1940,457,1959,441,1975,422,2001,379,2018,334,2029,298"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a6aff60a14e09eadc10670952a26ec34b" title=" " alt="" coords="1333,196,1486,239"/>
+<area shape="poly" title=" " alt="" coords="1974,250,1941,245,1817,231,1692,222,1486,219,1486,213,1692,217,1817,225,1942,240,1980,250"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="1568,423,1710,466"/>
+<area shape="poly" title=" " alt="" coords="2028,295,2015,326,1997,358,1973,388,1943,413,1886,439,1824,452,1764,456,1710,455,1710,450,1764,451,1823,447,1884,433,1940,409,1969,385,1992,355,2011,323,2024,298"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ae9dfa010ffc5b84a3bfe6a24b0bde189" title=" " alt="" coords="1783,255,1937,282"/>
+<area shape="poly" title=" " alt="" coords="1971,268,1938,271,1938,266,1976,268"/>
+<area shape="rect" href="../../d0/d00/a02281.html#aa778b159b9e68c7e96c4ded43e4bd064" title=" " alt="" coords="1787,356,1933,399"/>
+<area shape="poly" title=" " alt="" coords="2010,290,1943,340,1909,358,1908,353,1940,335,2004,292"/>
+<area shape="rect" href="../../d0/d00/a02281.html#adc228ee33c0c4120a035d83eb0b18316" title=" " alt="" coords="1101,344,1245,387"/>
+<area shape="poly" title=" " alt="" coords="1546,375,1246,370,1246,365,1551,375"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a9ba136e2d9c77900ddfd99c0d18bbeb8" title=" " alt="" coords="879,294,1026,320"/>
+<area shape="poly" title=" " alt="" coords="1083,342,1005,323,1006,318,1088,342"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="670,352,831,379"/>
+<area shape="poly" title=" " alt="" coords="1083,366,831,368,831,363,1088,365"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a236eb4c9c2ca1d963c606c545201fb24" title=" " alt="" coords="679,235,822,262"/>
+<area shape="poly" title=" " alt="" coords="886,289,799,265,799,259,892,288"/>
+<area shape="rect" href="../../da/d00/a02245.html#a93af2c56ea24ed076f2a4733b7c14e06" title=" " alt="" coords="466,227,622,270"/>
+<area shape="poly" title=" " alt="" coords="661,249,623,251,622,246,666,248"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,294,622,320"/>
+<area shape="poly" title=" " alt="" coords="684,267,595,295,593,290,689,265"/>
+<area shape="rect" href="../../da/d00/a02245.html#a4fb6c3eea229ae680b18c9c35e3dbd3c" title=" " alt="" coords="473,176,615,203"/>
+<area shape="poly" title=" " alt="" coords="684,230,594,206,594,201,689,230"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,206,418,232"/>
+<area shape="poly" title=" " alt="" coords="455,202,420,208,418,203,460,199"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,139,404,182"/>
+<area shape="poly" title=" " alt="" coords="455,179,405,174,404,169,460,178"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,352,418,379"/>
+<area shape="poly" title=" " alt="" coords="473,209,468,217,450,239,444,262,437,287,420,313,389,337,355,354,353,349,386,332,416,309,432,285,438,261,446,237,464,213,469,212"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,256,404,299"/>
+<area shape="poly" title=" " alt="" coords="478,210,467,217,443,232,419,247,391,258,389,253,417,242,441,227,465,212,483,207"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,198,162,240"/>
+<area shape="poly" title=" " alt="" coords="192,220,163,221,161,216,196,217"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,344,162,387"/>
+<area shape="poly" title=" " alt="" coords="192,367,163,368,161,363,197,364"/>
+<area shape="poly" title=" " alt="" coords="684,348,594,323,594,318,689,347"/>
+<area shape="poly" title=" " alt="" coords="696,383,623,401,544,408,466,401,413,393,365,382,365,377,414,388,466,396,544,402,622,396,690,384"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="478,344,610,387"/>
+<area shape="poly" title=" " alt="" coords="652,366,611,368,610,363,658,365"/>
+<area shape="poly" title=" " alt="" coords="461,366,418,368,417,363,466,365"/>
+<area shape="poly" title=" " alt="" coords="469,339,372,302,372,297,475,338"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af9520b96c4e9355eacf84be4032bb06a" title=" " alt="" coords="1559,103,1719,130"/>
+<area shape="poly" title=" " alt="" coords="1761,116,1720,119,1719,114,1766,116"/>
+<area shape="poly" title=" " alt="" coords="1546,134,1485,148,1484,142,1551,132"/>
+<area shape="poly" title=" " alt="" coords="1541,111,1435,116,1377,124,1321,136,1284,150,1249,167,1194,202,1192,197,1247,162,1282,145,1320,131,1376,118,1435,111,1546,110"/>
+<area shape="poly" title=" " alt="" coords="1331,177,1235,202,1233,197,1336,176"/>
+<area shape="poly" title=" " alt="" coords="1074,222,823,245,822,240,1079,221"/>
+<area shape="poly" title=" " alt="" coords="1339,410,1245,387,1246,382,1344,410"/>
+<area shape="poly" title=" " alt="" coords="1315,216,1255,218,1254,212,1321,216"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="1320,466,1499,492"/>
+<area shape="poly" title=" " alt="" coords="1555,457,1500,468,1499,463,1550,457"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="1074,466,1272,492"/>
+<area shape="poly" title=" " alt="" coords="1302,479,1273,482,1273,476,1307,479"/>
+<area shape="poly" title=" " alt="" coords="1805,287,1781,302,1757,324,1747,335,1732,346,1710,358,1708,353,1730,342,1744,331,1753,320,1777,298,1800,289"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a32fe154707256bb6f501e1dbc5842822" title=" " alt="" coords="1547,255,1731,282"/>
+<area shape="poly" title=" " alt="" coords="1764,268,1732,271,1731,266,1770,268"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ab7c8319f3a6859f9802457a82c3770c9" title=" " alt="" coords="1554,306,1724,332"/>
+<area shape="poly" title=" " alt="" coords="1786,285,1701,308,1700,302,1781,286"/>
+<area shape="poly" title=" " alt="" coords="1603,245,1555,217,1498,187,1467,175,1468,170,1500,182,1558,212,1608,246"/>
+<area shape="poly" title=" " alt="" coords="1528,268,1428,265,1320,253,1219,230,1219,225,1321,248,1429,260,1533,267"/>
+<area shape="poly" title=" " alt="" coords="1536,329,1246,361,1245,356,1541,329"/>
+<area shape="poly" title=" " alt="" coords="1566,337,1548,347,1482,382,1430,417,1428,412,1479,377,1546,342,1561,338"/>
+<area shape="poly" title=" " alt="" coords="1769,378,1715,380,1714,375,1774,377"/>
+<area shape="poly" title=" " alt="" coords="1776,403,1711,425,1710,420,1770,404"/>
+<area shape="poly" title=" " alt="" coords="1769,354,1692,335,1692,330,1775,354"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="aa61b133450b7d0ed4a617c12d868fa90" name="aa61b133450b7d0ed4a617c12d868fa90"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa61b133450b7d0ed4a617c12d868fa90">&#9670;&#160;</a></span>get32()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> get32 </td>
+          <td>(</td>
+          <td class="paramtype">std::istream &amp;</td>          <td class="paramname"><span class="paramname"><em>s</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03794">3794</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03794">get32()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d1/d00/a00689_source.html#l02095">get32()</a>, <a class="el" href="../../db/d00/a00683_source.html#l04190">get32()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03794">get32()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03807">get64()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03825">getbool()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_cgraph.png" border="0" usemap="#ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_cgraph" id="ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,59,56"/>
+<area shape="poly" title=" " alt="" coords="21,29,20,12,25,5,32,3,40,6,44,14,39,14,36,10,32,8,28,9,26,13,26,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_icgraph.png" border="0" usemap="#ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_icgraph" id="ada/d00/a00665_aa61b133450b7d0ed4a617c12d868fa90_icgraph">
+<area shape="rect" title=" " alt="" coords="876,131,929,157"/>
+<area shape="poly" title=" " alt="" coords="918,114,913,111,902,109,892,111,887,116,885,122,888,132,883,129,880,122,882,113,890,106,902,104,916,107,923,116"/>
+<area shape="rect" href="../../d1/d00/a00689.html#a5d7bbf75c1054673c42cc2af329b08f9" title=" " alt="" coords="769,5,823,32"/>
+<area shape="poly" title=" " alt="" coords="882,117,857,83,826,46,815,35,816,30,830,42,861,80,887,119"/>
+<area shape="rect" href="../../db/d00/a00683.html#aac621ee1f1d2161eae7440dba39a604b" title=" " alt="" coords="769,56,823,83"/>
+<area shape="poly" title=" " alt="" coords="867,121,816,86,817,81,872,122"/>
+<area shape="rect" href="../../da/d00/a00665.html#af5f173750d09164b5a74a3284d56813f" title=" " alt="" coords="769,131,823,157"/>
+<area shape="poly" title=" " alt="" coords="858,144,823,147,823,141,863,144"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="542,173,683,216"/>
+<area shape="poly" title=" " alt="" coords="864,159,828,172,754,185,684,193,684,188,753,180,827,167,858,160"/>
+<area shape="rect" href="../../da/d00/a00665.html#af2924410fa11dba14e75e6c4ef0f18f0" title=" " alt="" coords="764,256,828,283"/>
+<area shape="poly" title=" " alt="" coords="882,168,810,258,807,253,878,170"/>
+<area shape="rect" href="../../da/d00/a02421.html#a6399edde0b9e5b60d7f0ba696ad4eb72" title=" " alt="" coords="535,5,690,32"/>
+<area shape="poly" title=" " alt="" coords="751,19,691,21,690,16,756,18"/>
+<area shape="rect" href="../../d7/d00/a02337.html#a5dd36b91fa9d3324a0f5837aee934261" title="Restore state from a Virtual Machine State file." alt="" coords="262,5,451,32"/>
+<area shape="poly" title=" " alt="" coords="517,19,452,21,451,16,522,18"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a9d282a4e2cf8ce5d17fbe7b12d56239c" title=" " alt="" coords="509,56,716,83"/>
+<area shape="poly" title=" " alt="" coords="751,70,717,72,716,67,756,69"/>
+<area shape="rect" href="../../d2/d00/a02321.html#ae14e726644e554258ec7b3bb94fb51dd" title="Restore state from a Virtual Machine State file." alt="" coords="252,56,461,83"/>
+<area shape="poly" title=" " alt="" coords="491,70,462,72,461,67,496,69"/>
+<area shape="poly" title=" " alt="" coords="812,114,807,111,796,109,786,111,780,116,779,122,781,132,777,129,773,122,776,113,783,106,796,104,809,107,817,116"/>
+<area shape="poly" title=" " alt="" coords="757,155,684,178,683,172,751,156"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="267,181,446,208"/>
+<area shape="poly" title=" " alt="" coords="523,195,446,197,446,192,529,194"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,181,204,208"/>
+<area shape="poly" title=" " alt="" coords="249,195,204,197,204,192,254,194"/>
+<area shape="poly" title=" " alt="" coords="747,251,667,219,668,214,753,251"/>
+<area shape="poly" title=" " alt="" coords="812,239,807,237,796,235,786,236,780,241,779,247,781,257,777,254,773,247,776,238,783,232,796,229,809,232,817,241"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="af5f173750d09164b5a74a3284d56813f" name="af5f173750d09164b5a74a3284d56813f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af5f173750d09164b5a74a3284d56813f">&#9670;&#160;</a></span>get64()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a> get64 </td>
+          <td>(</td>
+          <td class="paramtype">std::istream &amp;</td>          <td class="paramname"><span class="paramname"><em>s</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03807">3807</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03794">get32()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03807">get64()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03807">get64()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af5f173750d09164b5a74a3284d56813f_cgraph.png" border="0" usemap="#ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_cgraph" id="ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,59,56"/>
+<area shape="poly" title=" " alt="" coords="13,29,10,20,12,11,20,5,32,3,45,5,52,13,47,14,42,10,32,8,22,10,17,14,16,20,19,29"/>
+<area shape="rect" href="../../da/d00/a00665.html#aa61b133450b7d0ed4a617c12d868fa90" title=" " alt="" coords="107,29,160,56"/>
+<area shape="poly" title=" " alt="" coords="59,40,94,42,89,43,59,45"/>
+<area shape="poly" title=" " alt="" coords="115,28,112,20,114,11,121,5,133,3,146,5,154,14,148,13,144,10,133,8,124,10,118,14,117,20,120,30"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af5f173750d09164b5a74a3284d56813f_icgraph.png" border="0" usemap="#ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_icgraph" id="ada/d00/a00665_af5f173750d09164b5a74a3284d56813f_icgraph">
+<area shape="rect" title=" " alt="" coords="667,29,721,56"/>
+<area shape="poly" title=" " alt="" coords="717,13,710,10,694,8,679,10,671,14,669,20,673,30,669,28,664,21,667,11,677,5,694,3,712,5,722,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="478,21,619,64"/>
+<area shape="poly" title=" " alt="" coords="649,43,620,45,620,40,655,43"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="252,29,430,56"/>
+<area shape="poly" title=" " alt="" coords="460,43,431,45,430,40,465,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,29,204,56"/>
+<area shape="poly" title=" " alt="" coords="233,43,204,45,204,40,238,42"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="af2924410fa11dba14e75e6c4ef0f18f0" name="af2924410fa11dba14e75e6c4ef0f18f0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af2924410fa11dba14e75e6c4ef0f18f0">&#9670;&#160;</a></span>getbool()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool getbool </td>
+          <td>(</td>
+          <td class="paramtype">std::istream &amp;</td>          <td class="paramname"><span class="paramname"><em>s</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03825">3825</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03794">get32()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03825">getbool()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03825">getbool()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_cgraph.png" border="0" usemap="#ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_cgraph" id="ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,69,56"/>
+<area shape="poly" title=" " alt="" coords="17,29,14,20,17,11,24,5,37,3,50,5,58,13,53,14,48,10,37,8,27,10,21,14,20,20,23,29"/>
+<area shape="rect" href="../../da/d00/a00665.html#aa61b133450b7d0ed4a617c12d868fa90" title=" " alt="" coords="117,29,170,56"/>
+<area shape="poly" title=" " alt="" coords="69,40,104,42,99,43,69,45"/>
+<area shape="poly" title=" " alt="" coords="124,28,121,20,123,11,131,5,143,3,157,5,165,14,159,13,154,10,143,8,133,10,128,14,126,20,129,30"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_icgraph.png" border="0" usemap="#ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_icgraph" id="ada/d00/a00665_af2924410fa11dba14e75e6c4ef0f18f0_icgraph">
+<area shape="rect" title=" " alt="" coords="667,29,731,56"/>
+<area shape="poly" title=" " alt="" coords="723,13,715,10,699,8,684,10,675,14,674,20,677,30,673,28,668,21,671,11,682,5,699,3,717,5,728,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="478,21,619,64"/>
+<area shape="poly" title=" " alt="" coords="649,43,620,45,620,40,654,43"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="252,29,430,56"/>
+<area shape="poly" title=" " alt="" coords="460,43,431,45,430,40,465,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,29,204,56"/>
+<area shape="poly" title=" " alt="" coords="233,43,204,45,204,40,238,42"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ac79055c7fac45906e3f34e4ac5d60944" name="ac79055c7fac45906e3f34e4ac5d60944"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac79055c7fac45906e3f34e4ac5d60944">&#9670;&#160;</a></span>host_tag()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool host_tag </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>a</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00068">68</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d0/d00/a00668_source.html#l00129">CPermedia2::Color</a>, <a class="el" href="../../d0/d00/a00668_source.html#l00136">CPermedia2::Depth</a>, <a class="el" href="../../d0/d00/a00668_source.html#l00140">CPermedia2::FBData</a>, <a class="el" href="../../d0/d00/a00668_source.html#l00140">CPermedia2::FBSourceData</a>, <a class="el" href="../../da/d00/a00665_source.html#l00068">host_tag()</a>, <a class="el" href="../../d0/d00/a00668_source.html#l00135">CPermedia2::Stencil</a>, and <a class="el" href="../../d0/d00/a00668_source.html#l00123">CPermedia2::Texel0</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l02921">CPermedia2::draw_step()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l00068">host_tag()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_cgraph.png" border="0" usemap="#ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_cgraph" id="ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,77,56"/>
+<area shape="poly" title=" " alt="" coords="27,28,26,12,32,5,41,3,51,5,56,14,51,14,48,10,41,8,35,10,31,14,32,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_icgraph.png" border="0" usemap="#ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_icgraph" id="ada/d00/a00665_ac79055c7fac45906e3f34e4ac5d60944_icgraph">
+<area shape="rect" title=" " alt="" coords="1071,72,1142,99"/>
+<area shape="poly" title=" " alt="" coords="1133,56,1125,53,1107,51,1090,53,1081,57,1079,63,1083,73,1078,70,1073,63,1077,54,1088,48,1107,45,1127,48,1138,57"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a80fecaa3a016bdf261223728d104b36e" title=" " alt="" coords="862,72,1023,99"/>
+<area shape="poly" title=" " alt="" coords="1053,86,1024,88,1023,83,1058,85"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a236eb4c9c2ca1d963c606c545201fb24" title=" " alt="" coords="670,72,814,99"/>
+<area shape="poly" title=" " alt="" coords="843,86,814,88,814,83,849,85"/>
+<area shape="rect" href="../../da/d00/a02245.html#a93af2c56ea24ed076f2a4733b7c14e06" title=" " alt="" coords="466,5,622,48"/>
+<area shape="poly" title=" " alt="" coords="677,67,618,51,619,46,683,67"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,72,622,99"/>
+<area shape="poly" title=" " alt="" coords="652,86,623,88,622,83,658,85"/>
+<area shape="rect" href="../../da/d00/a02245.html#a4fb6c3eea229ae680b18c9c35e3dbd3c" title=" " alt="" coords="473,123,615,149"/>
+<area shape="poly" title=" " alt="" coords="675,102,600,125,599,119,670,104"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,35,418,61"/>
+<area shape="poly" title=" " alt="" coords="475,116,465,113,441,94,417,76,388,65,388,59,419,71,444,90,467,108,481,117"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,85,404,128"/>
+<area shape="poly" title=" " alt="" coords="455,125,405,121,405,116,460,125"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,152,418,179"/>
+<area shape="poly" title=" " alt="" coords="455,147,419,155,418,149,460,146"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,203,404,245"/>
+<area shape="poly" title=" " alt="" coords="502,156,419,193,386,205,385,200,417,188,497,157"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,27,162,69"/>
+<area shape="poly" title=" " alt="" coords="192,49,163,50,161,46,196,47"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,144,162,187"/>
+<area shape="poly" title=" " alt="" coords="192,166,163,168,162,163,197,165"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a7a321446d48b99c110183b1740a9fd91" name="a7a321446d48b99c110183b1740a9fd91"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7a321446d48b99c110183b1740a9fd91">&#9670;&#160;</a></span>put32()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void put32 </td>
+          <td>(</td>
+          <td class="paramtype">std::ostream &amp;</td>          <td class="paramname"><span class="paramname"><em>s</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>v</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03782">3782</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03782">put32()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../db/d00/a00683_source.html#l04182">put32()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03782">put32()</a>, <a class="el" href="../../d1/d00/a00689_source.html#l02089">put32()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03788">put64()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03839">CPermedia2::SaveState()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a7a321446d48b99c110183b1740a9fd91_cgraph.png" border="0" usemap="#ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_cgraph" id="ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,59,56"/>
+<area shape="poly" title=" " alt="" coords="21,29,20,12,25,5,32,3,40,6,44,14,39,14,36,10,32,8,28,9,26,13,26,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a7a321446d48b99c110183b1740a9fd91_icgraph.png" border="0" usemap="#ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_icgraph" id="ada/d00/a00665_a7a321446d48b99c110183b1740a9fd91_icgraph">
+<area shape="rect" title=" " alt="" coords="587,93,641,120"/>
+<area shape="poly" title=" " alt="" coords="629,77,624,74,614,72,604,74,599,78,598,84,600,94,596,92,592,84,594,75,602,69,614,67,627,69,634,78"/>
+<area shape="rect" href="../../db/d00/a00683.html#a215350a465910796cbd4c44060f66856" title=" " alt="" coords="486,5,539,32"/>
+<area shape="poly" title=" " alt="" coords="584,83,529,35,530,30,589,84"/>
+<area shape="rect" href="../../d1/d00/a00689.html#a774a38398423b2119155121c8cabbd20" title=" " alt="" coords="486,56,539,83"/>
+<area shape="poly" title=" " alt="" coords="570,91,539,82,540,76,575,92"/>
+<area shape="rect" href="../../da/d00/a00665.html#a3be482507e43587a31de2891aacaa1b7" title=" " alt="" coords="486,131,539,157"/>
+<area shape="poly" title=" " alt="" coords="575,121,540,137,539,132,570,122"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a300858e9da31f1c6fb66198703bb0661" title=" " alt="" coords="261,156,424,183"/>
+<area shape="poly" title=" " alt="" coords="595,130,570,155,540,172,512,180,482,184,424,184,424,179,481,179,511,175,538,167,567,151,590,132"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ae8d628e0986c2e2ebaa784ef80b2b8f7" title=" " alt="" coords="247,5,438,32"/>
+<area shape="poly" title=" " alt="" coords="468,19,439,21,438,16,473,18"/>
+<area shape="rect" href="../../d2/d00/a02321.html#aba4aa2ef1635332e91874d6bd76f7b4c" title="Save state to a Virtual Machine State file." alt="" coords="5,5,199,32"/>
+<area shape="poly" title=" " alt="" coords="228,20,200,21,199,16,233,18"/>
+<area shape="rect" href="../../da/d00/a02421.html#a116345f689d0d14b00a4fb36e5971e13" title=" " alt="" coords="273,56,412,83"/>
+<area shape="poly" title=" " alt="" coords="468,70,413,72,412,67,473,69"/>
+<area shape="rect" href="../../d7/d00/a02337.html#a165b8fae36dce25fc9614788d6dabf0e" title="Save state to a Virtual Machine State file." alt="" coords="15,56,189,83"/>
+<area shape="poly" title=" " alt="" coords="255,70,190,72,189,67,260,68"/>
+<area shape="poly" title=" " alt="" coords="528,114,523,111,513,109,503,111,498,116,496,122,499,132,494,129,491,122,493,113,501,106,513,104,525,107,533,116"/>
+<area shape="poly" title=" " alt="" coords="473,150,424,160,424,155,468,150"/>
+<area shape="rect" href="../../da/d00/a02245.html#ac19ec0194831810ac2ec30fedf2a45c9" title="Save state to a Virtual Machine State file." alt="" coords="11,156,193,183"/>
+<area shape="poly" title=" " alt="" coords="243,169,194,172,193,167,248,169"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a3be482507e43587a31de2891aacaa1b7" name="a3be482507e43587a31de2891aacaa1b7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3be482507e43587a31de2891aacaa1b7">&#9670;&#160;</a></span>put64()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void put64 </td>
+          <td>(</td>
+          <td class="paramtype">std::ostream &amp;</td>          <td class="paramname"><span class="paramname"><em>s</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>v</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03788">3788</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03782">put32()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03788">put64()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03788">put64()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03839">CPermedia2::SaveState()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a3be482507e43587a31de2891aacaa1b7_cgraph.png" border="0" usemap="#ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_cgraph" id="ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,59,56"/>
+<area shape="poly" title=" " alt="" coords="13,29,10,20,12,11,20,5,32,3,45,5,52,13,47,14,42,10,32,8,22,10,17,14,16,20,19,29"/>
+<area shape="rect" href="../../da/d00/a00665.html#a7a321446d48b99c110183b1740a9fd91" title=" " alt="" coords="107,29,160,56"/>
+<area shape="poly" title=" " alt="" coords="59,40,94,42,89,43,59,45"/>
+<area shape="poly" title=" " alt="" coords="115,28,112,20,114,11,121,5,133,3,146,5,154,14,148,13,144,10,133,8,124,10,118,14,117,20,120,30"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a3be482507e43587a31de2891aacaa1b7_icgraph.png" border="0" usemap="#ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_icgraph" id="ada/d00/a00665_a3be482507e43587a31de2891aacaa1b7_icgraph">
+<area shape="rect" title=" " alt="" coords="446,29,499,56"/>
+<area shape="poly" title=" " alt="" coords="498,13,490,10,473,8,457,10,448,15,446,20,450,30,446,28,441,21,444,11,455,5,473,3,492,5,503,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a300858e9da31f1c6fb66198703bb0661" title=" " alt="" coords="236,29,398,56"/>
+<area shape="poly" title=" " alt="" coords="428,43,399,45,398,40,433,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#ac19ec0194831810ac2ec30fedf2a45c9" title="Save state to a Virtual Machine State file." alt="" coords="5,29,188,56"/>
+<area shape="poly" title=" " alt="" coords="217,43,188,45,188,40,222,43"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a20ed6a4a33f4470e0889e97889e34f0e" name="a20ed6a4a33f4470e0889e97889e34f0e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a20ed6a4a33f4470e0889e97889e34f0e">&#9670;&#160;</a></span>require()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void require </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03833">3833</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03833">require()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03833">require()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_cgraph.png" border="0" usemap="#ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_cgraph" id="ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,66,56"/>
+<area shape="poly" title=" " alt="" coords="23,29,23,12,27,5,36,3,44,6,49,14,43,14,41,10,35,8,31,10,28,14,29,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_icgraph.png" border="0" usemap="#ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_icgraph" id="ada/d00/a00665_a20ed6a4a33f4470e0889e97889e34f0e_icgraph">
+<area shape="rect" title=" " alt="" coords="667,29,728,56"/>
+<area shape="poly" title=" " alt="" coords="721,13,714,10,697,8,682,10,674,14,672,20,676,30,672,28,667,21,670,11,681,5,698,3,716,5,726,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="478,21,619,64"/>
+<area shape="poly" title=" " alt="" coords="649,43,620,45,620,40,655,43"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="252,29,430,56"/>
+<area shape="poly" title=" " alt="" coords="460,43,431,45,430,40,465,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,29,204,56"/>
+<area shape="poly" title=" " alt="" coords="233,43,204,45,204,40,238,42"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ad456e610ef36121394b6c38424538dfe" name="ad456e610ef36121394b6c38424538dfe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad456e610ef36121394b6c38424538dfe">&#9670;&#160;</a></span>signed32()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#ad9080ea95592da1b0ffe7ab607c56289">int32_t</a> signed32 </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>v</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03819">3819</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03819">signed32()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03819">signed32()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_ad456e610ef36121394b6c38424538dfe_cgraph.png" border="0" usemap="#ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_cgraph" id="ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,79,56"/>
+<area shape="poly" title=" " alt="" coords="28,28,27,12,33,5,42,3,52,5,57,14,52,14,49,10,42,8,36,10,32,14,33,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_ad456e610ef36121394b6c38424538dfe_icgraph.png" border="0" usemap="#ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_icgraph" id="ada/d00/a00665_ad456e610ef36121394b6c38424538dfe_icgraph">
+<area shape="rect" title=" " alt="" coords="667,29,741,56"/>
+<area shape="poly" title=" " alt="" coords="729,13,721,10,704,8,688,10,680,15,678,20,682,30,677,28,672,21,676,11,686,5,704,3,723,5,734,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="478,21,619,64"/>
+<area shape="poly" title=" " alt="" coords="649,43,620,45,620,40,654,43"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="252,29,430,56"/>
+<area shape="poly" title=" " alt="" coords="460,43,431,45,430,40,465,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,29,204,56"/>
+<area shape="poly" title=" " alt="" coords="233,43,204,45,204,40,238,42"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a870d72c69ed817604bb107e572409fc3" name="a870d72c69ed817604bb107e572409fc3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a870d72c69ed817604bb107e572409fc3">&#9670;&#160;</a></span>signed64()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a414156feea104f8f75b4ed9e3121b2f6">int64_t</a> signed64 </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#aec6fcb673ff035718c238c8c9d544c47">uint64_t</a></td>          <td class="paramname"><span class="paramname"><em>v</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l03813">3813</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l03813">signed64()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l03813">signed64()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a870d72c69ed817604bb107e572409fc3_cgraph.png" border="0" usemap="#ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_cgraph" id="ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,79,56"/>
+<area shape="poly" title=" " alt="" coords="28,28,27,12,33,5,42,3,52,5,57,14,52,14,49,10,42,8,36,10,32,14,33,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a870d72c69ed817604bb107e572409fc3_icgraph.png" border="0" usemap="#ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_icgraph" id="ada/d00/a00665_a870d72c69ed817604bb107e572409fc3_icgraph">
+<area shape="rect" title=" " alt="" coords="667,29,741,56"/>
+<area shape="poly" title=" " alt="" coords="729,13,721,10,704,8,688,10,680,15,678,20,682,30,677,28,672,21,676,11,686,5,704,3,723,5,734,15"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="478,21,619,64"/>
+<area shape="poly" title=" " alt="" coords="649,43,620,45,620,40,654,43"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="252,29,430,56"/>
+<area shape="poly" title=" " alt="" coords="460,43,431,45,430,40,465,43"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="5,29,204,56"/>
+<area shape="poly" title=" " alt="" coords="233,43,204,45,204,40,238,42"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a2f32611fcb5d9160c4bd4b6f2f1c2fa9" name="a2f32611fcb5d9160c4bd4b6f2f1c2fa9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2f32611fcb5d9160c4bd4b6f2f1c2fa9">&#9670;&#160;</a></span>swap32()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> swap32 </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>x</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00038">38</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00038">swap32()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l00757">CPermedia2::ReadMem()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00038">swap32()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l00819">CPermedia2::WriteMem()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_cgraph.png" border="0" usemap="#ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_cgraph" id="ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,72,56"/>
+<area shape="poly" title=" " alt="" coords="25,28,25,12,30,5,39,3,48,5,53,14,47,14,44,10,38,8,33,10,30,14,31,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_icgraph.png" border="0" usemap="#ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_icgraph" id="ada/d00/a00665_a2f32611fcb5d9160c4bd4b6f2f1c2fa9_icgraph">
+<area shape="rect" title=" " alt="" coords="880,131,946,157"/>
+<area shape="poly" title=" " alt="" coords="939,115,931,112,913,109,896,111,887,116,885,121,890,131,885,129,880,122,883,112,895,106,913,104,932,107,944,116"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af5ca4b3a625ad01032a8cc82e8c3b3ab" title=" " alt="" coords="670,105,832,132"/>
+<area shape="poly" title=" " alt="" coords="862,137,832,134,832,129,867,136"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="671,156,831,183"/>
+<area shape="poly" title=" " alt="" coords="867,151,832,159,831,154,862,152"/>
+<area shape="rect" href="../../da/d00/a02245.html#a46b488bc4b391eec127485f70612ae33" title=" " alt="" coords="478,64,610,107"/>
+<area shape="poly" title=" " alt="" coords="652,103,610,99,610,93,658,103"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,13,418,40"/>
+<area shape="poly" title=" " alt="" coords="714,97,672,75,622,55,571,43,518,35,419,28,418,22,519,29,572,37,623,49,674,70,720,97"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,131,622,157"/>
+<area shape="poly" title=" " alt="" coords="652,131,623,137,622,132,658,130"/>
+<area shape="poly" title=" " alt="" coords="461,64,417,55,373,43,372,38,419,49,466,63"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,64,404,107"/>
+<area shape="poly" title=" " alt="" coords="460,86,405,88,405,83,465,85"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,5,162,48"/>
+<area shape="poly" title=" " alt="" coords="192,28,163,29,161,24,196,25"/>
+<area shape="poly" title=" " alt="" coords="653,158,623,156,623,151,658,158"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="478,232,610,275"/>
+<area shape="poly" title=" " alt="" coords="705,188,600,234,598,229,699,189"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,181,418,208"/>
+<area shape="poly" title=" " alt="" coords="653,175,418,191,418,186,658,174"/>
+<area shape="poly" title=" " alt="" coords="461,232,417,223,372,211,373,206,419,217,466,232"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,232,404,275"/>
+<area shape="poly" title=" " alt="" coords="461,253,405,256,405,251,466,253"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,173,162,216"/>
+<area shape="poly" title=" " alt="" coords="192,195,163,197,162,192,197,194"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="af9b6fae98cfd5e9df4a1147e9fc816f1" name="af9b6fae98cfd5e9df4a1147e9fc816f1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af9b6fae98cfd5e9df4a1147e9fc816f1">&#9670;&#160;</a></span>sx()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#ad9080ea95592da1b0ffe7ab607c56289">int32_t</a> sx </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>x</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">unsigned</td>          <td class="paramname"><span class="paramname"><em>bits</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00043">43</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00043">sx()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l03184">CPermedia2::clipped()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02583">CPermedia2::continue_render()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02022">CPermedia2::depth_test()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02844">CPermedia2::draw_block()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02921">CPermedia2::draw_step()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01567">CPermedia2::draw_triangle()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01952">CPermedia2::load_interpolants()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01435">CPermedia2::load_texture_mask()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00179">CPermedia2::register_write()</a>, <a class="el" href="../../da/d00/a00665_source.html#l03932">CPermedia2::restore_state()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02509">CPermedia2::start_render()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00043">sx()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01405">CPermedia2::texture_copy_color()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01843">CPermedia2::validate_interpolants()</a>, <a class="el" href="../../da/d00/a00665_source.html#l02140">CPermedia2::validate_packed_trapezoid()</a>, <a class="el" href="../../da/d00/a00665_source.html#l01327">CPermedia2::validate_texture_copy()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l01508">CPermedia2::vertex_write()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_cgraph.png" border="0" usemap="#ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_cgraph" id="ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,44,56"/>
+<area shape="poly" title=" " alt="" coords="16,29,15,12,24,3,31,6,34,14,29,14,27,9,25,8,21,14,21,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_icgraph.png" border="0" usemap="#ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_icgraph" id="ada/d00/a00665_af9b6fae98cfd5e9df4a1147e9fc816f1_icgraph">
+<area shape="rect" title=" " alt="" coords="2264,406,2302,432"/>
+<area shape="poly" title=" " alt="" coords="2308,396,2303,388,2283,384,2267,387,2259,392,2258,399,2266,410,2261,408,2253,400,2254,389,2265,382,2283,379,2306,384,2313,398"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a6dea44bbe303d07f42fefd1765e728b3" title=" " alt="" coords="2063,671,2206,698"/>
+<area shape="poly" title=" " alt="" coords="2281,446,2275,488,2263,536,2245,586,2218,633,2194,656,2167,673,2165,668,2191,652,2214,629,2240,584,2258,534,2270,487,2277,450"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a80fecaa3a016bdf261223728d104b36e" title=" " alt="" coords="1329,663,1490,690"/>
+<area shape="poly" title=" " alt="" coords="2281,446,2276,482,2265,520,2246,558,2217,589,2191,605,2160,618,2082,635,1991,645,1892,649,1697,650,1613,652,1547,656,1489,665,1489,660,1546,651,1613,646,1697,645,1892,644,1991,640,2081,630,2158,612,2189,600,2214,585,2241,555,2260,518,2271,480,2277,450"/>
+<area shape="rect" href="../../d0/d00/a02281.html#acdf289faea1102e5cf985d0127fe96e6" title=" " alt="" coords="1569,790,1736,816"/>
+<area shape="poly" title=" " alt="" coords="2282,446,2278,526,2268,624,2248,717,2235,753,2217,777,2182,797,2132,811,2071,819,2003,823,1861,822,1737,814,1737,809,1861,817,2003,818,2071,814,2131,806,2180,792,2214,773,2230,750,2243,716,2262,624,2273,525,2279,450"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a5e9fd0fbc6b42caa7ad31192006f546a" title=" " alt="" coords="1577,218,1728,260"/>
+<area shape="poly" title=" " alt="" coords="2281,389,2278,346,2269,294,2249,242,2234,220,2214,201,2184,182,2152,167,2118,156,2083,149,2011,144,1939,150,1869,163,1804,181,1701,220,1699,215,1802,176,1867,158,1938,145,2011,139,2084,144,2120,151,2154,162,2186,177,2217,197,2238,216,2254,240,2274,292,2284,346,2285,392"/>
+<area shape="rect" href="../../d0/d00/a02281.html#adc228ee33c0c4120a035d83eb0b18316" title=" " alt="" coords="1101,246,1245,288"/>
+<area shape="poly" title=" " alt="" coords="2277,389,2270,320,2258,231,2239,148,2227,116,2214,94,2179,61,2146,37,2113,22,2078,13,2002,8,1907,10,1651,10,1554,10,1477,16,1442,24,1406,36,1322,81,1276,119,1237,165,1207,210,1187,247,1183,244,1203,207,1233,162,1272,115,1319,77,1403,32,1440,18,1477,10,1554,4,1651,4,1907,4,2002,3,2079,8,2114,17,2148,32,2182,56,2218,91,2232,114,2244,147,2263,230,2275,319,2282,392"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a0bf15c1b9adab10d17eb04beaa8a3233" title=" " alt="" coords="2053,736,2216,763"/>
+<area shape="poly" title=" " alt="" coords="2284,446,2284,502,2275,571,2255,644,2239,679,2218,711,2201,727,2181,738,2179,733,2198,723,2214,708,2234,677,2250,643,2270,570,2279,502,2281,450"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af98b9f79aa8b71a50725ab930ff95283" title=" " alt="" coords="1320,280,1499,307"/>
+<area shape="poly" title=" " alt="" coords="2281,389,2278,346,2269,294,2249,242,2234,220,2214,201,2186,183,2146,165,2092,149,2023,138,1935,136,1828,145,1700,168,1548,208,1511,223,1478,243,1427,282,1424,278,1475,238,1509,218,1546,203,1698,163,1827,140,1935,130,2023,133,2093,143,2148,160,2189,178,2217,197,2238,216,2254,240,2274,292,2284,346,2285,392"/>
+<area shape="rect" href="../../d0/d00/a02281.html#afe91470cd5659f4b1967185fdbe8cfaa" title=" " alt="" coords="1806,226,2005,252"/>
+<area shape="poly" title=" " alt="" coords="2279,389,2274,353,2264,311,2244,270,2231,252,2214,237,2182,220,2148,209,2111,204,2074,204,2004,213,1947,228,1946,223,2003,208,2074,199,2112,199,2149,204,2184,215,2217,233,2235,248,2249,267,2269,309,2279,353,2283,392"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ab7c8319f3a6859f9802457a82c3770c9" title=" " alt="" coords="1567,335,1738,362"/>
+<area shape="poly" title=" " alt="" coords="2245,416,1738,361,1738,355,2251,415"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1d1e510a63880a20972ce415bb075f06" title=" " alt="" coords="1547,848,1758,875"/>
+<area shape="poly" title=" " alt="" coords="2283,446,2281,535,2271,648,2263,705,2252,756,2237,797,2218,825,2189,848,2158,867,2090,894,2018,908,1944,912,1872,909,1806,901,1701,878,1701,873,1807,895,1873,904,1944,907,2017,903,2088,888,2155,862,2186,844,2214,821,2232,795,2246,754,2258,704,2266,648,2276,535,2279,450"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a79f96cf2d3823da42812cbef8e9db0cf" title=" " alt="" coords="1582,415,1723,458"/>
+<area shape="poly" title=" " alt="" coords="2251,427,2216,438,2102,461,2012,476,1921,480,1806,472,1723,458,1723,452,1806,467,1922,475,2012,471,2101,456,2215,432,2246,428"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a50edcf393e68170374cc3785d4d94920" title=" " alt="" coords="2064,532,2205,575"/>
+<area shape="poly" title=" " alt="" coords="2270,445,2248,482,2217,516,2190,534,2188,529,2214,512,2243,479,2265,448"/>
+<area shape="rect" href="../../d0/d00/a02281.html#aac8c1251da38ce2a2d49641804c48c91" title=" " alt="" coords="2061,314,2208,356"/>
+<area shape="poly" title=" " alt="" coords="2248,397,2214,377,2182,360,2182,354,2217,373,2254,398"/>
+<area shape="rect" href="../../d0/d00/a02281.html#aa778b159b9e68c7e96c4ded43e4bd064" title=" " alt="" coords="1832,415,1979,458"/>
+<area shape="poly" title=" " alt="" coords="2246,421,1979,436,1979,430,2251,420"/>
+<area shape="rect" href="../../d0/d00/a02281.html#acbf3360da18f1abd9288aad58fd80854" title=" " alt="" coords="2061,247,2208,290"/>
+<area shape="poly" title=" " alt="" coords="2270,390,2248,347,2232,324,2214,304,2199,293,2200,288,2217,300,2237,321,2253,344,2274,392"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a61d5fdb1cc88de4b701158b4fd369b79" title=" " alt="" coords="1341,91,1478,134"/>
+<area shape="poly" title=" " alt="" coords="2276,389,2268,332,2256,260,2238,195,2226,170,2214,154,2172,124,2127,99,2080,79,2030,64,1979,53,1928,46,1823,42,1722,48,1628,61,1546,78,1480,94,1478,89,1544,72,1627,56,1721,43,1823,37,1928,41,1980,48,2032,59,2082,74,2130,94,2175,120,2218,150,2231,167,2243,193,2261,259,2274,331,2281,392"/>
+<area shape="poly" title=" " alt="" coords="2045,679,2005,679,1776,674,1547,676,1491,677,1490,672,1547,671,1776,669,2005,674,2050,678"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af9520b96c4e9355eacf84be4032bb06a" title=" " alt="" coords="1826,755,1986,782"/>
+<area shape="poly" title=" " alt="" coords="2096,704,2006,746,1968,757,1967,752,2004,741,2091,706"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a2af0e00a3643379c1b62f7ea8691ae7d" title=" " alt="" coords="1836,688,1975,731"/>
+<area shape="poly" title=" " alt="" coords="2051,694,1976,705,1975,699,2045,694"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a236eb4c9c2ca1d963c606c545201fb24" title=" " alt="" coords="679,371,822,398"/>
+<area shape="poly" title=" " alt="" coords="1361,658,783,401,784,396,1366,655"/>
+<area shape="rect" href="../../da/d00/a02245.html#a93af2c56ea24ed076f2a4733b7c14e06" title=" " alt="" coords="466,363,622,406"/>
+<area shape="poly" title=" " alt="" coords="661,385,624,387,622,382,666,383"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,312,622,339"/>
+<area shape="poly" title=" " alt="" coords="684,367,594,342,593,337,689,365"/>
+<area shape="rect" href="../../da/d00/a02245.html#a4fb6c3eea229ae680b18c9c35e3dbd3c" title=" " alt="" coords="473,430,615,456"/>
+<area shape="poly" title=" " alt="" coords="684,404,595,432,593,427,689,401"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,415,418,442"/>
+<area shape="poly" title=" " alt="" coords="455,439,419,438,418,433,460,436"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,466,404,508"/>
+<area shape="poly" title=" " alt="" coords="455,461,406,472,404,467,460,458"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,254,418,280"/>
+<area shape="poly" title=" " alt="" coords="468,422,464,420,452,406,445,391,439,363,434,336,427,322,416,309,396,294,375,284,374,278,399,290,420,305,432,320,439,334,444,362,450,390,456,403,468,416,473,421"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,319,404,362"/>
+<area shape="poly" title=" " alt="" coords="479,425,465,420,405,392,354,365,353,359,407,388,467,415,485,423"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,407,162,450"/>
+<area shape="poly" title=" " alt="" coords="192,430,164,431,161,426,196,427"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,246,162,288"/>
+<area shape="poly" title=" " alt="" coords="193,269,164,269,161,265,197,265"/>
+<area shape="poly" title=" " alt="" coords="1807,752,1546,707,1477,693,1477,688,1547,702,1813,752"/>
+<area shape="poly" title=" " alt="" coords="1812,781,1737,794,1736,789,1807,782"/>
+<area shape="poly" title=" " alt="" coords="1577,784,1545,773,1477,732,1426,693,1428,688,1480,727,1548,769,1582,785"/>
+<area shape="poly" title=" " alt="" coords="1818,704,1491,684,1491,679,1824,704"/>
+<area shape="poly" title=" " alt="" coords="1559,245,1246,265,1245,260,1564,243"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a9ba136e2d9c77900ddfd99c0d18bbeb8" title=" " alt="" coords="879,338,1026,364"/>
+<area shape="poly" title=" " alt="" coords="1099,295,991,340,989,335,1104,293"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="670,254,831,280"/>
+<area shape="poly" title=" " alt="" coords="1083,268,832,270,831,264,1088,266"/>
+<area shape="poly" title=" " alt="" coords="861,367,824,375,822,370,866,365"/>
+<area shape="poly" title=" " alt="" coords="684,287,595,314,593,309,689,284"/>
+<area shape="poly" title=" " alt="" coords="690,250,622,236,544,230,466,236,414,245,367,255,364,251,413,239,466,231,544,225,623,231,695,248"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="478,246,610,288"/>
+<area shape="poly" title=" " alt="" coords="652,268,611,270,609,265,657,266"/>
+<area shape="poly" title=" " alt="" coords="461,268,419,269,417,265,466,266"/>
+<area shape="poly" title=" " alt="" coords="462,294,385,321,382,316,466,291"/>
+<area shape="poly" title=" " alt="" coords="2041,757,1987,764,1986,759,2035,758"/>
+<area shape="poly" title=" " alt="" coords="1302,282,1246,278,1245,273,1307,281"/>
+<area shape="poly" title=" " alt="" coords="1788,240,1728,242,1727,236,1793,239"/>
+<area shape="poly" title=" " alt="" coords="1852,257,1807,277,1681,337,1679,332,1805,273,1847,259"/>
+<area shape="poly" title=" " alt="" coords="1549,347,1439,340,1320,322,1271,308,1226,292,1226,286,1272,303,1321,316,1440,335,1554,346"/>
+<area shape="poly" title=" " alt="" coords="1572,331,1472,310,1472,305,1578,331"/>
+<area shape="poly" title=" " alt="" coords="1572,842,1545,831,1503,797,1466,758,1418,693,1421,688,1470,755,1507,793,1548,826,1577,843"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1bb2d088610e478dad21a53c41ad547f" title=" " alt="" coords="1320,423,1499,450"/>
+<area shape="poly" title=" " alt="" coords="1564,437,1499,439,1499,434,1569,436"/>
+<area shape="rect" href="../../da/d00/a02245.html#adba48853ce48fe4f3d39de42078d5c94" title="Restore state from a Virtual Machine State file." alt="" coords="1074,423,1272,450"/>
+<area shape="poly" title=" " alt="" coords="1302,437,1273,439,1272,434,1307,436"/>
+<area shape="poly" title=" " alt="" coords="2046,544,1945,539,1818,539,1750,544,1681,552,1613,566,1548,584,1511,601,1477,623,1426,665,1424,660,1474,618,1508,596,1546,579,1612,560,1680,547,1749,539,1818,534,1945,534,2051,543"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a1057e1bb9001c5b918e2a651ad33e675" title=" " alt="" coords="1832,287,1979,330"/>
+<area shape="poly" title=" " alt="" coords="2043,325,1979,320,1979,314,2049,325"/>
+<area shape="poly" title=" " alt="" coords="1815,285,1728,262,1728,257,1820,284"/>
+<area shape="poly" title=" " alt="" coords="1814,306,1499,299,1499,294,1820,305"/>
+<area shape="poly" title=" " alt="" coords="1814,323,1739,337,1738,332,1820,322"/>
+<area shape="poly" title=" " alt="" coords="1851,336,1697,417,1695,412,1846,338"/>
+<area shape="poly" title=" " alt="" coords="1862,405,1681,264,1682,258,1868,406"/>
+<area shape="poly" title=" " alt="" coords="1825,410,1693,365,1693,360,1830,409"/>
+<area shape="poly" title=" " alt="" coords="1814,437,1724,439,1723,434,1820,436"/>
+<area shape="poly" title=" " alt="" coords="2043,284,1980,298,1979,293,2049,283"/>
+<area shape="poly" title=" " alt="" coords="1365,141,1209,247,1206,243,1360,144"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="af7e5766d72e74ee41dbec906425dc60b" name="af7e5766d72e74ee41dbec906425dc60b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7e5766d72e74ee41dbec906425dc60b">&#9670;&#160;</a></span>valid_width()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool valid_width </td>
+          <td>(</td>
+          <td class="paramtype">unsigned</td>          <td class="paramname"><span class="paramname"><em>bits</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00058">58</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00058">valid_width()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l00895">CPermedia2::mem_read()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00931">CPermedia2::mem_write()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00757">CPermedia2::ReadMem()</a>, <a class="el" href="../../db/d00/a00683_source.html#l00450">valid_width()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00058">valid_width()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l00819">CPermedia2::WriteMem()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_cgraph.png" border="0" usemap="#ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_cgraph" id="ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,92,56"/>
+<area shape="poly" title=" " alt="" coords="32,28,31,12,38,5,49,3,60,5,66,14,61,14,57,10,48,8,40,10,36,14,37,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_icgraph.png" border="0" usemap="#ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_icgraph" id="ada/d00/a00665_af7e5766d72e74ee41dbec906425dc60b_icgraph">
+<area shape="rect" title=" " alt="" coords="1185,224,1271,251"/>
+<area shape="poly" title=" " alt="" coords="1256,209,1247,205,1228,203,1210,205,1201,209,1198,215,1203,224,1198,223,1193,215,1197,206,1209,200,1228,197,1249,200,1262,209"/>
+<area shape="rect" href="../../d0/d00/a02281.html#aa5bb64a6ec1bed08799ebf23bdacbbaa" title=" " alt="" coords="973,224,1136,251"/>
+<area shape="poly" title=" " alt="" coords="1167,238,1137,240,1135,235,1172,237"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a9e0116963530d62b09bf73fe0f26642b" title=" " alt="" coords="972,173,1137,200"/>
+<area shape="poly" title=" " alt="" coords="1167,221,1103,203,1103,198,1173,220"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af5ca4b3a625ad01032a8cc82e8c3b3ab" title=" " alt="" coords="974,275,1135,301"/>
+<area shape="poly" title=" " alt="" coords="1168,255,1104,276,1102,272,1172,253"/>
+<area shape="rect" href="../../db/d00/a00683.html#abce886dbd3eb7ebdc6175bdd0a6a947f" title=" " alt="" coords="1011,669,1098,696"/>
+<area shape="poly" title=" " alt="" coords="1219,264,1063,671,1059,667,1214,266"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="974,97,1134,124"/>
+<area shape="poly" title=" " alt="" coords="1198,214,1135,163,1080,127,1080,122,1139,159,1204,214"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="750,173,906,200"/>
+<area shape="poly" title=" " alt="" coords="974,221,891,203,890,198,979,219"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="476,275,684,301"/>
+<area shape="poly" title=" " alt="" coords="955,248,733,272,686,277,684,272,732,267,960,245"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="240,267,396,309"/>
+<area shape="poly" title=" " alt="" coords="458,289,398,290,396,286,463,287"/>
+<area shape="poly" title=" " alt="" coords="954,188,907,189,906,184,959,186"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="476,72,684,99"/>
+<area shape="poly" title=" " alt="" coords="971,171,647,102,646,97,975,168"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="240,64,396,107"/>
+<area shape="poly" title=" " alt="" coords="459,87,398,88,396,83,463,84"/>
+<area shape="poly" title=" " alt="" coords="986,269,971,265,904,233,852,203,852,198,907,228,973,260,991,269"/>
+<area shape="poly" title=" " alt="" coords="956,289,685,291,684,285,960,287"/>
+<area shape="rect" href="../../da/d00/a02245.html#a46b488bc4b391eec127485f70612ae33" title=" " alt="" coords="762,325,894,368"/>
+<area shape="poly" title=" " alt="" coords="983,307,895,332,893,327,988,305"/>
+<area shape="poly" title=" " alt="" coords="745,329,640,305,639,299,750,327"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="490,325,671,368"/>
+<area shape="poly" title=" " alt="" coords="745,348,672,349,671,344,750,346"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a01da3057a877c8d1b34cd0959bd91589" title=" " alt="" coords="494,829,666,856"/>
+<area shape="poly" title=" " alt="" coords="1029,705,982,744,925,776,859,799,791,817,667,838,666,833,790,812,858,794,923,771,979,739,1024,707"/>
+<area shape="rect" href="../../dc/d00/a02349.html#af6777841e86ed8478188deaedbd3f155" title=" " alt="" coords="510,661,650,704"/>
+<area shape="poly" title=" " alt="" coords="993,683,651,685,650,680,998,682"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a2bb5d1991330ea7cc7738a7d05538ee2" title=" " alt="" coords="732,873,924,900"/>
+<area shape="poly" title=" " alt="" coords="1036,707,989,769,925,831,891,856,858,875,856,870,888,851,922,827,985,765,1032,710"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ac3d1e788e46b1a04e09e04529416990b" title=" " alt="" coords="748,603,908,645"/>
+<area shape="poly" title=" " alt="" coords="994,668,908,647,908,642,999,668"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a7e94ebad3b11e2f08a53ec303f9a6263" title=" " alt="" coords="733,735,923,761"/>
+<area shape="poly" title=" " alt="" coords="999,699,878,737,876,731,994,700"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a3151688993dd5d2a34e5e1d5fc5851c8" title=" " alt="" coords="733,531,923,557"/>
+<area shape="poly" title=" " alt="" coords="1021,659,976,628,922,593,860,561,861,555,925,588,979,624,1026,660"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a0eeac8e4a9c64b9fe2347f7d4142094c" title=" " alt="" coords="226,699,411,725"/>
+<area shape="poly" title=" " alt="" coords="535,823,347,728,348,723,540,821"/>
+<area shape="rect" href="../../d2/d00/a02321.html#a519f7cf601a45571f88f5d633df183a3" title=" " alt="" coords="209,829,428,856"/>
+<area shape="poly" title=" " alt="" coords="476,843,429,845,428,840,481,842"/>
+<area shape="poly" title=" " alt="" coords="492,693,412,704,411,699,497,691"/>
+<area shape="rect" href="../../d2/d00/a02321.html#a2cb2f00f9f10c1948eb8e280dc4bbe65" title=" " alt="" coords="209,611,428,637"/>
+<area shape="poly" title=" " alt="" coords="492,664,381,641,381,635,497,663"/>
+<area shape="poly" title=" " alt="" coords="714,884,600,881,476,871,395,859,396,854,476,865,601,876,719,884"/>
+<area shape="poly" title=" " alt="" coords="731,625,428,627,427,621,735,623"/>
+<area shape="poly" title=" " alt="" coords="787,768,685,813,631,831,629,826,683,808,781,769"/>
+<area shape="poly" title=" " alt="" coords="715,742,412,721,412,716,720,739"/>
+<area shape="poly" title=" " alt="" coords="740,764,395,831,394,826,735,765"/>
+<area shape="poly" title=" " alt="" coords="758,563,629,603,477,652,353,701,351,696,475,647,628,598,763,561"/>
+<area shape="poly" title=" " alt="" coords="786,563,734,593,616,663,614,659,731,588,781,566"/>
+<area shape="poly" title=" " alt="" coords="715,537,601,541,538,547,477,557,439,568,403,583,344,612,342,608,401,578,438,563,475,552,537,541,600,535,720,536"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a569adf53346e55f4f4f8235c9bb2c582" title=" " alt="" coords="492,443,668,485"/>
+<area shape="poly" title=" " alt="" coords="767,526,649,489,649,483,772,525"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ab74c163f3b2b5f967017fa9730cf28e3" title=" " alt="" coords="241,443,396,485"/>
+<area shape="poly" title=" " alt="" coords="474,465,397,467,395,461,479,463"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ac6342c67e4f0fbd7b86f5b53461bd8c7" title=" " alt="" coords="5,413,161,456"/>
+<area shape="poly" title=" " alt="" coords="223,454,162,447,160,442,227,451"/>
+<area shape="poly" title=" " alt="" coords="174,413,282,398,411,390,480,391,550,397,619,409,685,428,727,449,765,476,818,530,813,530,761,480,724,453,683,433,618,415,549,403,480,397,411,395,282,403,177,418"/>
+<area shape="poly" title=" " alt="" coords="995,131,872,175,869,170,1000,128"/>
+<area shape="poly" title=" " alt="" coords="956,107,685,93,684,88,961,104"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="762,5,894,48"/>
+<area shape="poly" title=" " alt="" coords="999,92,888,51,887,46,1004,91"/>
+<area shape="poly" title=" " alt="" coords="745,47,641,74,638,69,750,44"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="490,5,670,48"/>
+<area shape="poly" title=" " alt="" coords="745,28,672,29,670,24,749,25"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a9c5be4ade326ee108e60b5d875235876" name="a9c5be4ade326ee108e60b5d875235876"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9c5be4ade326ee108e60b5d875235876">&#9670;&#160;</a></span>vertex_bits()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> vertex_bits </td>
+          <td>(</td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>value</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00083">83</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00083">vertex_bits()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l00083">vertex_bits()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l01508">CPermedia2::vertex_write()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a9c5be4ade326ee108e60b5d875235876_cgraph.png" border="0" usemap="#ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_cgraph" id="ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,91,56"/>
+<area shape="poly" title=" " alt="" coords="32,28,31,12,38,5,48,3,59,5,66,14,60,14,56,10,48,8,40,10,36,14,37,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a9c5be4ade326ee108e60b5d875235876_icgraph.png" border="0" usemap="#ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_icgraph" id="ada/d00/a00665_a9c5be4ade326ee108e60b5d875235876_icgraph">
+<area shape="rect" title=" " alt="" coords="1452,177,1537,204"/>
+<area shape="poly" title=" " alt="" coords="1520,161,1512,158,1494,156,1478,158,1469,163,1467,168,1471,178,1467,176,1462,169,1465,159,1476,153,1494,151,1514,153,1525,163"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a61d5fdb1cc88de4b701158b4fd369b79" title=" " alt="" coords="1266,169,1404,212"/>
+<area shape="poly" title=" " alt="" coords="1433,191,1404,193,1404,188,1438,191"/>
+<area shape="rect" href="../../d0/d00/a02281.html#adc228ee33c0c4120a035d83eb0b18316" title=" " alt="" coords="1074,169,1218,212"/>
+<area shape="poly" title=" " alt="" coords="1248,191,1219,193,1219,188,1254,191"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a9ba136e2d9c77900ddfd99c0d18bbeb8" title=" " alt="" coords="879,148,1026,175"/>
+<area shape="poly" title=" " alt="" coords="1056,177,1026,175,1026,170,1061,177"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="670,233,831,260"/>
+<area shape="poly" title=" " alt="" coords="1061,203,832,238,831,233,1056,203"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a236eb4c9c2ca1d963c606c545201fb24" title=" " alt="" coords="679,147,822,173"/>
+<area shape="poly" title=" " alt="" coords="861,161,823,163,822,158,866,161"/>
+<area shape="rect" href="../../da/d00/a02245.html#a93af2c56ea24ed076f2a4733b7c14e06" title=" " alt="" coords="466,109,622,152"/>
+<area shape="poly" title=" " alt="" coords="661,148,623,144,623,139,666,148"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,176,622,203"/>
+<area shape="poly" title=" " alt="" coords="661,173,623,181,623,176,666,172"/>
+<area shape="rect" href="../../da/d00/a02245.html#a4fb6c3eea229ae680b18c9c35e3dbd3c" title=" " alt="" coords="473,59,615,85"/>
+<area shape="poly" title=" " alt="" coords="708,139,621,100,591,89,591,83,623,95,713,139"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,13,418,40"/>
+<area shape="poly" title=" " alt="" coords="455,56,385,43,385,38,460,54"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,64,404,107"/>
+<area shape="poly" title=" " alt="" coords="455,78,405,83,404,77,460,76"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,235,418,261"/>
+<area shape="poly" title=" " alt="" coords="473,92,468,99,450,123,444,147,437,173,420,199,391,221,360,237,358,232,388,217,416,196,432,170,439,146,445,121,464,95,468,95"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,143,404,185"/>
+<area shape="poly" title=" " alt="" coords="481,92,467,100,419,121,366,145,364,140,417,116,465,95,486,90"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,5,162,48"/>
+<area shape="poly" title=" " alt="" coords="192,28,163,29,161,24,196,25"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,227,162,269"/>
+<area shape="poly" title=" " alt="" coords="192,248,162,251,162,245,198,248"/>
+<area shape="poly" title=" " alt="" coords="682,229,595,206,595,201,688,229"/>
+<area shape="poly" title=" " alt="" coords="697,265,623,284,544,290,466,284,413,276,365,265,366,259,414,270,466,279,544,285,622,279,692,265"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="478,227,610,269"/>
+<area shape="poly" title=" " alt="" coords="652,247,611,250,610,245,658,247"/>
+<area shape="poly" title=" " alt="" coords="461,248,418,251,418,245,466,248"/>
+<area shape="poly" title=" " alt="" coords="467,221,374,189,375,183,472,221"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a8c37bec3c3064485f6ec0b5f5df1766d" name="a8c37bec3c3064485f6ec0b5f5df1766d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8c37bec3c3064485f6ec0b5f5df1766d">&#9670;&#160;</a></span>vertex_float()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">float vertex_float </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a></td>          <td class="paramname"><span class="paramname"><em>bits</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00075">75</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00075">vertex_float()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l01567">CPermedia2::draw_triangle()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00075">vertex_float()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l01508">CPermedia2::vertex_write()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_cgraph.png" border="0" usemap="#ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_cgraph" id="ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,95,56"/>
+<area shape="poly" title=" " alt="" coords="33,29,31,20,32,12,39,5,50,3,61,5,68,14,63,14,59,10,50,8,42,10,37,14,36,20,38,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_icgraph.png" border="0" usemap="#ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_icgraph" id="ada/d00/a00665_a8c37bec3c3064485f6ec0b5f5df1766d_icgraph">
+<area shape="rect" title=" " alt="" coords="1493,179,1582,205"/>
+<area shape="poly" title=" " alt="" coords="1567,163,1558,160,1537,157,1518,159,1508,164,1506,169,1511,179,1506,177,1501,170,1504,160,1517,154,1537,152,1559,155,1572,164"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af98b9f79aa8b71a50725ab930ff95283" title=" " alt="" coords="1266,149,1445,176"/>
+<area shape="poly" title=" " alt="" coords="1475,182,1442,179,1442,174,1480,183"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a61d5fdb1cc88de4b701158b4fd369b79" title=" " alt="" coords="1287,200,1424,243"/>
+<area shape="poly" title=" " alt="" coords="1480,201,1425,213,1424,208,1475,202"/>
+<area shape="rect" href="../../d0/d00/a02281.html#adc228ee33c0c4120a035d83eb0b18316" title=" " alt="" coords="1074,171,1218,213"/>
+<area shape="poly" title=" " alt="" coords="1254,177,1219,185,1218,179,1248,178"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a9ba136e2d9c77900ddfd99c0d18bbeb8" title=" " alt="" coords="879,151,1026,177"/>
+<area shape="poly" title=" " alt="" coords="1056,179,1026,177,1026,172,1061,179"/>
+<area shape="rect" href="../../d0/d00/a02281.html#ad45a228ef17fe7d563ac0fd68065113f" title=" " alt="" coords="670,204,831,231"/>
+<area shape="poly" title=" " alt="" coords="1056,198,831,215,831,210,1061,197"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a236eb4c9c2ca1d963c606c545201fb24" title=" " alt="" coords="679,149,822,176"/>
+<area shape="poly" title=" " alt="" coords="861,164,823,166,822,160,866,163"/>
+<area shape="rect" href="../../da/d00/a02245.html#a93af2c56ea24ed076f2a4733b7c14e06" title=" " alt="" coords="466,109,622,152"/>
+<area shape="poly" title=" " alt="" coords="661,149,623,146,623,140,666,149"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="466,176,622,203"/>
+<area shape="poly" title=" " alt="" coords="661,174,623,182,623,177,666,173"/>
+<area shape="rect" href="../../da/d00/a02245.html#a4fb6c3eea229ae680b18c9c35e3dbd3c" title=" " alt="" coords="473,59,615,85"/>
+<area shape="poly" title=" " alt="" coords="709,141,621,100,592,89,592,83,623,95,714,141"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="210,13,418,40"/>
+<area shape="poly" title=" " alt="" coords="455,56,385,43,385,38,460,54"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="223,64,404,107"/>
+<area shape="poly" title=" " alt="" coords="455,78,405,83,404,77,460,76"/>
+<area shape="rect" href="../../da/d00/a02245.html#a58c71efe6948330475a58765b06edf33" title=" " alt="" coords="210,235,418,261"/>
+<area shape="poly" title=" " alt="" coords="473,92,468,99,450,123,444,147,437,173,420,199,391,221,360,237,358,232,388,217,416,196,432,170,439,146,445,121,464,95,468,95"/>
+<area shape="rect" href="../../da/d00/a02245.html#a529cf3cf512cb38b35676b1114f4f7f5" title=" " alt="" coords="224,143,404,185"/>
+<area shape="poly" title=" " alt="" coords="481,92,467,100,419,121,366,145,364,140,417,116,465,95,486,90"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="5,5,162,48"/>
+<area shape="poly" title=" " alt="" coords="192,28,163,29,161,24,196,25"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a49d00acde857eeb1a6ca24112e32fe" title=" " alt="" coords="5,227,162,269"/>
+<area shape="poly" title=" " alt="" coords="192,248,162,251,162,245,198,248"/>
+<area shape="poly" title=" " alt="" coords="652,204,623,203,623,197,658,204"/>
+<area shape="poly" title=" " alt="" coords="719,239,674,265,623,284,587,290,551,293,478,289,412,278,359,265,359,259,413,273,479,284,551,287,587,285,622,279,672,261,714,240"/>
+<area shape="rect" href="../../da/d00/a02245.html#a51da54cd9f4fa0c2b40b215cff53ee1f" title=" " alt="" coords="478,227,610,269"/>
+<area shape="poly" title=" " alt="" coords="658,231,611,241,610,236,652,232"/>
+<area shape="poly" title=" " alt="" coords="461,248,418,251,418,245,466,248"/>
+<area shape="poly" title=" " alt="" coords="467,221,374,189,375,183,472,221"/>
+<area shape="poly" title=" " alt="" coords="1269,210,1219,205,1219,199,1274,210"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a655eab783240720a34d14cf1025dcb45" name="a655eab783240720a34d14cf1025dcb45"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a655eab783240720a34d14cf1025dcb45">&#9670;&#160;</a></span>width_mask()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d3/d00/a00275.html#a6eb1e68cc391dd753bc8ce896dbb8315">uint32_t</a> width_mask </td>
+          <td>(</td>
+          <td class="paramtype">unsigned</td>          <td class="paramname"><span class="paramname"><em>bits</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../da/d00/a00665_source.html#l00063">63</a> of file <a class="el" href="../../da/d00/a00665_source.html">Permedia2.cpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../da/d00/a00665_source.html#l00063">width_mask()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../da/d00/a00665_source.html#l00895">CPermedia2::mem_read()</a>, <a class="el" href="../../da/d00/a00665_source.html#l00757">CPermedia2::ReadMem()</a>, <a class="el" href="../../db/d00/a00683_source.html#l00455">width_mask()</a>, and <a class="el" href="../../da/d00/a00665_source.html#l00063">width_mask()</a>.</p>
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a655eab783240720a34d14cf1025dcb45_cgraph.png" border="0" usemap="#ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_cgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_cgraph" id="ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,97,56"/>
+<area shape="poly" title=" " alt="" coords="34,29,31,20,33,11,40,5,51,3,63,5,70,14,64,14,60,10,51,8,42,10,38,14,37,20,39,29"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="../../da/d00/a00665_a655eab783240720a34d14cf1025dcb45_icgraph.png" border="0" usemap="#ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_icgraph" loading="lazy" alt=""/></div>
+<map name="ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_icgraph" id="ada/d00/a00665_a655eab783240720a34d14cf1025dcb45_icgraph">
+<area shape="rect" title=" " alt="" coords="1410,79,1502,105"/>
+<area shape="poly" title=" " alt="" coords="1484,63,1475,60,1456,57,1438,59,1428,64,1426,70,1431,79,1426,77,1421,70,1424,60,1436,54,1456,52,1477,55,1490,64"/>
+<area shape="rect" href="../../d0/d00/a02281.html#aa5bb64a6ec1bed08799ebf23bdacbbaa" title=" " alt="" coords="1200,28,1362,55"/>
+<area shape="poly" title=" " alt="" coords="1393,75,1330,58,1329,53,1398,74"/>
+<area shape="rect" href="../../d0/d00/a02281.html#af5ca4b3a625ad01032a8cc82e8c3b3ab" title=" " alt="" coords="1200,79,1362,105"/>
+<area shape="poly" title=" " alt="" coords="1392,93,1363,95,1362,89,1397,92"/>
+<area shape="rect" href="../../db/d00/a00683.html#ad32b76e68f842e1bfbbbbfb9bb8f550d" title=" " alt="" coords="1236,272,1327,299"/>
+<area shape="poly" title=" " alt="" coords="1435,116,1296,274,1293,269,1430,118"/>
+<area shape="rect" href="../../d0/d00/a02281.html#a42b55b829aaa4d474e53c5ece4117341" title=" " alt="" coords="976,28,1132,55"/>
+<area shape="poly" title=" " alt="" coords="1182,42,1134,44,1133,39,1187,41"/>
+<area shape="rect" href="../../da/d00/a02245.html#a1a3ddffdff469aeefbb539b55ecdf3f1" title=" " alt="" coords="700,79,909,105"/>
+<area shape="poly" title=" " alt="" coords="1210,25,1157,17,1092,10,1024,9,957,19,920,31,884,47,827,80,824,76,881,42,918,26,956,13,1024,4,1093,4,1158,11,1215,24"/>
+<area shape="rect" href="../../da/d00/a02245.html#a70370570bf55ab71a3d51c25b1f69771" title=" " alt="" coords="486,71,642,113"/>
+<area shape="poly" title=" " alt="" coords="683,93,644,95,642,90,688,91"/>
+<area shape="poly" title=" " alt="" coords="1201,75,1118,58,1117,53,1206,74"/>
+<area shape="poly" title=" " alt="" coords="1182,93,910,95,909,89,1187,91"/>
+<area shape="rect" href="../../da/d00/a02245.html#a46b488bc4b391eec127485f70612ae33" title=" " alt="" coords="989,129,1120,172"/>
+<area shape="poly" title=" " alt="" coords="1209,111,1121,136,1120,131,1214,109"/>
+<area shape="poly" title=" " alt="" coords="971,132,865,109,864,103,976,131"/>
+<area shape="rect" href="../../da/d00/a02245.html#ab9d63c2bc158f5899b06476676fcf53c" title=" " alt="" coords="714,129,895,172"/>
+<area shape="poly" title=" " alt="" coords="970,151,896,153,895,148,976,150"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a5f06fc3d4acb6a26af155cdcfb81b9da" title=" " alt="" coords="957,348,1152,391"/>
+<area shape="poly" title=" " alt="" coords="1231,304,1115,350,1113,345,1226,305"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a7e94ebad3b11e2f08a53ec303f9a6263" title=" " alt="" coords="709,297,900,324"/>
+<area shape="poly" title=" " alt="" coords="1217,289,901,308,900,303,1223,288"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a01da3057a877c8d1b34cd0959bd91589" title=" " alt="" coords="478,247,650,273"/>
+<area shape="poly" title=" " alt="" coords="1217,282,1152,281,651,265,651,260,1152,276,1223,282"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a3151688993dd5d2a34e5e1d5fc5851c8" title=" " alt="" coords="710,457,899,484"/>
+<area shape="poly" title=" " alt="" coords="1262,310,1216,361,1186,385,1153,405,1090,431,1024,450,959,462,900,469,899,463,958,456,1023,444,1088,426,1151,400,1183,381,1212,357,1257,312"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a2bb5d1991330ea7cc7738a7d05538ee2" title=" " alt="" coords="959,196,1150,223"/>
+<area shape="poly" title=" " alt="" coords="1223,267,1151,244,1098,226,1098,221,1153,239,1228,266"/>
+<area shape="poly" title=" " alt="" coords="943,344,865,327,865,322,948,344"/>
+<area shape="poly" title=" " alt="" coords="988,396,841,459,839,454,983,398"/>
+<area shape="poly" title=" " alt="" coords="720,294,631,277,631,271,725,293"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a0eeac8e4a9c64b9fe2347f7d4142094c" title=" " alt="" coords="226,373,411,400"/>
+<area shape="poly" title=" " alt="" coords="698,329,409,375,408,370,702,325"/>
+<area shape="rect" href="../../d2/d00/a02321.html#a519f7cf601a45571f88f5d633df183a3" title=" " alt="" coords="209,247,428,273"/>
+<area shape="poly" title=" " alt="" coords="691,306,476,288,398,277,397,271,476,283,696,303"/>
+<area shape="poly" title=" " alt="" coords="521,282,348,375,345,370,525,279"/>
+<area shape="poly" title=" " alt="" coords="460,261,429,263,427,258,465,259"/>
+<area shape="poly" title=" " alt="" coords="727,454,652,440,411,402,411,396,653,435,732,453"/>
+<area shape="rect" href="../../dc/d00/a02349.html#a569adf53346e55f4f4f8235c9bb2c582" title=" " alt="" coords="476,567,652,609"/>
+<area shape="poly" title=" " alt="" coords="766,491,654,550,615,569,613,564,651,546,761,492"/>
+<area shape="rect" href="../../dc/d00/a02349.html#af6777841e86ed8478188deaedbd3f155" title=" " alt="" coords="494,449,634,492"/>
+<area shape="poly" title=" " alt="" coords="691,471,635,473,635,468,697,470"/>
+<area shape="rect" href="../../d2/d00/a02321.html#a2cb2f00f9f10c1948eb8e280dc4bbe65" title=" " alt="" coords="209,487,428,513"/>
+<area shape="poly" title=" " alt="" coords="736,489,653,507,537,513,428,511,428,505,537,508,652,501,741,488"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ab74c163f3b2b5f967017fa9730cf28e3" title=" " alt="" coords="241,567,396,609"/>
+<area shape="poly" title=" " alt="" coords="458,588,396,591,396,585,463,588"/>
+<area shape="rect" href="../../dc/d00/a02349.html#ac6342c67e4f0fbd7b86f5b53461bd8c7" title=" " alt="" coords="5,596,161,639"/>
+<area shape="poly" title=" " alt="" coords="222,600,162,610,161,605,228,599"/>
+<area shape="poly" title=" " alt="" coords="176,636,277,652,398,661,463,659,527,652,591,639,651,619,676,606,699,590,740,552,772,514,793,486,797,483,776,517,744,556,702,595,679,611,653,624,592,644,528,657,463,664,398,666,277,658,175,642"/>
+<area shape="poly" title=" " alt="" coords="483,445,360,403,360,398,488,443"/>
+<area shape="poly" title=" " alt="" coords="476,482,429,490,427,484,482,480"/>
+<area shape="poly" title=" " alt="" coords="941,211,727,220,476,237,396,249,394,244,476,232,727,214,946,209"/>
+</map>
+</div>
 
 </div>
 </div>
@@ -396,7 +1628,7 @@ Variables</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="../../dir_bc161955dc3a3d2485839eba21420d01.html">io</a></li><li class="navelem"><a href="../../da/d00/a00665.html">Keyboard.h</a></li>
+    <li class="navelem"><a href="../../dir_e79632891301b850df87e9c0030293fa.html">graphics</a></li><li class="navelem"><a href="../../da/d00/a00665.html">Permedia2.cpp</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="../../doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
   </ul>
 </div>

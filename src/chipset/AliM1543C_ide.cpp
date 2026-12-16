@@ -2073,42 +2073,34 @@ void CAliM1543C_ide::execute(int index)
 			}
 			else
 			{
-				if (SEL_REGISTERS(index).features & 0x02)
+				// Overlap is unsupported, so process OVL requests normally (ATA/ATAPI-5 8.21.5.2).
+				if (SEL_COMMAND(index).packet_phase == PACKET_NONE)
 				{
+					// this must be the first time through.
+					if (!scsi_arbitrate(index))
+						FAILURE(IllegalState, "ATAPI SCSI bus busy");
+					if (!scsi_select(index, CONTROLLER(index).selected))
+						FAILURE(IllegalState, "ATAPI device not responding to selection");
+					SEL_REGISTERS(index).REASON = IR_CD;
+					SEL_STATUS(index).CHK = false;
+					SEL_STATUS(index).busy = false;
+					SEL_STATUS(index).drq = true;
+					SEL_STATUS(index).DMRD = false;
+					SEL_STATUS(index).SERV = false;
+					CONTROLLER(index).data_ptr = 0;
+					CONTROLLER(index).data_size = 6;
+					SEL_COMMAND(index).packet_sense = 0;
+					SEL_COMMAND(index).packet_asc = 0;
+					SEL_COMMAND(index).packet_ascq = 0;
+					SEL_COMMAND(index).packet_dma = false;
+					SEL_COMMAND(index).packet_phase = PACKET_DP1;
 
-					// overlap not supported
-					PAUSE("overlapping not supported");
-					command_aborted(index, SEL_COMMAND(index).current_command);
+					// we drop out of the thread and shut down the
+					// controller. we will be awakened when the drq flag
+					// is false, and the process will start in the state machine.
 				}
 				else
 				{
-					if (SEL_COMMAND(index).packet_phase == PACKET_NONE)
-					{
-
-						// this must be the first time through.
-						if (!scsi_arbitrate(index))
-							FAILURE(IllegalState, "ATAPI SCSI bus busy");
-						if (!scsi_select(index, CONTROLLER(index).selected))
-							FAILURE(IllegalState, "ATAPI device not responding to selection");
-						SEL_REGISTERS(index).REASON = IR_CD;
-						SEL_STATUS(index).busy = false;
-						SEL_STATUS(index).drq = true;
-						SEL_STATUS(index).DMRD = false;
-						SEL_STATUS(index).SERV = false;
-						CONTROLLER(index).data_ptr = 0;
-						CONTROLLER(index).data_size = 6;
-						SEL_COMMAND(index).packet_sense = 0;
-						SEL_COMMAND(index).packet_asc = 0;
-						SEL_COMMAND(index).packet_ascq = 0;
-						SEL_COMMAND(index).packet_dma = false;
-						SEL_COMMAND(index).packet_phase = PACKET_DP1;
-
-						// we drop out of the thread and shut down the
-						// controller. we will be awakened when the drq flag
-						// is false, and the process will start in the state machine.
-						break;
-					}
-
 					/*
 					 * This is the Packet I/O state machine. The gist of
 					 * it is this: we loop until yield==true, so we can

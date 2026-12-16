@@ -812,12 +812,14 @@ u32 CDEC21143::nic_read(u32 address, int dsize)
 {
 	u32 data = 0;
 
-	u32 oldreg = 0;
 	int regnr = (int)(address >> 3);
 
 	if ((address & 7) == 0 && regnr < 32)
 	{
 		data = state.reg[regnr];
+		// A CSR8 read clears both counters and their overflow flags (HRM Table 3-50).
+		if (address == CSR_MISSED && dsize == 32)
+			state.reg[regnr] &= ~(MISSED_MFC | MISSED_MFO | MISSED_FOC | MISSED_OCO);
 	}
 	else
 		printf("dec21143: WARNING! unaligned access (0x%x) \n", (int)address);
@@ -1433,6 +1435,17 @@ bool CDEC21143:acquire_rx_descriptor(u32 status_true, u32 status_false) {
 }
 */
 
+void CDEC21143::count_missed_frame()
+{
+	// Guest CSR reads and resets hold the device bus lock.
+	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+	u32& missed = state.reg[CSR_MISSED / 8];
+	if ((missed & MISSED_MFC) == MISSED_MFC)
+		missed |= MISSED_MFO;  // MFO: counter overflow
+	else
+		++missed;
+}
+
 /**
  *  Receive a packet. (If there is no current packet, then check for newly
  *  arrived ones. If the current packet couldn't be fully transfered the
@@ -1502,9 +1515,7 @@ int CDEC21143::dec21143_rx()
 	if (state.reg[CSR_STATUS / 8] & STATUS_SE)
 	{
 		state.rx.current.used = state.rx.current.len;   // discard
-		u32 missed = state.reg[CSR_MISSED / 8];
-		if ((missed & 0xffff) == 0xffff) missed |= 0x10000; else missed++;
-		state.reg[CSR_MISSED / 8] = missed;
+		count_missed_frame();
 		return 0;
 	}
 
@@ -1517,9 +1528,7 @@ int CDEC21143::dec21143_rx()
 		set_tx_state(STATUS_TS_STOPPED);
 		state.tx.suspend = true;
 		state.rx.current.used = state.rx.current.len;   // discard
-		u32 missed = state.reg[CSR_MISSED / 8];
-		if ((missed & 0xffff) == 0xffff) missed |= 0x10000; else missed++;
-		state.reg[CSR_MISSED / 8] = missed;
+		count_missed_frame();
 		return 0;
 	}
 
@@ -1540,7 +1549,7 @@ int CDEC21143::dec21143_rx()
 	{
 		// 21143 DISCARDS the arriving frame with missed count in CSR8
 		// latches RU only on the running to suspended change.
-		// Incriment counter during suspension. 
+		// Increment the counter during suspension.
 		const bool was_suspended =
 			(state.reg[CSR_STATUS / 8] & STATUS_RS) == STATUS_RS_SUSPENDED;
 		if (state.rx.current.used < state.rx.current.len)
@@ -1550,12 +1559,7 @@ int CDEC21143::dec21143_rx()
 				state.reg[CSR_STATUS / 8]);
 #endif
 			state.rx.current.used = state.rx.current.len;   // drop the frame
-			u32 missed = state.reg[CSR_MISSED / 8];
-			if ((missed & 0xffff) == 0xffff)
-				missed |= 0x10000;                          // MFO: counter overflow
-			else
-				missed++;
-			state.reg[CSR_MISSED / 8] = missed;
+			count_missed_frame();
 		}
 
 		// set recive buffers unavailable and receive state to suspended

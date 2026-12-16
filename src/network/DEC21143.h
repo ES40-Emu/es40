@@ -186,6 +186,7 @@ private:
 
   int                 dec21143_rx();
   int                 dec21143_tx();
+  void                count_missed_frame();
   void                set_tx_state(int tx_state);
   void                set_rx_state(int rx_state);
 

@@ -204,12 +204,11 @@ class ES40SdlConfigEditorUI final : public EditorUI
         return result.path;
 #endif
     }
-    template<typename Index>
-    static void visible(Index current, Index& first, Index count, Index rows)
+    static void visible(size_t current, size_t& first, size_t count, size_t rows)
     {
         if (current < first) first = current;
         if (current >= first + rows) first = current - rows + 1;
-        first = std::clamp(first, Index{0}, std::max(count, rows) - rows);
+        first = std::min(first, count > rows ? count - rows : 0);
     }
 public:
     void initialize() override
@@ -345,8 +344,9 @@ public:
     }
     bool form(const char *title, FormEntry_t entry[], std::vector<EditorField>& fields) override
     {
-        int current = 0, first = 0;
-        const int count = int(fields.size()), rows = (BOTTOM - TOP) / FORM_ROW;
+        if (fields.empty()) return false;
+        size_t current = 0, first = 0;
+        const size_t count = fields.size(), rows = (BOTTOM - TOP) / FORM_ROW;
         constexpr int browse_width = 120, browse_x = WIDTH - 26 - browse_width;
         size_t cursor = fields[0].value.size();
         bool selected = true;
@@ -356,8 +356,8 @@ public:
             ~TextInputScope() { SDL_StopTextInput(window); }
         } input_scope{window};
         require(SDL_StartTextInput(window));
-        auto focus = [&](int idx) { current = idx; cursor = fields[current].value.size(); selected = true; };
-        auto browse = [&](int i)
+        auto focus = [&](size_t idx) { current = idx; cursor = fields[current].value.size(); selected = true; };
+        auto browse = [&](size_t i)
         {
             auto& field = fields[i];
             if (field.file == EditorField::File::None) return;
@@ -387,8 +387,10 @@ public:
             auto& field = fields[current];
             if (field.choices.empty()) return;
             auto found = std::find(field.choices.begin(), field.choices.end(), field.value);
-            int idx = found == field.choices.end() ? (direction > 0 ? -1 : 0) : int(found - field.choices.begin());
-            field.value = field.choices[(idx + direction + int(field.choices.size())) % field.choices.size()];
+            const size_t index = found - field.choices.begin();
+            const size_t last = field.choices.size() - 1;
+            if (direction > 0) field.value = field.choices[index < last ? index + 1 : 0];
+            else field.value = field.choices[index ? index - 1 : last];
             cursor = field.value.size();
             if (field.is_editable()) selected = true;
         };
@@ -409,7 +411,7 @@ public:
                 "Up / Down: field    F4: Browse    F1: help" :
                 "Up / Down: field    Tab / Left / Right: choice    F1: help");
             label(940, 38, std::to_string(current + 1) + " / " + std::to_string(count), MUTED, 13);
-            for (int i = first; i < count && i < first + rows; ++i)
+            for (size_t i = first; i < count && i < first + rows; ++i)
             {
                 float y = TOP + float(i - first) * FORM_ROW;
                 label(26, y, entry[i].label, i == current ? INK : MUTED);
@@ -446,12 +448,12 @@ public:
             if (button == 1) return false;
             if (button == 2) text(entry[current].label, entry[current].description);
             if (event.type == SDL_EVENT_MOUSE_WHEEL)
-                focus(std::max(0, std::min(count - 1, current + (event.wheel.y > 0 ? -1 : 1))));
+                focus(event.wheel.y > 0 ? (current ? current - 1 : 0) : std::min(count - 1, current + 1));
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
                 event.button.x >= 26 && event.button.x < WIDTH - 26 && event.button.y >= TOP &&
                 event.button.y < TOP + rows * FORM_ROW)
             {
-                int idx = first + int(event.button.y - TOP) / FORM_ROW;
+                const size_t idx = first + int(event.button.y - TOP) / FORM_ROW;
                 if (idx < count)
                 {
                     focus(idx);
@@ -494,7 +496,7 @@ public:
             case SDLK_F3: case SDLK_ESCAPE: return false;
             case SDLK_UP: focus((current + count - 1) % count); break;
             case SDLK_DOWN: case SDLK_RETURN: case SDLK_KP_ENTER: focus((current + 1) % count); break;
-            case SDLK_PAGEUP: focus(std::max(0, current - rows)); break;
+            case SDLK_PAGEUP: focus(current > rows ? current - rows : 0); break;
             case SDLK_PAGEDOWN: focus(std::min(count - 1, current + rows)); break;
             case SDLK_TAB:
                 if (field.is_choice()) cycle((event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);

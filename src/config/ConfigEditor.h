@@ -64,7 +64,7 @@ struct FormEntry_t
     const std::vector<std::string> *choices = nullptr;
 };
 using FormValues_t = char **;
-using FormCheckFuncPtr = bool (*)(FormEntry_t[], int, FormValues_t);
+using FormCheckFuncPtr = bool (*)(FormEntry_t[], size_t, FormValues_t);
 
 // Menu actions are outside the range of valid entry indices.
 constexpr size_t MENU_SEL_EXIT = SIZE_MAX;

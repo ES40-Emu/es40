@@ -48,8 +48,6 @@
 #endif
 using namespace std;
 
-#define ARRAY_SIZE(a) (int)(sizeof(a) / sizeof(a[0]))
-
 // Maximum number of CPUs
 #define MAX_CPUS 4
 
@@ -90,7 +88,7 @@ static void remember_form_nodes(CConfigurator *node)
     existing_form_nodes.insert(node);
     for (int i = 0; i < node->editor_child_count(); ++i) remember_form_nodes(node->editor_child(i));
 }
-static void set_form_value(CConfigurator *node, int field, const char *name,
+static void set_form_value(CConfigurator *node, size_t field, const char *name,
                            const char *value, bool force = false)
 {
     if (force || !existing_form_nodes.count(node) || changed_fields.at(field))
@@ -106,7 +104,7 @@ size_t show_menu(const char *title, MenuEntry_t entry[], size_t count, int y, in
 static void editor_choices(EditorField *field, const char *const *choices)
 {
     field->type = EditorField::Type::Choice;
-    for (int i = 0; choices[i]; ++i) field->choices.emplace_back(choices[i]);
+    for (size_t i = 0; choices[i]; ++i) field->choices.emplace_back(choices[i]);
 }
 static void editor_pattern(EditorField *field, const char *pattern)
 { field->type = EditorField::Type::Pattern; field->pattern = pattern; }
@@ -161,16 +159,16 @@ bool validate_editor_field(EditorField& field)
 }
 
 FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t preset,
-                       int count, FormCheckFuncPtr check)
+                       size_t count, FormCheckFuncPtr check)
 {
     existing_form_nodes.clear(); remember_form_nodes(theConfig);
     vector<EditorField> fields;
-    for (int i = 0; i < count; ++i) fields.push_back(prepare_editor_field(entry[i], preset ? preset[i] : nullptr));
+    for (size_t i = 0; i < count; ++i) fields.push_back(prepare_editor_field(entry[i], preset ? preset[i] : nullptr));
     const auto initial = fields;
     while (editor_ui->form(title, entry, fields))
     {
         bool valid = true;
-        for (int i = 0; i < count; ++i)
+        for (size_t i = 0; i < count; ++i)
             if (!validate_editor_field(fields[i]))
             {
                 string error = string("Invalid value for ") + entry[i].label + ".";
@@ -178,9 +176,9 @@ FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t pres
             }
         if (!valid) continue;
         auto values = (FormValues_t)calloc(count, sizeof(char *));
-        for (int i = 0; i < count; ++i) values[i] = strdup(fields[i].value.c_str());
+        for (size_t i = 0; i < count; ++i) values[i] = strdup(fields[i].value.c_str());
         changed_fields.assign(count, false);
-        for (int i = 0; i < count; ++i)
+        for (size_t i = 0; i < count; ++i)
         {
             bool same = initial[i].value == values[i];
             if (initial[i].type == EditorField::Type::Integer || initial[i].type == EditorField::Type::Number)
@@ -196,8 +194,8 @@ FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t pres
                 return values;
             }
         }
-        catch (...) { for (int i = 0; i < count; ++i) free(values[i]); free(values); throw; }
-        for (int i = 0; i < count; ++i) free(values[i]);
+        catch (...) { for (size_t i = 0; i < count; ++i) free(values[i]); free(values); throw; }
+        for (size_t i = 0; i < count; ++i) free(values[i]);
         free(values);
     }
     return nullptr;
@@ -515,9 +513,9 @@ void validation_pcislot(EditorField *field)
  * General helper routines
  **/
 
-int fentry_index(FormEntry_t *entry, int num_entries, const char *name)
+size_t fentry_index(FormEntry_t *entry, size_t num_entries, const char *name)
 {
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         if (!strcmp(entry[i].label, name))
             return i;
 
@@ -606,7 +604,7 @@ bool editor_file_can_create(EditorField::File file, const FormEntry_t entries[],
     return create;
 }
 
-static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t values, bool is_floppy)
+static bool check_disk_values(FormEntry_t entry[], size_t num_entries, FormValues_t values, bool is_floppy)
 {
     const char *disk_type = values[fentry_index(entry, num_entries, "Type")];
     const bool file = !strcasecmp(disk_type, "file");
@@ -627,7 +625,7 @@ static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t
     const bool file_disk = file && !is_floppy && !removable_file;
     if (!is_floppy)
     {
-        const int overlay = fentry_index(entry, num_entries, "QCOW2 overlay file");
+        const size_t overlay = fentry_index(entry, num_entries, "QCOW2 overlay file");
         // Converting a disk drops its old overlay. Reject a newly supplied incompatible path.
         if (values[overlay][0] && !file_disk && changed_fields[overlay])
         {
@@ -641,7 +639,7 @@ static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t
         }
     }
 
-    const int idx = fentry_index(entry, num_entries, "Autocreate size");
+    const size_t idx = fentry_index(entry, num_entries, "Autocreate size");
     if (floppy_file && !strcmp(floppy_media, "Create a new image") && !values[idx][0])
     {
         show_text("Error", "Choose a capacity for the new floppy image.");
@@ -665,12 +663,12 @@ static bool check_disk_values(FormEntry_t entry[], int num_entries, FormValues_t
     return true;
 }
 
-bool check_add_disks(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_add_disks(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return check_disk_values(entry, num_entries, values, false);
 }
 
-static bool check_add_floppy_disks(FormEntry_t entry[], int num_entries, FormValues_t values)
+static bool check_add_floppy_disks(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return check_disk_values(entry, num_entries, values, true);
 }
@@ -790,10 +788,10 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
             "The drive settings and image files are kept.", NULL, &positions});
 
     FormEntry_t *entry = entries.data();
-    const int num_entries = static_cast<int>(entries.size());
-    const int position = positions.size() > 1 ? fentry_index(entry, num_entries, "Position") : -1;
+    const size_t num_entries = entries.size();
+    const size_t position = positions.size() > 1 ? fentry_index(entry, num_entries, "Position") : num_entries;
     FormValues_t values, preset;
-    int idx;
+    size_t idx;
     char *disk_type;
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
@@ -801,7 +799,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
     idx = fentry_index(entry, num_entries, "Type");
     preset[idx] = disk_type = (char *)((c != nullptr) ? c->get_myValue() : entry[idx].preset);
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         if (i == idx || i == position)
             continue;
@@ -869,7 +867,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
     // Rename the existing block in place. A move alone must leave all settings intact.
     string disk_name = c ? c->get_myName() : current.name();
     bool move_only = false;
-    if (position >= 0 && changed_fields[position])
+    if (position < num_entries && changed_fields[position])
     {
         for (const auto& slot : slots)
             if (slot.label == values[position]) disk_name = slot.name();
@@ -882,7 +880,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
     {
         bool is_ramdisk = !strcasecmp(disk_type, "ramdisk");
         const bool floppy_file = is_floppy && !strcasecmp(disk_type, "file");
-        const int media_idx = is_floppy ? fentry_index(entry, num_entries, "Media") : -1;
+        const size_t media_idx = is_floppy ? fentry_index(entry, num_entries, "Media") : num_entries;
         const bool media_changed = floppy_file && changed_fields[media_idx];
         const bool empty_floppy = floppy_file && !strcmp(values[media_idx], "Empty drive");
         const bool create_floppy = floppy_file && !strcmp(values[media_idx], "Create a new image");
@@ -913,7 +911,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
                 c->remove_value((char *)key);
         if (is_floppy) c->remove_value((char *)"overlay_file");
 
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
         {
             if (!strcmp(entry[i].label, "Harddisk or CD-ROM"))
             {
@@ -969,7 +967,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
         }
     }
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         free(values[i]);
     free(values);
 }
@@ -1129,7 +1127,7 @@ void validation_hotkey(EditorField *field)
     "Invalid or duplicate bindings are reported at runtime and\n"                         \
     "the affected actions are disabled."
 
-bool check_gui_keyboard(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_gui_keyboard(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     if (!strcmp(values[fentry_index(entry, num_entries, "keyboard use mapping?")], STR_YES) &&
         !strcmp(values[fentry_index(entry, num_entries, "keyboard map")], ""))
@@ -1158,14 +1156,14 @@ void edit_gui_keyboard(const char *title)
         {"hotkey.ctrl_alt_delete", "Ctrl+Alt+End", "hotkey.ctrl_alt_delete",
          "Host key combination used to send Ctrl+Alt+Delete to the guest.\n" HOTKEY_HELP,
          validation_hotkey}};
-    const int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
 
     c = theConfig->find_direct_child("gui");
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         char *p;
         if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
@@ -1178,11 +1176,11 @@ void edit_gui_keyboard(const char *title)
 
     if (values != NULL)
     {
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             set_form_value(c, i, entry[i].name, values[i]);
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
@@ -1219,14 +1217,14 @@ void edit_gui_mouse(const char *title)
         {"hotkey.mouse_capture", "Ctrl+F10", "hotkey.mouse_capture",
          "Host key combination used to toggle mouse capture.\n" HOTKEY_HELP,
          validation_hotkey}};
-    const int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
 
     c = theConfig->find_direct_child("gui");
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         char *p;
         if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
@@ -1251,11 +1249,11 @@ void edit_gui_mouse(const char *title)
 
     if (values != NULL)
     {
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             set_form_value(c, i, entry[i].name, values[i]);
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
@@ -1314,10 +1312,10 @@ void edit_gui_video(const char *title)
     if (c != nullptr && !strcasecmp(c->get_myValue(), "X11"))
         entry.push_back({"private colormap?", STR_YES, "private_colormap",
                          "Use a private X11 colormap.", validation_yes_no});
-    const int num_entries = static_cast<int>(entry.size());
+    const size_t num_entries = entry.size();
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         char *p;
         if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
@@ -1330,7 +1328,7 @@ void edit_gui_video(const char *title)
 
     if (values != NULL)
     {
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
         {
             // Startup modes use exact values.
             const bool startup_changed = !strcmp(entry[i].name, "workstation") && strcmp(preset[i], values[i]);
@@ -1338,7 +1336,7 @@ void edit_gui_video(const char *title)
         }
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
@@ -1439,10 +1437,10 @@ void validation_tsunami_memory(EditorField *field)
         free(choices[i - LOW_MEM_BITS]);
 }
 
-bool check_tsunami(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_tsunami(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
-    const int srm = fentry_index(entry, num_entries, "rom.srm file");
-    const int flash = fentry_index(entry, num_entries, "rom.flash file");
+    const size_t srm = fentry_index(entry, num_entries, "rom.srm file");
+    const size_t flash = fentry_index(entry, num_entries, "rom.flash file");
     if (values[srm][0]) return true;
     if (!values[flash][0])
     {
@@ -1542,19 +1540,19 @@ void edit_tsunami(const char *title)
         {"Exit on PAL_halt?", STR_NO, "exit_on_pal_halt",
          "Should the VM power off on the guest's request?",
          validation_yes_no}};
-    const int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     FormValues_t preset;
-    int idx;
+    size_t idx;
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
-    const int srm = fentry_index(entry, num_entries, "rom.srm file");
-    const int flash = fentry_index(entry, num_entries, "rom.flash file");
+    const size_t srm = fentry_index(entry, num_entries, "rom.srm file");
+    const size_t flash = fentry_index(entry, num_entries, "rom.flash file");
     if (*sys0->get_text_value("rom.flash", "")) entry[srm].preset = "";
 
     idx = fentry_index(entry, num_entries, "memory size");
     string memory_size; // keeps the memory size preset alive until show_form() returns
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         char *p;
         if (i == idx && (p = sys0->get_text_value("memory.bits", NULL)))
@@ -1578,7 +1576,7 @@ void edit_tsunami(const char *title)
         // Persist the displayed flash path when dropping SRM, even if it was a preset.
         const bool use_flash_preset = changed_fields[srm] && !values[srm][0] && !sys0->get_text_value("rom.flash");
 
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             if (entry[i].name != NULL)
             {
                 if ((i == srm || !strcmp(entry[i].name, "time")) && !values[i][0])
@@ -1587,7 +1585,7 @@ void edit_tsunami(const char *title)
             }
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
@@ -1647,7 +1645,7 @@ static void edit_pelican(const char *title)
          "Select graphics, SCC0 channel B (serial), or the SROM mini-console (input not emulated).",
          validation_pelican_w2}};
 
-    auto check = [](FormEntry_t fields[], int, FormValues_t values) {
+    auto check = [](FormEntry_t fields[], size_t, FormValues_t values) {
         const bool bypass = !strcmp(values[direct], STR_YES);
         if (!bypass && !*values[srom])
         {
@@ -1699,15 +1697,15 @@ static void edit_pelican(const char *title)
         return true;
     };
 
-    char *preset[ARRAY_SIZE(entry)];
-    for (int index = 0; index < ARRAY_SIZE(entry); ++index)
+    char *preset[std::size(entry)];
+    for (size_t index = 0; index < std::size(entry); ++index)
         preset[index] = sys0->get_text_value(entry[index].name);
-    FormValues_t values = show_form(title, entry, preset, ARRAY_SIZE(entry), check);
+    FormValues_t values = show_form(title, entry, preset, std::size(entry), check);
     if (!values) return;
 
     if (changed_fields[pairs]) sys0->remove_value((char *)"memory.bits");
     const bool bypass = !strcmp(values[direct], STR_YES);
-    for (int index = 0; index < ARRAY_SIZE(entry); ++index)
+    for (size_t index = 0; index < std::size(entry); ++index)
     {
         if ((index == srom && bypass) ||
             (index >= flash0 && index <= flash3 && changed_fields[index] && !*values[index]))
@@ -1732,7 +1730,7 @@ static void edit_pelican_cpu(const char *title)
     FormEntry_t entry[] = {
         {"EV4 speed (MHz)", speed.c_str(), "speed",
          "DEC 3000-300 CPU frequency in MHz. The M300 defaults to 150 MHz.", validation_cpu_speed}};
-    FormValues_t values = show_form(title, entry, nullptr, ARRAY_SIZE(entry), nullptr);
+    FormValues_t values = show_form(title, entry, nullptr, std::size(entry), nullptr);
     if (!values) return;
     speed = to_string(atoi(values[0])) + "M";
     set_form_value(cpu, 0, "speed", speed.c_str());
@@ -1836,11 +1834,11 @@ void edit_ev68cb(const char *title)
                          "many instructions per tick and its tick-counted clock stays wall-clock accurate.",
                          validation_ev68cb_max_ticks});
     }
-    const int num_entries = entry.size();
-    const int entries_per_cpu = num_entries / MAX_CPUS;
+    const size_t num_entries = entry.size();
+    const size_t entries_per_cpu = num_entries / MAX_CPUS;
     CConfigurator *c;
     FormValues_t preset;
-    int idx;
+    size_t idx;
     char speed[5+1];
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
@@ -1851,7 +1849,7 @@ void edit_ev68cb(const char *title)
         const string enabled = cpu + " enabled?";
         idx = fentry_index(entry.data(), num_entries, enabled.c_str());
         c = sys0->find_child(cpu.c_str());
-        for (int k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
+        for (size_t k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
             if (entry[k].name != NULL)
             {
                 char *p;
@@ -1893,11 +1891,11 @@ void edit_ev68cb(const char *title)
     for (int i = 0; i < MAX_CPUS; ++i)
         original_cpus[i] = sys0->find_child(("cpu" + i2s(i)).c_str());
     // Confirm before applying any edits or renumbering the remaining CPUs.
-    auto check = [](FormEntry_t[], int count, FormValues_t values) {
+    auto check = [](FormEntry_t[], size_t count, FormValues_t values) {
         string disabled;
         for (int i = 1; i < MAX_CPUS; ++i)
         {
-            const int enabled = i * (count / MAX_CPUS);
+            const size_t enabled = i * (count / MAX_CPUS);
             if (changed_fields[enabled] && !strcmp(values[enabled], STR_NO))
             {
                 if (!disabled.empty()) disabled += ", ";
@@ -1918,7 +1916,7 @@ void edit_ev68cb(const char *title)
             {
                 const string cpu = "cpu" + i2s(j++);
                 c = edit_node(sys0, original_cpus[i], cpu, "ev68cb");
-                for (int k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
+                for (size_t k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
                     if (entry[k].name != NULL)
                     {
                         if (!strcmp(entry[k].name, "speed"))
@@ -1940,12 +1938,12 @@ void edit_ev68cb(const char *title)
         }
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         free((void *)entry[i].label);
     free(preset);
 }
@@ -1984,10 +1982,10 @@ void edit_ali(const char *title)
         {"USB controller enabled?", STR_YES, NULL,
          "Enable the USB OHCI controller at PCI 0:19?",
          validation_yes_no}};
-    const int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
-    int idx;
+    size_t idx;
 
     c = sys0->find_child_myValue("ali");
     if (!c && sys0->find_direct_child(PCI_SLOT_ALI))
@@ -2019,7 +2017,7 @@ void edit_ali(const char *title)
     idx = fentry_index(entry, num_entries, "USB controller enabled?");
     preset[idx] = (char *)(c ? (sys0->find_child(PCI_SLOT_USB) ? STR_YES : STR_NO) : entry[idx].preset);
 
-    auto check = [](FormEntry_t fields[], int count, FormValues_t values) {
+    auto check = [](FormEntry_t fields[], size_t count, FormValues_t values) {
         const bool pmu = !strcmp(values[fentry_index(fields, count, "M7101 PMU enabled?")], STR_NO) &&
                          sys0->find_direct_child(PCI_SLOT_PMU);
         const bool usb = !strcmp(values[fentry_index(fields, count, "USB controller enabled?")], STR_NO) &&
@@ -2067,7 +2065,7 @@ void edit_ali(const char *title)
         }
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
@@ -2078,13 +2076,13 @@ void edit_ali(const char *title)
  * PCI bus configuration
  **/
 
-void set_pcicard_values_default(CConfigurator *c, FormEntry_t entry[], int num_entries, FormValues_t values)
+void set_pcicard_values_default(CConfigurator *c, FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
-    int idx = fentry_index(entry, num_entries, "PCI slot");
+    size_t idx = fentry_index(entry, num_entries, "PCI slot");
     string name = string("pci") + values[idx];
     if (strcasecmp(c->get_myName(), name.c_str())) c->set_myName((char*)name.c_str());
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         if (i != idx && entry[i].name != NULL)
             set_form_value(c, i, entry[i].name, values[i]);
 }
@@ -2094,14 +2092,14 @@ void edit_pcicard(
     CConfigurator *c,
     const char *type,
     FormEntry_t entry[],
-    int num_entries,
-    bool (*check_values)(FormEntry_t[], int, FormValues_t) = NULL,
-    void (*set_values)(CConfigurator*, FormEntry_t[], int, FormValues_t) = set_pcicard_values_default,
+    size_t num_entries,
+    FormCheckFuncPtr check_values = NULL,
+    void (*set_values)(CConfigurator*, FormEntry_t[], size_t, FormValues_t) = set_pcicard_values_default,
     void (*add_children)(CConfigurator*) = NULL
 )
 {
     const bool is_new_card = (c == nullptr);
-    int idx = fentry_index(entry, num_entries, "PCI slot");
+    size_t idx = fentry_index(entry, num_entries, "PCI slot");
     string slot;
     if (is_new_card)
     {
@@ -2119,7 +2117,7 @@ void edit_pcicard(
         slot = c->get_myName() + strlen("pci");
 
     FormValues_t preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         if (i == idx)
             preset[i] = (char *)slot.c_str();
@@ -2135,7 +2133,7 @@ void edit_pcicard(
     {
         set_values(c, entry, num_entries, values);
 
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
 
@@ -2162,7 +2160,7 @@ void show_pcislots(const char *title)
     show_text(title, lines.c_str());
 }
 
-bool check_pci_vga_generic(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_generic(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
 }
@@ -2180,10 +2178,10 @@ void edit_pci_vga_generic(const char *title, CConfigurator *c)
          validation_file}
     };
 
-    edit_pcicard(title, c, "vga", entry, ARRAY_SIZE(entry), check_pci_vga_generic);
+    edit_pcicard(title, c, "vga", entry, std::size(entry), check_pci_vga_generic);
 }
 
-bool check_pci_vga_s3(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_s3(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
 }
@@ -2212,10 +2210,10 @@ void edit_pci_vga_s3(const char *title, CConfigurator *c)
          validation_file}
     };
 
-    edit_pcicard(title, c, "s3", entry, ARRAY_SIZE(entry), check_pci_vga_s3);
+    edit_pcicard(title, c, "s3", entry, std::size(entry), check_pci_vga_s3);
 }
 
-bool check_pci_vga_gloria(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_gloria(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     // The PCI slot field already allows only this card's slot or a free slot.
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
@@ -2255,10 +2253,10 @@ void edit_pci_vga_gloria(const char *title, CConfigurator *c)
          validation_yes_no}
     };
 
-    edit_pcicard(title, c, "gloria", entry, ARRAY_SIZE(entry), check_pci_vga_gloria);
+    edit_pcicard(title, c, "gloria", entry, std::size(entry), check_pci_vga_gloria);
 }
 
-bool check_pci_vga_radeon(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_radeon(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
 }
@@ -2287,10 +2285,10 @@ void edit_pci_vga_radeon(const char *title, CConfigurator *c)
          validation_radeon_rom_layout}
     };
 
-    edit_pcicard(title, c, "radeon", entry, ARRAY_SIZE(entry), check_pci_vga_radeon);
+    edit_pcicard(title, c, "radeon", entry, std::size(entry), check_pci_vga_radeon);
 }
 
-bool check_pci_vga_powerstorm(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_powerstorm(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
 }
@@ -2330,10 +2328,10 @@ void edit_pci_vga_powerstorm(const char *title, CConfigurator *c)
          validation_powerstorm_model}
     };
 
-    edit_pcicard(title, c, "powerstorm", entry, ARRAY_SIZE(entry), check_pci_vga_powerstorm);
+    edit_pcicard(title, c, "powerstorm", entry, std::size(entry), check_pci_vga_powerstorm);
 }
 
-bool check_pci_vga_cirrus(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_vga_cirrus(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     return strcmp(values[fentry_index(entry, num_entries, "rom file")], "");
 }
@@ -2360,7 +2358,7 @@ void edit_pci_vga_cirrus(const char *title, CConfigurator *c)
          validation_cirrus_model}
     };
 
-    edit_pcicard(title, c, "cirrus", entry, ARRAY_SIZE(entry), check_pci_vga_cirrus);
+    edit_pcicard(title, c, "cirrus", entry, std::size(entry), check_pci_vga_cirrus);
 }
 
 void validation_pci_dec21143_type(EditorField *field)
@@ -2430,7 +2428,7 @@ void validation_pci_dec21143_queue(EditorField *field)
     editor_number(field, EditorField::Type::Integer, 1, 1, INT_MAX);
 }
 
-static void set_nic_values(CConfigurator *c, FormEntry_t entry[], int num_entries, FormValues_t values)
+static void set_nic_values(CConfigurator *c, FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     const bool is_new_card = !strcmp(c->get_myName(), PCI_SLOT_TEMP);
     set_pcicard_values_default(c, entry, num_entries, values);
@@ -2438,7 +2436,7 @@ static void set_nic_values(CConfigurator *c, FormEntry_t entry[], int num_entrie
     // an unchanged backend default otherwise goes unwritten.
     if (is_new_card && !c->get_text_value("type"))
     {
-        const int idx = fentry_index(entry, num_entries, "type");
+        const size_t idx = fentry_index(entry, num_entries, "type");
         set_form_value(c, idx, "type", values[idx], true);
     }
 }
@@ -2567,7 +2565,7 @@ void edit_pci_dec21143(const char *title, CConfigurator *c)
 #endif
     };
 
-    edit_pcicard(title, c, "dec21143", entry, ARRAY_SIZE(entry), NULL, set_nic_values);
+    edit_pcicard(title, c, "dec21143", entry, std::size(entry), NULL, set_nic_values);
 }
 
 void add_pci_sym53c810_disks(CConfigurator *c)
@@ -2585,10 +2583,10 @@ void edit_pci_sym53c810(const char *title, CConfigurator *c)
          validation_pcislot}
     };
 
-    edit_pcicard(title, c, "sym53c810", entry, ARRAY_SIZE(entry), NULL, set_pcicard_values_default, add_pci_sym53c810_disks);
+    edit_pcicard(title, c, "sym53c810", entry, std::size(entry), NULL, set_pcicard_values_default, add_pci_sym53c810_disks);
 }
 
-bool check_pci_lsi53c1020_settings(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_pci_lsi53c1020_settings(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     if (!strcmp(values[fentry_index(entry, num_entries, "persistant flash?")], STR_YES) &&
         !strcmp(values[fentry_index(entry, num_entries, "flash file")], ""))
@@ -2614,9 +2612,9 @@ bool check_pci_lsi53c1020_settings(FormEntry_t entry[], int num_entries, FormVal
     return true;
 }
 
-void set_pci_lsi53c1020_values(CConfigurator *c, FormEntry_t entry[], int num_entries, FormValues_t values)
+void set_pci_lsi53c1020_values(CConfigurator *c, FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
-    int idx = fentry_index(entry, num_entries, "PCI slot");
+    size_t idx = fentry_index(entry, num_entries, "PCI slot");
     const string name = string("pci") + values[idx];
     if (strcasecmp(c->get_myName(), name.c_str())) c->set_myName((char *)name.c_str());
 
@@ -2705,7 +2703,7 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
          validation_file}
     };
 
-    edit_pcicard(title, c, "lsi53c1020", entry, ARRAY_SIZE(entry),
+    edit_pcicard(title, c, "lsi53c1020", entry, std::size(entry),
         check_pci_lsi53c1020_settings, set_pci_lsi53c1020_values, add_pci_lsi53c1020_disks);
 }
 
@@ -2719,7 +2717,7 @@ void edit_pci_es1370(const char *title, CConfigurator *c)
          validation_pcislot}
     };
 
-    edit_pcicard(title, c, "es1370", entry, ARRAY_SIZE(entry));
+    edit_pcicard(title, c, "es1370", entry, std::size(entry));
 }
 
 void validation_audio_latency(EditorField *field)
@@ -2741,7 +2739,7 @@ void edit_pci_es1371(const char *title, CConfigurator *c)
          validation_audio_latency}
     };
 
-    edit_pcicard(title, c, "es1371", entry, ARRAY_SIZE(entry));
+    edit_pcicard(title, c, "es1371", entry, std::size(entry));
 }
 
 struct PciCardEditor
@@ -2888,7 +2886,7 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
         {"MIDI output", "0", "midi_out", "Host MIDI output device number (default 0).",
          [](EditorField *field) { editor_number(field, EditorField::Type::Integer, 1, 0, SHRT_MAX); }}
     };
-    const int count = is_mpu ? 3 : 2;
+    const size_t count = is_mpu ? 3 : 2;
     set<unsigned> used_slots;
     for (int i = 0; i < sys0->editor_child_count(); ++i)
     {
@@ -2914,7 +2912,7 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
         location = values[0];
         port = values[1];
         if (is_mpu) midi = values[2];
-        for (int i = 0; i < count; ++i) free(values[i]);
+        for (size_t i = 0; i < count; ++i) free(values[i]);
         free(values);
 
         const string name = "isa" + location;
@@ -2962,17 +2960,17 @@ void validation_serial_port(EditorField *field)
     editor_number(field, EditorField::Type::Integer, 1, 1, USHRT_MAX);
 }
 
-bool check_serial(FormEntry_t entry[], int num_entries, FormValues_t values)
+bool check_serial(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     for (int i = 0; i < 2; ++i)
     {
         string serial_prefix = "serial" + i2s(i) + ".";
-        int disabled_idx = fentry_index(entry, num_entries, (serial_prefix + "disabled").c_str());
-        int null_idx = fentry_index(entry, num_entries, (serial_prefix + "null_attach").c_str());
+        size_t disabled_idx = fentry_index(entry, num_entries, (serial_prefix + "disabled").c_str());
+        size_t null_idx = fentry_index(entry, num_entries, (serial_prefix + "null_attach").c_str());
         if (!strcmp(values[disabled_idx], STR_YES) || !strcmp(values[null_idx], STR_YES))
             continue;
 
-        int address_idx = fentry_index(entry, num_entries, (serial_prefix + "listen_address").c_str());
+        size_t address_idx = fentry_index(entry, num_entries, (serial_prefix + "listen_address").c_str());
         vector<string> listen_addresses;
         string error;
         if (!serial_parse_listen_addresses(values[address_idx], listen_addresses, error))
@@ -2995,7 +2993,7 @@ bool check_serial(FormEntry_t entry[], int num_entries, FormValues_t values)
         values[address_idx] = strdup(address_value.c_str());
 
         string serial_program = serial_prefix + "program";
-        int idx = fentry_index(entry, num_entries, serial_program.c_str());
+        size_t idx = fentry_index(entry, num_entries, serial_program.c_str());
         if (strchr(values[idx], '"'))
         {
             show_text("Error", "No double quotes are allowed in the program paths.");
@@ -3008,7 +3006,7 @@ bool check_serial(FormEntry_t entry[], int num_entries, FormValues_t values)
 // Form for serial lines
 void edit_serial(const char *title)
 {
-    const int num_attr = 8;
+    const size_t num_attr = 8;
     FormEntry_t entry[num_attr * 2];
 
     for (int i = 0; i < 2; ++i)
@@ -3086,10 +3084,10 @@ void edit_serial(const char *title)
             "The client program still launches. Ignored when disabled or null_attach is enabled.",
             validation_yes_no};
     }
-    const int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
-    int idx;
+    size_t idx;
 
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
@@ -3098,7 +3096,7 @@ void edit_serial(const char *title)
     {
         string serial_name = "serial" + i2s(i);
         c = sys0->find_child(serial_name.c_str());
-        for (int k = i * num_attr; k < (i + 1) * num_attr; ++k)
+        for (size_t k = i * num_attr; k < (i + 1) * num_attr; ++k)
         {
             if (entry[k].name != NULL)
             {
@@ -3173,7 +3171,7 @@ void edit_serial(const char *title)
             string serial_prefix = serial_name + ".";
             c = sys0->find_child(serial_name.c_str());
             bool edited = false;
-            for (int k = i * num_attr; k < (i + 1) * num_attr; ++k) edited = edited || changed_fields[k];
+            for (size_t k = i * num_attr; k < (i + 1) * num_attr; ++k) edited = edited || changed_fields[k];
             if (!c && !edited) continue;
             c = edit_node(sys0, c, serial_name, "serial");
 
@@ -3201,7 +3199,7 @@ void edit_serial(const char *title)
             idx = fentry_index(entry, num_entries, (serial_prefix + "program").c_str());
             if (strcmp(values[idx], ""))
             {
-                int idx2 = fentry_index(entry, num_entries, (serial_prefix + "arguments").c_str());
+                size_t idx2 = fentry_index(entry, num_entries, (serial_prefix + "arguments").c_str());
                 // TODO: Check program path to determine whether dquotes are necessary
                 string action = dquotes + values[idx] + dquotes + " " + values[idx2];
                 set_form_value(c, idx, "action", action.c_str(), changed_fields[idx2]);
@@ -3210,13 +3208,13 @@ void edit_serial(const char *title)
         }
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }
 
     // Clean up
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         free((void *)entry[i].label);
         if (i % num_attr == 2 || i % num_attr == 6)
@@ -3267,15 +3265,15 @@ void edit_ide_settings(const char *title)
          "Allow the guest to use (busmaster) DMA transfers on this\n"
          "IDE controller. Set to false to force PIO-only operation.",
          validation_yes_no}};
-    int num_entries = ARRAY_SIZE(entry);
+    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
-    int idx;
+    size_t idx;
 
     c = sys0->find_child(PCI_SLOT_IDE);
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
     {
         char *p;
         if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
@@ -3293,7 +3291,7 @@ void edit_ide_settings(const char *title)
         set_form_value(c, idx, entry[idx].name, values[idx]);
 
         // Clean up
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
             free(values[i]);
         free(values);
     }

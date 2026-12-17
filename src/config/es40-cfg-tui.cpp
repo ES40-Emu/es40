@@ -456,29 +456,30 @@ size_t tui_menu(
  **/
 bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& fields)
 {
-    const int count = (int)fields.size();
+    const size_t count = fields.size();
+    if (!count) return false;
+    const size_t available = (std::max)(0, scrh - 2);
+    if (count > available)
+        FAILURE_1(Runtime, "Screen is too small for form, need %zu lines", count + 2);
     // Keep long forms usable on a 24-line terminal by putting labels beside the fields.
-    const bool compact = count * 2 + 2 > scrh;
-    const int nLines = compact ? count : count * 2;
+    const bool compact = count > available / 2;
+    const int row_height = compact ? 1 : 2;
     const int nCols = scrw - (compact ? 4 : 20);
     int field_x = 1;
     if (compact)
-        for (int i = 0; i < count; ++i)
+        for (size_t i = 0; i < count; ++i)
             set_min_width(&field_x, entry[i].label);
-    if (nLines + 2 > scrh)
-        FAILURE_1(Runtime, "Screen is too small for form, need %d lines", nLines + 2);
     if (field_x >= nCols)
         FAILURE_1(Runtime, "Screen is too narrow for form, need %d columns", scrw - nCols + field_x + 1);
-    WINDOW *win = create_window(nLines, nCols + 1, -1, -1, title,
-                               "F1: help, F2: apply, F3: cancel");
-    PANEL *panel = new_panel(win);
+    int nLines = 0;
     vector<FIELD *> native(count + 1, nullptr);
     // NetBSD libform retains TYPE_ENUM pointers. Keep them alive through free_field().
     vector<vector<char *>> choices(count);
-    for (int i = 0; i < count; ++i)
+    for (size_t i = 0; i < count; ++i)
     {
         auto& rule = fields[i];
-        FIELD *f = native[i] = new_field(1, nCols - field_x, compact ? i : 2 * i + 1, field_x, 0, 0);
+        nLines += row_height;
+        FIELD *f = native[i] = new_field(1, nCols - field_x, nLines - 1, field_x, 0, 0);
         // Allow scrolling before loading a path wider than the visible field.
         field_opts_off(f, O_AUTOSKIP | O_STATIC);
         set_max_field(f, (std::max)(256, (int)rule.value.size()));
@@ -509,23 +510,28 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         set_field_status(f, TRUE);
     }
     FORM *form = new_form(native.data());
+    WINDOW *win = create_window(nLines, nCols + 1, -1, -1, title,
+                               "F1: help, F2: apply, F3: cancel");
+    PANEL *panel = new_panel(win);
     WINDOW *sub = derwin(win, nLines, nCols, 1, 1);
     set_form_win(form, win);
     set_form_sub(form, sub);
     post_form(form);
-    for (int i = 0; i < count; ++i)
-        mvwprintw(win, (compact ? i : 2 * i) + 1, 1, "%s", entry[i].label);
+    int label_y = 1;
+    for (size_t i = 0; i < count; ++i, label_y += row_height)
+        mvwprintw(win, label_y, 1, "%s", entry[i].label);
     form_driver(form, REQ_FIRST_FIELD);
     form_driver(form, REQ_END_FIELD);
-    auto cycle_editable_choice = [&](int idx, int direction)
+    auto cycle_editable_choice = [&](size_t idx, int direction)
     {
         const auto& options = fields[idx].choices;
         if (options.empty() || form_driver(form, REQ_VALIDATION) != E_OK) return;
         string value = field_buffer(native[idx], 0);
         while (!value.empty() && value.back() == ' ') value.pop_back();
         auto found = find(options.begin(), options.end(), value);
-        int selected = found == options.end() ? (direction > 0 ? -1 : 0) : int(found - options.begin());
-        selected = (selected + direction + int(options.size())) % int(options.size());
+        const size_t index = found - options.begin();
+        const size_t last = options.size() - 1;
+        const size_t selected = direction > 0 ? (index < last ? index + 1 : 0) : (index ? index - 1 : last);
         set_field_buffer(native[idx], 0, options[selected].c_str());
         form_driver(form, REQ_END_FIELD);
     };
@@ -539,7 +545,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         wcursyncup(sub);
 #endif
         FIELD *f = current_field(form);
-        int idx = field_index(f);
+        const size_t idx = field_index(f);
         const bool choice = fields[idx].type == EditorField::Type::Choice;
         int key = wgetch(win);
         switch (key)
@@ -582,7 +588,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         }
     }
     if (apply)
-        for (int i = 0; i < count; ++i)
+        for (size_t i = 0; i < count; ++i)
         {
             fields[i].value = field_buffer(native[i], 0);
             while (!fields[i].value.empty() && fields[i].value.back() == ' ')
@@ -593,7 +599,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     del_panel(panel);
     delwin(sub);
     delwin(win);
-    for (int i = 0; i < count; ++i) free_field(native[i]);
+    for (size_t i = 0; i < count; ++i) free_field(native[i]);
     update_panels();
     doupdate();
     return apply;

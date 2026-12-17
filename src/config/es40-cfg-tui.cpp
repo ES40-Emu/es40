@@ -135,29 +135,27 @@ int scrh, scrw;
 void show_text(const char *, const char *);
 
 /**
- * curses: Update the columns setting 'c' to be big enough to hold string 's'
+ * Allow two columns of padding and return the unpadded width for positioning.
  **/
-inline void set_min_width(int *c, const char *s)
+inline size_t set_min_width(size_t *c, const char *s)
 {
     if (s == NULL)
-        return;
-    if ((int)strlen(s) + 2 > *c)
-        *c = strlen(s) + 2;
+        return 0;
+    const size_t width = std::min<size_t>(strlen(s), scrw);
+    *c = (std::max)(*c, width + 2);
+    return width;
 }
 
 /**
  * curses: Display 'text' in row 'y' of window 'win'
- * centered to maximum width 'maxw'.
+ * centered within the window border.
  **/
-void mvwprintw_center(WINDOW *win, int y, int maxw, const char *text)
+void mvwprintw_center(WINDOW *win, int y, const char *text)
 {
-    int len = (int)strlen(text);
-    if (len > maxw - 2)
-        len = maxw - 2; // truncate rather than break the border
-
-    int left_x = (maxw - len + 1) / 2;
-
-    mvwprintw(win, y, left_x, "%s", text);
+    const int maxw = getmaxx(win) - 2;
+    if (maxw <= 2) return;
+    const int len = static_cast<int>(std::min<size_t>(strlen(text), maxw - 2));
+    mvwaddnstr(win, y, (maxw - len + 1) / 2, text, len);
 }
 
 /**
@@ -170,35 +168,37 @@ void mvwprintw_center(WINDOW *win, int y, int maxw, const char *text)
  * If 'begin_x' and 'begin_y' are both -1, center the window on the screen.
  **/
 WINDOW *create_window(
-    int nLines, int nCols,
+    int nLines, size_t width,
     int begin_y, int begin_x,
     const char *title,
     const char *helptext)
 {
-    if (title != NULL)
-        set_min_width(&nCols, title);
-    if (helptext != NULL)
-        set_min_width(&nCols, helptext);
+    set_min_width(&width, title);
+    const size_t help_width = set_min_width(&width, helptext);
+    const int nCols = static_cast<int>(std::min<size_t>(width, (std::max)(0, scrw - 2)));
 
     if (nLines > scrh)
         nLines = scrh - 2;
-    if (nCols + 2 > scrw)
-        nCols = scrw - 2;
 
     if (begin_y == -1 && begin_x == -1)
     {
         begin_y = (scrh - nLines - 2) / 2;
         begin_x = (scrw - nCols - 2) / 2;
     }
+    else
+        begin_x = (std::min)(begin_x, scrw - nCols - 2);
 
     WINDOW *my_win = newwin(nLines + 2, nCols + 2, begin_y, begin_x);
     box(my_win, 0, 0);
     keypad(my_win, TRUE);
 
     if (title != NULL)
-        mvwprintw_center(my_win, 0, nCols, title);
-    if (helptext != NULL)
-        mvwprintw(my_win, nLines + 1, nCols - strlen(helptext), "%s", helptext);
+        mvwprintw_center(my_win, 0, title);
+    if (help_width && nCols > 1)
+    {
+        const int len = static_cast<int>(std::min<size_t>(help_width, nCols - 1));
+        mvwaddnstr(my_win, nLines + 1, nCols - len, helptext, len);
+    }
 
     return my_win;
 }
@@ -217,7 +217,7 @@ void tui_text(const char *title, const char *text)
     const char *helptext = "Any key to close";
 
     int nLines = 1;
-    int nCols = 1;
+    size_t nCols = 1;
     char *linebuffer = strdup(text);
     char *p, *q;
 
@@ -308,14 +308,14 @@ size_t tui_menu(
     const char *helptext = MYKEY_HELP_STR ": help, " MYKEY_EXIT_STR ": exit";
     char dashes[80] = "";
 
-    int nCols = 0;
+    size_t nCols = 0;
 
     set_min_width(&nCols, title);
     set_min_width(&nCols, helptext);
     for (size_t i = 0; i < num_entries; ++i)
         set_min_width(&nCols, entry[i].text);
 
-    nCols = (std::min)(nCols, scrw - 2);
+    nCols = std::min<size_t>(nCols, (std::max)(1, scrw - 2));
 
     ITEM **my_item = (ITEM **)calloc(num_entries + 1, sizeof(ITEM *));
     for (size_t i = 0; i < num_entries; ++i)
@@ -340,14 +340,13 @@ size_t tui_menu(
     // Leave room for the border even with a full SCSI bus or a long component list.
     const int nLines = (std::min)(item_count(my_menu), scrh - 2);
     begin_y = (std::min)(begin_y, scrh - nLines - 2);
-    begin_x = (std::min)(begin_x, scrw - nCols - 2);
     WINDOW *my_win = create_window(nLines, nCols, begin_y, begin_x, title, helptext);
     PANEL *my_panel = new_panel(my_win);
     update_panels();
 
     set_menu_grey(my_menu, A_NORMAL); // No multi-select, but unselectable items
     set_menu_win(my_menu, my_win);
-    set_menu_sub(my_menu, derwin(my_win, nLines, nCols, 1, 1));
+    set_menu_sub(my_menu, derwin(my_win, nLines, getmaxx(my_win) - 2, 1, 1));
     // Scroll longer lists and keep NetBSD libmenu from blank-filling past the subwindow.
     set_menu_format(my_menu, nLines, 1);
     post_menu(my_menu);
@@ -465,12 +464,13 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     const bool compact = count > available / 2;
     const int row_height = compact ? 1 : 2;
     const int nCols = scrw - (compact ? 4 : 20);
-    int field_x = 1;
+    size_t label_width = 1;
     if (compact)
         for (size_t i = 0; i < count; ++i)
-            set_min_width(&field_x, entry[i].label);
-    if (field_x >= nCols)
-        FAILURE_1(Runtime, "Screen is too narrow for form, need %d columns", scrw - nCols + field_x + 1);
+            set_min_width(&label_width, entry[i].label);
+    if (nCols <= 0 || label_width >= static_cast<size_t>(nCols))
+        FAILURE_1(Runtime, "Screen is too narrow for form, need %zu columns", scrw - nCols + label_width + 1);
+    const int field_x = static_cast<int>(label_width);
     int nLines = 0;
     vector<FIELD *> native(count + 1, nullptr);
     // NetBSD libform retains TYPE_ENUM pointers. Keep them alive through free_field().
@@ -626,7 +626,7 @@ void es40_banner(const char *title)
     const char *helptext = "Any key to continue";
 
     int nLines = num_entries;
-    int nCols = 0;
+    size_t nCols = 0;
 
     for (int i = 0; i < num_entries; ++i)
         set_min_width(&nCols, text[i]);
@@ -636,7 +636,7 @@ void es40_banner(const char *title)
     PANEL *my_panel = new_panel(my_win);
 
     for (int i = 0; i < num_entries; ++i)
-        mvwprintw_center(my_win, i + 1, nCols, text[i]);
+        mvwprintw_center(my_win, i + 1, text[i]);
 
     update_panels();
     doupdate();

@@ -3355,7 +3355,7 @@ void CAlphaCPU::count_down_irq_timers(int step)
 		if (timer <= step)
 		{
 			timer = 0;
-			state.eir |= (U64(0x1) << line);
+			state.eir |= (1 << line);
 #ifdef JIT_STATS
 			m_stat_kick[4]++;
 #endif

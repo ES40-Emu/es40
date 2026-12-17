@@ -1165,7 +1165,7 @@ inline void CAlphaCPU::kick_int_if_pending()
 inline void CAlphaCPU::irq_h(int number, bool assert, int delay)
 {
   std::unique_lock<std::mutex> irq_lock(m_irq_lock);
-  const u64 bit = U64(0x1) << number;
+  const int bit = 1 << number;
   bool  active = (state.eir & bit) || state.irq_h_timer[number];
   if (assert && !active)
   {

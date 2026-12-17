@@ -53,6 +53,9 @@ extern "C" {
 #include <form.h>
 }
 
+// Drop the unused PDCurses macro before StdAfx.h includes the Win32 console flags.
+#undef MOUSE_MOVED
+
 // NetBSD libform keeps the caller's TYPE_ENUM list pointer
 // Keep the shared choice storage alive and translate the flags.
 template <typename... Args>

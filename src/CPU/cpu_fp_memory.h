@@ -85,7 +85,9 @@
 #define DO_LDF  FPSTART;                                  \
   if(FREG_1 != 31)                                        \
   {                                                       \
-    READ_VIRT_F(state.r[REG_2] + DISP_16, 32, state.f[FREG_1], vax_ldf);          \
+    u64 raw;                                              \
+    READ_VIRT(state.r[REG_2] + DISP_16, 32, raw);         \
+    state.f[FREG_1] = vax_ldf(static_cast<u32>(raw));     \
   }
 
 #define DO_LDG  FPSTART;                                  \
@@ -97,7 +99,9 @@
 #define DO_LDS  FPSTART;                                  \
   if(FREG_1 != 31)                                        \
   {                                                       \
-    READ_VIRT_F(state.r[REG_2] + DISP_16, 32, state.f[FREG_1], ieee_lds);          \
+    u64 raw;                                              \
+    READ_VIRT(state.r[REG_2] + DISP_16, 32, raw);         \
+    state.f[FREG_1] = ieee_lds(static_cast<u32>(raw));    \
   }
 
 #define DO_LDT  FPSTART;                                      \

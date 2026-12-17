@@ -77,9 +77,6 @@ const int MAX_PCI_SLOT[MAX_PCI_BUS] = {4, 6};
 #define MENU_3RD_LEVEL 7, 10
 #define MENU_4TH_LEVEL 10, 13
 
-#define MYKEY_HELP_STR "F1"
-#define MYKEY_EXIT_STR "F2"
-#define MYKEY_QUIT_STR "F3"
 static EditorUI *editor_ui;
 static std::unique_ptr<ConfigDocument> configuration_document;
 static std::optional<ConfigFileSnapshot> input_snapshot, output_snapshot;
@@ -346,36 +343,6 @@ static CConfigurator *edit_node(CConfigurator *parent, CConfigurator *node,
     if (strcasecmp(node->get_myName(), name.c_str())) node->set_myName((char *)name.c_str());
     if (strcasecmp(node->get_myValue(), type)) node->set_myValue(type);
     return node;
-}
-
-void show_help(const char *title)
-{
-    const char *text[] = {
-        "The program consists of menus and forms.",
-        "",
-        "In menus, the following keys can be used:",
-        "<UP>, <DOWN>: go to previous/next item, wrapping around",
-        "<ENTER>: select item",
-        "<" MYKEY_HELP_STR ">: Display item description",
-        "<" MYKEY_EXIT_STR ">: exit menu.",
-        "<" MYKEY_QUIT_STR ">: quit menu.",
-        "",
-        "Before saving results at program exit, the consistency of data is checked.",
-        "",
-        "Forms contain labels and entry fields, which can have various types.",
-        "The follwoing keys are recognized:",
-        "<UP> / <DOWN>, <ENTER>: go to previous/next field, wrapping around",
-        "<TAB>, <RIGHT> / <LEFT>: in choice fields, go to next/previous choice",
-        "<" MYKEY_HELP_STR ">: Display field description",
-        "<" MYKEY_EXIT_STR ">: exit form",
-        "<" MYKEY_QUIT_STR ">: quit form without saving results.",
-        "Any other printable character is entered in the current field.",
-        "",
-        "On leaving a form field, the validity of data entered into the field may be checked.",
-        "On leaving a form via <" MYKEY_EXIT_STR ">, the validity of data may be checked."};
-    string body;
-    for (const char *line : text) { body += line; body += '\n'; }
-    show_text(title, body.c_str());
 }
 
 /**
@@ -3516,11 +3483,6 @@ bool main_menu(void)
             {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu},
             {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }
-    entry.insert(entry.end(), {
-        {NULL, NULL, NULL},
-        {"Help", "Help with program usage", show_help},
-        {"Quit", "Quit the program without writing to output file", NULL},
-        {"Exit", "Save the results to the output file, and exit the program", NULL}});
     const int num_entries = static_cast<int>(entry.size());
     bool save_results;
 
@@ -3530,7 +3492,7 @@ bool main_menu(void)
         int sel = show_menu("Main menu", entry.data(), num_entries, MENU_1ST_LEVEL);
 
         check_failed = false;
-        save_results = (sel == MENU_SEL_EXIT || sel == num_entries - 1);
+        save_results = sel == MENU_SEL_EXIT;
         if (save_results && tsunami)
         {
             if (const char *error = theConfig->isa_config_error())

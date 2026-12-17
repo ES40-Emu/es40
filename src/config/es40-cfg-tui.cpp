@@ -255,6 +255,36 @@ void tui_text(const char *title, const char *text)
     free(linebuffer);
 }
 
+static void show_help(const char *title)
+{
+    const char *text[] = {
+        "The program consists of menus and forms.",
+        "",
+        "In menus, the following keys can be used:",
+        "<UP>, <DOWN>: go to previous/next item, wrapping around",
+        "<ENTER>: select item",
+        "<" MYKEY_HELP_STR ">: Display item description",
+        "<" MYKEY_EXIT_STR ">: save and exit from the main menu, or leave a submenu.",
+        "<" MYKEY_QUIT_STR ">: quit without saving from the main menu, or leave a submenu.",
+        "",
+        "Before saving results at program exit, the consistency of data is checked.",
+        "",
+        "Forms contain labels and entry fields, which can have various types.",
+        "The following keys are recognized:",
+        "<UP> / <DOWN>, <ENTER>: go to previous/next field, wrapping around",
+        "<TAB>, <RIGHT> / <LEFT>: in choice fields, go to next/previous choice",
+        "<" MYKEY_HELP_STR ">: Display field description",
+        "<" MYKEY_EXIT_STR ">: apply changes and exit form.",
+        "<" MYKEY_QUIT_STR ">: quit form without saving results.",
+        "Any other printable character is entered in the current field.",
+        "",
+        "On leaving a form field, the validity of data entered into the field may be checked.",
+        "On leaving a form via <" MYKEY_EXIT_STR ">, the validity of data may be checked."};
+    string body;
+    for (const char *line : text) { body += line; body += '\n'; }
+    tui_text(title, body.c_str());
+}
+
 /**
  * Display a menu of 'num_entries' menu 'entry's in a window
  * with upper left corner at row 'begin_y', column 'begin_x'.
@@ -654,7 +684,25 @@ public:
     void banner() override { es40_banner("AlphaServer ES40 emulator configuration utility"); }
     void text(const char *title, const char *body) override { tui_text(title, body); }
     int menu(const char *title, MenuEntry_t entry[], int count, int y, int x) override
-    { return tui_menu(title, entry, count, y, x); }
+    {
+        if (strcmp(title, "Main menu") != 0)
+            return tui_menu(title, entry, count, y, x);
+
+        vector<MenuEntry_t> items(entry, entry + count);
+        auto add = [&](MenuEntry_t item) {
+            items.push_back(item);
+            return count++;
+        };
+        add({nullptr, nullptr, nullptr});
+        add({"Help", "Help with program usage", show_help});
+        const int quit = add({"Quit", "Quit without saving changes", nullptr});
+        const int exit = add({"Exit", "Save changes and exit", nullptr});
+
+        const int selected = tui_menu(title, items.data(), count, y, x);
+        if (selected == quit) return MENU_SEL_QUIT;
+        if (selected == exit) return MENU_SEL_EXIT;
+        return selected;
+    }
     bool form(const char *title, FormEntry_t entry[], vector<EditorField>& fields) override
     { return tui_form(title, entry, fields); }
 };

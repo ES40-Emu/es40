@@ -724,13 +724,21 @@ void CDEC21143::receive_process()
 		// get packets from host nic if not in internal loopback mode
 		if (!(state.reg[CSR_OPMODE / 8] & OPMODE_OM_INTLOOP))
 		{
+			bool activity = false;
 			while (net_backend->receive(&packet_data, &packet_len) > 0)
 			{
 				if (trace_packets)
 					trace_packet("RX", packet_data, packet_len);
 				bool  resl = rx_queue->add_tail(packet_data, packet_len,
 					calc_crc, true);
-				state.reg[CSR_SIASTAT / 8] |= SIASTAT_TRA;  //set 10bT activity
+				activity = true;
+			}
+			if (activity)
+			{
+				// CSR12 also holds the autonegotiation state.
+				std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+				if (rx_queue->count())  // A reset may have flushed this batch.
+					state.reg[CSR_SIASTAT / 8] |= SIASTAT_TRA;  //set 10bT activity
 			}
 		}
 

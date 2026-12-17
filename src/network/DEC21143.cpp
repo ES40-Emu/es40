@@ -192,6 +192,11 @@
 static const int nic_tx_capacity = 2048;
 static constexpr std::chrono::nanoseconds sia_autoneg_delay = std::chrono::milliseconds(50);
 
+static bool sia_autoneg_enabled(const u32* reg)
+{
+	return (reg[CSR_SIACONN / 8] & SIACONN_SRL) && (reg[CSR_SIATXRX / 8] & SIATXRX_ANE);
+}
+
 #if defined(DEBUG_NIC)
 #define DEBUG_NIC_FILTER
 #define DEBUG_NIC_SROM
@@ -360,12 +365,14 @@ void CDEC21143::run()
 			/* Deferred SIA autoneg: complete outside the guest's CSR write. */
 			if (autoneg_pending.load(std::memory_order_acquire))
 			{
-				// Recheck the deadline under the same lock used to freeze the timer.
+				// Recheck for a cancelled or replaced deadline under the same lock used to freeze the timer.
 				std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
 				if (autoneg_pending && std::chrono::steady_clock::now() >= autoneg_complete_at)
 				{
-					autoneg_pending = false;
-					complete_sia_autoneg();
+					if (sia_autoneg_enabled(state.reg))
+						complete_sia_autoneg();
+					else
+						cancel_sia_autoneg();
 				}
 			}
 
@@ -1068,23 +1075,18 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 
 	case CSR_SIASTAT: /*  csr12  */
 		state.reg[CSR_SIASTAT / 8] = oldreg;  /* status register: ignore written data */
-		if (((data & SIASTAT_ANS) == SIASTAT_ANS_START)
-			&& (state.reg[CSR_SIATXRX / 8] & SIATXRX_ANE))
+		if ((data & SIASTAT_ANS) == SIASTAT_ANS_START && sia_autoneg_enabled(state.reg))
 		{
 			start_sia_autoneg();
 		}
 		break;
 
 	case CSR_SIATXRX: /*  csr14  */
-		if ((data & SIATXRX_ANE) && (state.reg[CSR_SIACONN / 8] & SIACONN_SRL))
-			start_sia_autoneg();
-		break;
-
 	case CSR_SIACONN: /*  csr13  */
-		if ((data & SIACONN_SRL) && (state.reg[CSR_SIATXRX / 8] & SIATXRX_ANE))
-		{
+		if (sia_autoneg_enabled(state.reg))
 			start_sia_autoneg();
-		}
+		else
+			cancel_sia_autoneg();
 		break;
 
 	case CSR_SIAGEN:  /*  csr15  */
@@ -1309,6 +1311,16 @@ void CDEC21143::start_sia_autoneg()
 	autoneg_pending.store(true, std::memory_order_release);
 }
 
+void CDEC21143::cancel_sia_autoneg()
+{
+	if (autoneg_pending || state.autoneg_remaining_ns >= 0)
+	{
+		autoneg_pending = false;
+		state.autoneg_remaining_ns = -1;
+		state.reg[CSR_SIASTAT / 8] &= ~SIASTAT_ANS;
+	}
+}
+
 s32 CDEC21143::sia_autoneg_remaining_ns() const
 {
 	const auto remaining = autoneg_complete_at - std::chrono::steady_clock::now();
@@ -1318,6 +1330,7 @@ s32 CDEC21143::sia_autoneg_remaining_ns() const
 
 void CDEC21143::complete_sia_autoneg()
 {
+	autoneg_pending = false;
 	const u32 link_partner =
 		((u32)(ANLPAR_ACK | ANLPAR_TX_FD | ANLPAR_TX |
 			ANLPAR_10_FD | ANLPAR_10 | ANLPAR_CSMA) << 16);
@@ -2411,7 +2424,10 @@ int CDEC21143::RestoreState(FILE* f)
 		return -1;
 	}
 
-	if (restored.autoneg_remaining_ns < -1 || restored.autoneg_remaining_ns > sia_autoneg_delay.count())
+	const bool pending = restored.autoneg_remaining_ns >= 0;
+	if (restored.autoneg_remaining_ns < -1 || restored.autoneg_remaining_ns > sia_autoneg_delay.count() ||
+		pending != ((restored.reg[CSR_SIASTAT / 8] & SIASTAT_ANS) == SIASTAT_ANS_ABD) ||
+		(pending && !sia_autoneg_enabled(restored.reg)))
 	{
 		printf("%s: invalid NIC autonegotiation state!\n", devid_string);
 		return -1;

@@ -177,6 +177,7 @@ private:
   void                mii_access(uint32_t oldreg, uint32_t idata);
   void                srom_access(uint32_t oldreg, uint32_t idata);
   void                start_sia_autoneg();
+  void                cancel_sia_autoneg();
   void                complete_sia_autoneg();
   s32                 sia_autoneg_remaining_ns() const;
   void                trace_packet(const char* dir, const u8* frame, int len);

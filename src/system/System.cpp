@@ -1923,7 +1923,8 @@ static const u32 system_state_magic = 0xa1fae540;
 // 2.19 saves the keyboard's raw scan FIFO and overrun status (IBM PS/2 HITR, Keyboards, p. 19).
 // 2.20 requires the DEC 21143 CFDD driver byte to be writable.
 // 2.21 saves the remaining DEC 21143 autonegotiation delay.
-static const u32 system_state_version = 0x00020015;
+// 2.22 requires pending DEC 21143 autonegotiation to be enabled and out of reset.
+static const u32 system_state_version = 0x00020016;
 static const u32 snapshot_identity_limit = 65536;
 
 void CSystem::flush_storage()

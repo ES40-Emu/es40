@@ -72,8 +72,8 @@ public:
     u32 data);
   virtual u32   ReadMem_Bar(int func, int bar, u32 address, int dsize);
 private:
-  u64   usb_hci_read(u64 address, int dsize);
-  void  usb_hci_write(u64 address, int dsize, u64 data);
+  u32   usb_hci_read(u64 address, int dsize);
+  void  usb_hci_write(u64 address, int dsize, u32 data);
 
   /// The state structure contains all elements that need to be saved to the statefile.
   struct SUSB_state

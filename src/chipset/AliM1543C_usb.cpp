@@ -140,9 +140,9 @@ void CAliM1543C_usb::WriteMem_Bar(int func, int bar, u32 address, int dsize,
 	return;
 }
 
-u64 CAliM1543C_usb::usb_hci_read(u64 address, int dsize)
+u32 CAliM1543C_usb::usb_hci_read(u64 address, int dsize)
 {
-	u64 data = 0;
+	u32 data = 0;
 	if (dsize != 32)
 		printf("%%USB-W-HCIREAD: Non dword read, returning 32 bits anyway.\n");
 	switch (address)
@@ -189,7 +189,7 @@ u64 CAliM1543C_usb::usb_hci_read(u64 address, int dsize)
 	return data;
 }
 
-void CAliM1543C_usb::usb_hci_write(u64 address, int dsize, u64 data)
+void CAliM1543C_usb::usb_hci_write(u64 address, int dsize, u32 data)
 {
 	if (dsize != 32)
 		printf("%%USB-W-HCIWRITE: Non dword write, writing 32 bits anyway.\n");

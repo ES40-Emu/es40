@@ -1018,7 +1018,6 @@ void CConfigurator::initialize()
 	int     idedev = 0;
 	int     idebus = 0;
 	int     fdcbus = 0;
-	int     number;
 	char* pt;
 
 	const classinfo* device = &config_class(myValue);
@@ -1254,6 +1253,7 @@ void CConfigurator::initialize()
 	}
 
 #ifndef CONFIGURATION_ONLY
+	int number;
 	switch (myClassId)
 	{
 	case c_tsunami:

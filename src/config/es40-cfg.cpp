@@ -79,6 +79,7 @@
 
 #if defined(HAVE_PCAP)
 #ifdef _WIN32
+#include "network/Npcap.h"
 #include <winsock.h>
 typedef int          bpf_int32;
 typedef unsigned int bpf_u_int32;
@@ -532,17 +533,12 @@ void add_disks(ShrinkingChoiceQuestion* disk_q, ostream* os, bool floppy = false
  **/
 int main(int argc, char* argv[])
 {
-	/* Banner
-	 */
-#if defined _WIN32 && defined HAVE_PCAP
-	    char npcap_dir[512];
-    	GetSystemDirectoryA(npcap_dir, 480);
-    	strcat(npcap_dir, "\\Npcap");
-    	SetDllDirectoryA(npcap_dir);	
-		auto libhandle = LoadLibraryA("wpcap.dll");
-    	SetDllDirectoryA(NULL); /* reset the DLL search path */
+#if defined(_WIN32) && defined(HAVE_PCAP)
+	{
+		string error;
+		auto libhandle = load_npcap(error);
 		if (!libhandle) {
-			printf("Failed to load wpcap.dll");
+			fprintf(stderr, "es40-cfg: %s\n", error.c_str());
 			return -1;
 		}
 		f_pcap_lib_version = (const char *(*)())GetProcAddress(libhandle, "pcap_lib_version");
@@ -578,6 +574,7 @@ int main(int argc, char* argv[])
 		#define PCAP_ERROR -1
 		#define PCAP_OPENFLAG_PROMISCUOUS 0x00000001
 		#define PCAP_OPENFLAG_NOCAPTURE_LOCAL 0x00000008
+	}
 #endif
 	print_es40_banner("AlphaServer ES40 emulator configuration utility");
 

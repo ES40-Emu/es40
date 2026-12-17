@@ -237,6 +237,7 @@ noinst_HEADERS += storage/Disk.h \
        network/DEC21143_mii.h \
        network/DEC21143_tulipreg.h \
        network/NetworkSlirp.h \
+       network/Npcap.h \
        emu/SystemComponent.h \
        emu/PCIDevice.h \
        emu/address_map.h \

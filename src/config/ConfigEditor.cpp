@@ -45,6 +45,9 @@
 #include <regex>
 #ifdef HAVE_PCAP
 #include <pcap/pcap.h>
+#ifdef _WIN32
+#include "network/Npcap.h"
+#endif
 #endif
 using namespace std;
 
@@ -2444,6 +2447,15 @@ static void set_nic_values(CConfigurator *c, FormEntry_t entry[], size_t num_ent
 // Form for DEC21143 PCI NIC
 void edit_pci_dec21143(const char *title, CConfigurator *c)
 {
+#if defined(_WIN32) && defined(HAVE_PCAP)
+    // Preparing the adapter field calls the delay-loaded pcap_findalldevs.
+    string error;
+    if (!load_npcap(error))
+    {
+        show_text("Cannot list network adapters", error.c_str());
+        return;
+    }
+#endif
     FormEntry_t entry[] = {
         {"PCI slot", NULL, NULL,
          "Which PCI slot should the NIC be on?\n"

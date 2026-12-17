@@ -36,6 +36,7 @@
 #include <string>
 
 #if defined(_WIN32)
+#include "Npcap.h"
 #include <io.h>
 #endif
 
@@ -122,14 +123,10 @@ CNetworkPcap::CNetworkPcap() : fp(nullptr), opened(false), linktype(-1),
 
 #ifdef _WIN32
 	if (!wpcap_loaded) {
-		char npcap_dir[512];
-		GetSystemDirectoryA(npcap_dir, 480);
-		strcat(npcap_dir, "\\Npcap");
-		SetDllDirectoryA(npcap_dir);
-		auto libhandle = LoadLibraryA("wpcap.dll");
-		SetDllDirectoryA(NULL); /* reset the DLL search path */
+		std::string error;
+		auto libhandle = load_npcap(error);
 		if (!libhandle) {
-			FAILURE(Runtime, "Failed to load wpcap.dll");
+			FAILURE(Runtime, error);
 		}
 
 		f_pcap_lib_version = (const char *(*)())GetProcAddress(libhandle, "pcap_lib_version");

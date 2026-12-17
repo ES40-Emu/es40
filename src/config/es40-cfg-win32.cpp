@@ -121,7 +121,8 @@ class Win32EditorUI final : public EditorUI
         MenuEntry_t* menu_entries = nullptr;
         FormEntry_t* form_entries = nullptr;
         std::vector<EditorField>* fields = nullptr;
-        std::vector<int> menu_indices;
+        std::vector<size_t> menu_indices;
+        size_t menu_current = 0;
         std::vector<std::wstring> drafts;
         std::vector<HWND> labels, inputs;
         int current = 0, scroll = 0, action = pending_action;
@@ -176,7 +177,7 @@ class Win32EditorUI final : public EditorUI
         if (!active || !description || active->type == kind::text) return;
         const char* body = "";
         if (active->type == kind::menu && !active->menu_indices.empty())
-            body = active->menu_entries[active->menu_indices[active->current]].description;
+            body = active->menu_entries[active->menu_indices[active->menu_current]].description;
         else if (active->type == kind::form && active->fields && !active->fields->empty())
             body = active->form_entries[active->current].description;
         SetWindowTextW(description, control_text(body).c_str());
@@ -272,14 +273,14 @@ class Win32EditorUI final : public EditorUI
         {
             list = add_control(window, L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP,
                 id_menu, WS_EX_CLIENTEDGE);
-            for (int index : current.menu_indices)
+            for (size_t index : current.menu_indices)
             {
                 const auto& item = current.menu_entries[index];
                 std::wstring label = wide(item.text);
                 if (item.select_callback) label += L"  >";
                 SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)label.c_str());
             }
-            SendMessageW(list, LB_SETCURSEL, current.current, 0);
+            SendMessageW(list, LB_SETCURSEL, current.menu_current, 0);
         }
         else if (current.type == kind::form)
         {
@@ -458,15 +459,15 @@ class Win32EditorUI final : public EditorUI
             }
             if (id == id_menu)
             {
-                const int selected = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
-                if (selected != LB_ERR) active->current = selected;
+                const LRESULT selected = SendMessageW(list, LB_GETCURSEL, 0, 0);
+                if (selected != LB_ERR) active->menu_current = selected;
                 update_description();
                 if (notification == LBN_DBLCLK) active->action = IDOK;
                 return 0;
             }
             if (id == id_quit) { closed = true; return 0; }
             if (id == id_help) { active->action = help_action; return 0; }
-            if (id == IDCANCEL) { active->action = MENU_SEL_EXIT; return 0; }
+            if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
             if (id == IDOK)
             {
                 if (active->type == kind::form) apply_form(); else active->action = IDOK;
@@ -530,7 +531,7 @@ class Win32EditorUI final : public EditorUI
                         (*current.fields)[current.current].file != EditorField::File::None)
                     { browse_file(current.current); continue; }
                     if (message.wParam == VK_ESCAPE && !dropdown)
-                    { current.action = current.type == kind::menu && current.main_menu ? MENU_SEL_QUIT : MENU_SEL_EXIT; continue; }
+                    { current.action = current.type == kind::menu && current.main_menu ? id_quit : IDCANCEL; continue; }
                     if (message.wParam == VK_RETURN && !dropdown && GetFocus() == list)
                     { current.action = IDOK; continue; }
                     if (message.wParam == VK_RETURN && !dropdown && current.type == kind::form &&
@@ -589,17 +590,18 @@ public:
         page current; current.type = kind::text; current.title = title ? title : "Information"; current.body = body ? body : "";
         run_page(current);
     }
-    int menu(const char* title, MenuEntry_t entries[], int count, int, int) override
+    size_t menu(const char* title, MenuEntry_t entries[], size_t count, int, int) override
     {
         page current; current.type = kind::menu; current.title = title ? title : "Settings"; current.menu_entries = entries;
         current.main_menu = current.title == "Main menu";
-        for (int i = 0; i < count; ++i) if (entries[i].text) current.menu_indices.push_back(i);
+        for (size_t i = 0; i < count; ++i) if (entries[i].text) current.menu_indices.push_back(i);
         if (current.menu_indices.empty()) return MENU_SEL_EXIT;
         for (;;)
         {
             const int action = run_page(current);
-            if (action == MENU_SEL_EXIT || action == MENU_SEL_QUIT) return action;
-            const int selected = current.menu_indices[current.current];
+            if (action == IDCANCEL) return MENU_SEL_EXIT;
+            if (action == id_quit) return MENU_SEL_QUIT;
+            const size_t selected = current.menu_indices[current.menu_current];
             if (action == help_action) { text(entries[selected].text, entries[selected].description); continue; }
             if (!entries[selected].select_callback) return selected;
             entries[selected].select_callback(entries[selected].text);

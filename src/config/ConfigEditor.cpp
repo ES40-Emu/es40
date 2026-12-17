@@ -30,6 +30,7 @@
 #include "ConfigEditor.h"
 #include "ConfigDocument.h"
 #include "ISASlot.h"
+#include <iterator>
 #include <optional>
 #include <set>
 #include <fcntl.h>
@@ -99,7 +100,7 @@ CConfigurator *theConfig = nullptr, *sys0 = nullptr;
 
 void show_text(const char *title, const char *text)
 { if (text) editor_ui->text(title, text); }
-int show_menu(const char *title, MenuEntry_t entry[], int count, int y, int x)
+size_t show_menu(const char *title, MenuEntry_t entry[], size_t count, int y, int x)
 { return editor_ui->menu(title, entry, count, y, x); }
 
 static void editor_choices(EditorField *field, const char *const *choices)
@@ -700,7 +701,7 @@ static CConfigurator *disk_in_slot(CConfigurator *controller, const DiskMenuSlot
     return nullptr;
 }
 
-static void edit_disk(const char *title, CConfigurator *parent, const vector<DiskMenuSlot>& slots, int sel)
+static void edit_disk(const char *title, CConfigurator *parent, const vector<DiskMenuSlot>& slots, size_t sel)
 {
     const DiskMenuSlot& current = slots[sel];
     CConfigurator *c = disk_in_slot(parent, current);
@@ -992,7 +993,7 @@ static bool confirm_removal(const string& target, bool has_children = false)
         {"Cancel", "Keep the current configuration.", NULL},
         {"Remove", "Remove from the configuration when you save.\n"
                    "Image and overlay files are kept.", NULL}};
-    return show_menu(title.c_str(), entry, ARRAY_SIZE(entry), MENU_2ND_LEVEL) == 1;
+    return show_menu(title.c_str(), entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
 static bool remove_drives(CConfigurator *controller, const vector<DiskMenuSlot>& slots, const char *target)
@@ -1048,9 +1049,9 @@ static string disk_menu_summary(CConfigurator *disk, bool floppy, size_t limit =
     return limit ? short_menu_text(summary, limit) : summary;
 }
 
-static int show_disk_menu(const char *title, CConfigurator *controller,
-                         const vector<DiskMenuSlot>& slots, bool floppy,
-                         const char *action, const char *action_help, int y, int x)
+static size_t show_disk_menu(const char *title, CConfigurator *controller,
+                             const vector<DiskMenuSlot>& slots, bool floppy,
+                             const char *action, const char *action_help, int y, int x)
 {
     vector<string> labels, descriptions;
     for (const auto& slot : slots)
@@ -1074,7 +1075,7 @@ static int show_disk_menu(const char *title, CConfigurator *controller,
     for (size_t i = 0; i < slots.size(); ++i)
         entry.push_back({labels[i].c_str(), descriptions[i].c_str(), NULL});
     entry.push_back({action, action_help, NULL});
-    return show_menu(title, entry.data(), static_cast<int>(entry.size()), y, x);
+    return show_menu(title, entry.data(), entry.size(), y, x);
 }
 
 /**
@@ -1091,9 +1092,9 @@ void add_scsi_disks(const char *title, const int max_scsi_id, CConfigurator *par
             // ID 7 belongs to the initiator. Allow an existing drive there to be moved off it.
             if (i != 7 || disk_in_slot(parent, slot)) slots.push_back(slot);
         }
-        const int sel = show_disk_menu(title, parent, slots, false,
+        const size_t sel = show_disk_menu(title, parent, slots, false,
             "Done", "Finish configuring drives.", MENU_4TH_LEVEL);
-        if (sel < 0 || sel >= static_cast<int>(slots.size())) break;
+        if (sel >= slots.size()) break;
         edit_disk(title, parent, slots, sel);
     }
 }
@@ -1350,10 +1351,9 @@ static void edit_gui_settings(const char *title, const char *backend)
         {"Edit keyboard settings", "Edit keyboard and general settings.", edit_gui_keyboard},
         {"Edit mouse settings", "Edit mouse settings.", edit_gui_mouse},
         {"Edit video settings", "Edit video settings.", edit_gui_video}};
-    const int num_entries = ARRAY_SIZE(entry);
     edit_node(theConfig, theConfig->find_direct_child("gui"), "gui", backend);
 
-    show_menu(title, entry, num_entries, MENU_3RD_LEVEL);
+    show_menu(title, entry, std::size(entry), MENU_3RD_LEVEL);
 }
 #if defined(HAVE_SDL)
 void edit_gui_sdl(const char *title) { edit_gui_settings(title, "sdl"); }
@@ -1391,7 +1391,7 @@ void edit_gui(const char *title)
         {"win32", "Native Windows", "Native Windows graphics window.", edit_gui_win32}
 #endif
     };
-    const int num_entries = ARRAY_SIZE(choices);
+    const size_t num_entries = std::size(choices);
     while (true)
     {
         CConfigurator *current = theConfig->find_direct_child("gui");
@@ -1399,7 +1399,7 @@ void edit_gui(const char *title)
         bool available = false;
         vector<string> labels(num_entries);
         vector<MenuEntry_t> entry(num_entries);
-        for (int i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < num_entries; ++i)
         {
             const bool selected = backend && !strcasecmp(backend, choices[i].backend);
             available = available || selected;
@@ -1412,8 +1412,8 @@ void edit_gui(const char *title)
         if (!current) menu_title += " - Not configured";
         else if (!available) menu_title += string(" - Current: ") + (backend ? backend : "") + " (unavailable)";
 
-        const int sel = show_menu(menu_title.c_str(), entry.data(), num_entries, MENU_2ND_LEVEL);
-        if (sel < 0 || sel >= num_entries) return;
+        const size_t sel = show_menu(menu_title.c_str(), entry.data(), num_entries, MENU_2ND_LEVEL);
+        if (sel >= num_entries) return;
         if (choices[sel].settings)
             choices[sel].settings(choices[sel].label);
         else
@@ -1767,17 +1767,17 @@ static void edit_pelican_scsi(const char *title)
             return;
         }
 
-        const int sel = show_disk_menu(title, controller, slots, false,
+        const size_t sel = show_disk_menu(title, controller, slots, false,
             attached.empty() ? "Done" : "Remove a drive...",
             attached.empty() ? "Finish configuring drives." : "Detach a SCSI drive. Image and overlay files are kept.",
             MENU_2ND_LEVEL);
-        if (sel < 0) break;
-        if (sel == static_cast<int>(slots.size()))
+        if (sel > slots.size()) break;
+        if (sel == slots.size())
         {
             if (attached.empty()) break;
-            const int drive = show_disk_menu("Remove a SCSI drive", controller, attached, false,
+            const size_t drive = show_disk_menu("Remove a SCSI drive", controller, attached, false,
                 "Cancel", "Keep all drives.", MENU_3RD_LEVEL);
-            if (drive >= 0 && drive < static_cast<int>(attached.size()))
+            if (drive < attached.size())
                 remove_drives(controller, {attached[drive]}, attached[drive].label.c_str());
             continue;
         }
@@ -2810,8 +2810,8 @@ static void edit_existing_pci_card(CConfigurator *card)
     while (true)
     {
         const string title = pci_card_menu_label(card);
-        const int sel = show_menu(title.c_str(), entry, ARRAY_SIZE(entry), MENU_3RD_LEVEL);
-        if (sel < 0) return;
+        const size_t sel = show_menu(title.c_str(), entry, std::size(entry), MENU_3RD_LEVEL);
+        if (sel >= std::size(entry)) return;
         if (sel == 0) editor->settings(title.c_str(), card);
         else if (sel == 1) editor->drives(card);
     }
@@ -2822,8 +2822,8 @@ static void add_pci_card()
     vector<MenuEntry_t> entry;
     for (const auto& editor : pci_card_editors)
         entry.push_back({editor.label, editor.description, NULL});
-    const int sel = show_menu("Add card", entry.data(), static_cast<int>(entry.size()), MENU_3RD_LEVEL);
-    if (sel < 0 || sel >= static_cast<int>(entry.size())) return;
+    const size_t sel = show_menu("Add card", entry.data(), entry.size(), MENU_3RD_LEVEL);
+    if (sel >= entry.size()) return;
     const auto& editor = pci_card_editors[sel];
     const string title = string("Add ") + editor.label;
     editor.settings(title.c_str(), nullptr);
@@ -2858,11 +2858,11 @@ void edit_pci(const char *title)
         }
         entry.push_back({"Add card", "Add a new PCI card to a free slot.", NULL});
         entry.push_back({"List PCI bus", "Show all add-in slots, including empty slots.", NULL});
-        const int sel = show_menu(title, entry.data(), static_cast<int>(entry.size()), MENU_2ND_LEVEL);
-        if (sel < 0) return;
-        if (sel < static_cast<int>(cards.size())) edit_existing_pci_card(cards[sel]);
-        else if (sel == static_cast<int>(cards.size())) add_pci_card();
-        else if (sel == static_cast<int>(cards.size()) + 1) show_pcislots("List PCI bus");
+        const size_t sel = show_menu(title, entry.data(), entry.size(), MENU_2ND_LEVEL);
+        if (sel < cards.size()) edit_existing_pci_card(cards[sel]);
+        else if (sel == cards.size()) add_pci_card();
+        else if (sel == cards.size() + 1) show_pcislots("List PCI bus");
+        else return;
     }
 }
 
@@ -2947,8 +2947,8 @@ static void edit_isa(const char *title)
         vector<MenuEntry_t> menu;
         for (const auto& choice : choices)
             menu.push_back({choice.label.c_str(), choice.card ? "Edit the ISA card." : "Attach the card to an ISA slot.", nullptr});
-        const int sel = show_menu(title, menu.data(), static_cast<int>(menu.size()), MENU_2ND_LEVEL);
-        if (sel < 0) return;
+        const size_t sel = show_menu(title, menu.data(), menu.size(), MENU_2ND_LEVEL);
+        if (sel >= choices.size()) return;
         edit_isa_card(choices[sel].card, *choices[sel].editor);
     }
 }
@@ -3238,12 +3238,12 @@ void edit_floppy(const char *title)
     while (true)
     {
         CConfigurator *c = sys0->find_direct_child("fdc0");
-        const int sel = show_disk_menu(title, c, slots, true, "Remove all floppy drives",
+        const size_t sel = show_disk_menu(title, c, slots, true, "Remove all floppy drives",
             "Remove all drives from the floppy controller. Image files are kept.\n"
             "The emulator supplies an empty drive A if it is not configured.\n"
             "To keep a drive attached without media, configure it and choose Empty drive.", MENU_2ND_LEVEL);
-        if (sel < 0) break;
-        if (sel == static_cast<int>(slots.size()))
+        if (sel > slots.size()) break;
+        if (sel == slots.size())
         {
             if (remove_drives(c, slots, "all floppy drives")) break;
             continue;
@@ -3309,10 +3309,10 @@ void edit_ide_disks(const char *title)
     while (true)
     {
         CConfigurator *c = sys0->find_direct_child(PCI_SLOT_IDE);
-        const int sel = show_disk_menu(title, c, slots, false, "Remove all IDE drives",
+        const size_t sel = show_disk_menu(title, c, slots, false, "Remove all IDE drives",
             "Remove all drives from the IDE controller. Image files are kept.", MENU_3RD_LEVEL);
-        if (sel < 0) break;
-        if (sel == static_cast<int>(slots.size()))
+        if (sel > slots.size()) break;
+        if (sel == slots.size())
         {
             if (remove_drives(c, slots, "all IDE drives")) break;
             continue;
@@ -3330,9 +3330,8 @@ void edit_ide(const char *title)
     MenuEntry_t entry[] = {
         {"Settings", "Edit the IDE controller settings.", edit_ide_settings},
         {"Configure drives", "Add or edit drives on the IDE controller.", edit_ide_disks}};
-    int num_entries = ARRAY_SIZE(entry);
 
-    show_menu(title, entry, num_entries, MENU_2ND_LEVEL);
+    show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL);
 }
 
 /**
@@ -3367,8 +3366,7 @@ void remove_component_add_choice(
 
 void remove_component(const char *title)
 {
-    int sel;
-    do
+    for (;;)
     {
         vector<MenuEntry_t> choices;
         vector<CConfigurator *> configs;
@@ -3378,9 +3376,12 @@ void remove_component(const char *title)
             remove_component_add_choice(choices, configs, theGui, "");
         remove_component_add_choice(choices, configs, sys0, "");
 
-        sel = show_menu(title, choices.data(), choices.size(), MENU_2ND_LEVEL);
+        const size_t sel = show_menu(title, choices.data(), choices.size(), MENU_2ND_LEVEL);
+        for (size_t i = 0; i < choices.size(); ++i)
+            free((char*)choices[i].text);
 
-        if (sel >= 0 && configs[sel] != nullptr)
+        if (sel >= configs.size()) return;
+        if (configs[sel] != nullptr)
         {
             CConfigurator *component = configs[sel];
             CConfigurator *parent = component->get_myParent();
@@ -3391,12 +3392,7 @@ void remove_component(const char *title)
             if (confirm_removal(target, component->editor_child_count() != 0))
                 parent->remove_child(component->get_myName());
         }
-
-        for (int i = 0; i < choices.size(); ++i)
-            free((char*)choices[i].text);
-        choices.clear();
-        configs.clear();
-    } while (sel >= 0);
+    }
 }
 
 static bool check_graphics()
@@ -3442,7 +3438,7 @@ static bool check_graphics()
     MenuEntry_t entry[] = {
         {"Return to editing", help.c_str(), NULL},
         {"Save anyway", "Keep the current display settings.", NULL}};
-    return show_menu(title, entry, ARRAY_SIZE(entry), MENU_2ND_LEVEL) == 1;
+    return show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
 /**
@@ -3483,13 +3479,12 @@ bool main_menu(void)
             {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu},
             {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }
-    const int num_entries = static_cast<int>(entry.size());
     bool save_results;
 
     bool check_failed;
     do
     {
-        int sel = show_menu("Main menu", entry.data(), num_entries, MENU_1ST_LEVEL);
+        const size_t sel = show_menu("Main menu", entry.data(), entry.size(), MENU_1ST_LEVEL);
 
         check_failed = false;
         save_results = sel == MENU_SEL_EXIT;
@@ -3535,7 +3530,7 @@ OverwriteChoice confirm_overwrite(const char *filename)
          NULL},
         {"Quit without saving", "Leave the program without writing the file.", NULL}};
 
-    switch (show_menu(title.c_str(), entry, ARRAY_SIZE(entry), MENU_2ND_LEVEL))
+    switch (show_menu(title.c_str(), entry, std::size(entry), MENU_2ND_LEVEL))
     {
     case 1:
         return OVERWRITE_YES;

@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -65,8 +66,9 @@ struct FormEntry_t
 using FormValues_t = char **;
 using FormCheckFuncPtr = bool (*)(FormEntry_t[], int, FormValues_t);
 
-constexpr int MENU_SEL_EXIT = -1;
-constexpr int MENU_SEL_QUIT = -2;
+// Menu actions are outside the range of valid entry indices.
+constexpr size_t MENU_SEL_EXIT = SIZE_MAX;
+constexpr size_t MENU_SEL_QUIT = SIZE_MAX - 1;
 
 class EditorClosed {}; // A window close cancels the entire editor, including nested dialogs.
 class EditorUI
@@ -77,7 +79,7 @@ public:
     virtual void shutdown() = 0;
     virtual void banner() = 0;
     virtual void text(const char *title, const char *text) = 0;
-    virtual int menu(const char *title, MenuEntry_t[], int count, int y, int x) = 0;
+    virtual size_t menu(const char *title, MenuEntry_t[], size_t count, int y, int x) = 0;
     // true applies the fields; false cancels. Field values survive validation retries.
     virtual bool form(const char *title, FormEntry_t[], std::vector<EditorField>&) = 0;
 };

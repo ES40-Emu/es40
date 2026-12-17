@@ -204,11 +204,12 @@ class ES40SdlConfigEditorUI final : public EditorUI
         return result.path;
 #endif
     }
-    static void visible(int current, int& first, int count, int rows)
+    template<typename Index>
+    static void visible(Index current, Index& first, Index count, Index rows)
     {
         if (current < first) first = current;
         if (current >= first + rows) first = current - rows + 1;
-        first = std::max(0, std::min(first, std::max(0, count - rows)));
+        first = std::clamp(first, Index{0}, std::max(count, rows) - rows);
     }
 public:
     void initialize() override
@@ -277,21 +278,26 @@ public:
             first = std::max(0, std::min(first, std::max(0, int(lines.size()) - rows)));
         }
     }
-    int menu(const char *title, MenuEntry_t entry[], int count, int, int) override
+    size_t menu(const char *title, MenuEntry_t entry[], size_t count, int, int) override
     {
-        int current = 0, first = 0;
-        const int rows = (BOTTOM - TOP) / ROW;
+        size_t current = 0, first = 0;
+        const size_t rows = (BOTTOM - TOP) / ROW;
+        while (current < count && !entry[current].text) ++current;
+        if (current == count) return MENU_SEL_QUIT;
         auto move = [&](int direction)
         {
-            do { current = (current + direction + count) % count; } while (!entry[current].text);
+            do
+            {
+                if (direction < 0) current = current ? current - 1 : count - 1;
+                else current = (current + 1) % count;
+            } while (!entry[current].text);
         };
-        if (!entry[current].text) move(1);
         for (;;)
         {
             visible(current, first, count, rows);
             frame(title, "Arrows: select    Enter / click: open    F1: help");
             label(940, 38, std::to_string(current + 1) + " / " + std::to_string(count), MUTED, 13);
-            for (int i = first; i < count && i < first + rows; ++i)
+            for (size_t i = first; i < count && i < first + rows; ++i)
             {
                 float y = TOP + float(i - first) * ROW;
                 if (!entry[i].text) { rectangle(26, y + ROW / 2, WIDTH - 52, 1, MUTED); continue; }
@@ -312,7 +318,7 @@ public:
                 event.button.x >= 26 && event.button.x < WIDTH - 26 && event.button.y >= TOP &&
                 event.button.y < TOP + rows * ROW)
             {
-                int idx = first + int(event.button.y - TOP) / ROW;
+                const size_t idx = first + int(event.button.y - TOP) / ROW;
                 if (idx < count && entry[idx].text) { current = idx; activate = true; }
             }
             if (event.type == SDL_EVENT_KEY_DOWN)

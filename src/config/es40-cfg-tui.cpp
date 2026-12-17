@@ -297,35 +297,28 @@ static void show_help(const char *title)
  * <F2>: exit menu
  * <F3>: quit menu
  *
- * Returns the index of the last item selected,
- * or -1, -2 if leaving via <F2> and <F3>, respectively.
+ * Returns the selected index, MENU_SEL_EXIT for F2 or MENU_SEL_QUIT for F3.
  **/
-int tui_menu(
+size_t tui_menu(
     const char *title,
-    MenuEntry_t entry[], int num_entries,
+    MenuEntry_t entry[], size_t num_entries,
     int begin_y, int begin_x)
 {
+    if (!num_entries) return MENU_SEL_QUIT;
     const char *helptext = MYKEY_HELP_STR ": help, " MYKEY_EXIT_STR ": exit";
     char dashes[80] = "";
 
-    // Leave room for the border even with a full SCSI bus or a long component list.
-    const int nLines = (std::min)(num_entries, scrh - 2);
     int nCols = 0;
 
     set_min_width(&nCols, title);
     set_min_width(&nCols, helptext);
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         set_min_width(&nCols, entry[i].text);
 
     nCols = (std::min)(nCols, scrw - 2);
-    begin_y = (std::min)(begin_y, scrh - nLines - 2);
-    begin_x = (std::min)(begin_x, scrw - nCols - 2);
-    WINDOW *my_win = create_window(nLines, nCols, begin_y, begin_x, title, helptext);
-    PANEL *my_panel = new_panel(my_win);
-    update_panels();
 
     ITEM **my_item = (ITEM **)calloc(num_entries + 1, sizeof(ITEM *));
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         if (entry[i].text != NULL)
             my_item[i] = new_item((char *)entry[i].text, NULL); // NetBSD libmenu takes non-const char *
         else
@@ -344,6 +337,14 @@ int tui_menu(
     my_item[num_entries] = (ITEM *)NULL;
 
     MENU *my_menu = new_menu(my_item);
+    // Leave room for the border even with a full SCSI bus or a long component list.
+    const int nLines = (std::min)(item_count(my_menu), scrh - 2);
+    begin_y = (std::min)(begin_y, scrh - nLines - 2);
+    begin_x = (std::min)(begin_x, scrw - nCols - 2);
+    WINDOW *my_win = create_window(nLines, nCols, begin_y, begin_x, title, helptext);
+    PANEL *my_panel = new_panel(my_win);
+    update_panels();
+
     set_menu_grey(my_menu, A_NORMAL); // No multi-select, but unselectable items
     set_menu_win(my_menu, my_win);
     set_menu_sub(my_menu, derwin(my_win, nLines, nCols, 1, 1));
@@ -354,7 +355,7 @@ int tui_menu(
     doupdate();
 
     bool stay_in_loop = TRUE;
-    int cur_idx = 0;
+    size_t cur_idx = 0;
     while (stay_in_loop)
     {
         ITEM *cur = current_item(my_menu);
@@ -424,7 +425,7 @@ int tui_menu(
     update_panels();
     doupdate();
 
-    for (int i = 0; i < num_entries; ++i)
+    for (size_t i = 0; i < num_entries; ++i)
         free_item(my_item[i]);
     free(my_item);
 
@@ -683,7 +684,7 @@ public:
     void shutdown() override { endwin(); }
     void banner() override { es40_banner("AlphaServer ES40 emulator configuration utility"); }
     void text(const char *title, const char *body) override { tui_text(title, body); }
-    int menu(const char *title, MenuEntry_t entry[], int count, int y, int x) override
+    size_t menu(const char *title, MenuEntry_t entry[], size_t count, int y, int x) override
     {
         if (strcmp(title, "Main menu") != 0)
             return tui_menu(title, entry, count, y, x);
@@ -691,14 +692,14 @@ public:
         vector<MenuEntry_t> items(entry, entry + count);
         auto add = [&](MenuEntry_t item) {
             items.push_back(item);
-            return count++;
+            return items.size() - 1;
         };
         add({nullptr, nullptr, nullptr});
         add({"Help", "Help with program usage", show_help});
-        const int quit = add({"Quit", "Quit without saving changes", nullptr});
-        const int exit = add({"Exit", "Save changes and exit", nullptr});
+        const size_t quit = add({"Quit", "Quit without saving changes", nullptr});
+        const size_t exit = add({"Exit", "Save changes and exit", nullptr});
 
-        const int selected = tui_menu(title, items.data(), count, y, x);
+        const size_t selected = tui_menu(title, items.data(), items.size(), y, x);
         if (selected == quit) return MENU_SEL_QUIT;
         if (selected == exit) return MENU_SEL_EXIT;
         return selected;

@@ -178,6 +178,7 @@ private:
   void                srom_access(uint32_t oldreg, uint32_t idata);
   void                start_sia_autoneg();
   void                complete_sia_autoneg();
+  s32                 sia_autoneg_remaining_ns() const;
   void                trace_packet(const char* dir, const u8* frame, int len);
 
   bool                autoneg_delay_enabled;  
@@ -203,6 +204,7 @@ private:
     u8    mac[6];             /**< ethernet address */
     u8    setup_filter[192];  /**< filter for perfect filtering */
     int   descr_skip;         // Descriptor Skip Length [DSL] (in bytes)
+    s32   autoneg_remaining_ns; // Frozen delay, -1 if not paused and 0 if due.
 
     /// SROM emulation
     struct SNIC_srom

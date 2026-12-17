@@ -190,6 +190,7 @@
 
 // Shared by allocation, DMA bounds checks, and saved-state validation.
 static const int nic_tx_capacity = 2048;
+static constexpr std::chrono::nanoseconds sia_autoneg_delay = std::chrono::milliseconds(50);
 
 #if defined(DEBUG_NIC)
 #define DEBUG_NIC_FILTER
@@ -357,11 +358,15 @@ void CDEC21143::run()
 				return;
 
 			/* Deferred SIA autoneg: complete outside the guest's CSR write. */
-			if (autoneg_pending.load(std::memory_order_acquire) &&
-				std::chrono::steady_clock::now() >= autoneg_complete_at)
+			if (autoneg_pending.load(std::memory_order_acquire))
 			{
-				autoneg_pending = false;
-				complete_sia_autoneg();
+				// Recheck the deadline under the same lock used to freeze the timer.
+				std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+				if (autoneg_pending && std::chrono::steady_clock::now() >= autoneg_complete_at)
+				{
+					autoneg_pending = false;
+					complete_sia_autoneg();
+				}
 			}
 
 			receive_process();
@@ -573,6 +578,16 @@ void CDEC21143::start_threads()
 {
 	if (!myThread)
 	{
+		{
+			std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+			if (state.autoneg_remaining_ns >= 0)
+			{
+				autoneg_complete_at = std::chrono::steady_clock::now() +
+					std::chrono::nanoseconds(state.autoneg_remaining_ns);
+				state.autoneg_remaining_ns = -1;
+				autoneg_pending = true;
+			}
+		}
 		myThread = new CThread("nic");
 		printf(" %s", myThread->getName().c_str());
 		StopThread = false;
@@ -618,6 +633,15 @@ void CDEC21143::rx_wake_loop()
 void CDEC21143::stop_threads()
 {
 	StopThread = true;
+	// Freeze the timer and release the bus before joining the worker.
+	{
+		std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+		if (autoneg_pending)
+		{
+			state.autoneg_remaining_ns = sia_autoneg_remaining_ns();
+			autoneg_pending = false;
+		}
+	}
 	if (myThread)
 	{
 		mySemaphore.tryWait(0);
@@ -1261,6 +1285,7 @@ void CDEC21143::mii_access(uint32_t oldreg, uint32_t idata)
 /* deferred autoneg instead of finishing it inside the CSR write */
 void CDEC21143::start_sia_autoneg()
 {
+	state.autoneg_remaining_ns = -1;
 	if (!autoneg_delay_enabled)
 	{
 		/* Default: legacy instant completion. */
@@ -1272,9 +1297,15 @@ void CDEC21143::start_sia_autoneg()
 	state.reg[CSR_SIASTAT / 8] &= ~(SIASTAT_ANS | SIASTAT_LPN);
 	state.reg[CSR_SIASTAT / 8] |= SIASTAT_ANS_ABD | SIASTAT_LS100 | SIASTAT_LS10;
 
-	autoneg_complete_at = std::chrono::steady_clock::now() +
-		std::chrono::milliseconds(50);
+	autoneg_complete_at = std::chrono::steady_clock::now() + sia_autoneg_delay;
 	autoneg_pending.store(true, std::memory_order_release);
+}
+
+s32 CDEC21143::sia_autoneg_remaining_ns() const
+{
+	const auto remaining = autoneg_complete_at - std::chrono::steady_clock::now();
+	return remaining > decltype(remaining)::zero() ?
+		(s32)std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() : 0;
 }
 
 void CDEC21143::complete_sia_autoneg()
@@ -2215,6 +2246,7 @@ void CDEC21143::ResetNIC()
 	state.mii.state = MII_STATE_RESET;
 
 	autoneg_pending = false;
+	state.autoneg_remaining_ns = -1;
 
 	state.tx.suspend = false;
 
@@ -2301,6 +2333,8 @@ int CDEC21143::SaveState(FILE* f)
 	}
 
 	SNIC_state saved = state;
+	if (autoneg_pending)
+		saved.autoneg_remaining_ns = sia_autoneg_remaining_ns();
 	saved.tx.cur_buf = nullptr;
 	saved.rx.cur_buf = nullptr;
 	saved.rx.cur_buf_len = 0;
@@ -2369,6 +2403,12 @@ int CDEC21143::RestoreState(FILE* f)
 		return -1;
 	}
 
+	if (restored.autoneg_remaining_ns < -1 || restored.autoneg_remaining_ns > sia_autoneg_delay.count())
+	{
+		printf("%s: invalid NIC autonegotiation state!\n", devid_string);
+		return -1;
+	}
+
 	// Never install addresses from a file, even if the pointer slots were
 	// damaged. Validate lengths before reading or copying packet payloads.
 	restored.tx.cur_buf = nullptr;
@@ -2413,6 +2453,7 @@ int CDEC21143::RestoreState(FILE* f)
 	if (restored.tx.cur_buf_len != 0)
 		memcpy(restored.tx.cur_buf, tx_data, restored.tx.cur_buf_len);
 	free(state.rx.cur_buf);
+	autoneg_pending = false;
 	state = restored;
 
 	// These are host-side resources, not guest DMA state. Discard packets.

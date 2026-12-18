@@ -32,6 +32,7 @@
 #include "chipset/TurboChannel.h"
 
 template<unsigned Banks> class Dec3000MCR;
+class SandpiperIOCTL;
 
 // The 400 workstation and 400S server use the same CPU subsystem (EK-SNDPR-TM, §4).
 class Sandpiper final : public CSystem
@@ -39,6 +40,7 @@ class Sandpiper final : public CSystem
 public:
   explicit Sandpiper(CConfigurator* cfg);
   void attach_board_devices(CConfigurator* cfg) override;
+  int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 133000000; } // EK-SNDPR-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
   void ResetMem(unsigned int membits) override;
@@ -50,6 +52,7 @@ private:
   void refresh_memory_map();
   TurboChannel tc{*this};
   Dec3000MCR<4>* mcr = nullptr;
+  SandpiperIOCTL* io_control = nullptr;
   u64 bank_bytes = 0, linear_bytes = 0;
   unsigned fitted_banks = 0;
 };

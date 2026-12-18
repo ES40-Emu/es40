@@ -28,13 +28,12 @@
 #ifndef ES40_SANDPIPER_IOCTL_H
 #define ES40_SANDPIPER_IOCTL_H
 
-#include "emu/SystemComponent.h"
-#include "chipset/TurboChannel.h"
+#include "system/Dec3000IOCTL.h"
 #include "system/IOCTLFlash.h"
 #include <array>
 #include <optional>
 
-class SandpiperIOCTL final : public CSystemComponent
+class SandpiperIOCTL final : public Dec3000IOCTL
 {
 public:
   SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot);
@@ -42,13 +41,13 @@ public:
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;
   void WriteMem(int index, u64 address, int dsize, u64 data) override;
-  void ResetPCI() override { support = 0; }
+  void ResetPCI() override;
+  int RestoreState(FILE* file) override;
 
 private:
   // DEC's M400 updater clears SSR<9> for SAND_IO and sets it for SAND_SYS (EK-D3SYS-PM, §7.3.11).
   const std::optional<IOCTLFlash>& selected_rom() const noexcept { return chips[(support >> 9) & 1]; }
   std::array<std::optional<IOCTLFlash>, 2> chips;
-  u32 support = 0;
 };
 
 #endif

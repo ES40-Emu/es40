@@ -588,7 +588,7 @@ list(APPEND ES40_SOURCES
     src/system/System_pelican.cpp
     src/system/System_sandpiper.cpp
     src/system/System_flamingo.cpp
-    src/system/System_es40.cpp
+    src/system/System_clipper.cpp
     src/system/System_tsunami.cpp
     src/emu/SystemComponent.cpp
     src/CPU/TraceEngine.cpp

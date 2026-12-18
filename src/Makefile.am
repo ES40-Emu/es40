@@ -419,7 +419,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        system/System_pelican.cpp \
        system/System_sandpiper.cpp \
        system/System_flamingo.cpp \
-       system/System_es40.cpp \
+       system/System_clipper.cpp \
        system/System_tsunami.cpp \
        SnapshotFile.h \
        CPU/TraceEngine.cpp \

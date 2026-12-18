@@ -580,6 +580,7 @@ list(APPEND ES40_SOURCES
     src/system/System.cpp
     src/system/JensenFlash.cpp
     src/system/IOCTLFlash.cpp
+    src/system/Dec3000IOCTL.cpp
     src/system/PelicanIOCTL.cpp
     src/system/SandpiperIOCTL.cpp
     src/system/PelicanTCDS.cpp

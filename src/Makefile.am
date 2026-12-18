@@ -202,6 +202,7 @@ noinst_HEADERS += storage/Disk.h \
        system/Dec3000MCR.h \
        system/Dec3000TC.h \
        system/IOCTLFlash.h \
+       system/Dec3000IOCTL.h \
        system/PelicanIOCTL.h \
        system/SandpiperIOCTL.h \
        system/PelicanTCDS.h \
@@ -410,6 +411,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        system/System.cpp \
        system/JensenFlash.cpp \
        system/IOCTLFlash.cpp \
+       system/Dec3000IOCTL.cpp \
        system/PelicanIOCTL.cpp \
        system/SandpiperIOCTL.cpp \
        system/PelicanTCDS.cpp \

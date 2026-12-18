@@ -31,6 +31,7 @@
 #include "chipset/TurboChannel.h"
 #include "emu/SystemComponent.h"
 #include "graphics/GraphicsAccess.h"
+#include "graphics/SFB.h"
 #include "gui/gui.h"
 #include <array>
 
@@ -39,6 +40,7 @@ class HX final : public CSystemComponent, public CDisplayOutputProvider
 public:
   HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display);
   void init() override;
+  void ResetPCI() override;
   void check_state() override;
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
@@ -47,7 +49,11 @@ public:
 
 private:
   enum Range { Dense, Sparse };
+  static constexpr u32 asic_base = 0x100000, asic_size = 0x20000; // SFB registers (EK-D3SYS-PM, Table 14).
+  static constexpr u32 framebuffer_base = 0x200000; // PMAGB-BA slot offset, before the SFB video base (DEC OSF/1 pmagbba.h).
   u32 read_word(u32 offset);
+  void write_word(u32 offset, u32 value, u32 mask);
+  decsfb_device sfb;
   std::array<u8, 128 * 1024> rom;
   GraphicsAccessSet m_unimplemented_seen;
   unsigned m_unimplemented_printed = 0;

@@ -31,9 +31,11 @@
 #include <fstream>
 
 HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
-  : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg)
+  : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg),
+    sfb(machine_config{}, "sfb", nullptr, 0)
 {
   slot.map_pair(this, Dense, Sparse, 0, 0x400000); // PMAGB-BA requests one 4 MiB unit (EK-TCAAD-FS, Table 3-1).
+  sfb.set_save_owner(*this);
 }
 
 void HX::init()
@@ -52,7 +54,14 @@ void HX::init()
     FAILURE_1(Configuration, "Not a DEC PMAGB-BA TURBOchannel ROM: %s", path);
   printf("%s: DEC PMAGB-BA %.8s TCF0\n", devid_string, reinterpret_cast<const char*>(&rom[0x100]));
 
+  sfb.start();
+  ResetPCI();
   m_output.initialize(X_TILESIZE, Y_TILESIZE);
+}
+
+void HX::ResetPCI()
+{
+  sfb.reset();
 }
 
 void HX::check_state()
@@ -78,8 +87,22 @@ u32 HX::read_word(u32 offset)
 {
   if ((offset >> 2) < rom.size())
     return rom[offset >> 2]; // One byte on D<7:0> per TC longword (EK-TCAAD-FS, Table 3-1).
+  if (offset - asic_base < asic_size)
+    return sfb.read((offset - asic_base) >> 2);
+  if (offset - framebuffer_base < decsfb_device::vram_size)
+    return sfb.vram_r((offset - framebuffer_base) >> 2);
   report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, 0, false);
   return 0xffffffffU;
+}
+
+void HX::write_word(u32 offset, u32 value, u32 mask)
+{
+  if (offset - asic_base < asic_size)
+    sfb.write((offset - asic_base) >> 2, value, mask);
+  else if (offset - framebuffer_base < decsfb_device::vram_size)
+    sfb.vram_w((offset - framebuffer_base) >> 2, value, mask);
+  else
+    report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, value, true);
 }
 
 u64 HX::ReadMem(int index, u64 address, int dsize)
@@ -95,7 +118,15 @@ u64 HX::ReadMem(int index, u64 address, int dsize)
 void HX::WriteMem(int index, u64 address, int dsize, u64 data)
 {
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
-  report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, u32(data), true);
+  u32 mask = 0xffffffffU;
+  if (index == Sparse && dsize == 64) {
+    // Sparse STQ enables individual bytes of the low longword with bits 35:32 (EK-D3SYS-PM, Table 76).
+    mask = 0;
+    for (unsigned lane = 0; lane < 4; ++lane)
+      if (data & (U64(1) << (32 + lane)))
+        mask |= 0xffU << (8 * lane);
+  }
+  write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
-    report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset + 4, u32(data >> 32), true);
+    write_word(offset + 4, u32(data >> 32), mask);
 }

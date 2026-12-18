@@ -47,6 +47,7 @@ public:
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 133000000; } // EK-SNDPR-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
+  int LoadROM() override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;
   u64 linear_ram_size() const noexcept override { return linear_bytes; }

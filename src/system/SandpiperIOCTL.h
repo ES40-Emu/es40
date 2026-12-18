@@ -37,6 +37,7 @@ class SandpiperIOCTL final : public Dec3000IOCTL
 {
 public:
   SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot);
+  void load_firmware(char* system_ram, char* io_ram) const;
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;

@@ -762,7 +762,7 @@ static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
-static const char* const kv_sandpiper[] = { "memory.bits", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", 0 };
+static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
@@ -1042,8 +1042,11 @@ void CConfigurator::initialize()
 		}
 		if (cpus != 1 || comm > 1 || printer > 1)
 			FAILURE(Configuration, "Sandpiper requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b");
+		const bool direct_srm = get_bool_value("boot.direct_srm", false);
 		const char* srom = get_text_value("rom.srom");
-		if (!srom || !*srom)
+		if (direct_srm && srom)
+			FAILURE(Configuration, "Choose either Sandpiper boot.direct_srm or rom.srom");
+		if (!direct_srm && (!srom || !*srom))
 			FAILURE(Configuration, "Sandpiper cold boot requires the 64 KiB 400/400S CPU EPROM dump (rom.srom)");
 	}
 	if (myClassId == c_flamingo)

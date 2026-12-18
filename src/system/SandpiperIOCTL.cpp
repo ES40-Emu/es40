@@ -57,6 +57,12 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   register_clock("sandpiper-toy.rom", DenseTOY, SparseTOY);
 }
 
+void SandpiperIOCTL::load_firmware(char* system_ram, char* io_ram) const
+{
+  static constexpr Dec3000Firmware firmware{ "Sandpiper", "SAND_SYS", 0x887, "SAND_IO " };
+  firmware.load(chips[1], chips[0], system_ram, io_ram);
+}
+
 std::string SandpiperIOCTL::snapshot_identity() const
 {
   std::string id = CSystemComponent::snapshot_identity() + ":DS1287A:Z85C30:S3:" + std::to_string(console_strap);

@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 IOCTL real-time clock and battery-backed RAM
+/* ES40 emulator -- DEC 3000 IOCTL serial ports, real-time clock and battery-backed RAM
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -28,22 +28,40 @@
 #ifndef ES40_DEC3000_IOCTL_H
 #define ES40_DEC3000_IOCTL_H
 
+#include "base/HostWakeEvent.h"
 #include "chipset/DS1287A.h"
+#include "chipset/Z85C30.h"
 #include "chipset/TurboChannel.h"
 #include "emu/SystemComponent.h"
+#include "io/LK401.h"
+#include "io/SerialListener.h"
+#include "io/VSXXXMouse.h"
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <exception>
+#include <memory>
+#include <thread>
 
 class Dec3000IOCTL : public CSystemComponent
 {
 public:
   static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
 
+  static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 comm_dma_enable = 3U << 30;
+  static constexpr u32 printer_dma_enable = 3U << 28;
+
   ~Dec3000IOCTL() override;
+  void init() override;
+  KeyboardInput* keyboard_input() { return &keyboard; }
+  MouseInput* mouse_input() { return &mouse; }
+  void ResetPCI() override;
+  void prepare_snapshot() override;
   int service_clock(std::chrono::steady_clock::time_point now, int budget);
   void start_threads() override;
   void stop_threads() override;
-  void check_state() override { flush_storage(); }
+  void check_state() override;
   void flush_storage() override;
   int RestoreState(FILE* file) override;
   void finalize_restore() noexcept override;
@@ -52,17 +70,59 @@ protected:
   Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
     : CSystemComponent(cfg, &connection.system()), tc_slot(connection) {}
 
+  enum Range {
+    DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1,
+    DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE, DenseISDN, SparseISDN
+  };
+  static bool is_sparse(int index);
+  static bool is_scc(int index);
+  void register_serial();
+  u32 read_scc(int index, u32 offset, u32 lanes);
+  void write_scc(int index, u32 offset, u32 value, u32 mask);
+  u32 read_csr(u32 offset) const;
+  void write_csr(u32 offset, u32 value, u32 mask);
+  virtual u32 io_interrupts() const;
+  void service_scc_dma();
+  static u64 ioctl_dma_address(u32 pointer);
+  static u32 ioctl_dma_pointer(u64 address);
   void register_clock(const char* default_path, int dense, int sparse);
   void refresh_devices();
   virtual void advance_peripherals(u64) {}
+  virtual u64 peripheral_wait_ns(u64 wait_ns) const { return wait_ns; }
   void update_clock_irq(bool force = false);
   static u32 enabled_bytes(u32 enables);
   TurboChannel::Slot tc_slot;
   u32 support = 0;
+  u32 interrupt_mask = 0;
+  u32 console_strap = 0;
+  u32 dma_interrupts = 0;
+  u32 dma_transmit_pointer[2]{}, dma_receive_pointer[2]{};
+  CHostWakeEvent device_wakeup;
   DS1287A rtc;
   std::chrono::steady_clock::time_point device_sample{};
 
 private:
+  struct SerialPort {
+    std::unique_ptr<SerialListener> listener;
+    unsigned char input[SerialListener::input_capacity]{};
+    int pos = 0, size = 0;
+  };
+  bool serial_registered = false;
+  std::array<SerialPort, 2> ports;
+  std::array<Z85C30, 2> scc;
+  u32 scc_dma_slot[2]{};
+  VSXXXMouse mouse;
+  LK401 keyboard;
+  u64 serial_clock_ns = 0;
+  std::thread device_thread;
+  std::exception_ptr listener_error;
+
+  static unsigned scc_number(int index);
+  void register_scc_state(unsigned chip);
+  void register_keyboard_state();
+  void service_scc_dma(unsigned number);
+  bool interrupt() const;
+  void run_devices();
   s64 clock_deadline_ns() const;
   bool clock_irq_asserted = false;
   std::atomic<s64> deadline_ns{0}; // 0 when disarmed, -1 while IRQ1 is awaiting acknowledgement.

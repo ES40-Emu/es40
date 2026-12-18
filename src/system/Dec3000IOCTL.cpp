@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 IOCTL real-time clock and battery-backed RAM
+/* ES40 emulator -- DEC 3000 IOCTL serial ports, real-time clock and battery-backed RAM
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -30,12 +30,278 @@
 #include "system/Dec3000IOCTL.h"
 #include <algorithm>
 
+static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
+static constexpr u32 scc1_interrupt = 1U << 7;
+static constexpr u32 receive_overrun = 1U << 28, receive_half_page = 1U << 29;
+static constexpr u32 transmit_read_error = 1U << 30, transmit_page_end = 1U << 31;
+
 Dec3000IOCTL::~Dec3000IOCTL()
 {
   try {
     flush_storage();
   } catch (const CException& error) {
     printf("%%RTC-F-NOSAVE: %s\n", error.displayText().c_str());
+  }
+}
+
+bool Dec3000IOCTL::is_sparse(int index)
+{
+  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY || index == SparseESAR || index == SparseLANCE || index == SparseISDN;
+}
+
+bool Dec3000IOCTL::is_scc(int index)
+{
+  return index == DenseSCC0 || index == SparseSCC0 || index == DenseSCC1 || index == SparseSCC1;
+}
+
+unsigned Dec3000IOCTL::scc_number(int index)
+{
+  return (index == DenseSCC1 || index == SparseSCC1) ? 1 : 0;
+}
+
+void Dec3000IOCTL::register_serial()
+{
+  tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
+  tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
+  for (unsigned number = 0; number < scc.size(); ++number) {
+    scc[number].set_transmit([this, number](Z85C30::Channel channel, u8 value) {
+      if (channel == Z85C30::Channel::B) {
+        if (ports[number].listener)
+          ports[number].listener->write(reinterpret_cast<const char*>(&value), 1); // Communications and printer ports (EK-D3SYS-PM, Table 34).
+      } else if (number == 0)
+        mouse.command(value);
+      else
+        keyboard.command(value);
+    });
+  }
+  save_item(scc_dma_slot, "scc.dma_slot");
+  mouse.reset();
+  mouse.rebase_clock(serial_clock_ns);
+  keyboard.reset();
+  keyboard.rebase_clock(serial_clock_ns);
+  auto& pointer = mouse.state();
+  save_item(pointer.stream_wait_ns, "mouse.stream_wait_ns");
+  save_item(pointer.wire_wait_ns, "mouse.wire_wait_ns");
+  save_item(pointer.dx, "mouse.dx");
+  save_item(pointer.dy, "mouse.dy");
+  save_item(pointer.buttons, "mouse.buttons");
+  save_item(pointer.buttons_changed, "mouse.buttons_changed");
+  save_item(pointer.streaming, "mouse.streaming");
+  save_item(pointer.testing, "mouse.testing");
+  save_item(pointer.report, "mouse.report");
+  save_item(pointer.position, "mouse.position");
+  save_item(pointer.length, "mouse.length");
+  register_scc_state(0);
+  register_scc_state(1);
+  register_keyboard_state();
+  tc_slot.connect_irq([this] { return interrupt(); });
+  serial_registered = true;
+}
+
+void Dec3000IOCTL::init()
+{
+  if (!serial_registered)
+    return;
+  const char* names[] = { "onboard.scc0.b", "onboard.scc1.b" };
+  for (unsigned number = 0; number < ports.size(); ++number) {
+    auto* serial = myCfg->find_direct_child(names[number]);
+    if (!serial || serial->get_bool_value("disabled") || serial->get_bool_value("null_attach"))
+      continue;
+    auto& listener = ports[number].listener;
+    listener = std::make_unique<SerialListener>(number, number ? "SCC1-B" : "SCC0-B");
+    listener->open(serial, number ? "onboard.scc1.b(serial)" : "onboard.scc0.b(serial)", false);
+  }
+}
+
+void Dec3000IOCTL::register_keyboard_state()
+{
+  auto& k = keyboard.state();
+  save_item(k.mode, "lk401.mode");
+  save_item(k.buffer, "lk401.buffer");
+  save_item(k.delay, "lk401.delay");
+  save_item(k.rate, "lk401.rate");
+  save_item(k.held, "lk401.held");
+  save_item(k.held_code, "lk401.held_code");
+  save_item(k.held_count, "lk401.held_count");
+  save_item(k.deferred, "lk401.deferred");
+  save_item(k.deferred_count, "lk401.deferred_count");
+  save_item(k.fifo, "lk401.fifo");
+  save_item(k.count, "lk401.count");
+  save_item(k.locked_ack, "lk401.locked_ack");
+  save_item(k.locked, "lk401.locked");
+  save_item(k.overflow, "lk401.overflow");
+  save_item(k.repeat_key, "lk401.repeat_key");
+  save_item(k.repeat_enabled, "lk401.repeat_enabled");
+  save_item(k.repeat_inhibit, "lk401.repeat_inhibit");
+  save_item(k.last_code, "lk401.last_code");
+  save_item(k.pending, "lk401.pending");
+  save_item(k.pending_count, "lk401.pending_count");
+  save_item(k.extended, "lk401.extended");
+  save_item(k.testing, "lk401.testing");
+  save_item(k.stuck, "lk401.stuck");
+  save_item(k.leds, "lk401.leds");
+  save_item(k.click, "lk401.click");
+  save_item(k.ctrl_click, "lk401.ctrl_click");
+  save_item(k.bell, "lk401.bell");
+  save_item(k.repeat_wait_ns, "lk401.repeat_wait_ns");
+  save_item(k.parameter_wait_ns, "lk401.parameter_wait_ns");
+  save_item(k.wire_wait_ns, "lk401.wire_wait_ns");
+}
+
+void Dec3000IOCTL::register_scc_state(unsigned number)
+{
+  auto& chip = scc[number].state();
+  save_item(chip.pointer, "scc.pointer", number);
+  save_item(chip.vector, "scc.vector", number);
+  save_item(chip.wr9, "scc.wr9", number);
+  save_item(chip.in_service, "scc.in_service", number);
+  for (int channel = 0; channel < 2; ++channel) {
+    const int i = 2 * number + channel;
+    auto& p = chip.channels[channel];
+    save_item(p.wr, "scc.wr", i);
+    save_item(p.wr7_prime, "scc.wr7_prime", i);
+    save_item(p.rx, "scc.rx", i);
+    save_item(p.count, "scc.count", i);
+    save_item(p.rx_errors, "scc.rx_errors", i);
+    save_item(p.overrun, "scc.overrun", i);
+    save_item(p.rx_locked, "scc.rx_locked", i);
+    save_item(p.last_rx, "scc.last_rx", i);
+    save_item(p.tx, "scc.tx", i);
+    save_item(p.tx_full, "scc.tx_full", i);
+    save_item(p.tx_pending, "scc.tx_pending", i);
+    save_item(p.rx_first, "scc.rx_first", i);
+    save_item(p.underrun, "scc.underrun", i);
+  }
+}
+
+u32 Dec3000IOCTL::read_scc(int index, u32 offset, u32 lanes)
+{
+  // Channel B precedes A on both SCCs; both transfer on D<15:8> (EK-D3SYS-PM, Tables 23–24 and §9.5.2.4).
+  if (!(lanes & 0xff00))
+    return 0;
+  const auto channel = (offset & 8) ? Z85C30::Channel::A : Z85C30::Channel::B;
+  auto& controller = scc[scc_number(index)];
+  return u32((offset & 4) ? controller.read_data(channel) : controller.read_control(channel)) << 8;
+}
+
+void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
+{
+  if (!(support & scc_reset_n) || !(mask & 0xff00))
+    return;
+  const auto channel = (offset & 8) ? Z85C30::Channel::A : Z85C30::Channel::B;
+  const u8 byte = static_cast<u8>(value >> 8);
+  auto& controller = scc[scc_number(index)];
+  if (offset & 4)
+    controller.write_data(channel, byte);
+  else
+    controller.write_control(channel, byte);
+}
+
+u32 Dec3000IOCTL::read_csr(u32 offset) const
+{
+  switch (offset) {
+  case 0x30:  return dma_transmit_pointer[0];
+  case 0x40:  return dma_receive_pointer[0];
+  case 0x50:  return dma_transmit_pointer[1];
+  case 0x60:  return dma_receive_pointer[1];
+  case 0x100: return support;
+  case 0x110: return io_interrupts();
+  case 0x120: return interrupt_mask;
+  case 0x180: return scc_dma_slot[0];
+  case 0x190: return scc_dma_slot[1];
+  default:    return 0;
+  }
+}
+
+void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
+{
+  if (offset == 0x100) {
+    const u32 previous = support;
+    support = (support & ~mask) | (value & mask);
+    if ((previous ^ support) & rtc_reset_n)
+      rtc.set_reset(!(support & rtc_reset_n));
+    if ((previous & ~support) & scc_reset_n)
+      for (auto& controller : scc)
+        controller.reset();
+  } else if (offset == 0x110) {
+    dma_interrupts &= value | ~mask; // SIR DMA reasons clear individually on a zero write (EK-D3SYS-PM, §7.3.12).
+  } else if (offset == 0x120) {
+    interrupt_mask = (interrupt_mask & ~mask) | (value & mask);
+  } else if (offset == 0x180 || offset == 0x190) {
+    auto& slot = scc_dma_slot[offset == 0x190];
+    slot = ((slot & ~mask) | (value & mask)) & 0x3ff; // SCC DMA slot selects and register addresses (EK-D3SYS-PM, §§7.3.18–19).
+  } else if (offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60) {
+    // POST tests the printer TX pointer even though the 300 has no printer DMA (EK-D3SYS-PM, §7.3.4; EK-PELCN-SV, Table 3-6).
+    auto& pointer = (offset & 0x10) ? dma_transmit_pointer[offset >= 0x50] : dma_receive_pointer[offset >= 0x50];
+    pointer = (pointer & ~mask) | (value & mask);
+  }
+}
+
+u32 Dec3000IOCTL::io_interrupts() const
+{
+  return console_strap | dma_interrupts | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
+}
+
+bool Dec3000IOCTL::interrupt() const
+{
+  // SIMR gates the CPU interrupt without clearing the pending SIR bit (EK-D3SYS-PM, §7.3.13).
+  return (interrupt_mask & io_interrupts()) != 0;
+}
+
+u64 Dec3000IOCTL::ioctl_dma_address(u32 pointer)
+{
+  return (u64(pointer & 31) << 29) | ((pointer >> 3) & 0x1ffffffc); // IOCTL splits PA<33:29,28:2> across its pointer (EK-D3SYS-PM, §§7.3.1–5).
+}
+
+u32 Dec3000IOCTL::ioctl_dma_pointer(u64 address)
+{
+  return (u32(address) << 3) | ((address >> 29) & 31);
+}
+
+void Dec3000IOCTL::service_scc_dma()
+{
+  if (support & comm_dma_enable)
+    service_scc_dma(0);
+  if (support & printer_dma_enable)
+    service_scc_dma(1);
+}
+
+void Dec3000IOCTL::service_scc_dma(unsigned number)
+{
+  if (!(support & scc_reset_n) || scc_dma_slot[number] != (number ? 0x16 : 0x14))
+    return; // Select 4 or 6, address 1 selects the corresponding B data register (EK-D3SYS-PM, §§7.3.18–19).
+  // SSR<29:28> and SIR<27:24> mirror the communications DMA controls for the printer (EK-D3SYS-PM, §§7.3.11–12).
+  const u32 enables = support >> (number ? 28 : 30);
+  const unsigned shift = number ? 4 : 0;
+  auto& tx_pointer = dma_transmit_pointer[number];
+  auto& rx_pointer = dma_receive_pointer[number];
+  auto& controller = scc[number];
+  const auto channel = Z85C30::Channel::B;
+  for (;;) {
+    if ((enables & 1) && !(dma_interrupts & (receive_overrun >> shift)) && controller.receive_dma_request(channel)) {
+      const u64 address = ioctl_dma_address(rx_pointer);
+      if (address < cSystem->linear_ram_size()) {
+        cSystem->WriteMem(address, 32, u32(controller.read_data(channel)) << 8, this);
+        rx_pointer = ioctl_dma_pointer(address + 4);
+        if (((address + 4) & 0x7ff) == 0)
+          dma_interrupts |= receive_half_page >> shift; // The half-page notice is latched at both 2 KiB boundaries (EK-D3SYS-PM, §7.3.12).
+        if (((address + 4) & 0xfff) == 0)
+          dma_interrupts |= receive_overrun >> shift;
+        continue;
+      }
+    }
+    if (!(enables & 2) || (dma_interrupts & ((transmit_page_end | transmit_read_error) >> shift))
+        || !controller.transmit_dma_request(channel))
+      return;
+    const u64 address = ioctl_dma_address(tx_pointer);
+    if (address >= cSystem->linear_ram_size()) {
+      dma_interrupts |= transmit_read_error >> shift;
+      return;
+    }
+    controller.write_data(channel, u8(cSystem->ReadMem(address, 32, this) >> 8)); // Only byte lane 1 feeds the SCC transmitter (EK-D3SYS-PM, §9.5.2.5).
+    tx_pointer = ioctl_dma_pointer(address + 4);
+    if (((address + 4) & 0xfff) == 0)
+      dma_interrupts |= transmit_page_end >> shift;
   }
 }
 
@@ -61,19 +327,92 @@ u32 Dec3000IOCTL::enabled_bytes(u32 enables)
   return result;
 }
 
+void Dec3000IOCTL::run_devices()
+{
+  auto next_poll = std::chrono::steady_clock::now();
+  std::unique_lock<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
+  while (device_sample != std::chrono::steady_clock::time_point{}) {
+    if ((ports[0].listener || ports[1].listener) && std::chrono::steady_clock::now() >= next_poll) {
+      next_poll = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
+      lock.unlock();
+      try {
+        for (auto& port : ports) {
+          if (!port.listener)
+            continue;
+          bool received_break = false;
+          if (!port.listener->service_connection())
+            port.pos = port.size = 0;
+          else if (port.pos == port.size) {
+            port.pos = 0;
+            port.size = port.listener->read_input(port.input, received_break);
+          }
+        }
+      } catch (...) {
+        lock.lock();
+        listener_error = std::current_exception();
+        return;
+      }
+      lock.lock();
+      if (device_sample == std::chrono::steady_clock::time_point{})
+        break;
+    }
+    for (unsigned number = 0; number < ports.size(); ++number) {
+      auto& port = ports[number];
+      if (port.pos < port.size && (support & scc_reset_n) && scc[number].can_receive(Z85C30::Channel::B)) {
+        scc[number].receive(Z85C30::Channel::B, port.input[port.pos++]);
+        service_scc_dma(number);
+      }
+    }
+    refresh_devices();
+    tc_slot.irq_changed();
+    update_clock_irq();
+    const u64 next_clock = rtc.next_irq_ns();
+    u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
+    wait_ns = peripheral_wait_ns(wait_ns);
+    const auto deadline = device_sample + std::chrono::nanoseconds(wait_ns); // TOY IRQ1 can recur every 976.5625 µs (EK-D3SYS-PM, §§9.5.2.7, 17.5).
+    const auto observed = device_wakeup.generation();
+    lock.unlock();
+    device_wakeup.wait_until(observed, deadline, std::chrono::microseconds(LK401::frame_ns / 1000));
+    lock.lock();
+  }
+}
+
 void Dec3000IOCTL::start_threads()
 {
   std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-  device_sample = cSystem->device_access_time();
-  update_clock_irq();
+  if (!device_thread.joinable()) {
+    device_sample = cSystem->device_access_time();
+    if (serial_registered)
+      device_thread = std::thread(&Dec3000IOCTL::run_devices, this);
+    else
+      update_clock_irq();
+  }
 }
 
 void Dec3000IOCTL::stop_threads()
 {
-  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-  refresh_devices();
-  device_sample = {};
-  update_clock_irq();
+  {
+    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+    if (device_sample != std::chrono::steady_clock::time_point{}) {
+      refresh_devices();
+      tc_slot.irq_changed();
+      device_sample = {};
+      update_clock_irq();
+      device_wakeup.notify();
+    }
+  }
+  if (device_thread.joinable())
+    device_thread.join();
+}
+
+void Dec3000IOCTL::check_state()
+{
+  {
+    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+    if (listener_error)
+      std::rethrow_exception(listener_error);
+  }
+  flush_storage();
 }
 
 void Dec3000IOCTL::refresh_devices()
@@ -85,9 +424,17 @@ void Dec3000IOCTL::refresh_devices()
   if (now > device_sample) {
     elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(now - device_sample).count();
     rtc.advance(elapsed);
+    serial_clock_ns += elapsed;
     device_sample = now;
   }
   advance_peripherals(elapsed);
+  if (!serial_registered)
+    return;
+  u8 byte;
+  while (mouse.next_byte(byte, serial_clock_ns))
+    scc[0].receive(Z85C30::Channel::A, byte);
+  while (keyboard.next_byte(byte, serial_clock_ns))
+    scc[1].receive(Z85C30::Channel::A, byte);
 }
 
 s64 Dec3000IOCTL::clock_deadline_ns() const
@@ -147,9 +494,37 @@ void Dec3000IOCTL::flush_storage()
   }
 }
 
+void Dec3000IOCTL::ResetPCI()
+{
+  support = interrupt_mask = dma_interrupts = 0;
+  dma_transmit_pointer[0] = dma_transmit_pointer[1] = 0;
+  dma_receive_pointer[0] = dma_receive_pointer[1] = 0;
+  scc_dma_slot[0] = scc_dma_slot[1] = 0;
+  rtc.set_reset(true);
+  for (auto& controller : scc)
+    controller.reset();
+  mouse.reset();
+  mouse.rebase_clock(serial_clock_ns);
+  keyboard.reset();
+  keyboard.rebase_clock(serial_clock_ns);
+  tc_slot.irq_changed();
+  update_clock_irq();
+}
+
+void Dec3000IOCTL::prepare_snapshot()
+{
+  if (serial_registered) {
+    mouse.prepare_snapshot();
+    keyboard.prepare_snapshot();
+  }
+}
+
 int Dec3000IOCTL::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file))
+    return -1;
+  if (serial_registered && (((scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU) ||
+      !scc[0].valid_state() || !scc[1].valid_state() || !mouse.valid_state() || !keyboard.valid_state()))
     return -1;
   return rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;
 }
@@ -157,5 +532,9 @@ int Dec3000IOCTL::RestoreState(FILE* file)
 void Dec3000IOCTL::finalize_restore() noexcept
 {
   rtc.mark_battery_dirty();
+  if (serial_registered) {
+    mouse.rebase_clock(serial_clock_ns);
+    keyboard.rebase_clock(serial_clock_ns);
+  }
   update_clock_irq(true);
 }

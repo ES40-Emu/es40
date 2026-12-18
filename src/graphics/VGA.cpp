@@ -37,6 +37,7 @@
 
 #include "StdAfx.h"
 #include "VGA.h"
+#include "GraphicsAccess.h"
 #include "system/System.h"
 
 #include "emu.h"
@@ -2020,22 +2021,10 @@ bool vga_device::vga_io_write(u32 port, u8 data)
 
 void vga_device::report_unimplemented(const char* what, u32 index, u32 value, bool write)
 {
-	if (!m_unimplemented_seen.emplace(what, index, write).second)
-		return;
-	char text[192];
-	if (write)
-		snprintf(text, sizeof text, "Unimplemented %s write at 0x%x (value 0x%x)",
-			what, index, value);
-	else
-		snprintf(text, sizeof text, "Unimplemented %s read at 0x%x", what, index);
-	// Bounded so an unmodeled aperture cannot flood the console.
-	if (m_unimplemented_printed < 256)
-		printf("%s: %s.\n", devid_string, text);
-	else if (m_unimplemented_printed == 256)
-		printf("%s: Further unimplemented accesses are not printed.\n", devid_string);
-	if (m_unimplemented_printed <= 256)
-		++m_unimplemented_printed;
-	trace_unimplemented(text);
+	const auto text = report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed,
+		what, index, value, write);
+	if (!text.empty())
+		trace_unimplemented(text);
 }
 
 void vga_device::unimplemented_map(address_map& map, const char* what)

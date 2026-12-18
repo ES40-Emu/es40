@@ -540,6 +540,8 @@ int main(int argc, char* argv[])
 #endif
 		if (bx_gui && bx_gui->requires_main_thread())
 			bx_gui->main_thread_init();
+		if (auto* sys0 = c->find_direct_child("sys0"))
+			sys0->warn_deprecated_sys0();
 	}
 	catch (CException& e)
 	{

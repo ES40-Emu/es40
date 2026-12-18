@@ -36,6 +36,7 @@ public:
     explicit ConfigDocument(std::string source);
     ~ConfigDocument();
     CConfigurator *configuration();
+    void migrate_legacy_sys0(struct ConfigFileSnapshot& input);
     void bind(CConfigurator *configuration);
     std::string render(CConfigurator *configuration) const;
     const std::string& source() const;

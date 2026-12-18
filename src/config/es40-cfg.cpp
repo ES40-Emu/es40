@@ -866,7 +866,7 @@ int main(int argc, char* argv[])
 		mem_q.addAnswer(i2s(1 << j) + a, i2s(i), i2s(1 << j) + a + "Bytes of memory.");
 	}
 
-	os << "sys0 = tsunami\n";
+	os << "sys0 = clipper\n";
 	os << "{\n";
 	os << "  memory.bits = " << mem_q.ask() << ";\n";
 
@@ -930,7 +930,7 @@ int main(int argc, char* argv[])
 	cpu_q.setQuestion("How many CPU's do you want in the system?");
 	cpu_q.setRange(1, 4);
 	cpu_q.setDefault("1");
-	cpu_q.setExplanation("The normal value for the number of CPU's is 1. Up to four are supported on the Tsunami platform.");
+	cpu_q.setExplanation("The normal value for the number of CPU's is 1. Up to four are supported on the ES40 (Clipper).");
 
 	cpu_q.ask();
 

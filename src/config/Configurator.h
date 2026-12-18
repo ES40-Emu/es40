@@ -85,6 +85,7 @@
 #if !defined(__CONFIGURATOR_H__)
 #define __CONFIGURATOR_H__
 
+#include <stdio.h>
 #include <string>
 #include <vector>
 
@@ -96,7 +97,7 @@ typedef enum
   c_none,
 
   // chipsets
-  c_tsunami,
+  c_clipper,
   c_jensen,
   c_pelican,
 
@@ -155,7 +156,8 @@ public:
   {
     std::string path = pParent ? pParent->get_device_path() : std::string();
     const std::string name = myName ? myName : "";
-    const std::string value = myValue ? myValue : "";
+    // Keep the original ES40 device paths for snapshots and display bindings.
+    const std::string value = myClassId == c_clipper ? "tsunami" : (myValue ? myValue : "");
     return path + "/" + std::to_string(name.size()) + ":" + name +
       "=" + std::to_string(value.size()) + ":" + value;
   }
@@ -190,6 +192,7 @@ public:
   CConfigurator *find_direct_child(const char *name);
 
   void            initialize();
+  void            warn_deprecated_sys0(FILE* output = stdout) const;
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;
   const char*     isa_config_error() const;
   bool            win32_workstation_enabled() const;
@@ -224,6 +227,7 @@ private:
   classid               myClassId;
   int                   myFlags;
   int                   iNumValues;
+  bool                  legacy_tsunami = false;
   struct SCfg_Value
   {
     char* name;

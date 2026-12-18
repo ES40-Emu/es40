@@ -823,7 +823,7 @@ class win32_manager_window
         const wstring srm = programmed ? L"" : L"  rom.srm = " + quote(firmware.wstring()) + L";\r\n";
         const wstring text = L"// Created by ES40 Workstation. Paths resolve relative to this file.\r\n"
             L"gui = win32 { video.linear = true; }\r\n"
-            L"sys0 = tsunami\r\n{\r\n  memory.bits = 29;\r\n" + srm +
+            L"sys0 = clipper\r\n{\r\n  memory.bits = 29;\r\n" + srm +
             L"  rom.flash = " + quote(flash_name) + L";\r\n  rom.dpr = " + quote(base + L"-dpr.rom") +
             L";\r\n  rom.toy = " + quote(base + L"-toy.rom") +
             L";\r\n  cpu0 = ev68cb { speed = 500M; }\r\n"

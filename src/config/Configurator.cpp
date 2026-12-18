@@ -411,6 +411,12 @@ CConfigurator::CConfigurator(class CConfigurator* parent, char* name,
 	iNumValues = 0;
 	myName = name;
 	myValue = value;
+	if (parent && !parent->pParent && value && !strcasecmp(value, "tsunami"))
+	{
+		static char clipper[] = "clipper";
+		myValue = clipper;
+		legacy_tsunami = true;
+	}
 	myDevice = nullptr;
 	myClassId = c_none;
 	myFlags = 0;
@@ -754,7 +760,7 @@ typedef struct
 // in a device's config section is ignored by the code, so initialize() warns
 // the user to remove it.
 static const char* const kv_none[] = { 0 };
-static const char* const kv_tsunami[] = {
+static const char* const kv_clipper[] = {
   "memory.bits", "rom.srm", "rom.flash", "rom.dpr", "rom.toy", "time",
   "arc_year_compat", "exit_on_pal_halt", "graphics.multihead", "qmp.port", "debug.stop_on_decode_conflict",
   "debug.shared_read_policy", "debug.shared_read_claimant", "framebuffer.path", 0 };
@@ -831,7 +837,7 @@ static const char* const kv_mpu401[] = { "io_port", "midi_out", 0 };
 static const char* const kv_wss[] = { "io_port", 0 };
 
 classinfo classes[] = {
-  {"tsunami", c_tsunami, N_P | IS_CS | HAS_PCI, kv_tsunami},
+  {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper},
   {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
   {"sandpiper", c_sandpiper, N_P | IS_CS, kv_sandpiper},
@@ -904,7 +910,7 @@ const char* CConfigurator::isa_card_config_error(const CConfigurator* card, cons
 	if (!(board.flags & IS_CS)) return "ISA slots must be direct children of the system";
 	if (!parse_isa_slot(name, bus, slot))
 		return "Name an ISA card isa<bus>.<slot> using decimal bus and slot numbers";
-	if (board.id == c_tsunami && bus != 0) return "The ES40 ISA bridge provides bus isa0";
+	if (board.id == c_clipper && bus != 0) return "The ES40 ISA bridge provides bus isa0";
 	if (board.id == c_jensen && bus != 0) return "The Jensen EISA bridge provides bus isa0";
 	const auto* ports = isa_card_ports(type);
 	u16 port = 0;
@@ -948,6 +954,18 @@ const char* CConfigurator::isa_config_error() const
 	}
 	if (has_cards && !has_bridge) return "ISA cards require an ISA bridge on this system";
 	return nullptr;
+}
+
+void CConfigurator::warn_deprecated_sys0(FILE* output) const
+{
+	if (!legacy_tsunami)
+		return;
+
+	for (int repeat = 0; repeat < 3; ++repeat)
+		fputs("!!!!!WARNING!!!!!\n"
+		      "USING TSUNAMI AS THE SYS0 OPTION IS DEPRECATED AND WILL BE REMOVED IN THE JUNE 2027\n"
+		      "USE SYS0 = CLIPPER FOR AN ES40 MACHINE INSTEAD\n"
+		      "!!!!!WARNING!!!!!\n", output);
 }
 
 const char* CConfigurator::get_gui_name() const
@@ -1162,8 +1180,8 @@ void CConfigurator::initialize()
 		if (pParent->get_class_id() == c_jensen && !(myFlags & IS_ISA) &&
 			myClassId != c_ev4 && myClassId != c_serial)
 			FAILURE_2(Configuration, "Class %s for %s is unavailable on Jensen", myValue, myName);
-		if (pParent->get_class_id() == c_tsunami && myClassId == c_ev4)
-			FAILURE_2(Configuration, "Class %s for %s is unavailable on Tsunami", myValue, myName);
+		if (pParent->get_class_id() == c_clipper && myClassId == c_ev4)
+			FAILURE_2(Configuration, "Class %s for %s is unavailable on Clipper", myValue, myName);
 	}
 
 	if (myFlags & ON_GUI)
@@ -1272,15 +1290,18 @@ void CConfigurator::initialize()
 	int number;
 	switch (myClassId)
 	{
-	case c_tsunami:
+	case c_clipper:
 	case c_jensen:
 	case c_pelican:
 	case c_sandpiper:
 	case c_flamingo:
 	{
 		CSystem* system;
-		if (myClassId == c_tsunami)
+		if (myClassId == c_clipper)
+		{
+			warn_deprecated_sys0();
 			system = new Tsunami(this);
+		}
 		else if (myClassId == c_jensen)
 			system = new Jensen(this);
 		else if (myClassId == c_pelican)
@@ -1641,7 +1662,7 @@ void CConfigurator::initialize()
 	// Synthesize mandatory system hardware omitted from the configuration.
 	// Missing serial ports use null_attach (bit-bucket) mode; the IDE and
 	// floppy controllers are chipset integrated and always exist.
-	if (myClassId == c_tsunami)
+	if (myClassId == c_clipper)
 	{
 		bool have_serial[2] = { false, false };
 		bool have_ide = false;
@@ -1775,16 +1796,7 @@ int CConfigurator::editor_display_count() const
 CConfigurator::CConfigurator(class CConfigurator* parent, char* name, char* value)
 : CConfigurator(parent, strdup(name), strdup(value), strdup(""), 0)
 {
-	// The base constructor assigns these only when parent == 0.
-	if (parent != 0)
-	{
-		pParent = parent;
-		iNumChildren = 0;
-		iNumValues = 0;
-		myName = strdup(name);
-		myValue = strdup(value);
-	}
-
+	// Keep the device name and class normalized by the delegating constructor.
 	parent->set_child(this);
 }
 

@@ -619,6 +619,7 @@ void CDPR::WriteMem(int index, u64 address, int dsize, u64 data)
 			memcpy(buf, &(state.ram[0x3500]), 16);
 			buf[16] = 0;
 			fprintf(stderr, "%%%%DPR-I-OCP: OCP message: [%s]\n", buf);
+			myCfg->warn_deprecated_sys0(stderr);
 		}
 //#endif
 			state.ram[0xfc] = 0;
@@ -733,6 +734,7 @@ int CDPR::SaveState(FILE* f)
 	fwrite(&state, sizeof(state), 1, f);
 	fwrite(&dpr_magic2, sizeof(u32), 1, f);
 	printf("dpr: %ld bytes saved.\n", ss);
+	myCfg->warn_deprecated_sys0();
 	return 0;
 }
 

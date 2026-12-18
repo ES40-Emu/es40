@@ -448,6 +448,21 @@ CConfigurator *ConfigDocument::configuration()
     bind(config);
     return config;
 }
+void ConfigDocument::migrate_legacy_sys0(ConfigFileSnapshot& input)
+{
+    for (auto& entry : impl->root.entries)
+    {
+        auto& token = entry.value;
+        if (!entry.block || strcasecmp(entry.name.value.c_str(), "sys0") ||
+            strcasecmp(token.value.c_str(), "tsunami")) continue;
+
+        impl->text.replace(token.begin, token.end - token.begin, replacement(token, "clipper", impl->text));
+        token.value = "clipper";
+        save_config_file(input, impl->text);
+        input.text = impl->text;
+        return;
+    }
+}
 void ConfigDocument::bind(CConfigurator *configuration) { bind_entries(impl->root, configuration); }
 std::string ConfigDocument::render(CConfigurator *configuration) const
 {

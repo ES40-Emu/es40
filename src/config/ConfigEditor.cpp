@@ -1423,10 +1423,10 @@ void edit_gui(const char *title)
 }
 
 /**
- * Tsunami system settings configuration
+ * Clipper system settings configuration
  **/
 
-void validation_tsunami_memory(EditorField *field)
+void validation_clipper_memory(EditorField *field)
 {
     char *choices[HI_MEM_BITS + 1 - LOW_MEM_BITS + 1];
 
@@ -1440,7 +1440,7 @@ void validation_tsunami_memory(EditorField *field)
         free(choices[i - LOW_MEM_BITS]);
 }
 
-bool check_tsunami(FormEntry_t entry[], size_t num_entries, FormValues_t values)
+bool check_clipper(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 {
     const size_t srm = fentry_index(entry, num_entries, "rom.srm file");
     const size_t flash = fentry_index(entry, num_entries, "rom.flash file");
@@ -1464,8 +1464,8 @@ bool check_tsunami(FormEntry_t entry[], size_t num_entries, FormValues_t values)
     return true;
 }
 
-// Form for Tsunami
-void edit_tsunami(const char *title)
+// Form for Clipper
+void edit_clipper(const char *title)
 {
     FormEntry_t entry[] = {
         {"rom.srm file",
@@ -1521,7 +1521,7 @@ void edit_tsunami(const char *title)
          "Amount of RAM memory.\n"
          "Your system should have enough free memory\n"
          "to emulate the amount you choose here.",
-         validation_tsunami_memory},
+         validation_clipper_memory},
         {"fixed date", "", "time",
          "Set a fixed date and time when the VM starts.\n"
          "By default (empty value), the VM's date and time is initialized\n"
@@ -1569,7 +1569,7 @@ void edit_tsunami(const char *title)
             preset[i] = (char *)entry[i].preset;
     }
 
-    FormValues_t values = show_form(title, entry, preset, num_entries, check_tsunami);
+    FormValues_t values = show_form(title, entry, preset, num_entries, check_clipper);
 
     if (values != NULL)
     {
@@ -3459,17 +3459,17 @@ static bool check_graphics()
 bool main_menu(void)
 {
     // Editor documents populate sys0 without initializing the emulated hardware.
-    const bool tsunami = !strcasecmp(sys0->get_myValue(), "tsunami");
+    const bool clipper = !strcasecmp(sys0->get_myValue(), "clipper");
     const bool pelican = !strcasecmp(sys0->get_myValue(), "pelican");
     string gui_help = "Select 'null' for headless graphics without a window.";
-    if (!tsunami && !pelican)
+    if (!clipper && !pelican)
         gui_help = string("Only GUI settings can be edited for sys0 = ") + sys0->get_myValue() + ".\n" + gui_help;
 
     vector<MenuEntry_t> entry = {{"Edit GUI settings", gui_help.c_str(), edit_gui}};
-    if (tsunami)
+    if (clipper)
     {
         entry.insert(entry.end(), {
-            {"Edit System settings", "Configure firmware, memory, time and multihead graphics.", edit_tsunami},
+            {"Edit System settings", "Configure firmware, memory, time and multihead graphics.", edit_clipper},
             {"Edit CPU settings", "", edit_ev68cb},
             {"Edit ALI 1543 settings", "", edit_ali},
             {"Edit PCI devices", "", edit_pci},
@@ -3498,7 +3498,7 @@ bool main_menu(void)
 
         check_failed = false;
         save_results = sel == MENU_SEL_EXIT;
-        if (save_results && tsunami)
+        if (save_results && clipper)
         {
             if (const char *error = theConfig->isa_config_error())
             {
@@ -3597,7 +3597,7 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
     }
     else
     {
-        char minimal_config[] = "sys0 = tsunami { cpu0 = ev68cb {} }";
+        char minimal_config[] = "sys0 = clipper { cpu0 = ev68cb {} }";
         theConfig = new CConfigurator(nullptr, NULL, NULL, minimal_config, strlen(minimal_config));
         configuration_document.reset(new ConfigDocument(""));
         configuration_document->bind(theConfig);
@@ -3629,6 +3629,8 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
     {
         configuration_directory = !strcmp(out_filename, "-") ? filesystem::current_path() :
             filesystem::absolute(out_filename).lexically_normal().parent_path();
+        if (input_snapshot)
+            configuration_document->migrate_legacy_sys0(*input_snapshot);
         initialized = true;
         ui.initialize();
         ui.banner();

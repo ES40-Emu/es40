@@ -95,6 +95,22 @@ public:
     return Slot(*this, line, dense_base, sparse);
   }
 
+  void add_option_slot(Slot connector)
+  {
+    if (&connector.bus != this)
+      FAILURE(Configuration, "TURBOchannel slot belongs to another bus");
+    if (options.empty())
+      host.register_turbochannel(*this);
+    options.push_back(connector);
+  }
+
+  Slot option_slot(unsigned number) const
+  {
+    if (number >= options.size())
+      FAILURE_1(Configuration, "No TURBOchannel option slot tc%u on this system", number);
+    return options[number];
+  }
+
   unsigned interrupt_lines() const
   {
     unsigned levels = 0;
@@ -107,6 +123,7 @@ public:
 private:
   CSystem& host;
   std::function<void()> changed;
+  std::vector<Slot> options;
   std::vector<std::function<bool()>> sources;
 };
 

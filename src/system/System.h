@@ -161,6 +161,7 @@
 
 class CDisplayOutput;
 class CISABus;
+class TurboChannel;
 class QmpInput;
 class KeyboardInput;
 class MouseInput;
@@ -276,8 +277,10 @@ public:
   void          UnregisterComponent(CSystemComponent* component);
   int           RegisterCPU(class CAlphaCPU* cpu);
   void          register_isa_bus(unsigned bus, CISABus& owner);
+  void          register_turbochannel(TurboChannel& bus);
   virtual void  attach_board_devices(CConfigurator* cfg) = 0;
   CISABus*      isa_bus(unsigned bus) const;
+  TurboChannel* turbochannel() const { return tc_bus; }
   // Fixed-address decode ranges are placed by the board, on whichever I/O bus it has.
   virtual void  register_legacy_io(CSystemComponent& device, int index, int bus, u32 port, u32 length, int max_dsize);
   virtual void  register_legacy_mem(CSystemComponent& device, int index, int bus, u32 address, u32 length);
@@ -723,6 +726,7 @@ private:
   int                   iNumComponents;
   std::vector<CSystemComponent*> acComponents;
   std::unordered_map<unsigned, CISABus*> isa_buses;
+  TurboChannel* tc_bus = nullptr;
   std::unique_ptr<QmpInput> qmp_input;
   std::atomic<RunState> m_run_state{ RunState::Prelaunch };
 #if defined(IDB)

@@ -1798,6 +1798,13 @@ CISABus* CSystem::isa_bus(unsigned bus) const
 	return it == isa_buses.end() ? nullptr : it->second;
 }
 
+void CSystem::register_turbochannel(TurboChannel& bus)
+{
+	if (tc_bus)
+		FAILURE(Configuration, "TURBOchannel option bus is already registered");
+	tc_bus = &bus;
+}
+
 void CSystem::register_legacy_io(CSystemComponent& device, int index, int bus, u32 port, u32 length, int)
 {
 	FAILURE(Configuration, std::string(device.devid_string) + ": this board places no fixed-address I/O ranges");

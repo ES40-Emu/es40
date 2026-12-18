@@ -378,37 +378,11 @@ void CDEC21143::run()
 
 			receive_process();
 
-			bool  asserted;
-
 			if ((state.reg[CSR_OPMODE / 8] & OPMODE_ST))
 				while (dec21143_tx());
 
 			/* Normal and Abnormal interrupt summary (align with 21143/QEMU). */
-			{
-				u32 ie = state.reg[CSR_STATUS / 8] & state.reg[CSR_INTEN / 8];
-				state.reg[CSR_STATUS / 8] &= ~(STATUS_NIS | STATUS_AIS);
-				/* NIS if any normal event is enabled + set */
-				if (ie & (STATUS_TI | STATUS_TU | STATUS_RI | STATUS_TM | STATUS_ER))
-					state.reg[CSR_STATUS / 8] |= STATUS_NIS;
-				/* AIS if any abnormal event is enabled + set */
-				if (ie & (STATUS_LC | STATUS_GPPI | STATUS_SE | STATUS_LNF | STATUS_ETI |
-					STATUS_RWT | STATUS_RPS | STATUS_RU | STATUS_UNF | STATUS_LNPANC |
-					STATUS_TJT | STATUS_TPS))
-					state.reg[CSR_STATUS / 8] |= STATUS_AIS;
-				asserted = (state.reg[CSR_STATUS / 8] & state.reg[CSR_INTEN / 8] &
-					(STATUS_AIS | STATUS_NIS)) != 0;
-			}
-
-			if (asserted != state.irq_was_asserted)
-			{
-#if defined(DEBUG_NIC_IRQ)
-				printf("21143: IRQ %s  CSR5=%08x CSR7=%08x (bg)\n",
-					asserted ? "ASSERT" : "DEASSERT",
-					state.reg[CSR_STATUS / 8], state.reg[CSR_INTEN / 8]);
-#endif
-				if (do_pci_interrupt(0, asserted))
-					state.irq_was_asserted = asserted;
-			}
+			update_irq();
 
 			mySemaphore.tryWait(10);
 		}
@@ -898,8 +872,6 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 #if defined(DEBUG_NIC_IRQ)
 			printf("21143: CSR5 W1C=%08x -> CSR5=%08x CSR7=%08x\n", data, state.reg[CSR_STATUS / 8], state.reg[CSR_INTEN / 8]);
 #endif
-			/* Drop INTx immediately if that cleared the cause(s). */
-			update_irq();
 			break;
 
 		case CSR_MISSED / 8:  /*  Read only  */
@@ -955,6 +927,7 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 		break;
 
 	case CSR_STATUS:        /* csr5: handled above; just ensure IRQ is updated */
+		/* Drop INTx immediately if that cleared the cause(s). */
 		update_irq();
 		break;
 
@@ -2495,22 +2468,29 @@ int CDEC21143::RestoreState(FILE* f)
 /* ----- IRQ recompute: set/clear INTx instantly (level-triggered) ----- */
 void CDEC21143::update_irq()
 {
-	/* Rebuild NIS/AIS like the background loop does, but do it now. */
+	// Keep INTx delivery and the cached level together across CSR writes.
+	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+
+	/* Rebuild NIS/AIS for both the background loop and guest CSR writes. */
 	const u32 csr5_before = state.reg[CSR_STATUS / 8];
 	const u32 csr7 = state.reg[CSR_INTEN / 8];
 
 	/* Summary recompute follows QEMU logic: only enabled events contribute. */
-	u32 ie = csr5_before & csr7;
+	const u32 ie = csr5_before & csr7;
 	u32 csr5 = csr5_before & ~(STATUS_NIS | STATUS_AIS);
 
+	/* NIS if any normal event is enabled + set */
 	const u32 normal = (STATUS_TI | STATUS_TU | STATUS_RI | STATUS_TM | STATUS_ER);
+	if (ie & normal)   csr5 |= STATUS_NIS;
+
+	/* AIS if any abnormal event is enabled + set */
 	const u32 abnormal = (STATUS_LC | STATUS_GPPI | STATUS_SE | STATUS_LNF | STATUS_ETI |
 		STATUS_RWT | STATUS_RPS | STATUS_RU | STATUS_UNF | STATUS_LNPANC |
 		STATUS_TJT | STATUS_TPS);
-	if (ie & normal)   csr5 |= STATUS_NIS;
 	if (ie & abnormal) csr5 |= STATUS_AIS;
 
-	state.reg[CSR_STATUS / 8] = csr5;
+	if (csr5 != csr5_before)
+		state.reg[CSR_STATUS / 8] = csr5;
 
 	const bool asserted = (csr5 & csr7 & (STATUS_AIS | STATUS_NIS)) != 0;
 	if (asserted != state.irq_was_asserted) {

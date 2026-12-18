@@ -40,6 +40,13 @@ TurboChannel::Slot dec3000_tc_slot(TurboChannel& bus)
   return bus.slot(Line, dense, TurboChannel::SparseWindow{dense + 0x10000000, 2});
 }
 
+// List option windows in rear-panel order; integrated devices have no connector (EK-D3SYS-PM, Tables 6, 7 and 65).
+template<unsigned... Windows>
+void dec3000_tc_options(TurboChannel& bus)
+{
+  (bus.add_option_slot(dec3000_tc_slot<Windows>(bus)), ...);
+}
+
 // The 400/500 TC0 interface shares slot 6 with TCDS (EK-D3SYS-PM, Tables 7 and 10).
 class TC0Interrupt final : public CSystemComponent
 {

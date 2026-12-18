@@ -54,6 +54,7 @@ Sandpiper::~Sandpiper()
 
 void Sandpiper::attach_board_devices(CConfigurator* cfg)
 {
+  dec3000_tc_options<3, 4, 5>(tc);
   mcr = new Dec3000MCR<4>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
   io_control = new SandpiperIOCTL(cfg, dec3000_tc_slot<7>(tc));

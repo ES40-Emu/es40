@@ -60,7 +60,7 @@ public:
     if (index != MemoryAndLeds) {
       if (board.graphics)
         board.graphics->sync_retrace();
-      return board.tc.interrupt_lines(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo (EK-D3SYS-PM, §3.2.1).
+      return board.tc.interrupt_lines(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo; IR<1:0> report options (EK-D3SYS-PM, §3.2.1).
     }
     return board.population.size_straps;
   }
@@ -156,6 +156,7 @@ Pelican::~Pelican()
 
 void Pelican::attach_board_devices(CConfigurator* cfg)
 {
+  dec3000_tc_options<0, 1>(tc);
   new Registers(cfg, *this);
   io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc));
   graphics = new CXTurbo(cfg, dec3000_tc_slot<6, 2>(tc), CXTurbo::Mapping::WithSlotBaseAlias);

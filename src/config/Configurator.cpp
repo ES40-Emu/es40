@@ -129,9 +129,11 @@
 #include "StdAfx.h"
 #include "Configurator.h"
 #include "ISASlot.h"
+#include <charconv>
 
 #ifndef CONFIGURATION_ONLY
 
+#include "chipset/TurboChannel.h"
 #include "system/System_jensen.h"
 #include "system/System_pelican.h"
 #include "system/System_sandpiper.h"
@@ -748,6 +750,7 @@ u64 CConfigurator::get_num_value(const char* n, bool decimal, u64 def)
 
 #define N_P       2048  // no parent
 #define ON_ISA    4096  // also made as an ISA card; it is one when named isa<bus>.<slot>
+#define IS_TC     8192
 typedef struct
 {
 	const char* name;
@@ -1043,20 +1046,27 @@ void CConfigurator::initialize()
 	myFlags = device->flags;
 	if (myClassId == c_none)
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
+	// Board checks cover fixed devices; option cards are validated against the bus.
+	std::vector<CConfigurator*> board_devices;
+	if (myFlags & IS_CS)
+		for (int child = 0; child < iNumChildren; ++child)
+			if (!(config_class(pChildren[child]->myValue).flags & IS_TC))
+				board_devices.push_back(pChildren[child]);
+
 	if (myClassId == c_sandpiper)
 	{
 		unsigned cpus = 0, comm = 0, printer = 0;
-		for (int child = 0; child < iNumChildren; ++child) {
-			const auto id = config_class(pChildren[child]->myValue).id;
-			const bool comm_port = !strcasecmp(pChildren[child]->myName, "onboard.scc0.b");
-			const bool printer_port = !strcasecmp(pChildren[child]->myName, "onboard.scc1.b");
+		for (auto* child : board_devices) {
+			const auto id = config_class(child->myValue).id;
+			const bool comm_port = !strcasecmp(child->myName, "onboard.scc0.b");
+			const bool printer_port = !strcasecmp(child->myName, "onboard.scc1.b");
 			if (comm_port || printer_port) {
-				if (id != c_serial || pChildren[child]->iNumChildren)
+				if (id != c_serial || child->iNumChildren)
 					FAILURE(Configuration, "Sandpiper SCC ports require serial without child devices");
 				if (comm_port) ++comm;
 				else ++printer;
 			} else if (id == c_ev4) ++cpus;
-			else FAILURE_1(Configuration, "Class %s is unavailable here on Sandpiper", pChildren[child]->myValue);
+			else FAILURE_1(Configuration, "Class %s is unavailable here on Sandpiper", child->myValue);
 		}
 		if (cpus != 1 || comm > 1 || printer > 1)
 			FAILURE(Configuration, "Sandpiper requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b");
@@ -1069,7 +1079,7 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_flamingo)
 	{
-		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
+		if (board_devices.size() != 1 || config_class(board_devices[0]->myValue).id != c_ev4)
 			FAILURE(Configuration, "Flamingo currently accepts only one EV4 CPU");
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
@@ -1078,18 +1088,18 @@ void CConfigurator::initialize()
 	if (myClassId == c_pelican)
 	{
 		unsigned cpus = 0, controllers = 0, ethernet = 0, serial = 0;
-		for (int child = 0; child < iNumChildren; ++child) {
-			const auto id = config_class(pChildren[child]->myValue).id;
-			if (id != c_lance && !strcasecmp(pChildren[child]->myName, "onboard.net0"))
+		for (auto* child : board_devices) {
+			const auto id = config_class(child->myValue).id;
+			if (id != c_lance && !strcasecmp(child->myName, "onboard.net0"))
 				FAILURE(Configuration, "Pelican onboard.net0 is a LANCE controller");
-			const bool comm_port = !strcasecmp(pChildren[child]->myName, "onboard.scc0.b");
-			if (comm_port != (id == c_serial) || (comm_port && pChildren[child]->iNumChildren))
+			const bool comm_port = !strcasecmp(child->myName, "onboard.scc0.b");
+			if (comm_port != (id == c_serial) || (comm_port && child->iNumChildren))
 				FAILURE(Configuration, "Name the Pelican communications port onboard.scc0.b=serial without child devices");
 			if (id == c_ev4) ++cpus;
 			else if (id == c_tcds) ++controllers;
 			else if (id == c_lance) ++ethernet;
 			else if (id == c_serial) ++serial;
-			else FAILURE_1(Configuration, "Class %s is unavailable on Pelican", pChildren[child]->myValue);
+			else FAILURE_1(Configuration, "Class %s is unavailable on Pelican", child->myValue);
 		}
 		if (cpus != 1 || controllers > 1)
 			FAILURE(Configuration, "Pelican requires one EV4 CPU and accepts one onboard scsi0=tcds");
@@ -1183,6 +1193,21 @@ void CConfigurator::initialize()
 		if (pParent->get_class_id() == c_clipper && myClassId == c_ev4)
 			FAILURE_2(Configuration, "Class %s for %s is unavailable on Clipper", myValue, myName);
 	}
+
+	unsigned tc_number = 0;
+	if (myFlags & IS_TC)
+	{
+		if (!(pParent->get_flags() & IS_CS) || strncasecmp(myName, "tc", 2))
+			FAILURE_1(Configuration, "Name the %s card tc<slot> under the system", myValue);
+		const char* end = myName + strlen(myName);
+		const auto slot = std::from_chars(myName + 2, end, tc_number);
+		if (slot.ec != std::errc() || slot.ptr != end || (myName[2] == '0' && myName[3]))
+			FAILURE_1(Configuration, "Invalid TURBOchannel slot %s", myName);
+		if (pParent->find_direct_child(myName) != this)
+			FAILURE_1(Configuration, "Two TURBOchannel cards use the same slot %s", myName);
+	}
+	else if ((pParent->get_flags() & IS_CS) && !strncasecmp(myName, "tc", 2) && isdigit((unsigned char)myName[2]))
+		FAILURE_1(Configuration, "%s requires a TURBOchannel card", myName);
 
 	if (myFlags & ON_GUI)
 	{
@@ -1287,6 +1312,15 @@ void CConfigurator::initialize()
 	}
 
 #ifndef CONFIGURATION_ONLY
+	std::optional<TurboChannel::Slot> tc_slot;
+	if (myFlags & IS_TC)
+	{
+		auto* bus = static_cast<CSystem*>(pParent->get_device())->turbochannel();
+		if (!bus)
+			FAILURE_1(Configuration, "No TURBOchannel bus provides slot %s", myName);
+		tc_slot.emplace(bus->option_slot(tc_number));
+	}
+
 	int number;
 	switch (myClassId)
 	{

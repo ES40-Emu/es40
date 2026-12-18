@@ -154,6 +154,7 @@
 #include "storage/DiskRam.h"
 #include "io/Port80.h"
 #include "graphics/GenericVGA.h"
+#include "graphics/HX.h"
 #include "graphics/S3Trio64.h"
 #include "graphics/NumberNineGXE.h"
 #include "graphics/GloriaSynergy.h"
@@ -770,9 +771,9 @@ static const char* const kv_clipper[] = {
 static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
-  "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
-static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", 0 };
-static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", 0 };
+  "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
+static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", 0 };
+static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", "graphics.multihead", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -854,6 +855,7 @@ classinfo classes[] = {
   {"ali_pmu", c_ali_pmu, IS_PCI, kv_none},
   {"serial", c_serial, ON_CS, kv_serial},
   {"vga", c_vga, IS_PCI | ON_GUI, kv_vga},
+  {"hx", c_hx, IS_TC | ON_GUI, kv_vga},
   {"s3", c_s3, IS_PCI | ON_GUI, kv_vga},
   {"number9_gxe", c_number9_gxe, IS_ISA | ON_CS | ON_GUI, kv_vga},
   {"gloria", c_gloria, IS_PCI | ON_GUI, kv_gloria},
@@ -1108,6 +1110,8 @@ void CConfigurator::initialize()
 		if (serial > 1)
 			FAILURE(Configuration, "Pelican accepts only one onboard.scc0.b=serial");
 	}
+	if (myClassId == c_hx && iNumChildren)
+		FAILURE(Configuration, "HX does not accept child devices");
 	if (myClassId == c_lance)
 	{
 		if (pParent->get_class_id() != c_pelican || strcasecmp(myName, "onboard.net0") || iNumChildren)
@@ -1357,6 +1361,9 @@ void CConfigurator::initialize()
 		break;
 	case c_tcds:
 		myDevice = &static_cast<Pelican*>(static_cast<CSystem*>(pParent->get_device()))->scsi_controller();
+		break;
+	case c_hx:
+		myDevice = new HX(this, *tc_slot, bx_gui->display_for_output(get_device_path(), 0));
 		break;
 
 	case c_ali:

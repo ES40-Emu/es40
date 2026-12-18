@@ -145,7 +145,8 @@ typedef enum
   c_tcds,
   c_lance,
   c_sandpiper,
-  c_flamingo
+  c_flamingo,
+  c_hx
 } classid;
 
 class CConfigurator

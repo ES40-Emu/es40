@@ -107,7 +107,6 @@ private:
     unsigned char input[SerialListener::input_capacity]{};
     int pos = 0, size = 0;
   };
-  bool serial_registered = false;
   std::array<SerialPort, 2> ports;
   std::array<Z85C30, 2> scc;
   u32 scc_dma_slot[2]{};

@@ -95,13 +95,10 @@ void Dec3000IOCTL::register_serial()
   register_scc_state(1);
   register_keyboard_state();
   tc_slot.connect_irq([this] { return interrupt(); });
-  serial_registered = true;
 }
 
 void Dec3000IOCTL::init()
 {
-  if (!serial_registered)
-    return;
   const char* names[] = { "onboard.scc0.b", "onboard.scc1.b" };
   for (unsigned number = 0; number < ports.size(); ++number) {
     auto* serial = myCfg->find_direct_child(names[number]);
@@ -382,10 +379,7 @@ void Dec3000IOCTL::start_threads()
   std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   if (!device_thread.joinable()) {
     device_sample = cSystem->device_access_time();
-    if (serial_registered)
-      device_thread = std::thread(&Dec3000IOCTL::run_devices, this);
-    else
-      update_clock_irq();
+    device_thread = std::thread(&Dec3000IOCTL::run_devices, this);
   }
 }
 
@@ -428,8 +422,6 @@ void Dec3000IOCTL::refresh_devices()
     device_sample = now;
   }
   advance_peripherals(elapsed);
-  if (!serial_registered)
-    return;
   u8 byte;
   while (mouse.next_byte(byte, serial_clock_ns))
     scc[0].receive(Z85C30::Channel::A, byte);
@@ -513,18 +505,16 @@ void Dec3000IOCTL::ResetPCI()
 
 void Dec3000IOCTL::prepare_snapshot()
 {
-  if (serial_registered) {
-    mouse.prepare_snapshot();
-    keyboard.prepare_snapshot();
-  }
+  mouse.prepare_snapshot();
+  keyboard.prepare_snapshot();
 }
 
 int Dec3000IOCTL::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file))
     return -1;
-  if (serial_registered && (((scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU) ||
-      !scc[0].valid_state() || !scc[1].valid_state() || !mouse.valid_state() || !keyboard.valid_state()))
+  if (((scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU) || !scc[0].valid_state() || !scc[1].valid_state() ||
+      !mouse.valid_state() || !keyboard.valid_state())
     return -1;
   return rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;
 }
@@ -532,9 +522,7 @@ int Dec3000IOCTL::RestoreState(FILE* file)
 void Dec3000IOCTL::finalize_restore() noexcept
 {
   rtc.mark_battery_dirty();
-  if (serial_registered) {
-    mouse.rebase_clock(serial_clock_ns);
-    keyboard.rebase_clock(serial_clock_ns);
-  }
+  mouse.rebase_clock(serial_clock_ns);
+  keyboard.rebase_clock(serial_clock_ns);
   update_clock_irq(true);
 }

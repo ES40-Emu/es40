@@ -762,7 +762,7 @@ static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "framebuffer.path", 0 };
-static const char* const kv_sandpiper[] = { "memory.bits", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", 0 };
+static const char* const kv_sandpiper[] = { "memory.bits", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
@@ -1027,8 +1027,21 @@ void CConfigurator::initialize()
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
 	if (myClassId == c_sandpiper)
 	{
-		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
-			FAILURE(Configuration, "Sandpiper currently accepts only one EV4 CPU");
+		unsigned cpus = 0, comm = 0, printer = 0;
+		for (int child = 0; child < iNumChildren; ++child) {
+			const auto id = config_class(pChildren[child]->myValue).id;
+			const bool comm_port = !strcasecmp(pChildren[child]->myName, "onboard.scc0.b");
+			const bool printer_port = !strcasecmp(pChildren[child]->myName, "onboard.scc1.b");
+			if (comm_port || printer_port) {
+				if (id != c_serial || pChildren[child]->iNumChildren)
+					FAILURE(Configuration, "Sandpiper SCC ports require serial without child devices");
+				if (comm_port) ++comm;
+				else ++printer;
+			} else if (id == c_ev4) ++cpus;
+			else FAILURE_1(Configuration, "Class %s is unavailable here on Sandpiper", pChildren[child]->myValue);
+		}
+		if (cpus != 1 || comm > 1 || printer > 1)
+			FAILURE(Configuration, "Sandpiper requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b");
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
 			FAILURE(Configuration, "Sandpiper cold boot requires the 64 KiB 400/400S CPU EPROM dump (rom.srom)");
@@ -1512,8 +1525,8 @@ void CConfigurator::initialize()
 		break;
 
 	case c_serial:
-		if (pParent->get_class_id() == c_pelican)
-			break; // PelicanIOCTL attaches the terminal to its fitted SCC.
+		if (pParent->get_class_id() == c_pelican || pParent->get_class_id() == c_sandpiper)
+			break; // Dec3000IOCTL attaches each terminal to its fitted SCC.
 		if (pParent->get_class_id() == c_jensen)
 		{
 			if (strcasecmp(myName, "serial0") && strcasecmp(myName, "serial1"))

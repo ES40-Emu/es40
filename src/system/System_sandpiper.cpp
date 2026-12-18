@@ -26,6 +26,7 @@
  */
 
 #include "StdAfx.h"
+#include "CPU/AlphaCPU.h"
 #include "system/System_sandpiper.h"
 #include "system/Dec3000TC.h"
 #include "system/Dec3000MCR.h"
@@ -44,12 +45,38 @@ Sandpiper::Sandpiper(CConfigurator* cfg)
 {
 }
 
+Sandpiper::~Sandpiper()
+{
+  if (io_control)
+    io_control->stop_threads();
+  destroy_components();
+}
+
 void Sandpiper::attach_board_devices(CConfigurator* cfg)
 {
   mcr = new Dec3000MCR<4>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
   io_control = new SandpiperIOCTL(cfg, dec3000_tc_slot<7>(tc));
   new TC0Interrupt(cfg, this, tc);
+}
+
+void Sandpiper::update_io_irq(bool force)
+{
+  const bool level = tc.interrupt_lines() != 0;
+  if (get_cpu_num() && (force || level != io_irq_asserted)) {
+    io_irq_asserted = level;
+    get_cpu(0)->irq_h(3, level, 0); // IOCTL drives TC0 IR<7> and the I/O interrupt (EK-D3SYS-PM, §§3.3.1, 3.3.7, 17.5).
+  }
+}
+
+KeyboardInput* Sandpiper::keyboard_input()
+{
+  return io_control ? io_control->keyboard_input() : nullptr;
+}
+
+MouseInput* Sandpiper::mouse_input()
+{
+  return io_control ? io_control->mouse_input() : nullptr;
 }
 
 int Sandpiper::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)

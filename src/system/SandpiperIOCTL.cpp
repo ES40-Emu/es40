@@ -28,12 +28,17 @@
 #include "StdAfx.h"
 #include "system/SandpiperIOCTL.h"
 
-enum SandpiperIOCTLRange { DenseROM, SparseROM, DenseSSR, SparseSSR, DenseTOY, SparseTOY };
 static constexpr u32 rom_controls = 0x07000200; // Byte mode, byte address and chip select (EK-D3SYS-PM, §§7.2, 7.3.11).
-static constexpr u32 support_mask = rom_controls | Dec3000IOCTL::rtc_reset_n;
+static constexpr u32 support_mask = rom_controls | Dec3000IOCTL::rtc_reset_n | Dec3000IOCTL::scc_reset_n
+  | Dec3000IOCTL::comm_dma_enable | Dec3000IOCTL::printer_dma_enable;
 
 SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : Dec3000IOCTL(cfg, slot)
 {
+  const char* position = cfg->get_text_value("switch.s3", "up");
+  if (!strcasecmp(position, "down"))
+    console_strap = 1U << 3; // S3 down selects the SCC1-B alternate console (EK-SNDPR-SV, p. 3–83; EK-D3SYS-PM, §7.3.12).
+  else if (strcasecmp(position, "up"))
+    FAILURE(Configuration, "Sandpiper switch.s3 must be up or down");
   const char* keys[] = { "rom.flash0", "rom.flash2" };
   for (size_t index = 0; index < chips.size(); ++index) {
     const char* path = cfg->get_text_value(keys[index], "");
@@ -42,15 +47,19 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   }
   // Slot 7 exposes the same chips in dense and sparse space (EK-D3SYS-PM, Tables 7 and 16).
   slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
-  slot.map_dense(this, DenseSSR, 0x40100, 8);
-  slot.map_sparse(this, SparseSSR, 0x40100, 8);
+  slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
   save_item(support, "ssr");
+  save_item(interrupt_mask, "simr");
+  save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
+  save_item(dma_receive_pointer, "scc.dma_rx_pointer");
+  save_item(dma_interrupts, "scc.dma_interrupts");
+  register_serial();
   register_clock("sandpiper-toy.rom", DenseTOY, SparseTOY);
 }
 
 std::string SandpiperIOCTL::snapshot_identity() const
 {
-  std::string id = CSystemComponent::snapshot_identity() + ":DS1287A";
+  std::string id = CSystemComponent::snapshot_identity() + ":DS1287A:Z85C30:S3:" + std::to_string(console_strap);
   for (const auto& chip : chips) {
     id += ':';
     if (chip)
@@ -63,76 +72,86 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
 {
   if (dsize != 32 && dsize != 64)
     return false;
-  switch (index) {
-  case DenseSSR: case SparseSSR:
-    return address == 0;
-  case DenseTOY:
-    return !(address & (dsize / 8 - 1)) && address < sizeof(rtc.state.regs) * 4;
-  case SparseTOY:
-    return !(address & 7) && address < sizeof(rtc.state.regs) * 8;
-  case DenseROM:
-    return selected_rom() && !(address & (dsize / 8 - 1)) && address < Intel28F020::capacity;
-  case SparseROM:
-    return selected_rom() && !(address & 7) && address < Intel28F020::capacity * 2;
-  default:
+  const bool sparse = is_sparse(index);
+  if (address & ((sparse || dsize == 64) ? 7 : 3))
     return false;
-  }
+  const u64 offset = sparse ? address >> 1 : address;
+  if (index == DenseCSR || index == SparseCSR)
+    return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
+        || offset == 0x110 || offset == 0x120 || offset == 0x180 || offset == 0x190;
+  if (is_scc(index))
+    return offset < 16;
+  if (index == DenseTOY || index == SparseTOY)
+    return offset < sizeof(rtc.state.regs) * 4;
+  return (index == DenseROM || index == SparseROM) && selected_rom() && offset < Intel28F020::capacity;
+}
+
+u32 SandpiperIOCTL::read_register(int index, u32 offset)
+{
+  if (index == DenseROM || index == SparseROM)
+    return selected_rom()->read_word(offset, support);
+  if (index == DenseTOY || index == SparseTOY)
+    return rtc.read(offset >> 2);
+  if (is_scc(index))
+    return read_scc(index, offset, 0xffffffffU);
+  return read_csr(offset);
 }
 
 u64 SandpiperIOCTL::ReadMem(int index, u64 address, int dsize)
 {
-  const bool sparse = index == SparseROM || index == SparseSSR || index == SparseTOY;
+  const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
-  u32 low, high = 0;
-  if (index == DenseTOY || index == SparseTOY) {
+  const bool clock = index == DenseTOY || index == SparseTOY;
+  const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
+  if (clock || is_scc(index) || sir)
     refresh_devices();
-    low = rtc.read(offset >> 2);
-    if (!sparse && dsize == 64)
-      high = rtc.read((offset >> 2) + 1);
-    update_clock_irq(); // Register C acknowledges IRQ1 (EK-D3SYS-PM, §17.5).
-  } else if (index == DenseROM || index == SparseROM) {
-    low = selected_rom()->read_word(offset, support);
-    if (!sparse && dsize == 64)
-      high = selected_rom()->read_word(offset + 4, support);
-  } else {
-    low = support;
+  const u32 low = read_register(index, offset);
+  u64 value = low;
+  if (dsize == 64) {
+    // A dense LDQ reads two longwords; a sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
+    const u32 high = sparse ? low : read_register(index, offset + 4);
+    value |= u64(high) << 32;
   }
-  // A dense LDQ reads two longwords; a sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
-  return dsize == 64 ? (u64(sparse ? low : high) << 32) | low : low;
+  if (is_scc(index) || sir)
+    tc_slot.irq_changed();
+  if (clock) {
+    update_clock_irq(); // Register C acknowledges IRQ1 (EK-D3SYS-PM, §17.5).
+    if (offset == 0x30)
+      device_wakeup.notify();
+  }
+  return value;
 }
 
 void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
 {
   if (index == DenseROM || index == SparseROM)
     return; // The ROM update jumper is in the write-protected position (EK-SNDPR-TM, p. 1–12).
-  const bool sparse = index == SparseTOY || index == SparseSSR;
+  const bool sparse = is_sparse(index);
+  const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
   // Sparse STQ carries the four byte enables in its upper longword (EK-D3SYS-PM, App. A.1, Table 76).
-  u32 mask = sparse && dsize == 64 ? enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+  const u32 mask = sparse && dsize == 64 ? enabled_bytes(u32(data >> 32)) : 0xffffffffU;
   refresh_devices();
   if (index == DenseTOY || index == SparseTOY) {
-    const unsigned reg = unsigned(address >> (sparse ? 3 : 2));
     if (mask & 0xff) // The TOY port takes byte 0 (EK-D3SYS-PM, §9.5.2.7).
-      rtc.write(reg, u8(data));
+      rtc.write(offset >> 2, u8(data));
     if (!sparse && dsize == 64)
-      rtc.write(reg + 1, u8(data >> 32));
+      rtc.write((offset >> 2) + 1, u8(data >> 32));
+    device_wakeup.notify();
+  } else if (is_scc(index)) {
+    write_scc(index, offset, u32(data), mask);
+    if (!sparse && dsize == 64)
+      write_scc(index, offset + 4, u32(data >> 32), 0xffffffffU);
   } else {
-    mask &= support_mask;
-    support = (support & ~mask) | (u32(data) & mask);
-    rtc.set_reset(!(support & rtc_reset_n));
+    write_csr(offset, u32(data), offset == 0x100 ? mask & support_mask : mask);
   }
-  update_clock_irq();
-}
-
-void SandpiperIOCTL::ResetPCI()
-{
-  support = 0;
-  rtc.set_reset(true);
+  service_scc_dma();
+  tc_slot.irq_changed();
   update_clock_irq();
 }
 
 int SandpiperIOCTL::RestoreState(FILE* file)
 {
-  if (Dec3000IOCTL::RestoreState(file))
+  if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~0xff000000U))
     return -1;
   return (support & ~support_mask) ? -1 : 0;
 }

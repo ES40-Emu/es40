@@ -39,6 +39,10 @@ class Sandpiper final : public CSystem
 {
 public:
   explicit Sandpiper(CConfigurator* cfg);
+  ~Sandpiper() override;
+  void finish_board_restore() override { update_io_irq(true); }
+  KeyboardInput* keyboard_input() override;
+  MouseInput* mouse_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 133000000; } // EK-SNDPR-TM, Table 1–1.
@@ -50,7 +54,9 @@ public:
 
 private:
   void refresh_memory_map();
-  TurboChannel tc{*this};
+  void update_io_irq(bool force = false);
+  TurboChannel tc{*this, [this] { update_io_irq(); }};
+  bool io_irq_asserted = false;
   Dec3000MCR<4>* mcr = nullptr;
   SandpiperIOCTL* io_control = nullptr;
   u64 bank_bytes = 0, linear_bytes = 0;

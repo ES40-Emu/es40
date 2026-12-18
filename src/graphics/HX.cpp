@@ -1,0 +1,101 @@
+/* ES40 emulator -- DEC HX TURBOchannel graphics
+ * Copyright (C) 2026 by gdwnldsKSC
+ * All rights reserved.
+ *
+ * WWW    : https://github.com/ES40-Emu/es40
+ *
+ * SPDX-License-Identifier: BSD-1-Clause
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "StdAfx.h"
+#include "graphics/HX.h"
+#include <cstring>
+#include <fstream>
+
+HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
+  : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg)
+{
+  slot.map_pair(this, Dense, Sparse, 0, 0x400000); // PMAGB-BA requests one 4 MiB unit (EK-TCAAD-FS, Table 3-1).
+}
+
+void HX::init()
+{
+  const char* path = myCfg->get_text_value("rom", "pmagb-ba-rom.img");
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file)
+    FAILURE_1(FileNotFound, "HX ROM file %s not found", path);
+  if (file.tellg() != std::streamoff(rom.size()) ||
+      !file.seekg(0).read(reinterpret_cast<char*>(rom.data()), rom.size()))
+    FAILURE_1(Configuration, "HX requires a raw 128 KiB option ROM: %s", path);
+
+  // All HX variants identify as PMAGB-BA (EK-TRBOC-MG, p. 5-2; EK-TCAAD-FS, Fig. 3-1).
+  if (std::memcmp(&rom[0xf8], "\x01\x04\x10\x01\x55\x00\xaa\xff", 8) ||
+      std::memcmp(&rom[0x108], "DEC     PMAGB-BATCF0", 20))
+    FAILURE_1(Configuration, "Not a DEC PMAGB-BA TURBOchannel ROM: %s", path);
+  printf("%s: DEC PMAGB-BA %.8s TCF0\n", devid_string, reinterpret_cast<const char*>(&rom[0x100]));
+
+  m_output.initialize(X_TILESIZE, Y_TILESIZE);
+}
+
+void HX::check_state()
+{
+  std::lock_guard<bx_gui_c> lock(m_output.display());
+  m_output.display().handle_events();
+}
+
+std::string HX::snapshot_identity() const
+{
+  u64 hash = U64(14695981039346656037);
+  for (u8 byte : rom)
+    hash = (hash ^ byte) * U64(1099511628211);
+  return CSystemComponent::snapshot_identity() + ":" + std::to_string(hash);
+}
+
+bool HX::decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept
+{
+  return (dsize == 32 || dsize == 64) && !(address & ((index == Sparse || dsize == 64) ? 7 : 3));
+}
+
+u32 HX::read_word(u32 offset)
+{
+  if ((offset >> 2) < rom.size())
+    return rom[offset >> 2]; // One byte on D<7:0> per TC longword (EK-TCAAD-FS, Table 3-1).
+  report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, 0, false);
+  return 0xffffffffU;
+}
+
+u64 HX::ReadMem(int index, u64 address, int dsize)
+{
+  const u32 offset = u32(index == Sparse ? address >> 1 : address);
+  const u32 low = read_word(offset);
+  if (dsize == 32)
+    return low;
+  // Sparse LDQ repeats one TC longword; dense LDQ reads two (EK-D3SYS-PM, Tables 75-76).
+  return low | (u64(index == Sparse ? low : read_word(offset + 4)) << 32);
+}
+
+void HX::WriteMem(int index, u64 address, int dsize, u64 data)
+{
+  const u32 offset = u32(index == Sparse ? address >> 1 : address);
+  report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, u32(data), true);
+  if (index == Dense && dsize == 64)
+    report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset + 4, u32(data >> 32), true);
+}

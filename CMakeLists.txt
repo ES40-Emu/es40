@@ -563,6 +563,7 @@ list(APPEND ES40_SOURCES
     src/graphics/NumberNineGXE.cpp
     src/graphics/Bt459.cpp
     src/graphics/CXTurbo.cpp
+    src/graphics/HX.cpp
     src/graphics/SFB.cpp
     src/graphics/Bt485.cpp
     src/graphics/Icd2061A.cpp

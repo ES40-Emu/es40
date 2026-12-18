@@ -375,10 +375,13 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        graphics/NumberNineGXE.h \
        graphics/Bt459.cpp \
        graphics/CXTurbo.cpp \
+       graphics/HX.cpp \
        graphics/SFB.cpp \
        graphics/Bt485.cpp \
        graphics/Bt459.h \
        graphics/CXTurbo.h \
+       graphics/GraphicsAccess.h \
+       graphics/HX.h \
        graphics/SFB.h \
        graphics/Bt485.h \
        graphics/Icd2061A.cpp \

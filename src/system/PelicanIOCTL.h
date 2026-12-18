@@ -30,15 +30,13 @@
 
 #include "base/HostWakeEvent.h"
 #include "chipset/Am79C30A.h"
-#include "chipset/DS1287A.h"
 #include "chipset/Z85C30.h"
-#include "emu/SystemComponent.h"
-#include "chipset/TurboChannel.h"
 #include "io/LK401.h"
 #include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
 #include "network/Am7990.h"
 #include "network/DecStationRom.h"
+#include "system/Dec3000IOCTL.h"
 #include "system/IOCTLFlash.h"
 #include <array>
 #include <exception>
@@ -48,18 +46,15 @@
 
 class CNetworkBackend;
 
-class PelicanIOCTL : public CSystemComponent
+class PelicanIOCTL : public Dec3000IOCTL
 {
 public:
-  PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, std::function<void()> clock_irq_changed);
+  PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection);
   ~PelicanIOCTL() override;
   void init() override;
   KeyboardInput* keyboard_input() { return &keyboard; }
   MouseInput* mouse_input() { return &mouse; }
   bool interrupt() const;
-  bool clock_interrupt() const { return rtc.interrupt(); }
-  s64 clock_deadline_ns() const;
-  void service_clock();
   void load_firmware(char* system_ram, char* io_ram) const;
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
@@ -70,7 +65,6 @@ public:
   void stop_threads() override;
   void prepare_snapshot() override;
   void check_state() override;
-  void flush_storage() override;
   int RestoreState(FILE* file) override;
   void finalize_restore() noexcept override;
 
@@ -80,10 +74,9 @@ private:
   void write_register(int index, u32 offset, u32 value, u32 mask);
   void register_scc_state(unsigned chip);
   void register_keyboard_state();
-  void register_clock_state();
   void register_isdn_state();
   u32 io_interrupts() const;
-  void refresh_devices();
+  void advance_peripherals(u64 elapsed) override;
   u32 next_lance_poll_ns() const;
   void advance_lance(u64 elapsed_ns);
   void service_scc_dma();
@@ -92,8 +85,6 @@ private:
   u64 lance_dma_address(u32 address, unsigned burst_offset);
   bool lance_read_word(u32 address, u16& value, unsigned burst_offset);
   bool lance_write_word(u32 address, u16 value, unsigned burst_offset);
-  TurboChannel::Slot tc_slot;
-  std::function<void()> update_clock_irq;
   void run_devices();
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
@@ -102,7 +93,6 @@ private:
   std::unique_ptr<CNetworkBackend> ethernet_backend;
   Am7990 lance;
   bool lance_irq = false;
-  u32 support = 0;
   u32 interrupt_mask = 0;
   u32 console_strap = 0;
   u32 dma_transmit_pointer = 0, dma_receive_pointer = 0, dma_interrupts = 0;
@@ -118,14 +108,12 @@ private:
   unsigned char comm_input[SerialListener::input_capacity]{};
   int comm_pos = 0, comm_size = 0;
   std::exception_ptr listener_error;
-  DS1287A rtc;
   Am79C30A isdn;
   VSXXXMouse mouse;
   LK401 keyboard;
   std::thread device_thread;
   CHostWakeEvent device_wakeup;
   u64 serial_clock_ns = 0;
-  std::chrono::steady_clock::time_point device_sample{};
 };
 
 #endif

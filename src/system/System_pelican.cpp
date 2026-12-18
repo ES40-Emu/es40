@@ -33,7 +33,6 @@
 #include "system/PelicanTCDS.h"
 #include "graphics/CXTurbo.h"
 #include <sstream>
-#include <algorithm>
 
 class Pelican::Registers final : public CSystemComponent
 {
@@ -158,7 +157,7 @@ Pelican::~Pelican()
 void Pelican::attach_board_devices(CConfigurator* cfg)
 {
   new Registers(cfg, *this);
-  io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc), [this] { update_clock_irq(); });
+  io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc));
   graphics = new CXTurbo(cfg, dec3000_tc_slot<6, 2>(tc), CXTurbo::Mapping::WithSlotBaseAlias);
   tcds = new PelicanTCDS(cfg, dec3000_tc_slot<4, 3>(tc));
 }
@@ -182,39 +181,15 @@ void Pelican::update_io_irq(bool force)
   }
 }
 
-void Pelican::update_clock_irq(bool force)
-{
-  clock_deadline_ns.store(io_control ? io_control->clock_deadline_ns() : 0, std::memory_order_relaxed);
-  const bool level = io_control && io_control->clock_interrupt();
-  if (get_cpu_num() && (force || level != clock_irq_asserted)) {
-    clock_irq_asserted = level;
-    get_cpu(0)->irq_h(1, level, 0); // The TOY drives IRQ1 directly (EK-D3SYS-PM, §17.5).
-  }
-}
-
 int Pelican::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)
 {
-  const s64 due = clock_deadline_ns.load(std::memory_order_relaxed);
-  if (!due)
-    return budget;
-  if (due > 0) {
-    const auto remaining = std::chrono::nanoseconds(due) - now.time_since_epoch();
-    if (remaining >= std::chrono::milliseconds(1))
-      return budget;
-    if (remaining <= std::chrono::nanoseconds::zero()) {
-      std::lock_guard<std::recursive_mutex> guard(get_device_bus_mutex());
-      io_control->service_clock();
-    }
-  }
-  // Keep dispatches short near an RTC edge and across the register C acknowledgement (EK-D3SYS-PM, §17.5).
-  return (std::min)(budget, 64);
+  return io_control->service_clock(now, budget);
 }
 
 void Pelican::finish_board_restore()
 {
   srom_tx_position = 0;
   update_io_irq(true);
-  update_clock_irq(true);
 }
 
 MouseInput* Pelican::mouse_input()

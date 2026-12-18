@@ -35,11 +35,10 @@ static constexpr u32 isdn_reset_n = 1U << 12; // SSR<12> releases the ISDN/audio
 static constexpr u32 isdn_rx_enable = 1U << 19, isdn_tx_enable = 1U << 20;
 static constexpr u32 isdn_overrun = 1U << 20, isdn_rx_loaded = 1U << 21, isdn_tx_loaded = 1U << 22;
 static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
-static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
 static constexpr u32 lance_dma_enable = 1U << 16, lance_read_error = 1U << 16; // SSR enable and SIR read error (EK-D3SYS-PM, §§7.3.11–12).
 static constexpr u32 receive_dma_enable = 1U << 30, transmit_dma_enable = 1U << 31;
-static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | rtc_reset_n | scc_reset_n | isdn_reset_n | lance_dma_enable | isdn_rx_enable | isdn_tx_enable | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, device resets, Ethernet/ISDN/serial DMA and system-OK LED (§7.3.11).
+static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | Dec3000IOCTL::rtc_reset_n | scc_reset_n | isdn_reset_n | lance_dma_enable | isdn_rx_enable | isdn_tx_enable | receive_dma_enable | transmit_dma_enable; // ROM controls, read mask, device resets, Ethernet/ISDN/serial DMA and system-OK LED (§7.3.11).
 static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
 static constexpr u32 scc1_interrupt = 1U << 7;
 static constexpr u32 lance_interrupt = 1U << 8; // SIR<8> follows the Ethernet interrupt pin (EK-D3SYS-PM, §7.3.12).
@@ -66,8 +65,8 @@ static int isdn_dma_pointer_index(u64 offset)
   return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
 }
 
-PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, std::function<void()> clock_irq_changed)
-  : CSystemComponent(cfg, &connection.system()), tc_slot(connection), update_clock_irq(std::move(clock_irq_changed)),
+PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
+  : Dec3000IOCTL(cfg, connection),
   lance([this](u32 addr, u16& word, unsigned offset) { return lance_read_word(addr, word, offset); },
         [this](u32 addr, u16 word, unsigned offset) { return lance_write_word(addr, word, offset); },
         [this](bool asserted) { lance_irq = asserted; },
@@ -100,10 +99,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, st
   tc_slot.map_pair(this, DenseLANCE, SparseLANCE, 0xc0000, 8);
   tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
   tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
-  tc_slot.map_pair(this, DenseTOY, SparseTOY, 0x200000, 64 * 4);
   tc_slot.map_pair(this, DenseISDN, SparseISDN, 0x240000, 8 * 4); // Eight direct registers (EK-D3SYS-PM, Table 27).
-  rtc.load_battery(cfg->get_text_value("rom.toy", "pelican-toy.rom"));
-  rtc.set_reset(true);
   scc[0].set_transmit([this](Z85C30::Channel channel, u8 value) {
     if (channel == Z85C30::Channel::A)
       mouse.command(value);
@@ -161,7 +157,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection, st
   register_scc_state(0);
   register_scc_state(1);
   register_keyboard_state();
-  register_clock_state();
+  register_clock("pelican-toy.rom", DenseTOY, SparseTOY);
   tc_slot.connect_irq([this] { return interrupt(); });
 }
 
@@ -200,15 +196,6 @@ void PelicanIOCTL::register_isdn_state()
   save_item(codec.rx_length, "isdn.rx_length");
   save_item(codec.rx_notify, "isdn.rx_notify");
   save_item(codec.dlc_mode4, "isdn.dlc_mode4");
-}
-
-void PelicanIOCTL::register_clock_state()
-{
-  save_item(rtc.state.regs, "rtc.regs");
-  save_item(rtc.state.visible, "rtc.visible");
-  save_item(rtc.state.phase_ns, "rtc.phase_ns");
-  save_item(rtc.state.fall_back, "rtc.fall_back");
-  save_item(rtc.state.reset_held, "rtc.reset_held");
 }
 
 void PelicanIOCTL::register_keyboard_state()
@@ -292,11 +279,6 @@ void PelicanIOCTL::init()
 PelicanIOCTL::~PelicanIOCTL()
 {
   stop_threads();
-  try {
-    flush_storage();
-  } catch (const CException& error) {
-    printf("%%RTC-F-NOSAVE: %s\n", error.displayText().c_str());
-  }
 }
 
 std::string PelicanIOCTL::snapshot_identity() const
@@ -380,15 +362,6 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
   if (index == DenseTOY || index == SparseTOY)
     return (sparse ? address >> 1 : address) < 64 * 4;
   return chips[selected_bank()].has_value();
-}
-
-static u32 enabled_bytes(u32 enables)
-{
-  u32 result = 0;
-  for (unsigned lane = 0; lane < 4; ++lane)
-    if (enables & (1U << lane))
-      result |= 0xffU << (lane * 8);
-  return result;
 }
 
 u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
@@ -708,16 +681,10 @@ void PelicanIOCTL::advance_lance(u64 elapsed_ns)
   tc_slot.irq_changed();
 }
 
-void PelicanIOCTL::refresh_devices()
+void PelicanIOCTL::advance_peripherals(u64 elapsed)
 {
-  if (device_sample == std::chrono::steady_clock::time_point{})
-    return;
-  const auto now = cSystem->device_access_time();
-  if (now > device_sample) {
-    const u64 elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(now - device_sample).count();
-    rtc.advance(elapsed);
+  if (elapsed) {
     serial_clock_ns += elapsed;
-    device_sample = now;
     const bool codec_irq = isdn.interrupt();
     const u32 previous_dma = dma_interrupts;
     advance_isdn(elapsed);
@@ -730,22 +697,6 @@ void PelicanIOCTL::refresh_devices()
     scc[0].receive(Z85C30::Channel::A, byte);
   while (keyboard.next_byte(byte, serial_clock_ns))
     scc[1].receive(Z85C30::Channel::A, byte);
-}
-
-s64 PelicanIOCTL::clock_deadline_ns() const
-{
-  if (device_sample == std::chrono::steady_clock::time_point{})
-    return 0;
-  if (rtc.interrupt())
-    return -1;
-  const u64 remaining = rtc.next_irq_ns();
-  return remaining ? std::chrono::duration_cast<std::chrono::nanoseconds>(device_sample.time_since_epoch()).count() + s64(remaining) : 0;
-}
-
-void PelicanIOCTL::service_clock()
-{
-  refresh_devices();
-  update_clock_irq();
 }
 
 void PelicanIOCTL::run_devices()
@@ -819,24 +770,6 @@ void PelicanIOCTL::stop_threads()
     device_thread.join();
 }
 
-void PelicanIOCTL::flush_storage()
-{
-  DS1287A::BatteryImage image;
-  {
-    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-    refresh_devices();
-    if (!rtc.take_battery_image(image))
-      return;
-  }
-  try {
-    rtc.save_battery(image);
-  } catch (...) {
-    std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
-    rtc.mark_battery_dirty();
-    throw;
-  }
-}
-
 void PelicanIOCTL::check_state()
 {
   {
@@ -879,7 +812,7 @@ void PelicanIOCTL::prepare_snapshot()
 
 int PelicanIOCTL::RestoreState(FILE* file)
 {
-  if (CSystemComponent::RestoreState(file))
+  if (Dec3000IOCTL::RestoreState(file))
     return -1;
   if ((support & ~support_mask) || (dma_interrupts & ~(0xf0000000U | lance_read_error | isdn_overrun | isdn_rx_loaded | isdn_tx_loaded)) || ((lance_io_slot | scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU))
     return -1;
@@ -887,14 +820,13 @@ int PelicanIOCTL::RestoreState(FILE* file)
     return -1;
   if (!isdn.valid_state() || ((isdn_tx_data | isdn_rx_data | isdn_rx_shift) & 0xff000000U))
     return -1;
-  return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() &&
-         rtc.valid_state() && rtc.state.reset_held == !(support & rtc_reset_n) ? 0 : -1;
+  return scc[0].valid_state() && scc[1].valid_state() && mouse.valid_state() && keyboard.valid_state() ? 0 : -1;
 }
 
 void PelicanIOCTL::finalize_restore() noexcept
 {
   lance.sync_irq();
-  rtc.mark_battery_dirty();
+  Dec3000IOCTL::finalize_restore();
   mouse.rebase_clock(serial_clock_ns);
   keyboard.rebase_clock(serial_clock_ns);
 }

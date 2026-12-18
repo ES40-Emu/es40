@@ -77,12 +77,9 @@ private:
   void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source) override;
   MemoryPopulation population;
   void update_io_irq(bool force = false);
-  void update_clock_irq(bool force = false);
   TurboChannel tc;
   CXTurbo* graphics = nullptr;
   bool io_irq_asserted = false;
-  bool clock_irq_asserted = false;
-  std::atomic<s64> clock_deadline_ns{0}; // 0 when disarmed, -1 while IRQ1 is awaiting acknowledgement.
   PelicanIOCTL* io_control = nullptr;
   PelicanTCDS* tcds = nullptr;
   const bool direct_srm;

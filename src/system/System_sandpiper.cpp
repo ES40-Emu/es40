@@ -49,6 +49,7 @@ void Sandpiper::attach_board_devices(CConfigurator* cfg)
   mcr = new Dec3000MCR<4>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
   new SandpiperIOCTL(cfg, dec3000_tc_slot<7>(tc));
+  new TC0Interrupt(cfg, this, tc);
 }
 
 CSystem::Ev4SromFormat Sandpiper::ev4_srom_format(u64 bytes, size_t) const noexcept

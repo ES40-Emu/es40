@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000 TURBOchannel slot addressing
+/* ES40 emulator -- DEC 3000 TURBOchannel slot addressing and host registers
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -29,6 +29,7 @@
 #define ES40_DEC3000_TC_H
 
 #include "chipset/TurboChannel.h"
+#include "emu/SystemComponent.h"
 
 // PA<31:29> selects the window, PA<28> selects sparse space; IRQ wiring is board-specific (EK-D3SYS-PM, §2.4).
 template<unsigned Window, unsigned Line = Window>
@@ -38,5 +39,49 @@ TurboChannel::Slot dec3000_tc_slot(TurboChannel& bus)
   constexpr u64 dense = U64(0x100000000) + (u64(Window) << 29);
   return bus.slot(Line, dense, TurboChannel::SparseWindow{dense + 0x10000000, 2});
 }
+
+// The 400/500 TC0 interface shares slot 6 with TCDS (EK-D3SYS-PM, Tables 7 and 10).
+class TC0Interrupt final : public CSystemComponent
+{
+public:
+  TC0Interrupt(CConfigurator* cfg, CSystem* system, TurboChannel& tc)
+    : CSystemComponent(cfg, system), bus(tc)
+  {
+    const auto slot = dec3000_tc_slot<6>(bus);
+    slot.map_sparse(this, Read, 0x2400000, 8);      // 1.D480.0000 (EK-D3SYS-PM, §3.3.7).
+    slot.map_sparse(this, ReadClear, 0x2600000, 8); // 1.D4C0.0000 (EK-D3SYS-PM, Table 12).
+    save_item(status, "ir_status");
+  }
+
+  bool decodes_memory_access(int, u64 address, int dsize, bool write) const noexcept override
+  {
+    return !write && address == 0 && (dsize == 32 || dsize == 64);
+  }
+
+  void latch_status(u32 bits) { status |= bits & status_mask; }
+  void ResetPCI() override { status = 0; }
+
+  u64 ReadMem(int index, u64, int dsize) override
+  {
+    // IR<8:0> follow live lines; only IR<31:19> clear on read (EK-D3SYS-PM, §3.3.7, Table 12).
+    const u64 value = status | (bus.interrupt_lines() & 0x1ff);
+    if (index == ReadClear)
+      status = 0;
+    return dsize == 64 ? value | (value << 32) : value; // Sparse LDQ samples once (EK-D3SYS-PM, Table 76).
+  }
+
+  int RestoreState(FILE* file) override
+  {
+    if (CSystemComponent::RestoreState(file))
+      return -1;
+    return (status & ~status_mask) ? -1 : 0;
+  }
+
+private:
+  enum { Read, ReadClear };
+  static constexpr u32 status_mask = 0xfff80000U;
+  TurboChannel& bus;
+  u32 status = 0;
+};
 
 #endif

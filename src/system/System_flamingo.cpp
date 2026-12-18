@@ -27,6 +27,7 @@
 
 #include "StdAfx.h"
 #include "system/System_flamingo.h"
+#include "system/Dec3000TC.h"
 #include "config/Configurator.h"
 
 static unsigned checked_memory_bits(u64 bits)
@@ -39,6 +40,11 @@ static unsigned checked_memory_bits(u64 bits)
 Flamingo::Flamingo(CConfigurator* cfg)
   : CSystem(cfg, ~U64(0), checked_memory_bits(cfg->get_num_value("memory.bits", false, 25)))
 {
+}
+
+void Flamingo::attach_board_devices(CConfigurator* cfg)
+{
+  new TC0Interrupt(cfg, this, tc);
 }
 
 CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexcept

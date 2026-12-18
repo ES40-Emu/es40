@@ -29,18 +29,22 @@
 #define ES40_SYSTEM_FLAMINGO_H
 
 #include "System.h"
+#include "chipset/TurboChannel.h"
 
 // The 400 workstation and 400S server use the same CPU subsystem (EK-FLMNG-TM, §1).
 class Flamingo final : public CSystem
 {
 public:
   explicit Flamingo(CConfigurator* cfg);
-  void attach_board_devices(CConfigurator*) override {}
+  void attach_board_devices(CConfigurator* cfg) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; } // EK-FLMNG-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;
   bool bypasses_cpu_cache(u64 address) const noexcept override { return (address >> 30) == 1; }
+
+private:
+  TurboChannel tc{*this};
 };
 
 #endif

@@ -29,6 +29,8 @@
 #include "system/System_ruby.h"
 #include "config/Configurator.h"
 
+[[maybe_unused]] static constexpr char kReservedEV7ZName[] = "EV6v";
+
 static unsigned checked_memory_bits(u64 bits)
 {
   // Power-of-two sizes within 64 MiB to 3.5 GiB (EK-71XEA-OV, Table 1-1).

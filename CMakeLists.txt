@@ -440,6 +440,10 @@ list(APPEND ES40_SOURCES
     src/CPU/AlphaCPU_ieeefloat.cpp
     src/CPU/compat/Floating.cpp
     src/CPU/compat/Instruction.h
+    src/CPU/compat/Opcode.cpp
+    src/CPU/compat/Opcode.h
+    src/CPU/compat/Operand.cpp
+    src/CPU/compat/Operand.h
     src/CPU/AlphaCPU_vmspal.cpp
     src/CPU/AlphaCPU.cpp
     src/CPU/EV68/Ev68CPUProfile.h

@@ -57,7 +57,7 @@ bool Dec3000TCDS::interrupt() const
   return (cir & imer & 0xffff0000U) != 0; // IMER<31:16> gates the latched CIR reasons (EK-D3SYS-PM, §8.2.2).
 }
 
-bool Dec3000TCDS::decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept
+bool Dec3000TCDS::decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept
 {
   if ((dsize != 32 && dsize != 64) || (address & ((index == Sparse || dsize == 64) ? 7 : 3)))
     return false;
@@ -65,6 +65,7 @@ bool Dec3000TCDS::decodes_memory_access(int index, u64 address, int dsize, bool)
   const u64 bank_offset = offset & ~u64{0x100};
   return offset == cir_offset || offset == cir_offset + 4 ||
     (bank_offset >= sda_offset && bank_offset < sda_offset + 16) ||
+    (!write && offset >= sda_offset + 16 && offset < sda_offset + 0x100) ||
     (bank_offset >= buffer_offset && bank_offset < buffer_offset + 128);
 }
 
@@ -83,7 +84,7 @@ u32 Dec3000TCDS::read_word(u32 offset) const
   case sda_offset + 4: return port.control;
   case sda_offset + 8: return port.first;
   case sda_offset + 12: return port.last;
-  default: return 0xffffffffU;
+  default: return 0; // Choose zero for UNPREDICTABLE reads between the DMA banks (EK-D3SYS-PM, Table 32, §9.1).
   }
 }
 

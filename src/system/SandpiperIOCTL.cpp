@@ -52,6 +52,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
   save_item(support, "ssr");
   save_item(interrupt_mask, "simr");
+  save_item(lance_dma_pointer, "lance.dma_pointer");
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
   save_item(dma_interrupts, "scc.dma_interrupts");
@@ -85,7 +86,7 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
     return false;
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
-    return offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
+    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
         || offset == 0x110 || offset == 0x120 || offset == 0x180 || offset == 0x190;
   if (is_scc(index))
     return offset < 16;

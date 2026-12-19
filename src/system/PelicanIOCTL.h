@@ -79,7 +79,7 @@ private:
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
   bool isdn_next_valid[2]{};
   u32 isdn_tx_data = 0, isdn_rx_data = 0, isdn_rx_shift = 0;
-  u32 lance_io_slot = 0, lance_dma_pointer = 0;
+  u32 lance_io_slot = 0;
   u32 lance_poll_phase_ns = 0;
   Am79C30A isdn;
 };

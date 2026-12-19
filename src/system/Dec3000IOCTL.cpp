@@ -197,6 +197,7 @@ void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
 u32 Dec3000IOCTL::read_csr(u32 offset) const
 {
   switch (offset) {
+  case 0x20:  return lance_dma_pointer;
   case 0x30:  return dma_transmit_pointer[0];
   case 0x40:  return dma_receive_pointer[0];
   case 0x50:  return dma_transmit_pointer[1];
@@ -212,7 +213,9 @@ u32 Dec3000IOCTL::read_csr(u32 offset) const
 
 void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
 {
-  if (offset == 0x100) {
+  if (offset == 0x20) {
+    lance_dma_pointer = (lance_dma_pointer & ~mask) | (value & mask); // All three LDP fields are CPU-writable (EK-D3SYS-PM, §7.3.1).
+  } else if (offset == 0x100) {
     const u32 previous = support;
     support = (support & ~mask) | (value & mask);
     if ((previous ^ support) & rtc_reset_n)
@@ -253,6 +256,13 @@ u64 Dec3000IOCTL::ioctl_dma_address(u32 pointer)
 u32 Dec3000IOCTL::ioctl_dma_pointer(u64 address)
 {
   return (u32(address) << 3) | ((address >> 29) & 31);
+}
+
+u64 Dec3000IOCTL::lance_bus_address(u32 address, unsigned burst_offset)
+{
+  // LDP<19:5> latches A<15:1> for each descriptor word or FIFO burst (EK-D3SYS-PM, §§7.3.1, 9.5.2.3).
+  lance_dma_pointer = (lance_dma_pointer & 0xfff0001fU) | (((address - burst_offset) & 0xfffeU) << 4);
+  return ioctl_dma_address(lance_dma_pointer) + burst_offset;
 }
 
 void Dec3000IOCTL::service_scc_dma()
@@ -484,6 +494,7 @@ void Dec3000IOCTL::flush_storage()
 void Dec3000IOCTL::ResetPCI()
 {
   support = interrupt_mask = dma_interrupts = 0;
+  lance_dma_pointer = 0;
   dma_transmit_pointer[0] = dma_transmit_pointer[1] = 0;
   dma_receive_pointer[0] = dma_receive_pointer[1] = 0;
   scc_dma_slot[0] = scc_dma_slot[1] = 0;

@@ -91,6 +91,7 @@ protected:
   void service_scc_dma();
   static u64 ioctl_dma_address(u32 pointer);
   static u32 ioctl_dma_pointer(u64 address);
+  u64 lance_bus_address(u32 address, unsigned burst_offset);
   void register_clock(const char* default_path, int dense, int sparse);
   void refresh_devices();
   virtual void advance_peripherals(u64) {}
@@ -101,6 +102,7 @@ protected:
   u32 interrupt_mask = 0;
   u32 console_strap = 0;
   u32 dma_interrupts = 0;
+  u32 lance_dma_pointer = 0;
   u32 dma_transmit_pointer[2]{}, dma_receive_pointer[2]{};
   CHostWakeEvent device_wakeup;
   DS1287A rtc;

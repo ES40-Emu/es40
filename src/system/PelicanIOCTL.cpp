@@ -225,7 +225,6 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
     if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
       return isdn_dma_pointers[slot];
     switch (offset) {
-    case 0x20:  return lance_dma_pointer;
     case 0x140: return isdn_tx_data;
     case 0x150: return isdn_rx_data;
     case 0x160: return lance_io_slot;
@@ -297,8 +296,6 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
         lance.reset();
       if ((previous & ~support) & isdn_reset_n)
         isdn.reset();
-    } else if (offset == 0x20) {
-      lance_dma_pointer = (lance_dma_pointer & ~mask) | (value & mask);
     } else if (const int slot = isdn_dma_pointer_index(offset); slot >= 0) {
       auto& pointer = isdn_dma_pointers[slot];
       pointer = (pointer & ~mask) | (value & mask);
@@ -349,9 +346,7 @@ u32 PelicanIOCTL::io_interrupts() const
 
 u64 PelicanIOCTL::lance_dma_address(u32 address, unsigned burst_offset)
 {
-  // LDP<19:5> latches A<15:1> for each descriptor word or FIFO burst (EK-D3SYS-PM, §§7.3.1, 9.5.2.3).
-  lance_dma_pointer = (lance_dma_pointer & 0xfff0001fU) | (((address - burst_offset) & 0xfffeU) << 4);
-  return (ioctl_dma_address(lance_dma_pointer) + burst_offset) & 0x3fffffffU; // Physical DMA uses PA<29:0> (§9.2.1).
+  return lance_bus_address(address, burst_offset) & 0x3fffffffU; // Physical DMA uses PA<29:0> (EK-D3SYS-PM, §9.2.1).
 }
 
 bool PelicanIOCTL::lance_read_word(u32 address, u16& value, unsigned burst_offset)
@@ -469,7 +464,7 @@ void PelicanIOCTL::ResetPCI()
   isdn_tx_data = isdn_rx_data = isdn_rx_shift = 0;
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
-  lance_dma_pointer = lance_io_slot = 0;
+  lance_io_slot = 0;
   lance_poll_phase_ns = 0;
   lance.reset();
   isdn.reset();

@@ -30,7 +30,7 @@
 #include "system/System_pelican.h"
 #include "system/Dec3000TC.h"
 #include "system/PelicanIOCTL.h"
-#include "system/PelicanTCDS.h"
+#include "system/TCDS53C94.h"
 #include "graphics/CXTurbo.h"
 #include <sstream>
 
@@ -160,7 +160,7 @@ void Pelican::attach_board_devices(CConfigurator* cfg)
   new Registers(cfg, *this);
   io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc));
   graphics = new CXTurbo(cfg, dec3000_tc_slot<6, 2>(tc), CXTurbo::Mapping::WithSlotBaseAlias);
-  tcds = new PelicanTCDS(cfg, dec3000_tc_slot<4, 3>(tc));
+  tcds = new TCDS53C94(cfg, dec3000_tc_slot<4, 3>(tc), TCDS53C94::Channels::A);
 }
 
 CDiskController& Pelican::scsi_controller()

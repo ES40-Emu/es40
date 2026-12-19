@@ -205,7 +205,8 @@ noinst_HEADERS += storage/Disk.h \
        system/Dec3000IOCTL.h \
        system/PelicanIOCTL.h \
        system/SandpiperIOCTL.h \
-       system/PelicanTCDS.h \
+       system/Dec3000TCDS.h \
+       system/TCDS53C94.h \
        system/System_jensen.h \
        system/System_pelican.h \
        system/System_sandpiper.h \
@@ -419,7 +420,8 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        system/Dec3000IOCTL.cpp \
        system/PelicanIOCTL.cpp \
        system/SandpiperIOCTL.cpp \
-       system/PelicanTCDS.cpp \
+       system/Dec3000TCDS.cpp \
+       system/TCDS53C94.cpp \
        system/System_jensen.cpp \
        system/System_pelican.cpp \
        system/System_sandpiper.cpp \

@@ -1,4 +1,4 @@
-/* ES40 emulator -- DEC 3000-300 Pelican TURBOchannel Dual SCSI ASIC
+/* ES40 emulator -- DEC 3000 TURBOchannel Dual SCSI ASIC with NCR 53C94 controllers
  * Copyright (C) 2026 by gdwnldsKSC
  * All rights reserved.
  *
@@ -25,20 +25,22 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef ES40_PELICANTCDS_H
-#define ES40_PELICANTCDS_H
+#ifndef ES40_TCDS53C94_H
+#define ES40_TCDS53C94_H
 
 #include "system/Dec3000TCDS.h"
 #include "storage/DiskController.h"
 #include "storage/NCR53C94.h"
 #include <chrono>
+#include <optional>
 
 class CSCSIBus;
 
-class PelicanTCDS final : public Dec3000TCDS, public CDiskController
+class TCDS53C94 final : public Dec3000TCDS, public CDiskController
 {
 public:
-  PelicanTCDS(CConfigurator* cfg, TurboChannel::Slot connection);
+  enum class Channels { A = 1, AB = 2 };
+  TCDS53C94(CConfigurator* cfg, TurboChannel::Slot connection, Channels channels);
   void init() override;
   void register_disk(CDisk* disk, int bus, int id) override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
@@ -51,20 +53,32 @@ public:
   int RestoreState(FILE* file) override;
 
 private:
-  static bool is_asc(int index, u64 address);
+  struct Controller {
+    Controller(TCDS53C94& bridge, CConfigurator* cfg, unsigned bus);
+    void reset();
+    void service_dma();
+    void dma_write_byte(u8 data, u64 physical);
+    u8 dma_read_byte(u64 physical);
+    void advance_dma_address();
+    void fill_read_buffer(u64 physical);
+
+    TCDS53C94& bridge;
+    const unsigned bus;
+    Channel& port;
+    CSCSIBus* scsi;
+    ncr53c94_device asc;
+    u8 lane = 0;
+    u8 buffer_index = 0;
+    u8 prefetched = 0;
+    bool first_partial = false;
+    bool pending_irq = false;
+  };
+
+  int asc_bus(int index, u64 address) const noexcept;
   void refresh_controller();
   void service_dma();
-  void dma_write_byte(u8 data);
-  u8 dma_read_byte();
-  void advance_dma_address();
-  void fill_read_buffer();
-  CSCSIBus* scsi;
-  ncr53c94_device asc;
-  u8 lane = 0;
-  u8 buffer_index = 0;
-  u8 prefetched = 0;
-  bool first_partial = false;
-  bool pending_irq = false;
+  const unsigned bus_count;
+  std::optional<Controller> controllers[2];
   std::chrono::steady_clock::time_point device_sample{};
 };
 

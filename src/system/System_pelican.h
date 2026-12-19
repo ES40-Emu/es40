@@ -32,7 +32,7 @@
 #include "chipset/TurboChannel.h"
 
 class PelicanIOCTL;
-class PelicanTCDS;
+class TCDS53C94;
 class CDiskController;
 class CXTurbo;
 
@@ -81,7 +81,7 @@ private:
   CXTurbo* graphics = nullptr;
   bool io_irq_asserted = false;
   PelicanIOCTL* io_control = nullptr;
-  PelicanTCDS* tcds = nullptr;
+  TCDS53C94* tcds = nullptr;
   const bool direct_srm;
   u8 srom_tx_position = 0, srom_tx_byte = 0;
   u8 lit_leds = 0xff;

@@ -29,7 +29,7 @@
 #include "CPU/AlphaCPU.h"
 #include "system/System_sandpiper.h"
 #include "system/Dec3000TC.h"
-#include "system/Dec3000TCDS.h"
+#include "system/TCDS53C94.h"
 #include "system/Dec3000MCR.h"
 #include "system/SandpiperIOCTL.h"
 #include "config/Configurator.h"
@@ -60,7 +60,12 @@ void Sandpiper::attach_board_devices(CConfigurator* cfg)
   refresh_memory_map();
   io_control = new SandpiperIOCTL(cfg, dec3000_tc_slot<7>(tc));
   new TC0Registers(cfg, this, tc);
-  new Dec3000TCDS(cfg, dec3000_tc_slot<6>(tc));
+  tcds = new TCDS53C94(cfg, dec3000_tc_slot<6>(tc), TCDS53C94::Channels::AB);
+}
+
+CDiskController& Sandpiper::scsi_controller()
+{
+  return *tcds;
 }
 
 KeyboardInput* Sandpiper::keyboard_input()

@@ -586,7 +586,7 @@ list(APPEND ES40_SOURCES
     src/system/PelicanIOCTL.cpp
     src/system/SandpiperIOCTL.cpp
     src/system/Dec3000TCDS.cpp
-    src/system/PelicanTCDS.cpp
+    src/system/TCDS53C94.cpp
     src/system/System_jensen.cpp
     src/system/System_pelican.cpp
     src/system/System_sandpiper.cpp

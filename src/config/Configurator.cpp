@@ -1068,7 +1068,7 @@ void CConfigurator::initialize()
 
 	if (myClassId == c_sandpiper)
 	{
-		unsigned cpus = 0, comm = 0, printer = 0;
+		unsigned cpus = 0, comm = 0, printer = 0, controllers = 0;
 		for (auto* child : board_devices) {
 			const auto id = config_class(child->myValue).id;
 			const bool comm_port = !strcasecmp(child->myName, "onboard.scc0.b");
@@ -1079,8 +1079,11 @@ void CConfigurator::initialize()
 				if (comm_port) ++comm;
 				else ++printer;
 			} else if (id == c_ev4) ++cpus;
+			else if (id == c_tcds) ++controllers;
 			else FAILURE_1(Configuration, "Class %s is unavailable here on Sandpiper", child->myValue);
 		}
+		if (controllers > 1)
+			FAILURE(Configuration, "Sandpiper accepts only one onboard scsi0=tcds");
 		if (cpus != 1 || comm > 1 || printer > 1)
 			FAILURE(Configuration, "Sandpiper requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b");
 		const bool direct_srm = get_bool_value("boot.direct_srm", false);
@@ -1136,16 +1139,19 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_tcds)
 	{
-		if (pParent->get_class_id() != c_pelican || strcasecmp(myName, "scsi0"))
-			FAILURE(Configuration, "Name the onboard Pelican SCSI controller scsi0=tcds");
+		const auto board = pParent->get_class_id();
+		if ((board != c_pelican && board != c_sandpiper) || strcasecmp(myName, "scsi0"))
+			FAILURE(Configuration, "Name the onboard Pelican or Sandpiper SCSI controller scsi0=tcds");
+		const char last_bus = board == c_sandpiper ? '1' : '0';
 		unsigned targets = 0;
 		for (int child = 0; child < iNumChildren; ++child) {
 			const char* name = pChildren[child]->myName;
-			if (!(config_class(pChildren[child]->myValue).flags & IS_DISK) || strncasecmp(name, "disk0.", 6) ||
-				name[6] < '0' || name[6] > '6' || name[7])
-				FAILURE_1(Configuration, "Pelican SCSI target %s must be disk0.0 through disk0.6", name);
-			const unsigned bit = 1u << (name[6] - '0');
-			if (targets & bit) FAILURE_1(Configuration, "Duplicate Pelican SCSI target %s", name);
+			if (!(config_class(pChildren[child]->myValue).flags & IS_DISK) || strncasecmp(name, "disk", 4) ||
+				name[4] < '0' || name[4] > last_bus || name[5] != '.' || name[6] < '0' || name[6] > '6' || name[7])
+				FAILURE_2(Configuration, "TCDS target %s must be disk0.0 through disk0.6%s", name,
+					board == c_sandpiper ? " or disk1.0 through disk1.6" : "");
+			const unsigned bit = 1u << (8 * (name[4] - '0') + (name[6] - '0'));
+			if (targets & bit) FAILURE_1(Configuration, "Duplicate TCDS SCSI target %s", name);
 			targets |= bit;
 		}
 	}
@@ -1380,8 +1386,13 @@ void CConfigurator::initialize()
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv4Profile);
 		break;
 	case c_tcds:
-		myDevice = &static_cast<Pelican*>(static_cast<CSystem*>(pParent->get_device()))->scsi_controller();
+	{
+		auto* system = static_cast<CSystem*>(pParent->get_device());
+		myDevice = pParent->get_class_id() == c_sandpiper
+			? &static_cast<Sandpiper*>(system)->scsi_controller()
+			: &static_cast<Pelican*>(system)->scsi_controller();
 		break;
+	}
 	case c_hx:
 		myDevice = new HX(this, *tc_slot, bx_gui->display_for_output(get_device_path(), 0));
 		break;

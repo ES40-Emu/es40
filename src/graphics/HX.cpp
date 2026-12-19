@@ -121,11 +121,10 @@ void HX::run()
       period = sfb.frame_period_ns();
       if (period) {
         const bool previous_irq = sfb.interrupt();
-        sfb.vertical_blank(); // Assertion is gated by ENABLE_INTERRUPT (EK-TRBOC-MG, Table 5-7; EK-D3SYS-PM, §6.4.9).
-        irq_changed = previous_irq != sfb.interrupt();
-        dac.set_frame_number(++frame);
-        if (dac.latch_coordinates() || dac.blink_changed(frame))
+        if (scanout.advance_retrace(frame))
           dirty = true;
+        dac.set_frame_number(frame);
+        irq_changed = previous_irq != sfb.interrupt();
       }
       present = dirty;
       if (present)

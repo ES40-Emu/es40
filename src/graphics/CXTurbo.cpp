@@ -208,19 +208,8 @@ void CXTurbo::advance_retrace()
     return;
   const u64 retraces = 1 + (now - next_retrace_ns) / period;
   next_retrace_ns += retraces * period;
-  const unsigned width = sfb.width(), height = sfb.height();
-  scanout.set_timing();
-  const u8* pixels = scanout.pixels(width, height);
-  for (u64 remaining = retraces; remaining; --remaining) {
-    dac.sample_signature(width, height, frame, pixels);
-    // Sample the last completed frame before retrace moves its cursor (Bt459 pp. 4-160, 4-177).
-    if (remaining == 1)
-      dac.sample_comparator(width, height, frame, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
-    ++frame;
-    if (dac.latch_coordinates() || dac.blink_changed(frame))
-      dirty = true;
-  }
-  sfb.vertical_blank();
+  if (scanout.advance_retrace(frame, retraces))
+    dirty = true;
 }
 
 void CXTurbo::run()

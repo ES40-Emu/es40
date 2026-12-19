@@ -41,6 +41,26 @@ class SFBScanout
 public:
   SFBScanout(decsfb_device& asic, bt459_device& ramdac) : sfb(asic), dac(ramdac) {}
 
+  bool advance_retrace(u64& frame, u64 retraces = 1)
+  {
+    const unsigned width = sfb.width(), height = sfb.height();
+    set_timing();
+    const u8* data = pixels(width, height);
+    bool changed = false;
+    for (u64 remaining = retraces; remaining; --remaining) {
+      dac.sample_signature(width, height, frame, data); // Accumulate active pixels even on unchanged frames (Bt459 pp. 4-157, 4-176).
+      // Sample the last completed frame before retrace moves its cursor (Bt459 pp. 4-160, 4-177).
+      if (remaining == 1)
+        dac.sample_comparator(width, height, frame, decsfb_device::dot_clock, [this](u32 offset) { return sfb.pixel(sfb.video_base() + offset); });
+      ++frame;
+      if (dac.latch_coordinates() || dac.blink_changed(frame))
+        changed = true;
+    }
+    sfb.vertical_blank(); // Assertion is gated by ENABLE_INTERRUPT (EK-TRBOC-MG, Table 5-7; EK-D3SYS-PM, §6.4.9).
+    return changed;
+  }
+
+private:
   u8* pixels(unsigned width, unsigned height)
   {
     const u32 base = sfb.video_base();
@@ -64,6 +84,7 @@ public:
     dac.set_scanout(hsync_to_active, (std::max)(0, blank_lines - 1));
   }
 
+public:
   void render(u64 frame)
   {
     const unsigned width = sfb.width(), height = sfb.height();

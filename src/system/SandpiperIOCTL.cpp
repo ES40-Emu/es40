@@ -50,6 +50,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   // Slot 7 exposes the same chips in dense and sparse space (EK-D3SYS-PM, Tables 7 and 16).
   slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
   slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
+  slot.connect_reset(*this);
   save_item(support, "ssr");
   save_item(interrupt_mask, "simr");
   register_lance();

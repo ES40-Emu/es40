@@ -315,6 +315,7 @@
 #define __STDC_FORMAT_MACROS 1
 #include "StdAfx.h"
 #include "System.h"
+#include "chipset/TurboChannel.h"
 #include "emu/PCIDevice.h"
 #include "graphics/VGA.h"
 #include "CPU/AlphaCPU.h"
@@ -1374,6 +1375,8 @@ void CSystem::recompute_range_overlaps()
 void CSystem::collect_decode_claims(u64 address, int dsize, bool write,
 	SDecodeClaims& claims, const CSystemComponent* source) const
 {
+	if (tc_bus)
+		tc_bus->wait_for_access(address);
 	claims.count = 0;
 	claims.subtractive = false;
 	auto eligible = [&](const SMemoryUser* r) {

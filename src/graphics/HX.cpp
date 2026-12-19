@@ -41,6 +41,7 @@ HX::HX(CConfigurator* cfg, TurboChannel::Slot connection, bx_gui_c& display)
   dac.set_save_owner(*this);
   sfb.int_cb().set([this](int level) { irq_asserted.store(level != 0); });
   slot.connect_irq([this] { return irq_asserted.load(); }); // TC0 IR follows the slot line (EK-D3SYS-PM, §3.3.7).
+  slot.connect_reset(*this);
   dac.map(dac_map);
   save_item(frame, "frame");
 }

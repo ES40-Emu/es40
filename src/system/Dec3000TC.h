@@ -79,8 +79,9 @@ public:
     slot.map_pair(this, Read, Read | Sparse, 0x2400000, 8); // Dense IMR, sparse IR (EK-D3SYS-PM, §§3.3.6–7).
     slot.map_pair(this, ReadClear, ReadClear | Sparse, 0x2600000, 8); // Read and clear (EK-D3SYS-PM, Tables 11–12).
     slot.map_pair(this, SgMap, SgMap | Sparse, 0x2800000, sizeof(sgmap)); // EK-D3SYS-PM, Table 13.
+    slot.map_pair(this, Reset, Reset | Sparse, 0x2a00000, 8); // Write-only TCRESET (EK-D3SYS-PM, §3.3.9).
     bus.connect_host([this] { update_interrupts(); },
-      [this](unsigned line, u64 address, bool write) { return dma_address(line, address, write); });
+      [this](unsigned line, u64 address, bool write) { return dma_address(line, address, write); }, is_slot_io);
     save_item(status, "ir_status");
     save_item(imr, "imr");
     save_item(sgmap, "sgmap");
@@ -88,6 +89,7 @@ public:
     save_item(tcconfig, "tcconfig");
     save_item(fadr, "fadr");
     save_item(tcereg, "tcereg");
+    save_item(reset_remaining_ns, "reset_remaining_ns");
   }
 
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
@@ -95,6 +97,8 @@ public:
     const int reg = index & ~Sparse;
     if (dsize != 32 && dsize != 64)
       return false;
+    if (reg == Reset)
+      return write && address == 0;
     if (reg == SgMap) {
       const bool sparse = (index & Sparse) != 0;
       return address < sizeof(sgmap) * (sparse ? 2 : 1) && !(address & (sparse || dsize == 64 ? 7 : 3));
@@ -131,6 +135,8 @@ public:
 
   void ResetPCI() override
   {
+    bus.set_reset_remaining({});
+    reset_remaining_ns = 0;
     status = imr = ioslot = fadr = tcereg = 0;
     tcconfig = config_reset;
     std::fill_n(sgmap, sg_count, 0);
@@ -157,6 +163,8 @@ public:
     case ReadClear:
       // IR<8:0> follow live lines; only the shared IR/IMR status clears on read (EK-D3SYS-PM, §§3.3.6–7).
       value = status | ((index & Sparse) ? (bus.interrupt_lines() & 0x1ff) : imr);
+      if (bus.reset_remaining().count())
+        value |= 1U << 22; // IR/IMR<22> reports reset in progress without raising an interrupt (EK-D3SYS-PM, §§3.3.6–7).
       if (reg == ReadClear) {
         status = 0;
         update_interrupts();
@@ -170,6 +178,10 @@ public:
   void WriteMem(int index, u64 address, int dsize, u64 data) override
   {
     const int reg = index & ~Sparse;
+    if (reg == Reset) {
+      bus.reset_slots(reset_duration); // Any write resets only the slots, not the host ASICs (EK-D3SYS-PM, §3.3.9).
+      return;
+    }
     u32 mask = (index & Sparse) && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
     if (reg == SgMap) {
       // Only sparse writes change the map; dense writes select IMR instead (EK-D3SYS-PM, §§3.3.6, 5.1).
@@ -199,11 +211,26 @@ public:
     update_read_lanes();
   }
 
+  void stop_threads() override
+  {
+    if (!reset_remaining_ns)
+      reset_remaining_ns = u32(bus.reset_remaining().count());
+    bus.set_reset_remaining({});
+  }
+
+  void start_threads() override
+  {
+    if (reset_remaining_ns) {
+      bus.set_reset_remaining(std::chrono::nanoseconds(reset_remaining_ns));
+      reset_remaining_ns = 0;
+    }
+  }
+
   int RestoreState(FILE* file) override
   {
     if (CSystemComponent::RestoreState(file) || (status & ~status_mask) || (fadr >> 27) || (tcereg & ~0xcf7f1fffU))
       return -1;
-    if (imr & ~0x3fU)
+    if ((imr & ~0x3fU) || std::chrono::nanoseconds(reset_remaining_ns) > reset_duration)
       return -1;
     for (u32 entry : sgmap)
       if (entry & ~sg_fields)
@@ -215,6 +242,13 @@ public:
   void finalize_restore() noexcept override { update_interrupts(true); }
 
 private:
+  static bool is_slot_io(u64 address)
+  {
+    // The TC0 CSRs in slot 6 remain accessible during reset (EK-D3SYS-PM, Table 7, §3.3.9).
+    return (address >> 32) == 1 && !(address >= U64(0x1c2000000) && address < U64(0x1c4000000))
+      && !(address >= U64(0x1d4000000) && address < U64(0x1d8000000));
+  }
+
   static u32 read_entry(u32 entry)
   {
     // Including F in odd parity inverts P for diagnostic writes (EK-D3SYS-PM, §§5.2–3).
@@ -259,7 +293,8 @@ private:
     bus.set_sparse_read_lanes((ioslot & 0x80000000U) ? ~TurboChannel::enabled_bytes(ioslot >> 27) : 0xffffffffU);
   }
 
-  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, SgMap, Sparse = 0x10 };
+  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, SgMap, Reset, Sparse = 0x10 };
+  static constexpr std::chrono::milliseconds reset_duration{250};
   static constexpr unsigned sg_count = 32768;
   static constexpr u32 sg_valid = 1U << 23, sg_funny = 1U << 22, sg_ppn = 0x1ffff0;
   static constexpr u32 sg_fields = sg_valid | sg_funny | sg_ppn;
@@ -272,6 +307,7 @@ private:
   bool io_irq_asserted = false, error_irq_asserted = false;
   u32 status = 0, ioslot = 0, tcconfig = config_reset;
   u32 fadr = 0, tcereg = 0;
+  u32 reset_remaining_ns = 0;
 };
 
 #endif

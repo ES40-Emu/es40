@@ -50,6 +50,7 @@ Dec3000TCDS::Dec3000TCDS(CConfigurator* cfg, TurboChannel::Slot connection)
     save_item(channel[bus].active, "dma_active", bus);
   }
   slot.connect_irq([this] { return interrupt(); });
+  slot.connect_reset(*this);
 }
 
 bool Dec3000TCDS::interrupt() const

@@ -29,8 +29,10 @@
 #define ES40_TURBOCHANNEL_H
 
 #include "system/System.h"
+#include <chrono>
 #include <functional>
 #include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -91,6 +93,7 @@ public:
       bus.sources[line] = std::move(source);
     }
     void irq_changed() const { if (bus.changed) bus.changed(); }
+    void connect_reset(CSystemComponent& device) const { bus.reset_targets.push_back(&device); }
 
   private:
     Slot(TurboChannel& host_bus, unsigned irq_line, u64 dense, std::optional<SparseWindow> sparse_window)
@@ -104,10 +107,42 @@ public:
   explicit TurboChannel(CSystem& system, std::function<void()> irq_changed = {})
     : host(system), changed(std::move(irq_changed)) {}
 
-  void connect_host(std::function<void()> irq_changed, DmaMap translate)
+  void connect_host(std::function<void()> irq_changed, DmaMap translate, bool (*is_slot_io)(u64))
   {
     changed = std::move(irq_changed);
     dma_map = std::move(translate);
+    slot_io = is_slot_io;
+  }
+
+  void reset_slots(std::chrono::milliseconds duration)
+  {
+    set_reset_remaining(duration);
+    for (auto* device : reset_targets)
+      device->ResetPCI();
+  }
+
+  void wait_for_access(u64 address)
+  {
+    if (reset_until == Clock::time_point{} || !slot_io || !slot_io(address))
+      return;
+    std::this_thread::sleep_until(reset_until);
+    reset_until = {};
+  }
+
+  std::chrono::nanoseconds reset_remaining()
+  {
+    if (reset_until == Clock::time_point{})
+      return {};
+    const auto now = host.device_access_time();
+    if (now < reset_until)
+      return std::chrono::duration_cast<std::chrono::nanoseconds>(reset_until - now);
+    reset_until = {};
+    return {};
+  }
+
+  void set_reset_remaining(std::chrono::nanoseconds remaining)
+  {
+    reset_until = remaining.count() ? host.device_access_time() + remaining : Clock::time_point{};
   }
 
   void set_sparse_read_lanes(u32 lanes) { read_lanes = lanes; }
@@ -145,10 +180,14 @@ public:
   }
 
 private:
+  using Clock = std::chrono::steady_clock;
   CSystem& host;
   u32 read_lanes = 0xffffffffU;
   std::function<void()> changed;
   DmaMap dma_map;
+  bool (*slot_io)(u64) = nullptr;
+  Clock::time_point reset_until{};
+  std::vector<CSystemComponent*> reset_targets;
   std::vector<Slot> options;
   std::vector<std::function<bool()>> sources;
 };

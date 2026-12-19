@@ -28,6 +28,7 @@
 #ifndef ES40_DEC3000_MCR_H
 #define ES40_DEC3000_MCR_H
 
+#include "CPU/AlphaCPU.h"
 #include "system/System.h"
 #include "emu/SystemComponent.h"
 #include <algorithm>
@@ -107,5 +108,34 @@ private:
   u16 registers[Banks];
   std::function<void()> mapping_changed;
 };
+
+template<unsigned Banks, class Console>
+void dec3000_direct_srm(CSystem& system, Dec3000MCR<Banks>& mcr, const Console& console,
+                        u64 bank_bytes, unsigned fitted_banks)
+{
+  // In place of the SROM, map consecutive banks in 8 MiB units (EK-D3SYS-PM, §§4.1.1, 4.1.4).
+  const u64 pages = bank_bytes >> 23;
+  const bool large = bank_bytes == (U64(128) << 20);
+  u64 bank_sizes = 0;
+  for (unsigned bank = 0; bank < fitted_banks; ++bank) {
+    mcr.WriteMem(0, (bank << 16) | ((bank * pages) << 9) | ((pages - 1) << 5), 32, 0);
+    // S885/S887 at 0x7cd78 decode R28 byte bits <7:6> as empty, 8, 32 or 128 MiB.
+    bank_sizes |= (large ? U64(0xc0) : U64(0x80)) << (bank * 8);
+  }
+  if (system.linear_ram_size() != (U64(1) << system.get_memory_bits()))
+    FAILURE(Configuration, "Cannot map DEC 3000 RAM for direct SRM boot");
+
+  // Enter the V7 PALmode decompressor in low RAM (EK-D3SYS-PM, §§12.1, 14.1).
+  constexpr u64 system_base = 0x4000;
+  console.load_firmware(system.PtrToMem(system_base), system.PtrToMem(0x44000));
+  auto* cpu = system.get_cpu(0);
+  cpu->set_r(20, system.linear_ram_size() >> 20); // S885/S887 save installed MiB at 0x58010.
+  // S885/S887 at 0x7ccf0 walk R24's 128, 32 and 8 MiB bank masks, low byte first.
+  const unsigned bank_mask = (1u << fitted_banks) - 1;
+  cpu->set_r(24, bank_mask << (large ? 0 : 8));
+  cpu->set_r(28, bank_sizes);
+  cpu->set_PAL_BASE(system_base);
+  cpu->set_pc(system_base | 1);
+}
 
 #endif

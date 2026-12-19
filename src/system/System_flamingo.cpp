@@ -55,6 +55,12 @@ public:
     save_item(support, "ssr");
   }
 
+  void load_firmware(char* system_ram, char* io_ram) const
+  {
+    static constexpr Dec3000Firmware firmware{ "Flamingo", "FLAM_SYS", 0x885, "FLAM_IO " };
+    firmware.load(sys_rom, io_rom, system_ram, io_ram);
+  }
+
   std::string snapshot_identity() const override
   {
     return CSystemComponent::snapshot_identity() + ':' + (io_rom ? std::to_string(io_rom->image_hash()) : "")
@@ -129,13 +135,23 @@ void Flamingo::attach_board_devices(CConfigurator* cfg)
   mcr = new Dec3000MCR<8>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
   new TC0Registers(cfg, this, tc);
-  new FlamingoFlash(cfg, dec3000_tc_slot<7>(tc));
+  flash = new FlamingoFlash(cfg, dec3000_tc_slot<7>(tc));
 }
 
 CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexcept
 {
   // One EPROM holds eight serial programs; D0 selects power-up (EK-D3SYS-PM, §§1.3, 13.1).
   return bytes == 65536 ? Ev4SromFormat::ParallelPromD0 : Ev4SromFormat::Invalid;
+}
+
+int Flamingo::LoadROM()
+{
+  if (!config()->get_bool_value("boot.direct_srm", false))
+    return 0;
+
+  dec3000_direct_srm(*this, *mcr, *flash, bank_bytes, fitted_banks);
+  printf("%%FLAM-I-DIRECTSRM: Starting SYSROM in PALmode at physical 0x4000.\n");
+  return 0;
 }
 
 void Flamingo::ResetMem(unsigned int membits)

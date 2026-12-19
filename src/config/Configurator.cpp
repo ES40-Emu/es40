@@ -774,7 +774,7 @@ static const char* const kv_jensen[] = {
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", "rom.flash0", "rom.flash2", "graphics.multihead", "framebuffer.path", 0 };
+static const char* const kv_flamingo[] = { "memory.bits", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash2", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_ruby[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
@@ -1098,8 +1098,11 @@ void CConfigurator::initialize()
 	{
 		if (board_devices.size() != 1 || config_class(board_devices[0]->myValue).id != c_ev4)
 			FAILURE(Configuration, "Flamingo currently accepts only one EV4 CPU");
+		const bool direct_srm = get_bool_value("boot.direct_srm", false);
 		const char* srom = get_text_value("rom.srom");
-		if (!srom || !*srom)
+		if (direct_srm && srom)
+			FAILURE(Configuration, "Choose either Flamingo boot.direct_srm or rom.srom");
+		if (!direct_srm && (!srom || !*srom))
 			FAILURE(Configuration, "Flamingo cold boot requires the 64 KiB 500/500S CPU EPROM dump (rom.srom)");
 	}
 	if (myClassId == c_ruby)

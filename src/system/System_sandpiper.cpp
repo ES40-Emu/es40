@@ -93,28 +93,7 @@ int Sandpiper::LoadROM()
   if (!config()->get_bool_value("boot.direct_srm", false))
     return 0;
 
-  // In place of the SROM, map consecutive banks in 8 MiB units (EK-D3SYS-PM, §§4.1.1, 4.1.4).
-  const u64 pages = bank_bytes >> 23;
-  const bool large = bank_bytes == (U64(128) << 20);
-  u64 bank_sizes = 0;
-  for (unsigned bank = 0; bank < fitted_banks; ++bank) {
-    mcr->WriteMem(0, (bank << 16) | ((bank * pages) << 9) | ((pages - 1) << 5), 32, 0);
-    // S887 at 0x7cd78 decodes R28 byte bits <7:6> as empty, 8, 32 or 128 MiB.
-    bank_sizes |= (large ? U64(0xc0) : U64(0x80)) << (bank * 8);
-  }
-  if (linear_bytes != (U64(1) << get_memory_bits()))
-    FAILURE(Configuration, "Cannot map Sandpiper RAM for direct SRM boot");
-
-  // Enter the V7 PALmode decompressor in low RAM (EK-D3SYS-PM, §§12.1, 14.1).
-  constexpr u64 system_base = 0x4000;
-  io_control->load_firmware(PtrToMem(system_base), PtrToMem(0x44000));
-  get_cpu(0)->set_r(20, linear_bytes >> 20); // S887 saves installed MiB at 0x58010.
-  // S887 at 0x7ccf0 walks R24's 128, 32 and 8 MiB bank masks, low byte first.
-  const unsigned bank_mask = (1u << fitted_banks) - 1;
-  get_cpu(0)->set_r(24, bank_mask << (large ? 0 : 8));
-  get_cpu(0)->set_r(28, bank_sizes);
-  get_cpu(0)->set_PAL_BASE(system_base);
-  get_cpu(0)->set_pc(system_base | 1);
+  dec3000_direct_srm(*this, *mcr, *io_control, bank_bytes, fitted_banks);
   printf("%%SAND-I-DIRECTSRM: Starting SYSROM in PALmode at physical 0x4000.\n");
   return 0;
 }

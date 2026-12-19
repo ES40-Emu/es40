@@ -61,7 +61,8 @@ Dec3000IOCTL::~Dec3000IOCTL()
 
 bool Dec3000IOCTL::is_sparse(int index)
 {
-  return index == SparseROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1 || index == SparseTOY || index == SparseESAR || index == SparseLANCE || index == SparseISDN;
+  return index == SparseROM || index == SparseSysROM || index == SparseCSR || index == SparseSCC0 || index == SparseSCC1
+      || index == SparseTOY || index == SparseESAR || index == SparseLANCE || index == SparseISDN;
 }
 
 bool Dec3000IOCTL::is_scc(int index)

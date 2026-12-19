@@ -86,7 +86,8 @@ protected:
 
   enum Range {
     DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1,
-    DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE, DenseISDN, SparseISDN
+    DenseTOY, SparseTOY, DenseESAR, SparseESAR, DenseLANCE, SparseLANCE, DenseISDN, SparseISDN,
+    DenseSysROM, SparseSysROM
   };
   static bool is_sparse(int index);
   static bool is_scc(int index);

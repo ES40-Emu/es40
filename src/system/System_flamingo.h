@@ -32,13 +32,15 @@
 #include "chipset/TurboChannel.h"
 
 template<unsigned Banks> class Dec3000MCR;
-class FlamingoFlash;
+class FlamingoIOCTL;
 
 // The 500 workstation and 500S server use the same CPU subsystem (EK-FLMNG-TM, §1).
 class Flamingo final : public CSystem
 {
 public:
   explicit Flamingo(CConfigurator* cfg);
+  ~Flamingo() override;
+  MouseInput* mouse_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; } // EK-FLMNG-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
@@ -52,7 +54,7 @@ private:
   void refresh_memory_map();
   TurboChannel tc{*this};
   Dec3000MCR<8>* mcr = nullptr;
-  FlamingoFlash* flash = nullptr;
+  FlamingoIOCTL* io_control = nullptr;
   u64 bank_bytes = 0, linear_bytes = 0;
   unsigned fitted_banks = 0;
 };

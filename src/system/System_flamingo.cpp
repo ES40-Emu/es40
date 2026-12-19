@@ -33,26 +33,27 @@
 #include "system/IOCTLFlash.h"
 #include "config/Configurator.h"
 
-class FlamingoFlash final : public CSystemComponent
+class FlamingoIOCTL final : public Dec3000IOCTL
 {
 public:
-  FlamingoFlash(CConfigurator* cfg, TurboChannel::Slot slot)
-    : CSystemComponent(cfg, &slot.system()), tc_slot(slot)
+  FlamingoIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : Dec3000IOCTL(cfg, slot)
   {
     // Slot 7 has separate IOCTL and SFB ROM windows, not an SSR<9> bank select (EK-D3SYS-PM, Tables 14, 16; §7.3.11).
     const char* io_path = cfg->get_text_value("rom.flash0", "");
     if (*io_path) {
       io_rom.emplace(io_path);
-      slot.map_pair(this, IoRom, IoRom | Sparse, 0, Intel28F020::capacity);
+      slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
     }
     const char* sys_path = cfg->get_text_value("rom.flash2", "");
     if (*sys_path) {
       sys_rom.emplace(sys_path);
-      slot.map_pair(this, SysRom, SysRom | Sparse, 0x2000000, 4 * Intel28F020::capacity);
+      slot.map_pair(this, DenseSysROM, SparseSysROM, 0x2000000, 4 * Intel28F020::capacity);
     }
-    slot.map_pair(this, Support, Support | Sparse, 0x40100, 4);
+    slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x124);
     slot.connect_reset(*this);
     save_item(support, "ssr");
+    save_item(interrupt_mask, "simr");
+    register_serial();
   }
 
   void load_firmware(char* system_ram, char* io_ram) const
@@ -69,52 +70,74 @@ public:
 
   bool decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept override
   {
-    return (dsize == 32 || dsize == 64) && !(address & ((index & Sparse) || dsize == 64 ? 7 : 3));
+    const bool sparse = is_sparse(index);
+    if ((dsize != 32 && dsize != 64) || (address & (sparse || dsize == 64 ? 7 : 3)))
+      return false;
+    if (index == DenseCSR || index == SparseCSR) {
+      const u64 offset = sparse ? address >> 1 : address;
+      return offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
+    }
+    // SCC0-A carries the mouse; SRM resets the chip through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
+    return index == DenseSCC0 || index == SparseSCC0 || index == DenseROM || index == SparseROM
+      || index == DenseSysROM || index == SparseSysROM;
   }
 
   u64 ReadMem(int index, u64 address, int dsize) override
   {
-    const bool sparse = (index & Sparse) != 0;
-    const int reg = index & ~Sparse;
+    const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
-    const u32 low = read_word(reg, offset) & (sparse ? tc_slot.sparse_read_lanes() : 0xffffffffU);
-    if (dsize == 32)
-      return low;
+    const u32 lanes = sparse ? tc_slot.sparse_read_lanes() : 0xffffffffU;
+    const bool poll = is_scc(index) || ((index == DenseCSR || index == SparseCSR) && offset == 0x110);
+    if (poll)
+      refresh_devices();
+    const u32 low = read_word(index, offset, lanes) & lanes;
     // Dense LDQ reads two longwords; sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
-    const u32 high = sparse ? low : read_word(reg, offset + 4);
-    return low | (u64(high) << 32);
+    u64 value = low;
+    if (dsize == 64)
+      value |= u64(sparse ? low : read_word(index, offset + 4, lanes)) << 32;
+    if (poll)
+      tc_slot.irq_changed();
+    return value;
   }
 
-  void WriteMem(int index, u64, int dsize, u64 data) override
+  void WriteMem(int index, u64 address, int dsize, u64 data) override
   {
-    if ((index & ~Sparse) != Support)
+    if (!is_scc(index) && index != DenseCSR && index != SparseCSR)
       return; // Both ROM write-enable jumpers are disabled (EK-D3SYS-PM, §§6.6, 9.5.2).
-    // Only SSR<26:24> control the IOCTL ROM; sparse STQ must enable byte 3 (EK-D3SYS-PM, §7.3.11, Table 76).
-    if (!(index & Sparse) || dsize == 32 || (data & (U64(8) << 32)))
-      support = u32(data) & Dec3000IOCTL::rom_controls;
+    const bool sparse = is_sparse(index);
+    const u32 offset = u32(sparse ? address >> 1 : address);
+    // Sparse STQ enables individual bytes, including SCC data on D<15:8> (EK-D3SYS-PM, §9.5.2.4, Table 76).
+    const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+    refresh_devices();
+    if (is_scc(index)) {
+      write_scc(index, offset, u32(data), mask);
+      if (!sparse && dsize == 64)
+        write_scc(index, offset + 4, u32(data >> 32), 0xffffffffU);
+    } else {
+      write_csr(offset, u32(data), offset == 0x100 ? mask & support_mask : mask);
+    }
+    tc_slot.irq_changed();
   }
-
-  void ResetPCI() override { support = 0; }
 
   int RestoreState(FILE* file) override
   {
-    return CSystemComponent::RestoreState(file) || (support & ~Dec3000IOCTL::rom_controls) ? -1 : 0;
+    return Dec3000IOCTL::RestoreState(file) || (support & ~support_mask) ? -1 : 0;
   }
 
 private:
-  u32 read_word(int reg, u32 offset) const
+  u32 read_word(int index, u32 offset, u32 lanes)
   {
-    if (reg == IoRom)
+    if (index == DenseROM || index == SparseROM)
       return io_rom->read_word(offset, support);
-    if (reg == SysRom)
+    if (index == DenseSysROM || index == SparseSysROM)
       return sys_rom->read_byte(offset >> 2); // SFB presents one byte per longword on D<7:0> (EK-D3SYS-PM, §6.6).
-    return offset == 0 ? support : 0;
+    if (is_scc(index))
+      return read_scc(index, offset, lanes);
+    return read_csr(offset);
   }
 
-  enum { IoRom, SysRom, Support, Sparse = 4 };
-  TurboChannel::Slot tc_slot;
+  static constexpr u32 support_mask = rom_controls | scc_reset_n; // SSR<26:24> select ROM bytes; SSR<11> releases the SCCs (EK-D3SYS-PM, §7.3.11).
   std::optional<IOCTLFlash> io_rom, sys_rom;
-  u32 support = 0;
 };
 
 static unsigned checked_memory_bits(u64 bits)
@@ -129,13 +152,25 @@ Flamingo::Flamingo(CConfigurator* cfg)
 {
 }
 
+Flamingo::~Flamingo()
+{
+  if (io_control)
+    io_control->stop_threads();
+  destroy_components();
+}
+
+MouseInput* Flamingo::mouse_input()
+{
+  return io_control ? io_control->mouse_input() : nullptr;
+}
+
 void Flamingo::attach_board_devices(CConfigurator* cfg)
 {
   dec3000_tc_options<0, 1, 2, 3, 4, 5>(tc);
   mcr = new Dec3000MCR<8>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
   new TC0Registers(cfg, this, tc);
-  flash = new FlamingoFlash(cfg, dec3000_tc_slot<7>(tc));
+  io_control = new FlamingoIOCTL(cfg, dec3000_tc_slot<7>(tc));
 }
 
 CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexcept
@@ -149,7 +184,7 @@ int Flamingo::LoadROM()
   if (!config()->get_bool_value("boot.direct_srm", false))
     return 0;
 
-  dec3000_direct_srm(*this, *mcr, *flash, bank_bytes, fitted_banks);
+  dec3000_direct_srm(*this, *mcr, *io_control, bank_bytes, fitted_banks);
   printf("%%FLAM-I-DIRECTSRM: Starting SYSROM in PALmode at physical 0x4000.\n");
   return 0;
 }

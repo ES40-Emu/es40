@@ -37,6 +37,8 @@
 class TurboChannel
 {
 public:
+  using DmaMap = std::function<std::optional<u64>(unsigned, u64, bool)>;
+
   struct SparseWindow {
     u64 base;
     unsigned stride;
@@ -57,6 +59,10 @@ public:
   public:
     CSystem& system() const { return bus.host; }
     u32 sparse_read_lanes() const { return bus.read_lanes; }
+    std::optional<u64> dma_address(u64 address, bool write) const
+    {
+      return bus.dma_map ? bus.dma_map(line, address, write) : std::optional<u64>(address);
+    }
 
     void map_dense(CSystemComponent* device, int index, u64 offset, u64 length) const
     {
@@ -98,6 +104,12 @@ public:
   explicit TurboChannel(CSystem& system, std::function<void()> irq_changed = {})
     : host(system), changed(std::move(irq_changed)) {}
 
+  void connect_host(std::function<void()> irq_changed, DmaMap translate)
+  {
+    changed = std::move(irq_changed);
+    dma_map = std::move(translate);
+  }
+
   void set_sparse_read_lanes(u32 lanes) { read_lanes = lanes; }
 
   Slot slot(unsigned line, u64 dense_base, std::optional<SparseWindow> sparse = std::nullopt)
@@ -136,6 +148,7 @@ private:
   CSystem& host;
   u32 read_lanes = 0xffffffffU;
   std::function<void()> changed;
+  DmaMap dma_map;
   std::vector<Slot> options;
   std::vector<std::function<bool()>> sources;
 };

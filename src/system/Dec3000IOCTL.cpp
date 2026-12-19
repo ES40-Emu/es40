@@ -277,8 +277,11 @@ void Dec3000IOCTL::service_scc_dma(unsigned number)
   for (;;) {
     if ((enables & 1) && !(dma_interrupts & (receive_overrun >> shift)) && controller.receive_dma_request(channel)) {
       const u64 address = ioctl_dma_address(rx_pointer);
-      if (address < cSystem->linear_ram_size()) {
-        cSystem->WriteMem(address, 32, u32(controller.read_data(channel)) << 8, this);
+      const auto physical = tc_slot.dma_address(address, true);
+      if (!physical)
+        return;
+      if (*physical < cSystem->linear_ram_size()) {
+        cSystem->WriteMem(*physical, 32, u32(controller.read_data(channel)) << 8, this);
         rx_pointer = ioctl_dma_pointer(address + 4);
         if (((address + 4) & 0x7ff) == 0)
           dma_interrupts |= receive_half_page >> shift; // The half-page notice is latched at both 2 KiB boundaries (EK-D3SYS-PM, §7.3.12).
@@ -291,11 +294,12 @@ void Dec3000IOCTL::service_scc_dma(unsigned number)
         || !controller.transmit_dma_request(channel))
       return;
     const u64 address = ioctl_dma_address(tx_pointer);
-    if (address >= cSystem->linear_ram_size()) {
+    const auto physical = tc_slot.dma_address(address, false);
+    if (!physical || *physical >= cSystem->linear_ram_size()) {
       dma_interrupts |= transmit_read_error >> shift;
       return;
     }
-    controller.write_data(channel, u8(cSystem->ReadMem(address, 32, this) >> 8)); // Only byte lane 1 feeds the SCC transmitter (EK-D3SYS-PM, §9.5.2.5).
+    controller.write_data(channel, u8(cSystem->ReadMem(*physical, 32, this) >> 8)); // Only byte lane 1 feeds the SCC transmitter (EK-D3SYS-PM, §9.5.2.5).
     tx_pointer = ioctl_dma_pointer(address + 4);
     if (((address + 4) & 0xfff) == 0)
       dma_interrupts |= transmit_page_end >> shift;

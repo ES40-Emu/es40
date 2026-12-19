@@ -61,15 +61,6 @@ void Sandpiper::attach_board_devices(CConfigurator* cfg)
   new TC0Registers(cfg, this, tc);
 }
 
-void Sandpiper::update_io_irq(bool force)
-{
-  const bool level = tc.interrupt_lines() != 0;
-  if (get_cpu_num() && (force || level != io_irq_asserted)) {
-    io_irq_asserted = level;
-    get_cpu(0)->irq_h(3, level, 0); // IOCTL drives TC0 IR<7> and the I/O interrupt (EK-D3SYS-PM, §§3.3.1, 3.3.7, 17.5).
-  }
-}
-
 KeyboardInput* Sandpiper::keyboard_input()
 {
   return io_control ? io_control->keyboard_input() : nullptr;

@@ -28,8 +28,11 @@
 #ifndef ES40_DEC3000_TC_H
 #define ES40_DEC3000_TC_H
 
+#include "CPU/AlphaCPU.h"
 #include "chipset/TurboChannel.h"
 #include "emu/SystemComponent.h"
+#include <algorithm>
+#include <bitset>
 
 // PA<31:29> selects the window, PA<28> selects sparse space; IRQ wiring is board-specific (EK-D3SYS-PM, §2.4).
 template<unsigned Window, unsigned Line = Window>
@@ -60,9 +63,14 @@ public:
     slot.map_pair(this, FailingAddress, FailingAddress | Sparse, 0x2000010, 8); // FADR (EK-D3SYS-PM, §3.3.3).
     slot.map_pair(this, Error, Error | Sparse, 0x2000018, 8); // TCEREG (EK-D3SYS-PM, §3.3.4).
     slot.map_pair(this, SlotMask, SlotMask | Sparse, 0x2000020, 8);
-    slot.map_sparse(this, Read | Sparse, 0x2400000, 8);      // 1.D480.0000 (EK-D3SYS-PM, §3.3.7).
-    slot.map_sparse(this, ReadClear | Sparse, 0x2600000, 8); // 1.D4C0.0000 (EK-D3SYS-PM, Table 12).
+    slot.map_pair(this, Read, Read | Sparse, 0x2400000, 8); // Dense IMR, sparse IR (EK-D3SYS-PM, §§3.3.6–7).
+    slot.map_pair(this, ReadClear, ReadClear | Sparse, 0x2600000, 8); // Read and clear (EK-D3SYS-PM, Tables 11–12).
+    slot.map_pair(this, SgMap, SgMap | Sparse, 0x2800000, sizeof(sgmap)); // EK-D3SYS-PM, Table 13.
+    bus.connect_host([this] { update_interrupts(); },
+      [this](unsigned line, u64 address, bool write) { return dma_address(line, address, write); });
     save_item(status, "ir_status");
+    save_item(imr, "imr");
+    save_item(sgmap, "sgmap");
     save_item(ioslot, "ioslot");
     save_item(tcconfig, "tcconfig");
     save_item(fadr, "fadr");
@@ -72,10 +80,20 @@ public:
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
   {
     const int reg = index & ~Sparse;
-    return address == 0 && (dsize == 32 || dsize == 64) && (!write || (reg != Read && reg != ReadClear));
+    if (dsize != 32 && dsize != 64)
+      return false;
+    if (reg == SgMap) {
+      const bool sparse = (index & Sparse) != 0;
+      return address < sizeof(sgmap) * (sparse ? 2 : 1) && !(address & (sparse || dsize == 64 ? 7 : 3));
+    }
+    return address == 0 && (!write || (reg != Read && reg != ReadClear));
   }
 
-  void latch_status(u32 bits) { status |= bits & status_mask; }
+  void latch_status(u32 bits)
+  {
+    status |= bits & status_mask;
+    update_interrupts();
+  }
 
   enum class Transfer : u32 { IORead, IOWrite, DMARead, DMAWrite };
 
@@ -100,12 +118,14 @@ public:
 
   void ResetPCI() override
   {
-    status = ioslot = fadr = tcereg = 0;
+    status = imr = ioslot = fadr = tcereg = 0;
     tcconfig = config_reset;
+    std::fill_n(sgmap, sg_count, 0);
     update_read_lanes();
+    update_interrupts();
   }
 
-  u64 ReadMem(int index, u64, int dsize) override
+  u64 ReadMem(int index, u64 address, int dsize) override
   {
     const int reg = index & ~Sparse;
     u64 value;
@@ -113,22 +133,42 @@ public:
     case Config:         value = tcconfig; break;
     case FailingAddress: value = fadr; break;
     case Error:          value = tcereg; break;
+    case SgMap: {
+      const unsigned entry = unsigned(address >> ((index & Sparse) ? 3 : 2));
+      value = read_entry(sgmap[entry]);
+      if (!(index & Sparse) && dsize == 64)
+        value |= u64(read_entry(sgmap[entry + 1])) << 32;
+      break;
+    }
     case Read:
     case ReadClear:
-      // IR<8:0> follow live lines; only IR<31:19> clear on read (EK-D3SYS-PM, §3.3.7, Table 12).
-      value = status | (bus.interrupt_lines() & 0x1ff);
-      if (reg == ReadClear)
+      // IR<8:0> follow live lines; only the shared IR/IMR status clears on read (EK-D3SYS-PM, §§3.3.6–7).
+      value = status | ((index & Sparse) ? (bus.interrupt_lines() & 0x1ff) : imr);
+      if (reg == ReadClear) {
         status = 0;
+        update_interrupts();
+      }
       break;
     default: value = ioslot; break;
     }
     return (index & Sparse) && dsize == 64 ? value | (value << 32) : value; // Sparse LDQ samples once (EK-D3SYS-PM, Table 76).
   }
 
-  void WriteMem(int index, u64, int dsize, u64 data) override
+  void WriteMem(int index, u64 address, int dsize, u64 data) override
   {
     const int reg = index & ~Sparse;
     u32 mask = (index & Sparse) && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+    if (reg == SgMap) {
+      // Only sparse writes change the map; dense writes select IMR instead (EK-D3SYS-PM, §§3.3.6, 5.1).
+      if (index & Sparse) {
+        u32& entry = sgmap[address >> 3];
+        entry = (entry & ~mask) | (u32(data) & mask & sg_fields);
+      } else {
+        imr = u32(dsize == 64 ? data >> 32 : data) & 0x3f;
+        update_interrupts();
+      }
+      return;
+    }
     if (reg == FailingAddress || reg == Error) {
       // Any write unlocks both registers; their other bits are then unpredictable (EK-D3SYS-PM, §§3.3.3–4).
       if (mask)
@@ -150,22 +190,73 @@ public:
   {
     if (CSystemComponent::RestoreState(file) || (status & ~status_mask) || (fadr >> 27) || (tcereg & ~0xcf7f1fffU))
       return -1;
+    if (imr & ~0x3fU)
+      return -1;
+    for (u32 entry : sgmap)
+      if (entry & ~sg_fields)
+        return -1;
     update_read_lanes();
     return 0;
   }
 
+  void finalize_restore() noexcept override { update_interrupts(true); }
+
 private:
+  static u32 read_entry(u32 entry)
+  {
+    // Including F in odd parity inverts P for diagnostic writes (EK-D3SYS-PM, §§5.2–3).
+    return entry | ((std::bitset<32>(entry).count() & 1) ? 0 : (1U << 21));
+  }
+
+  std::optional<u64> dma_address(unsigned line, u64 address, bool write)
+  {
+    // IOSLOT selects virtual DMA independently for each device (EK-D3SYS-PM, §§3.3.1, 9.2.1–2).
+    if (line >= 9 || !(ioslot & (1U << (line * 3))))
+      return address & 0x3fffffff;
+    const unsigned shift = (tcconfig & 0x100) ? 9 : 13; // EK-D3SYS-PM, §3.3.2, Fig. 8.
+    const u32 entry = sgmap[(address >> shift) & (sg_count - 1)];
+    if (!(entry & sg_valid) || (entry & sg_funny)) {
+      const u32 reason = (entry & sg_funny) ? (1U << 31) : (1U << 30);
+      latch_error(reason, line, write ? Transfer::DMAWrite : Transfer::DMARead, u32(address) << 3);
+      return std::nullopt;
+    }
+    return (u64((entry & sg_ppn) >> 4) << shift) | (address & ((1U << shift) - 1));
+  }
+
+  void update_interrupts(bool force = false)
+  {
+    if (!cSystem->get_cpu_num())
+      return;
+    // IMR masks option slots only; IOCTL drives IR<7> (EK-D3SYS-PM, §§3.3.6–7, 17.5).
+    const bool io = (bus.interrupt_lines() & ~imr) != 0;
+    if (force || io != io_irq_asserted) {
+      io_irq_asserted = io;
+      cSystem->get_cpu(0)->irq_h(3, io, 0);
+    }
+    const bool error = (status & ~((1U << 22) | (1U << 25))) != 0; // Uncorrected errors (EK-D3SYS-PM, §3.3.7, Table 38).
+    if (force || error != error_irq_asserted) {
+      error_irq_asserted = error;
+      cSystem->get_cpu(0)->irq_h(4, error, 0);
+    }
+  }
+
   void update_read_lanes()
   {
     // With V set, each mask bit suppresses one sparse I/O read lane (EK-D3SYS-PM, §§3.3.1, 9.4.5.2).
     bus.set_sparse_read_lanes((ioslot & 0x80000000U) ? ~TurboChannel::enabled_bytes(ioslot >> 27) : 0xffffffffU);
   }
 
-  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, Sparse = 0x10 };
+  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, SgMap, Sparse = 0x10 };
+  static constexpr unsigned sg_count = 32768;
+  static constexpr u32 sg_valid = 1U << 23, sg_funny = 1U << 22, sg_ppn = 0x1ffff0;
+  static constexpr u32 sg_fields = sg_valid | sg_funny | sg_ppn;
   static constexpr u32 locked = 1U << 7;
   static constexpr u32 status_mask = 0xfff80000U;
   static constexpr u32 config_reset = 0x16; // 8 KiB pages and a DMA holdoff of 22 (EK-D3SYS-PM, §3.3.2).
   TurboChannel& bus;
+  u32 sgmap[sg_count]{};
+  u32 imr = 0;
+  bool io_irq_asserted = false, error_irq_asserted = false;
   u32 status = 0, ioslot = 0, tcconfig = config_reset;
   u32 fadr = 0, tcereg = 0;
 };

@@ -35,6 +35,7 @@ class IOCTLFlash
 {
 public:
   explicit IOCTLFlash(const char* path);
+  u8 read_byte(u32 offset) const noexcept { return chip.read(offset); }
   u32 read_word(u32 offset, u32 support) const noexcept;
   u64 image_hash() const noexcept;
   const std::vector<u8>& bytes() const noexcept { return chip.bytes(); }

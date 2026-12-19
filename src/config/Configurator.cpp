@@ -774,7 +774,7 @@ static const char* const kv_jensen[] = {
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", "graphics.multihead", "framebuffer.path", 0 };
+static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", "rom.flash0", "rom.flash2", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_ruby[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
@@ -851,6 +851,7 @@ classinfo classes[] = {
   {"ruby", c_ruby, N_P | IS_CS, kv_ruby},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
+  {"ev6v", c_ev6v, ON_CS, kv_alpha_cpu},
   {"ev4", c_ev4, ON_CS, kv_alpha_cpu},
   {"ali", c_ali, IS_PCI | HAS_ISA, kv_ali},
   {"ali_ide", c_ali_ide, IS_PCI | HAS_DISK, kv_ali_ide},
@@ -1103,7 +1104,8 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_ruby)
 	{
-		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
+		const auto id = iNumChildren == 1 ? config_class(pChildren[0]->myValue).id : c_none;
+		if (id != c_ev4 && id != c_ev6v)
 			FAILURE(Configuration, "Ruby currently accepts only one KN7AA CPU (ev4)");
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
@@ -1217,7 +1219,7 @@ void CConfigurator::initialize()
 		if (pParent->get_class_id() == c_jensen && !(myFlags & IS_ISA) &&
 			myClassId != c_ev4 && myClassId != c_serial)
 			FAILURE_2(Configuration, "Class %s for %s is unavailable on Jensen", myValue, myName);
-		if (pParent->get_class_id() == c_clipper && myClassId == c_ev4)
+		if (pParent->get_class_id() == c_clipper && (myClassId == c_ev4 || myClassId == c_ev6v))
 			FAILURE_2(Configuration, "Class %s for %s is unavailable on Clipper", myValue, myName);
 	}
 
@@ -1382,6 +1384,7 @@ void CConfigurator::initialize()
 	case c_ev68cb:
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv68CBProfile);
 		break;
+	case c_ev6v:
 	case c_ev4:
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv4Profile);
 		break;

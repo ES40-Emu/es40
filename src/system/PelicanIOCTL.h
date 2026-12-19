@@ -30,21 +30,16 @@
 
 #include "chipset/Am79C30A.h"
 #include "network/Am7990.h"
-#include "network/DecStationRom.h"
 #include "system/Dec3000IOCTL.h"
 #include "system/IOCTLFlash.h"
 #include <array>
-#include <memory>
 #include <optional>
-
-class CNetworkBackend;
 
 class PelicanIOCTL : public Dec3000IOCTL
 {
 public:
   PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection);
   ~PelicanIOCTL() override;
-  void init() override;
   void load_firmware(char* system_ram, char* io_ram) const;
   std::string snapshot_identity() const override;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
@@ -72,8 +67,6 @@ private:
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
   std::array<std::optional<IOCTLFlash>, 4> chips;
-  DecStationRom station_rom{};
-  std::unique_ptr<CNetworkBackend> ethernet_backend;
   Am7990 lance;
   bool lance_irq = false;
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).

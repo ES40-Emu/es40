@@ -36,12 +36,15 @@
 #include "io/LK401.h"
 #include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
+#include "network/DecStationRom.h"
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <exception>
 #include <memory>
 #include <thread>
+
+class CNetworkBackend;
 
 class Dec3000IOCTL : public CSystemComponent
 {
@@ -73,8 +76,7 @@ public:
   void finalize_restore() noexcept override;
 
 protected:
-  Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
-    : CSystemComponent(cfg, &connection.system()), tc_slot(connection) {}
+  Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection);
 
   enum Range {
     DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1,
@@ -82,6 +84,8 @@ protected:
   };
   static bool is_sparse(int index);
   static bool is_scc(int index);
+  static bool is_esar(int index) { return index == DenseESAR || index == SparseESAR; }
+  std::string station_rom_identity() const;
   void register_serial();
   u32 read_scc(int index, u32 offset, u32 lanes);
   void write_scc(int index, u32 offset, u32 value, u32 mask);
@@ -98,6 +102,8 @@ protected:
   virtual u64 peripheral_wait_ns(u64 wait_ns) const { return wait_ns; }
   void update_clock_irq(bool force = false);
   TurboChannel::Slot tc_slot;
+  DecStationRom station_rom{};
+  std::unique_ptr<CNetworkBackend> ethernet_backend;
   u32 support = 0;
   u32 interrupt_mask = 0;
   u32 console_strap = 0;

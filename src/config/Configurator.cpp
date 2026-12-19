@@ -1048,12 +1048,20 @@ void CConfigurator::initialize()
 	myFlags = device->flags;
 	if (myClassId == c_none)
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
-	// Board checks cover fixed devices; option cards are validated against the bus.
+	// Board checks cover fixed devices; both IOCTL boards share the LANCE check, and option cards use the bus.
 	std::vector<CConfigurator*> board_devices;
 	if (myFlags & IS_CS)
-		for (int child = 0; child < iNumChildren; ++child)
-			if (!(config_class(pChildren[child]->myValue).flags & IS_TC))
-				board_devices.push_back(pChildren[child]);
+		for (int child = 0; child < iNumChildren; ++child) {
+			auto* entry = pChildren[child];
+			const auto& type = config_class(entry->myValue);
+			if ((myClassId == c_pelican || myClassId == c_sandpiper) && !strcasecmp(entry->myName, "onboard.net0")) {
+				if (type.id != c_lance)
+					FAILURE(Configuration, "onboard.net0 is a LANCE controller");
+				continue;
+			}
+			if (!(type.flags & IS_TC))
+				board_devices.push_back(entry);
+		}
 
 	if (myClassId == c_sandpiper)
 	{
@@ -1089,24 +1097,19 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_pelican)
 	{
-		unsigned cpus = 0, controllers = 0, ethernet = 0, serial = 0;
+		unsigned cpus = 0, controllers = 0, serial = 0;
 		for (auto* child : board_devices) {
 			const auto id = config_class(child->myValue).id;
-			if (id != c_lance && !strcasecmp(child->myName, "onboard.net0"))
-				FAILURE(Configuration, "Pelican onboard.net0 is a LANCE controller");
 			const bool comm_port = !strcasecmp(child->myName, "onboard.scc0.b");
 			if (comm_port != (id == c_serial) || (comm_port && child->iNumChildren))
 				FAILURE(Configuration, "Name the Pelican communications port onboard.scc0.b=serial without child devices");
 			if (id == c_ev4) ++cpus;
 			else if (id == c_tcds) ++controllers;
-			else if (id == c_lance) ++ethernet;
 			else if (id == c_serial) ++serial;
 			else FAILURE_1(Configuration, "Class %s is unavailable on Pelican", child->myValue);
 		}
 		if (cpus != 1 || controllers > 1)
 			FAILURE(Configuration, "Pelican requires one EV4 CPU and accepts one onboard scsi0=tcds");
-		if (ethernet > 1)
-			FAILURE(Configuration, "Pelican accepts only one onboard.net0=lance");
 		if (serial > 1)
 			FAILURE(Configuration, "Pelican accepts only one onboard.scc0.b=serial");
 	}
@@ -1114,8 +1117,11 @@ void CConfigurator::initialize()
 		FAILURE(Configuration, "HX does not accept child devices");
 	if (myClassId == c_lance)
 	{
-		if (pParent->get_class_id() != c_pelican || strcasecmp(myName, "onboard.net0") || iNumChildren)
-			FAILURE(Configuration, "Name the onboard Pelican Ethernet controller onboard.net0=lance without child devices");
+		const auto board = pParent->get_class_id();
+		if ((board != c_pelican && board != c_sandpiper) || strcasecmp(myName, "onboard.net0") || iNumChildren)
+			FAILURE(Configuration, "Name the onboard Pelican or Sandpiper Ethernet controller onboard.net0=lance without child devices");
+		if (pParent->find_direct_child(myName) != this)
+			FAILURE(Configuration, "Only one onboard.net0=lance is allowed");
 	}
 	if (myClassId == c_tcds)
 	{
@@ -1645,7 +1651,7 @@ void CConfigurator::initialize()
 		break;
 
 	case c_lance:
-		// PelicanIOCTL reads this block when initializing the fitted Ethernet hardware.
+		// Dec3000IOCTL reads this block when initializing the fitted Ethernet hardware.
 		break;
 	case c_none:
 		break;

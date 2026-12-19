@@ -27,6 +27,7 @@
 
 #include "StdAfx.h"
 #include "CPU/AlphaCPU.h"
+#include "network/NetworkBackend.h"
 #include "system/Dec3000IOCTL.h"
 #include <algorithm>
 
@@ -34,6 +35,13 @@ static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0
 static constexpr u32 scc1_interrupt = 1U << 7;
 static constexpr u32 receive_overrun = 1U << 28, receive_half_page = 1U << 29;
 static constexpr u32 transmit_read_error = 1U << 30, transmit_page_end = 1U << 31;
+
+Dec3000IOCTL::Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
+  : CSystemComponent(cfg, &connection.system()), tc_slot(connection)
+{
+  // Each ESAR octet drives D<7:0> of one longword on both boards (EK-D3SYS-PM, §7.4, Tables 19–20).
+  tc_slot.map_pair(this, DenseESAR, SparseESAR, 0x80000, station_rom.size() * 4);
+}
 
 Dec3000IOCTL::~Dec3000IOCTL()
 {
@@ -108,6 +116,23 @@ void Dec3000IOCTL::init()
     listener = std::make_unique<SerialListener>(number, number ? "SCC1-B" : "SCC0-B");
     listener->open(serial, number ? "onboard.scc1.b(serial)" : "onboard.scc0.b(serial)", false);
   }
+
+  auto* ethernet = myCfg->find_direct_child("onboard.net0");
+  if (!build_dec_station_rom(station_rom, {0x08, 0x00, 0x2b, 0xe5, 0x40, 0x00}, ethernet ? ethernet->get_text_value("mac") : nullptr))
+    FAILURE(Configuration, "Invalid onboard.net0 Ethernet address");
+  if (!ethernet)
+    return;
+  ethernet_backend.reset(create_network_backend("onboard.net0(lance)", ethernet));
+  if (!ethernet_backend || !ethernet_backend->init("onboard.net0(lance)", ethernet))
+    FAILURE(Configuration, "Could not initialize the onboard LANCE network backend");
+}
+
+std::string Dec3000IOCTL::station_rom_identity() const
+{
+  std::string id = ":ESAR";
+  for (unsigned octet = 0; octet < 6; ++octet)
+    id += ':' + std::to_string(station_rom[octet]);
+  return id;
 }
 
 void Dec3000IOCTL::register_keyboard_state()

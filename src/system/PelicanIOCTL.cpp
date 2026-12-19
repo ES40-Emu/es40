@@ -69,7 +69,6 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
   // Slot 5 maps each dense longword to an even sparse longword (EK-D3SYS-PM, Table 16 and App. A.1).
   tc_slot.map_pair(this, DenseROM, SparseROM, 0, Intel28F020::capacity);
   tc_slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
-  tc_slot.map_pair(this, DenseESAR, SparseESAR, 0x80000, station_rom.size() * 4);
   // RDP and RAP occupy adjacent dense longwords (EK-D3SYS-PM, §7.5, Table 22).
   tc_slot.map_pair(this, DenseLANCE, SparseLANCE, 0xc0000, 8);
   tc_slot.map_pair(this, DenseISDN, SparseISDN, 0x240000, 8 * 4); // Eight direct registers (EK-D3SYS-PM, Table 27).
@@ -141,19 +140,6 @@ void PelicanIOCTL::register_isdn_state()
   save_item(codec.dlc_mode4, "isdn.dlc_mode4");
 }
 
-void PelicanIOCTL::init()
-{
-  Dec3000IOCTL::init();
-  auto* ethernet = myCfg->find_direct_child("onboard.net0");
-  if (!build_dec_station_rom(station_rom, {0x08, 0x00, 0x2b, 0xe5, 0x40, 0x00}, ethernet ? ethernet->get_text_value("mac") : nullptr))
-    FAILURE(Configuration, "Invalid Pelican Ethernet address");
-  if (!ethernet)
-    return;
-  ethernet_backend.reset(create_network_backend("onboard.net0(lance)", ethernet));
-  if (!ethernet_backend || !ethernet_backend->init("onboard.net0(lance)", ethernet))
-    FAILURE(Configuration, "Could not initialize the Pelican LANCE network backend");
-}
-
 PelicanIOCTL::~PelicanIOCTL()
 {
   stop_threads();
@@ -164,9 +150,7 @@ std::string PelicanIOCTL::snapshot_identity() const
   std::string id = CSystemComponent::snapshot_identity() + ":LK401:DS1287A:SCC0-DMA";
   if (console_strap)
     id += ":W2:" + std::to_string(console_strap);
-  id += ":ESAR";
-  for (unsigned octet = 0; octet < 6; ++octet)
-    id += ':' + std::to_string(station_rom[octet]);
+  id += station_rom_identity();
   for (const auto& chip : chips) {
     id += ':';
     if (chip)
@@ -193,7 +177,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
   const bool sparse = is_sparse(index);
   if (address & ((sparse || dsize == 64) ? 7 : 3))
     return false;
-  if (index == DenseESAR || index == SparseESAR)
+  if (is_esar(index))
     return !write && address < station_rom.size() * (sparse ? 8 : 4);
   if (index == DenseLANCE || index == SparseLANCE)
     return (support & lance_reset_n) && lance_io_slot == 3; // Slot 3, hardware address zero (EK-D3SYS-PM, §7.3.17).
@@ -215,8 +199,8 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
 {
   if (index == DenseROM || index == SparseROM)
     return chips[selected_bank()]->read_word(offset, support);
-  if (index == DenseESAR || index == SparseESAR)
-    return station_rom[offset >> 2]; // Each ESAR octet drives D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 20).
+  if (is_esar(index))
+    return station_rom[offset >> 2];
   if (index == DenseLANCE || index == SparseLANCE)
     return offset ? lance.read_rap() : lance.read_rdp();
   if (index == DenseISDN || index == SparseISDN)

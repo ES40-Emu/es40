@@ -69,6 +69,7 @@ void SandpiperIOCTL::load_firmware(char* system_ram, char* io_ram) const
 std::string SandpiperIOCTL::snapshot_identity() const
 {
   std::string id = CSystemComponent::snapshot_identity() + ":DS1287A:Z85C30:S3:" + std::to_string(console_strap);
+  id += station_rom_identity();
   for (const auto& chip : chips) {
     id += ':';
     if (chip)
@@ -77,13 +78,15 @@ std::string SandpiperIOCTL::snapshot_identity() const
   return id;
 }
 
-bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept
+bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept
 {
   if (dsize != 32 && dsize != 64)
     return false;
   const bool sparse = is_sparse(index);
   if (address & ((sparse || dsize == 64) ? 7 : 3))
     return false;
+  if (is_esar(index))
+    return !write && address < station_rom.size() * (sparse ? 8 : 4);
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
     return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
@@ -99,6 +102,8 @@ u32 SandpiperIOCTL::read_register(int index, u32 offset, u32 lanes)
 {
   if (index == DenseROM || index == SparseROM)
     return selected_rom()->read_word(offset, support);
+  if (is_esar(index))
+    return station_rom[offset >> 2];
   if (index == DenseTOY || index == SparseTOY)
     return rtc.read(offset >> 2);
   if (is_scc(index))

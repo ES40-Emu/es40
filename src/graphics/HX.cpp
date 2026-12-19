@@ -32,13 +32,15 @@
 #include <fstream>
 #include <thread>
 
-HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
-  : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg),
+HX::HX(CConfigurator* cfg, TurboChannel::Slot connection, bx_gui_c& display)
+  : CSystemComponent(cfg, &connection.system()), CDisplayOutputProvider(0, display, cfg), slot(connection),
     sfb(machine_config{}, "sfb", nullptr, 0), dac(machine_config{}, "ramdac", nullptr, 0)
 {
   slot.map_pair(this, Dense, Sparse, 0, 0x400000); // PMAGB-BA requests one 4 MiB unit (EK-TCAAD-FS, Table 3-1).
   sfb.set_save_owner(*this);
   dac.set_save_owner(*this);
+  sfb.int_cb().set([this](int level) { irq_asserted.store(level != 0); });
+  slot.connect_irq([this] { return irq_asserted.load(); }); // TC0 IR follows the slot line (EK-D3SYS-PM, §3.3.7).
   dac.map(dac_map);
   save_item(frame, "frame");
 }
@@ -87,7 +89,10 @@ void HX::stop_threads()
 void HX::ResetPCI()
 {
   std::lock_guard<std::mutex> lock(video_mutex);
+  const bool previous_irq = sfb.interrupt();
   sfb.reset();
+  if (previous_irq)
+    slot.irq_changed();
   frame = 0;
   dac.set_frame_number(frame);
   dac.reset();
@@ -98,6 +103,7 @@ int HX::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file) || !dac.valid_state())
     return -1;
+  irq_asserted.store(sfb.interrupt());
   dac.set_frame_number(frame);
   dirty = true;
   return 0;
@@ -109,10 +115,14 @@ void HX::run()
     const auto start = std::chrono::steady_clock::now();
     u64 period;
     bool present;
+    bool irq_changed = false;
     {
       std::lock_guard<std::mutex> lock(video_mutex);
       period = sfb.frame_period_ns();
       if (period) {
+        const bool previous_irq = sfb.interrupt();
+        sfb.vertical_blank(); // Assertion is gated by ENABLE_INTERRUPT (EK-TRBOC-MG, Table 5-7; EK-D3SYS-PM, §6.4.9).
+        irq_changed = previous_irq != sfb.interrupt();
         dac.set_frame_number(++frame);
         if (dac.latch_coordinates() || dac.blink_changed(frame))
           dirty = true;
@@ -121,6 +131,11 @@ void HX::run()
       if (present)
         scanout.render(frame);
       dirty = false;
+    }
+    if (irq_changed) {
+      // Guest MMIO takes the bus before video_mutex.
+      std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+      slot.irq_changed();
     }
     scanout.update_output(m_output, present);
     const u64 delay = period ? std::max<u64>(period, 1000000) : 16000000;
@@ -188,6 +203,7 @@ u64 HX::ReadMem(int index, u64 address, int dsize)
 void HX::WriteMem(int index, u64 address, int dsize, u64 data)
 {
   std::lock_guard<std::mutex> lock(video_mutex);
+  const bool previous_irq = sfb.interrupt();
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
   u32 mask = 0xffffffffU;
   if (index == Sparse && dsize == 64) {
@@ -200,5 +216,7 @@ void HX::WriteMem(int index, u64 address, int dsize, u64 data)
   write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
     write_word(offset + 4, u32(data >> 32), mask);
+  if (previous_irq != sfb.interrupt())
+    slot.irq_changed();
   dirty = true;
 }

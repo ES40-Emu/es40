@@ -40,7 +40,7 @@
 class HX final : public CSystemComponent, public CDisplayOutputProvider, public CRunnable
 {
 public:
-  HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display);
+  HX(CConfigurator* cfg, TurboChannel::Slot connection, bx_gui_c& display);
   ~HX() override;
   void init() override;
   void start_threads() override;
@@ -61,6 +61,8 @@ private:
   u32 read_word(u32 offset);
   void write_word(u32 offset, u32 value, u32 mask);
   void run() override;
+  TurboChannel::Slot slot;
+  std::atomic<bool> irq_asserted{false};
   decsfb_device sfb;
   bt459_device dac;
   address_map dac_map{4};

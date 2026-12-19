@@ -27,6 +27,7 @@
 
 #include "StdAfx.h"
 #include "system/System_flamingo.h"
+#include "system/Dec3000MCR.h"
 #include "system/Dec3000TC.h"
 #include "config/Configurator.h"
 
@@ -45,6 +46,8 @@ Flamingo::Flamingo(CConfigurator* cfg)
 void Flamingo::attach_board_devices(CConfigurator* cfg)
 {
   dec3000_tc_options<0, 1, 2, 3, 4, 5>(tc);
+  mcr = new Dec3000MCR<8>(cfg, this, [this] { refresh_memory_map(); });
+  refresh_memory_map();
   new TC0Registers(cfg, this, tc);
 }
 
@@ -57,11 +60,25 @@ CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexce
 void Flamingo::ResetMem(unsigned int membits)
 {
   CSystem::ResetMem(checked_memory_bits(membits));
+  if (mcr)
+    mcr->ResetPCI();
+}
+
+void Flamingo::refresh_memory_map()
+{
+  const u64 installed = U64(1) << get_memory_bits();
+  // Each SIMM octet has up to two logical banks (EK-FLAMI-SV, Fig. 2–13; EK-D3SYS-PM, §4.1).
+  bank_bytes = installed < (U64(128) << 20) ? U64(32) << 20 : U64(128) << 20;
+  fitted_banks = unsigned(installed / bank_bytes);
+  linear_bytes = 0;
+  while (linear_bytes < installed && ram_offset(linear_bytes) == linear_bytes)
+    linear_bytes += U64(8) << 20; // PA<23> is the lowest bank compare bit (EK-D3SYS-PM, §4.1.1).
+  ram_mapping_changed();
 }
 
 u64 Flamingo::ram_offset(u64 address) const noexcept
 {
   // PA<30> selects the uncached alias; tag diagnostics and TURBOchannel space are not RAM (EK-D3SYS-PM, Table 5).
   const u64 offset = address & ~U64(0x40000000);
-  return offset < linear_ram_size() ? offset : ~U64(0);
+  return mcr && !(offset >> 30) ? mcr->translate(offset, bank_bytes, fitted_banks) : ~U64(0);
 }

@@ -41,6 +41,7 @@ class HX final : public CSystemComponent, public CDisplayOutputProvider
 public:
   HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display);
   void init() override;
+  void start_threads() override;
   void ResetPCI() override;
   int RestoreState(FILE* file) override;
   void check_state() override;

@@ -59,6 +59,10 @@ void HX::init()
   sfb.start();
   dac.start();
   ResetPCI();
+}
+
+void HX::start_threads()
+{
   m_output.initialize(X_TILESIZE, Y_TILESIZE);
 }
 

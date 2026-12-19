@@ -138,6 +138,7 @@
 #include "system/System_pelican.h"
 #include "system/System_sandpiper.h"
 #include "system/System_flamingo.h"
+#include "system/System_ruby.h"
 #include "system/System_tsunami.h"
 #include "CPU/AlphaCPU.h"
 #include "CPU/EV4/Ev4CPUProfile.h"
@@ -774,6 +775,7 @@ static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "rom.srom", "graphics.multihead", "framebuffer.path", 0 };
+static const char* const kv_ruby[] = { "memory.bits", "rom.srom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -846,6 +848,7 @@ classinfo classes[] = {
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
   {"sandpiper", c_sandpiper, N_P | IS_CS, kv_sandpiper},
   {"flamingo", c_flamingo, N_P | IS_CS, kv_flamingo},
+  {"ruby", c_ruby, N_P | IS_CS, kv_ruby},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev4", c_ev4, ON_CS, kv_alpha_cpu},
@@ -1095,6 +1098,14 @@ void CConfigurator::initialize()
 		if (!srom || !*srom)
 			FAILURE(Configuration, "Flamingo cold boot requires the 64 KiB 500/500S CPU EPROM dump (rom.srom)");
 	}
+	if (myClassId == c_ruby)
+	{
+		if (iNumChildren != 1 || config_class(pChildren[0]->myValue).id != c_ev4)
+			FAILURE(Configuration, "Ruby currently accepts only one KN7AA CPU (ev4)");
+		const char* srom = get_text_value("rom.srom");
+		if (!srom || !*srom)
+			FAILURE(Configuration, "Ruby requires the KN7AA serial ROM image (rom.srom)");
+	}
 	if (myClassId == c_pelican)
 	{
 		unsigned cpus = 0, controllers = 0, serial = 0;
@@ -1339,6 +1350,7 @@ void CConfigurator::initialize()
 	case c_pelican:
 	case c_sandpiper:
 	case c_flamingo:
+	case c_ruby:
 	{
 		CSystem* system;
 		if (myClassId == c_clipper)
@@ -1352,8 +1364,10 @@ void CConfigurator::initialize()
 			system = new Pelican(this);
 		else if (myClassId == c_sandpiper)
 			system = new Sandpiper(this);
-		else
+		else if (myClassId == c_flamingo)
 			system = new Flamingo(this);
+		else
+			system = new Ruby(this);
 		myDevice = system;
 		system->attach_board_devices(this);
 		break;

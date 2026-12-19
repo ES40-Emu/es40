@@ -146,7 +146,8 @@ typedef enum
   c_lance,
   c_sandpiper,
   c_flamingo,
-  c_hx
+  c_hx,
+  c_ruby
 } classid;
 
 class CConfigurator

@@ -46,11 +46,17 @@
 class Dec3000IOCTL : public CSystemComponent
 {
 public:
+  static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
   static constexpr u32 rtc_reset_n = 1U << 10; // SSR<10> releases the RTC from reset (EK-D3SYS-PM, §7.3.11).
-
   static constexpr u32 scc_reset_n = 1U << 11; // SSR<11> releases both SCCs from reset (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 isdn_reset_n = 1U << 12; // SSR<12> releases the ISDN/audio chip from reset (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 lance_dma_enable = 1U << 16;
+  static constexpr u32 isdn_rx_enable = 1U << 19, isdn_tx_enable = 1U << 20;
+  static constexpr u32 rom_controls = 7U << 24; // Byte mode and byte address (EK-D3SYS-PM, §§7.2, 7.3.11).
   static constexpr u32 comm_dma_enable = 3U << 30;
   static constexpr u32 printer_dma_enable = 3U << 28;
+  static constexpr u32 common_support_mask = lance_reset_n | rtc_reset_n | scc_reset_n | isdn_reset_n
+    | lance_dma_enable | isdn_rx_enable | isdn_tx_enable | rom_controls | comm_dma_enable;
 
   ~Dec3000IOCTL() override;
   void init() override;

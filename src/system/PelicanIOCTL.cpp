@@ -30,12 +30,9 @@
 #include "network/NetworkBackend.h"
 #include <utility>
 
-static constexpr u32 isdn_reset_n = 1U << 12; // SSR<12> releases the ISDN/audio chip from reset (EK-D3SYS-PM, §7.3.11).
-static constexpr u32 isdn_rx_enable = 1U << 19, isdn_tx_enable = 1U << 20;
 static constexpr u32 isdn_overrun = 1U << 20, isdn_rx_loaded = 1U << 21, isdn_tx_loaded = 1U << 22;
-static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
-static constexpr u32 lance_dma_enable = 1U << 16, lance_read_error = 1U << 16; // SSR enable and SIR read error (EK-D3SYS-PM, §§7.3.11–12).
-static constexpr u32 support_mask = 0x0f0002bf | lance_reset_n | Dec3000IOCTL::rtc_reset_n | Dec3000IOCTL::scc_reset_n | isdn_reset_n | lance_dma_enable | isdn_rx_enable | isdn_tx_enable | Dec3000IOCTL::comm_dma_enable; // ROM controls, read mask, device resets, Ethernet/ISDN/serial DMA and system-OK LED (§7.3.11).
+static constexpr u32 lance_read_error = 1U << 16; // SIR read error for LANCE DMA (EK-D3SYS-PM, §§7.3.11–12).
+static constexpr u32 support_mask = Dec3000IOCTL::common_support_mask | 0x080002bf; // Slow mode, ROM selects, read mask and system-OK LED (§7.3.11).
 static constexpr u32 lance_interrupt = 1U << 8; // SIR<8> follows the Ethernet interrupt pin (EK-D3SYS-PM, §7.3.12).
 
 static int isdn_dma_pointer_index(u64 offset)

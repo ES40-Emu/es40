@@ -28,9 +28,11 @@
 #include "StdAfx.h"
 #include "system/SandpiperIOCTL.h"
 
-static constexpr u32 rom_controls = 0x07000200; // Byte mode, byte address and chip select (EK-D3SYS-PM, §§7.2, 7.3.11).
-static constexpr u32 support_mask = rom_controls | Dec3000IOCTL::rtc_reset_n | Dec3000IOCTL::scc_reset_n
-  | Dec3000IOCTL::comm_dma_enable | Dec3000IOCTL::printer_dma_enable;
+static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the eight rear-panel LEDs (EK-D3SYS-PM, §9.5.2.10).
+static constexpr u32 rom_select = 1U << 9; // The 400 uses SSR<9> for flash chip select (EK-D3SYS-PM, §§7.2, 7.3.11).
+static constexpr u32 ethernet_controls = 7U << 13; // Port select, loopback and TPIC test (EK-D3SYS-PM, §7.3.11).
+static constexpr u32 support_mask = Dec3000IOCTL::common_support_mask | Dec3000IOCTL::printer_dma_enable
+  | diagnostic_leds | rom_select | ethernet_controls; // SSR<27> stays clear for 25 MHz operation (EK-D3SYS-PM, §7.3.11).
 
 SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : Dec3000IOCTL(cfg, slot)
 {
@@ -150,8 +152,13 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
     write_scc(index, offset, u32(data), mask);
     if (!sparse && dsize == 64)
       write_scc(index, offset + 4, u32(data >> 32), 0xffffffffU);
+  } else if (offset == 0x100) {
+    const u32 previous = support;
+    write_csr(offset, u32(data), mask & support_mask);
+    if ((previous ^ support) & diagnostic_leds)
+      printf("%%SAND-I-LED: %02X\n", static_cast<unsigned>(support & diagnostic_leds));
   } else {
-    write_csr(offset, u32(data), offset == 0x100 ? mask & support_mask : mask);
+    write_csr(offset, u32(data), mask);
   }
   service_scc_dma();
   tc_slot.irq_changed();

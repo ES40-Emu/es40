@@ -28,21 +28,19 @@
 #ifndef ES40_PELICANTCDS_H
 #define ES40_PELICANTCDS_H
 
-#include "emu/SystemComponent.h"
-#include "chipset/TurboChannel.h"
+#include "system/Dec3000TCDS.h"
 #include "storage/DiskController.h"
 #include "storage/NCR53C94.h"
 #include <chrono>
 
 class CSCSIBus;
 
-class PelicanTCDS final : public CSystemComponent, public CDiskController
+class PelicanTCDS final : public Dec3000TCDS, public CDiskController
 {
 public:
   PelicanTCDS(CConfigurator* cfg, TurboChannel::Slot connection);
   void init() override;
   void register_disk(CDisk* disk, int bus, int id) override;
-  bool interrupt() const;
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;
   void WriteMem(int index, u64 address, int dsize, u64 data) override;
@@ -53,33 +51,19 @@ public:
   int RestoreState(FILE* file) override;
 
 private:
-  struct Channel {
-    u32 address = 0;
-    u32 control = 0;
-    u32 first = 0;
-    u32 last = 0;
-    u32 buffer[32]{};
-  };
-
-  u32 read_word(u32 offset);
-  void write_word(u32 offset, u32 value, u32 mask);
+  static bool is_asc(int index, u64 address);
   void refresh_controller();
   void service_dma();
   void dma_write_byte(u8 data);
   u8 dma_read_byte();
   void advance_dma_address();
   void fill_read_buffer();
-  TurboChannel::Slot slot;
   CSCSIBus* scsi;
   ncr53c94_device asc;
-  u32 cir = 0;
-  u32 imer = 0;
-  Channel channel[2]{};
   u8 lane = 0;
   u8 buffer_index = 0;
   u8 prefetched = 0;
   bool first_partial = false;
-  bool dma_active = false;
   bool pending_irq = false;
   std::chrono::steady_clock::time_point device_sample{};
 };

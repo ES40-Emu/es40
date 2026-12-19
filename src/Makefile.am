@@ -149,7 +149,7 @@ noinst_HEADERS = config/ConfigEditor.h config/ConfigDocument.h config/Win32FileD
        CPU/cpu_misc.h \
        CPU/cpu_mvi.h \
        CPU/cpu_pal.h \
-       CPU/cpu_vax.h \
+       CPU/compat/Instruction.h \
        CPU/diag_rpcc.h \
        CPU/TraceEngine.h \
        CPU/jit/jitengine.h \
@@ -312,7 +312,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        CPU/EV4/Ev4InstructionFetch.cpp \
        CPU/EV68/Ev68InstructionFetch.cpp \
        CPU/AlphaCPU_ieeefloat.cpp \
-       CPU/AlphaCPU_vaxfloat.cpp \
+       CPU/compat/Floating.cpp \
        CPU/AlphaCPU_vmspal.cpp \
        AlphaSim.cpp \
        graphics/Cirrus.cpp \

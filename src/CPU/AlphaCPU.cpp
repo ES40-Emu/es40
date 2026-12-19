@@ -350,7 +350,7 @@
 #include "cpu_fp_branch.h"
 #include "cpu_fp_operate.h"
 #include "cpu_misc.h"
-#include "cpu_vax.h"
+#include "compat/Instruction.h"
 #include "cpu_mvi.h"
 #include "cpu_pal.h"
 #include "cpu_debug.h"

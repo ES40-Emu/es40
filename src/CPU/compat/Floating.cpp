@@ -84,8 +84,8 @@
   *
   **/
 #include "StdAfx.h"
-#include "AlphaCPU.h"
-#include "cpu_debug.h"
+#include "../AlphaCPU.h"
+#include "../cpu_debug.h"
 
 #define IPMAX U64(0x7FFFFFFFFFFFFFFF)   /* plus MAX (int) */
 #define IMMAX U64(0x8000000000000000)   /* minus MAX (int) */

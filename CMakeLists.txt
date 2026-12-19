@@ -438,7 +438,8 @@ list(APPEND ES40_SOURCES
     src/chipset/AliM1543C_usb.cpp
     src/chipset/AliM1543C.cpp
     src/CPU/AlphaCPU_ieeefloat.cpp
-    src/CPU/AlphaCPU_vaxfloat.cpp
+    src/CPU/compat/Floating.cpp
+    src/CPU/compat/Instruction.h
     src/CPU/AlphaCPU_vmspal.cpp
     src/CPU/AlphaCPU.cpp
     src/CPU/EV68/Ev68CPUProfile.h

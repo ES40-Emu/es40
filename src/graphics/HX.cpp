@@ -32,10 +32,12 @@
 
 HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
   : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg),
-    sfb(machine_config{}, "sfb", nullptr, 0)
+    sfb(machine_config{}, "sfb", nullptr, 0), dac(machine_config{}, "ramdac", nullptr, 0)
 {
   slot.map_pair(this, Dense, Sparse, 0, 0x400000); // PMAGB-BA requests one 4 MiB unit (EK-TCAAD-FS, Table 3-1).
   sfb.set_save_owner(*this);
+  dac.set_save_owner(*this);
+  dac.map(dac_map);
 }
 
 void HX::init()
@@ -55,6 +57,7 @@ void HX::init()
   printf("%s: DEC PMAGB-BA %.8s TCF0\n", devid_string, reinterpret_cast<const char*>(&rom[0x100]));
 
   sfb.start();
+  dac.start();
   ResetPCI();
   m_output.initialize(X_TILESIZE, Y_TILESIZE);
 }
@@ -62,6 +65,14 @@ void HX::init()
 void HX::ResetPCI()
 {
   sfb.reset();
+  dac.reset();
+}
+
+int HX::RestoreState(FILE* file)
+{
+  if (CSystemComponent::RestoreState(file) || !dac.valid_state())
+    return -1;
+  return 0;
 }
 
 void HX::check_state()
@@ -89,6 +100,8 @@ u32 HX::read_word(u32 offset)
     return rom[offset >> 2]; // One byte on D<7:0> per TC longword (EK-TCAAD-FS, Table 3-1).
   if (offset - asic_base < asic_size)
     return sfb.read((offset - asic_base) >> 2);
+  if (offset - ramdac_base < ramdac_size)
+    return dac_map.read_byte((offset >> 2) & 3); // Four byte ports on D<7:0> (EK-D3SYS-PM, §6.5).
   if (offset - framebuffer_base < decsfb_device::vram_size)
     return sfb.vram_r((offset - framebuffer_base) >> 2);
   report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, 0, false);
@@ -99,7 +112,10 @@ void HX::write_word(u32 offset, u32 value, u32 mask)
 {
   if (offset - asic_base < asic_size)
     sfb.write((offset - asic_base) >> 2, value, mask);
-  else if (offset - framebuffer_base < decsfb_device::vram_size)
+  else if (offset - ramdac_base < ramdac_size) {
+    if (mask & 0xff)
+      dac_map.write_byte((offset >> 2) & 3, u8(value));
+  } else if (offset - framebuffer_base < decsfb_device::vram_size)
     sfb.vram_w((offset - framebuffer_base) >> 2, value, mask);
   else
     report_graphics_access(devid_string, m_unimplemented_seen, m_unimplemented_printed, "HX", offset, value, true);

@@ -55,7 +55,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   register_lance();
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
-  register_isdn_dma_pointers();
+  register_isdn();
   save_item(dma_interrupts, "scc.dma_interrupts");
   register_serial();
   register_clock("sandpiper-toy.rom", DenseTOY, SparseTOY);
@@ -90,6 +90,8 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
     return !write && address < station_rom.size() * (sparse ? 8 : 4);
   if (is_lance(index))
     return lance_selected();
+  if (is_isdn(index))
+    return true;
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
     return is_common_csr(offset) || offset == 0x60;
@@ -108,6 +110,8 @@ u32 SandpiperIOCTL::read_register(int index, u32 offset, u32 lanes)
     return station_rom[offset >> 2];
   if (is_lance(index))
     return read_lance(offset);
+  if (is_isdn(index))
+    return read_isdn(offset, lanes);
   if (index == DenseTOY || index == SparseTOY)
     return rtc.read(offset >> 2);
   if (is_scc(index))
@@ -124,7 +128,7 @@ u64 SandpiperIOCTL::ReadMem(int index, u64 address, int dsize)
   if (clock && !(lanes & 0xff))
     return 0; // A masked TOY read must not acknowledge register C (EK-D3SYS-PM, §§9.5.2.7, 17.5).
   const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
-  if (clock || is_scc(index) || is_lance(index) || sir)
+  if (clock || is_scc(index) || is_lance(index) || is_isdn(index) || sir)
     refresh_devices();
   const u32 low = read_register(index, offset, lanes) & lanes;
   u64 value = low;
@@ -133,7 +137,7 @@ u64 SandpiperIOCTL::ReadMem(int index, u64 address, int dsize)
     const u32 high = sparse ? low : read_register(index, offset + 4, lanes);
     value |= u64(high) << 32;
   }
-  if (is_scc(index) || sir)
+  if (is_scc(index) || is_isdn(index) || sir)
     tc_slot.irq_changed();
   if (clock) {
     update_clock_irq(); // Register C acknowledges IRQ1 (EK-D3SYS-PM, §17.5).
@@ -162,6 +166,10 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
     write_lance(offset, u32(data), mask);
     if (!sparse && dsize == 64)
       write_lance(offset + 4, u32(data >> 32), 0xffffffffU);
+  } else if (is_isdn(index)) {
+    write_isdn(offset, u32(data), mask);
+    if (!sparse && dsize == 64)
+      write_isdn(offset + 4, u32(data >> 32), 0xffffffffU);
   } else if (is_scc(index)) {
     write_scc(index, offset, u32(data), mask);
     if (!sparse && dsize == 64)
@@ -181,7 +189,7 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
 
 int SandpiperIOCTL::RestoreState(FILE* file)
 {
-  if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(0xff000000U | lance_read_error)))
+  if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(common_dma_interrupts | 0x0f000000U)))
     return -1;
   return (support & ~support_mask) ? -1 : 0;
 }

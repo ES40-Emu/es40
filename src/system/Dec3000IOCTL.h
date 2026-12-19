@@ -29,6 +29,7 @@
 #define ES40_DEC3000_IOCTL_H
 
 #include "base/HostWakeEvent.h"
+#include "chipset/Am79C30A.h"
 #include "chipset/DS1287A.h"
 #include "chipset/Z85C30.h"
 #include "chipset/TurboChannel.h"
@@ -80,6 +81,8 @@ public:
 protected:
   Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection);
   static constexpr u32 lance_read_error = 1U << 16; // SIR read error for LANCE DMA (EK-D3SYS-PM, §§7.3.11–12).
+  static constexpr u32 isdn_overrun = 1U << 20, isdn_rx_loaded = 1U << 21, isdn_tx_loaded = 1U << 22;
+  static constexpr u32 common_dma_interrupts = 0xf0000000U | lance_read_error | isdn_overrun | isdn_rx_loaded | isdn_tx_loaded;
 
   enum Range {
     DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1,
@@ -89,26 +92,27 @@ protected:
   static bool is_scc(int index);
   static bool is_esar(int index) { return index == DenseESAR || index == SparseESAR; }
   static bool is_lance(int index) { return index == DenseLANCE || index == SparseLANCE; }
+  static bool is_isdn(int index) { return index == DenseISDN || index == SparseISDN; }
   std::string station_rom_identity() const;
   void register_lance();
   bool lance_selected() const;
   u16 read_lance(u32 offset) const;
   void write_lance(u32 offset, u32 value, u32 mask);
-  void register_isdn_dma_pointers();
+  void register_isdn();
+  u32 read_isdn(u32 offset, u32 lanes);
+  void write_isdn(u32 offset, u32 value, u32 mask);
   void register_serial();
   u32 read_scc(int index, u32 offset, u32 lanes);
   void write_scc(int index, u32 offset, u32 value, u32 mask);
   static bool is_common_csr(u64 offset);
   u32 read_csr(u32 offset) const;
   void write_csr(u32 offset, u32 value, u32 mask);
-  virtual u32 io_interrupts() const;
+  u32 io_interrupts() const;
   void service_scc_dma();
   static u64 ioctl_dma_address(u32 pointer);
   static u32 ioctl_dma_pointer(u64 address);
   void register_clock(const char* default_path, int dense, int sparse);
   void refresh_devices();
-  virtual void advance_peripherals(u64) {}
-  virtual u64 peripheral_wait_ns(u64 wait_ns) const { return wait_ns; }
   void update_clock_irq(bool force = false);
   TurboChannel::Slot tc_slot;
   DecStationRom station_rom{};
@@ -117,14 +121,19 @@ protected:
   u32 console_strap = 0;
   u32 dma_interrupts = 0;
   u32 dma_transmit_pointer[2]{}, dma_receive_pointer[2]{};
-  u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
-  bool isdn_next_valid[2]{};
   CHostWakeEvent device_wakeup;
   DS1287A rtc;
   std::chrono::steady_clock::time_point device_sample{};
 
 private:
   u32 data_buffers[4]{}; // General-purpose IOCTL buffers 0–3 are 32-bit read/write registers (EK-D3SYS-PM, §7.3.10).
+  Am79C30A isdn;
+  u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
+  bool isdn_next_valid[2]{};
+  u32 isdn_tx_data = 0, isdn_rx_data = 0, isdn_rx_shift = 0;
+  void advance_isdn(u64 elapsed_ns);
+  void step_isdn_dma(unsigned slot);
+
   std::unique_ptr<CNetworkBackend> ethernet_backend;
   Am7990 lance;
   bool lance_irq = false;

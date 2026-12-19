@@ -30,6 +30,7 @@
 #include "network/NetworkBackend.h"
 #include "system/Dec3000IOCTL.h"
 #include <algorithm>
+#include <utility>
 
 static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
 static constexpr u32 scc1_interrupt = 1U << 7;
@@ -120,10 +121,60 @@ void Dec3000IOCTL::write_lance(u32 offset, u32 value, u32 mask)
   }
 }
 
-void Dec3000IOCTL::register_isdn_dma_pointers()
+void Dec3000IOCTL::register_isdn()
 {
+  tc_slot.map_pair(this, DenseISDN, SparseISDN, 0x240000, 8 * 4); // Eight direct registers (EK-D3SYS-PM, Tables 27 and 29).
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(isdn_next_valid, "isdn.next_valid");
+  save_item(isdn_tx_data, "isdn.tx_data");
+  save_item(isdn_rx_data, "isdn.rx_data");
+  save_item(isdn_rx_shift, "isdn.rx_shift");
+  auto& codec = isdn.state;
+  save_item(codec.command, "isdn.command");
+  save_item(codec.init, "isdn.init");
+  save_item(codec.liu, "isdn.liu");
+  save_item(codec.mux, "isdn.mux");
+  save_item(codec.map_mode, "isdn.map_mode");
+  save_item(codec.sidetone, "isdn.sidetone");
+  save_item(codec.byte_index, "isdn.byte_index");
+  save_item(codec.tx, "isdn.tx");
+  save_item(codec.rx, "isdn.rx");
+  save_item(codec.ir, "isdn.ir");
+  save_item(codec.phase_ns, "isdn.phase_ns");
+  save_item(codec.dlc_mode1, "isdn.dlc_mode1");
+  save_item(codec.dlc_mode3, "isdn.dlc_mode3");
+  save_item(codec.first_addr, "isdn.first_addr");
+  save_item(codec.second_addr, "isdn.second_addr");
+  save_item(codec.tx_addr, "isdn.tx_addr");
+  save_item(codec.tx_count, "isdn.tx_count");
+  save_item(codec.d_tx, "isdn.d_tx");
+  save_item(codec.d_tx_size, "isdn.d_tx_size");
+  save_item(codec.d_packet, "isdn.d_packet");
+  save_item(codec.d_size, "isdn.d_size");
+  save_item(codec.d_sent, "isdn.d_sent");
+  save_item(codec.d_tick, "isdn.d_tick");
+  save_item(codec.d_rx, "isdn.d_rx");
+  save_item(codec.d_head, "isdn.d_head");
+  save_item(codec.d_count, "isdn.d_count");
+  save_item(codec.dsr1, "isdn.dsr1");
+  save_item(codec.dsr2, "isdn.dsr2");
+  save_item(codec.asr, "isdn.asr");
+  save_item(codec.rx_length, "isdn.rx_length");
+  save_item(codec.rx_notify, "isdn.rx_notify");
+  save_item(codec.dlc_mode4, "isdn.dlc_mode4");
+}
+
+u32 Dec3000IOCTL::read_isdn(u32 offset, u32 lanes)
+{
+  return (support & isdn_reset_n) && (lanes & 0xff00) ? u32(isdn.read(offset >> 2)) << 8 : 0; // Codec PIO uses byte 1 (EK-D3SYS-PM, §9.5.2.8).
+}
+
+void Dec3000IOCTL::write_isdn(u32 offset, u32 value, u32 mask)
+{
+  if ((support & isdn_reset_n) && (mask & 0xff00)) {
+    isdn.write(offset >> 2, u8(value >> 8));
+    device_wakeup.notify();
+  }
 }
 
 void Dec3000IOCTL::register_serial()
@@ -292,7 +343,8 @@ bool Dec3000IOCTL::is_common_csr(u64 offset)
 {
   return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50
       || isdn_dma_pointer_index(offset) >= 0 || data_buffer_index(offset) >= 0
-      || offset == 0x100 || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
+      || offset == 0x100 || offset == 0x110 || offset == 0x120 || offset == 0x140 || offset == 0x150
+      || offset == 0x160 || offset == 0x180 || offset == 0x190;
 }
 
 u32 Dec3000IOCTL::read_csr(u32 offset) const
@@ -310,6 +362,8 @@ u32 Dec3000IOCTL::read_csr(u32 offset) const
   case 0x100: return support;
   case 0x110: return io_interrupts();
   case 0x120: return interrupt_mask;
+  case 0x140: return isdn_tx_data;
+  case 0x150: return isdn_rx_data;
   case 0x160: return lance_io_slot;
   case 0x180: return scc_dma_slot[0];
   case 0x190: return scc_dma_slot[1];
@@ -339,10 +393,15 @@ void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
     if ((previous & ~support) & scc_reset_n)
       for (auto& controller : scc)
         controller.reset();
+    if ((previous & ~support) & isdn_reset_n)
+      isdn.reset();
   } else if (offset == 0x110) {
     dma_interrupts &= value | ~mask; // SIR DMA reasons clear individually on a zero write (EK-D3SYS-PM, §7.3.12).
   } else if (offset == 0x120) {
     interrupt_mask = (interrupt_mask & ~mask) | (value & mask);
+  } else if (offset == 0x140 || offset == 0x150) {
+    auto& data = offset == 0x140 ? isdn_tx_data : isdn_rx_data;
+    data = ((data & ~mask) | (value & mask)) & 0xffffff; // Only 24 bits enter the serial shifter (EK-D3SYS-PM, §§7.3.15–16).
   } else if (offset == 0x160) {
     lance_io_slot = ((lance_io_slot & ~mask) | (value & mask)) & 0x3ff; // LANCE I/O slot select and register address (EK-D3SYS-PM, §7.3.17).
   } else if (offset == 0x180 || offset == 0x190) {
@@ -357,7 +416,8 @@ void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
 
 u32 Dec3000IOCTL::io_interrupts() const
 {
-  return console_strap | dma_interrupts | (lance_irq ? lance_interrupt : 0)
+  const u32 isdn_irq = isdn.interrupt() ? 1U << 13 : 0; // SIR<13> follows the codec interrupt (EK-D3SYS-PM, §7.3.12).
+  return console_strap | dma_interrupts | isdn_irq | (lance_irq ? lance_interrupt : 0)
     | (scc[0].interrupt() ? scc0_interrupt : 0) | (scc[1].interrupt() ? scc1_interrupt : 0);
 }
 
@@ -369,7 +429,7 @@ bool Dec3000IOCTL::interrupt() const
 
 u64 Dec3000IOCTL::ioctl_dma_address(u32 pointer)
 {
-  return (u64(pointer & 31) << 29) | ((pointer >> 3) & 0x1ffffffc); // IOCTL splits PA<33:29,28:2> across its pointer (EK-D3SYS-PM, §§7.3.1–5).
+  return (u64(pointer & 31) << 29) | ((pointer >> 3) & 0x1ffffffc); // IOCTL splits PA<33:29,28:2> across its pointer (EK-D3SYS-PM, §§7.3.1–9).
 }
 
 u32 Dec3000IOCTL::ioctl_dma_pointer(u64 address)
@@ -410,6 +470,52 @@ bool Dec3000IOCTL::lance_write_word(u32 address, u16 value, unsigned burst_offse
     return false;
   cSystem->WriteMem(*physical, 16, value, this);
   return true;
+}
+
+void Dec3000IOCTL::step_isdn_dma(unsigned slot)
+{
+  const u32 enable = slot == 0 ? isdn_tx_enable : isdn_rx_enable;
+  if (!(support & enable)) return;
+  u32& pointer = isdn_dma_pointers[slot];
+  const u64 address = ioctl_dma_address(pointer);
+  auto physical = tc_slot.dma_address(address, slot != 0);
+  if (physical)
+    *physical &= 0x3fffffffU; // Physical TURBOchannel DMA uses PA<29:0> after TC0 translation (EK-D3SYS-PM, §§9.2.1–2).
+  if (!physical || *physical >= cSystem->linear_ram_size()) {
+    dma_interrupts |= isdn_overrun;
+    support &= ~enable;
+    return;
+  }
+  if (!slot)
+    isdn_tx_data = u32(cSystem->ReadMem(*physical, 32, this)) & 0xffffff;
+  else
+    cSystem->WriteMem(*physical, 32, isdn_rx_data, this);
+  pointer = ioctl_dma_pointer(address + 4);
+  if (!((address + 4) & 0xfff)) {
+    // A 4 KiB crossing consumes the queued pointer or disables the exhausted channel (EK-D3SYS-PM, §9.5.2.9).
+    pointer = isdn_dma_pointers[slot + 1];
+    dma_interrupts |= slot == 0 ? isdn_tx_loaded : isdn_rx_loaded;
+    if (!std::exchange(isdn_next_valid[slot / 2], false)) {
+      support &= ~enable;
+      dma_interrupts |= isdn_overrun;
+    }
+  }
+}
+
+void Dec3000IOCTL::advance_isdn(u64 elapsed_ns)
+{
+  while (const u32 remaining = isdn.next_frame_ns()) {
+    const bool dma = (support & (isdn_rx_enable | isdn_tx_enable)) != 0;
+    const u64 step = dma ? std::min<u64>(elapsed_ns, remaining) : elapsed_ns;
+    const u32 previous_shift = isdn_rx_shift;
+    if (isdn.advance(step, isdn_tx_data, isdn_rx_shift)) {
+      isdn_rx_data = step - remaining >= Am79C30A::frame_ns ? isdn_rx_shift : previous_shift; // SFS latches the previous frame (§9.5.2.8).
+      step_isdn_dma(0);
+      step_isdn_dma(2);
+    }
+    elapsed_ns -= step;
+    if (!elapsed_ns) break;
+  }
 }
 
 void Dec3000IOCTL::service_scc_dma()
@@ -519,7 +625,8 @@ void Dec3000IOCTL::run_devices()
     u64 wait_ns = next_clock ? std::min<u64>(next_clock, LK401::frame_ns) : LK401::frame_ns;
     if (const u32 next_poll = next_lance_poll_ns())
       wait_ns = std::min<u64>(wait_ns, next_poll);
-    wait_ns = peripheral_wait_ns(wait_ns);
+    if (const u32 next_frame = isdn.next_frame_ns())
+      wait_ns = std::min<u64>(wait_ns, next_frame);
     const auto deadline = device_sample + std::chrono::nanoseconds(wait_ns); // TOY IRQ1 can recur every 976.5625 µs (EK-D3SYS-PM, §§9.5.2.7, 17.5).
     const auto observed = device_wakeup.generation();
     lock.unlock();
@@ -594,9 +701,14 @@ void Dec3000IOCTL::refresh_devices()
     serial_clock_ns += elapsed;
     device_sample = now;
   }
-  advance_peripherals(elapsed);
-  if (elapsed)
+  if (elapsed) {
+    const bool codec_irq = isdn.interrupt();
+    const u32 previous_dma = dma_interrupts;
+    advance_isdn(elapsed);
+    if (isdn.interrupt() != codec_irq || dma_interrupts != previous_dma)
+      tc_slot.irq_changed();
     advance_lance(elapsed);
+  }
   u8 byte;
   while (mouse.next_byte(byte, serial_clock_ns))
     scc[0].receive(Z85C30::Channel::A, byte);
@@ -670,6 +782,8 @@ void Dec3000IOCTL::ResetPCI()
   dma_transmit_pointer[0] = dma_transmit_pointer[1] = 0;
   dma_receive_pointer[0] = dma_receive_pointer[1] = 0;
   isdn_next_valid[0] = isdn_next_valid[1] = false;
+  isdn_tx_data = isdn_rx_data = isdn_rx_shift = 0;
+  isdn.reset();
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
   for (auto& buffer : data_buffers)
@@ -697,6 +811,8 @@ int Dec3000IOCTL::RestoreState(FILE* file)
   if (CSystemComponent::RestoreState(file))
     return -1;
   if ((lance_io_slot & ~0x3ffU) || lance.state.rap > 3 || lance_poll_phase_ns >= Am7990::poll_interval_ns)
+    return -1;
+  if (!isdn.valid_state() || ((isdn_tx_data | isdn_rx_data | isdn_rx_shift) & 0xff000000U))
     return -1;
   if (((scc_dma_slot[0] | scc_dma_slot[1]) & ~0x3ffU) || !scc[0].valid_state() || !scc[1].valid_state() ||
       !mouse.valid_state() || !keyboard.valid_state())

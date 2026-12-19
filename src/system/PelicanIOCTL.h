@@ -28,7 +28,6 @@
 #ifndef ES40_PELICAN_IOCTL_H
 #define ES40_PELICAN_IOCTL_H
 
-#include "chipset/Am79C30A.h"
 #include "system/Dec3000IOCTL.h"
 #include "system/IOCTLFlash.h"
 #include <array>
@@ -44,24 +43,15 @@ public:
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override;
   u64 ReadMem(int index, u64 address, int dsize) override;
   void WriteMem(int index, u64 address, int dsize, u64 data) override;
-  void ResetPCI() override;
   int RestoreState(FILE* file) override;
 
 private:
   unsigned selected_bank() const noexcept;
   u32 read_register(int index, u32 offset, u32 lanes);
   void write_register(int index, u32 offset, u32 value, u32 mask);
-  void register_isdn_state();
-  u32 io_interrupts() const override;
-  u64 peripheral_wait_ns(u64 wait_ns) const override;
-  void advance_peripherals(u64 elapsed) override;
-  void advance_isdn(u64 elapsed_ns);
-  void step_isdn_dma(unsigned slot);
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
   std::array<std::optional<IOCTLFlash>, 4> chips;
-  u32 isdn_tx_data = 0, isdn_rx_data = 0, isdn_rx_shift = 0;
-  Am79C30A isdn;
 };
 
 #endif

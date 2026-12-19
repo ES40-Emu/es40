@@ -54,6 +54,8 @@ public:
 
 private:
   void refresh_memory_map();
+  bool lock_addresses_match(int cpuid, u64 locked, u64 address) const override;
+  void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source) override;
   TurboChannel tc{*this};
   Dec3000MCR<4>* mcr = nullptr;
   SandpiperIOCTL* io_control = nullptr;

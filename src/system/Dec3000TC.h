@@ -34,6 +34,19 @@
 #include <algorithm>
 #include <bitset>
 
+inline bool dec3000_ram_lock_matches(const CSystem& system, u64 locked, u64 address)
+{
+  // A RAM LDx_L/STx_C pair is guaranteed within one aligned 16-byte block (Alpha A.R.M. §§4.2.4–5).
+  return (locked ^ address) < 16 && system.ram_offset(address) < (U64(1) << system.get_memory_bits());
+}
+
+inline void dec3000_break_lock_on_tc_write(CSystem& system, u64 address, CSystemComponent* source)
+{
+  // An intervening CPU write to TURBOchannel I/O breaks the lock (EK-PELCN-SV p. 3–24; EK-SNDPR-SV p. B–47; EK-D3SYS-PM §2.4).
+  if ((address >> 32) == 1 && system.get_cpu_num() && source == system.get_cpu(0))
+    system.cpu_clear_lock(0);
+}
+
 // PA<31:29> selects the window, PA<28> selects sparse space; IRQ wiring is board-specific (EK-D3SYS-PM, §2.4).
 template<unsigned Window, unsigned Line = Window>
 TurboChannel::Slot dec3000_tc_slot(TurboChannel& bus)

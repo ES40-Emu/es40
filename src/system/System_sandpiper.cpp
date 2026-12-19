@@ -137,3 +137,14 @@ u64 Sandpiper::ram_offset(u64 address) const noexcept
   const u64 offset = address & ~U64(0x40000000);
   return mcr && !(offset >> 30) ? mcr->translate(offset, bank_bytes, fitted_banks) : ~U64(0);
 }
+
+bool Sandpiper::lock_addresses_match(int, u64 locked, u64 address) const
+{
+  return dec3000_ram_lock_matches(*this, locked, address);
+}
+
+void Sandpiper::pio_write(u64 address, int dsize, u64 data, CSystemComponent* source)
+{
+  dec3000_break_lock_on_tc_write(*this, address, source);
+  CSystem::pio_write(address, dsize, data, source);
+}

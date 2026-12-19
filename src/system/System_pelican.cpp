@@ -271,15 +271,12 @@ u64 Pelican::ram_offset(u64 address) const noexcept
 
 bool Pelican::lock_addresses_match(int, u64 locked, u64 address) const
 {
-  // A RAM LDx_L/STx_C pair is guaranteed within one aligned 16-byte block (Alpha A.R.M. §§4.2.4–5).
-  return (locked ^ address) < 16 && ram_offset(address) < population.bytes;
+  return dec3000_ram_lock_matches(*this, locked, address);
 }
 
 void Pelican::pio_write(u64 address, int dsize, u64 data, CSystemComponent* source)
 {
-  // An intervening CPU write to TURBOchannel I/O breaks the lock (EK-PELCN-SV, p. 3-24; EK-D3SYS-PM, §2.4).
-  if ((address >> 32) == 1 && get_cpu_num() && source == get_cpu(0))
-    cpu_clear_lock(0);
+  dec3000_break_lock_on_tc_write(*this, address, source);
   CSystem::pio_write(address, dsize, data, source);
 }
 

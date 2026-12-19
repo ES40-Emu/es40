@@ -92,8 +92,7 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
     return lance_selected();
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
-    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || isdn_dma_pointer_index(offset) >= 0
-        || offset == 0x100 || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
+    return is_common_csr(offset) || offset == 0x60;
   if (is_scc(index))
     return offset < 16;
   if (index == DenseTOY || index == SparseTOY)

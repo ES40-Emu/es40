@@ -46,6 +46,7 @@ Dec3000IOCTL::Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
 {
   // Each ESAR octet drives D<7:0> of one longword on both boards (EK-D3SYS-PM, §7.4, Tables 19–20).
   tc_slot.map_pair(this, DenseESAR, SparseESAR, 0x80000, station_rom.size() * 4);
+  save_item(data_buffers, "data_buffers");
 }
 
 Dec3000IOCTL::~Dec3000IOCTL()
@@ -123,11 +124,6 @@ void Dec3000IOCTL::register_isdn_dma_pointers()
 {
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(isdn_next_valid, "isdn.next_valid");
-}
-
-int Dec3000IOCTL::isdn_dma_pointer_index(u64 offset)
-{
-  return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
 }
 
 void Dec3000IOCTL::register_serial()
@@ -282,10 +278,29 @@ void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
     controller.write_control(channel, byte);
 }
 
+static int isdn_dma_pointer_index(u64 offset)
+{
+  return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
+}
+
+static int data_buffer_index(u64 offset)
+{
+  return offset >= 0xc0 && offset <= 0xf0 && !(offset & 0xf) ? int((offset - 0xc0) >> 4) : -1;
+}
+
+bool Dec3000IOCTL::is_common_csr(u64 offset)
+{
+  return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50
+      || isdn_dma_pointer_index(offset) >= 0 || data_buffer_index(offset) >= 0
+      || offset == 0x100 || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
+}
+
 u32 Dec3000IOCTL::read_csr(u32 offset) const
 {
   if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
     return isdn_dma_pointers[slot];
+  if (const int index = data_buffer_index(offset); index >= 0)
+    return data_buffers[index];
   switch (offset) {
   case 0x20:  return lance_dma_pointer;
   case 0x30:  return dma_transmit_pointer[0];
@@ -311,6 +326,9 @@ void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
     pointer = (pointer & ~mask) | (value & mask);
     if ((slot & 1) && mask)
       isdn_next_valid[slot / 2] = true; // A buffer write queues the next 4 KiB page (EK-D3SYS-PM, §9.5.2.9).
+  } else if (const int index = data_buffer_index(offset); index >= 0) {
+    auto& buffer = data_buffers[index];
+    buffer = (buffer & ~mask) | (value & mask);
   } else if (offset == 0x100) {
     const u32 previous = support;
     support = (support & ~mask) | (value & mask);
@@ -654,6 +672,8 @@ void Dec3000IOCTL::ResetPCI()
   isdn_next_valid[0] = isdn_next_valid[1] = false;
   for (auto& pointer : isdn_dma_pointers)
     pointer = 0;
+  for (auto& buffer : data_buffers)
+    buffer = 0;
   scc_dma_slot[0] = scc_dma_slot[1] = 0;
   rtc.set_reset(true);
   for (auto& controller : scc)

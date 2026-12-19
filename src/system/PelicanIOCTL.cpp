@@ -156,8 +156,7 @@ bool PelicanIOCTL::decodes_memory_access(int index, u64 address, int dsize, bool
     return true;
   if (index == DenseCSR || index == SparseCSR) {
     const u64 offset = sparse ? address >> 1 : address;
-    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x100 || offset == 0x110
-        || offset == 0x120 || offset == 0x140 || offset == 0x150 || offset == 0x160 || offset == 0x180 || offset == 0x190 || isdn_dma_pointer_index(offset) >= 0;
+    return is_common_csr(offset) || offset == 0x140 || offset == 0x150;
   }
   if (is_scc(index))
     return (sparse ? address >> 1 : address) < 16;

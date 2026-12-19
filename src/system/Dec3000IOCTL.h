@@ -95,10 +95,10 @@ protected:
   u16 read_lance(u32 offset) const;
   void write_lance(u32 offset, u32 value, u32 mask);
   void register_isdn_dma_pointers();
-  static int isdn_dma_pointer_index(u64 offset);
   void register_serial();
   u32 read_scc(int index, u32 offset, u32 lanes);
   void write_scc(int index, u32 offset, u32 value, u32 mask);
+  static bool is_common_csr(u64 offset);
   u32 read_csr(u32 offset) const;
   void write_csr(u32 offset, u32 value, u32 mask);
   virtual u32 io_interrupts() const;
@@ -124,6 +124,7 @@ protected:
   std::chrono::steady_clock::time_point device_sample{};
 
 private:
+  u32 data_buffers[4]{}; // General-purpose IOCTL buffers 0–3 are 32-bit read/write registers (EK-D3SYS-PM, §7.3.10).
   std::unique_ptr<CNetworkBackend> ethernet_backend;
   Am7990 lance;
   bool lance_irq = false;

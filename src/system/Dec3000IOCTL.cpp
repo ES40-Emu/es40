@@ -119,6 +119,17 @@ void Dec3000IOCTL::write_lance(u32 offset, u32 value, u32 mask)
   }
 }
 
+void Dec3000IOCTL::register_isdn_dma_pointers()
+{
+  save_item(isdn_dma_pointers, "isdn.dma_pointers");
+  save_item(isdn_next_valid, "isdn.next_valid");
+}
+
+int Dec3000IOCTL::isdn_dma_pointer_index(u64 offset)
+{
+  return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
+}
+
 void Dec3000IOCTL::register_serial()
 {
   tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
@@ -273,6 +284,8 @@ void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
 
 u32 Dec3000IOCTL::read_csr(u32 offset) const
 {
+  if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
+    return isdn_dma_pointers[slot];
   switch (offset) {
   case 0x20:  return lance_dma_pointer;
   case 0x30:  return dma_transmit_pointer[0];
@@ -293,6 +306,11 @@ void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
 {
   if (offset == 0x20) {
     lance_dma_pointer = (lance_dma_pointer & ~mask) | (value & mask); // All three LDP fields are CPU-writable (EK-D3SYS-PM, §7.3.1).
+  } else if (const int slot = isdn_dma_pointer_index(offset); slot >= 0) {
+    auto& pointer = isdn_dma_pointers[slot];
+    pointer = (pointer & ~mask) | (value & mask);
+    if ((slot & 1) && mask)
+      isdn_next_valid[slot / 2] = true; // A buffer write queues the next 4 KiB page (EK-D3SYS-PM, §9.5.2.9).
   } else if (offset == 0x100) {
     const u32 previous = support;
     support = (support & ~mask) | (value & mask);
@@ -633,6 +651,9 @@ void Dec3000IOCTL::ResetPCI()
   lance.reset();
   dma_transmit_pointer[0] = dma_transmit_pointer[1] = 0;
   dma_receive_pointer[0] = dma_receive_pointer[1] = 0;
+  isdn_next_valid[0] = isdn_next_valid[1] = false;
+  for (auto& pointer : isdn_dma_pointers)
+    pointer = 0;
   scc_dma_slot[0] = scc_dma_slot[1] = 0;
   rtc.set_reset(true);
   for (auto& controller : scc)

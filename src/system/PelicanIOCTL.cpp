@@ -32,11 +32,6 @@
 static constexpr u32 isdn_overrun = 1U << 20, isdn_rx_loaded = 1U << 21, isdn_tx_loaded = 1U << 22;
 static constexpr u32 support_mask = Dec3000IOCTL::common_support_mask | 0x080002bf; // Slow mode, ROM selects, read mask and system-OK LED (§7.3.11).
 
-static int isdn_dma_pointer_index(u64 offset)
-{
-  return offset >= 0x80 && offset <= 0xb0 && !(offset & 0xf) ? int((offset - 0x80) >> 4) : -1;
-}
-
 PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
   : Dec3000IOCTL(cfg, connection)
 {
@@ -68,8 +63,7 @@ PelicanIOCTL::PelicanIOCTL(CConfigurator* cfg, TurboChannel::Slot connection)
   save_item(dma_transmit_pointer[0], "scc.dma_tx_pointer");
   save_item(dma_receive_pointer[0], "scc.dma_rx_pointer");
   save_item(dma_transmit_pointer[1], "printer.dma_tx_pointer");
-  save_item(isdn_dma_pointers, "isdn.dma_pointers");
-  save_item(isdn_next_valid, "isdn.next_valid");
+  register_isdn_dma_pointers();
   save_item(isdn_tx_data, "isdn.tx_data");
   save_item(isdn_rx_data, "isdn.rx_data");
   save_item(isdn_rx_shift, "isdn.rx_shift");
@@ -183,8 +177,6 @@ u32 PelicanIOCTL::read_register(int index, u32 offset, u32 lanes)
   if (index == DenseISDN || index == SparseISDN)
     return (support & isdn_reset_n) && (lanes & 0xff00) ? u32(isdn.read(offset >> 2)) << 8 : 0; // Codec PIO uses byte 1 (EK-D3SYS-PM, §9.5.2.8).
   if (index == DenseCSR || index == SparseCSR) {
-    if (const int slot = isdn_dma_pointer_index(offset); slot >= 0)
-      return isdn_dma_pointers[slot];
     switch (offset) {
     case 0x140: return isdn_tx_data;
     case 0x150: return isdn_rx_data;
@@ -242,11 +234,6 @@ void PelicanIOCTL::write_register(int index, u32 offset, u32 value, u32 mask)
       write_csr(offset, value, mask & support_mask);
       if ((previous & ~support) & isdn_reset_n)
         isdn.reset();
-    } else if (const int slot = isdn_dma_pointer_index(offset); slot >= 0) {
-      auto& pointer = isdn_dma_pointers[slot];
-      pointer = (pointer & ~mask) | (value & mask);
-      if ((slot & 1) && mask)
-        isdn_next_valid[slot / 2] = true;
     } else if (offset == 0x140 || offset == 0x150) {
       auto& data = offset == 0x140 ? isdn_tx_data : isdn_rx_data;
       data = ((data & ~mask) | (value & mask)) & 0xffffff; // Only 24 bits enter the serial shifter (EK-D3SYS-PM, §§7.3.15–16).
@@ -352,10 +339,7 @@ void PelicanIOCTL::advance_peripherals(u64 elapsed)
 
 void PelicanIOCTL::ResetPCI()
 {
-  isdn_next_valid[0] = isdn_next_valid[1] = false;
   isdn_tx_data = isdn_rx_data = isdn_rx_shift = 0;
-  for (auto& pointer : isdn_dma_pointers)
-    pointer = 0;
   isdn.reset();
   Dec3000IOCTL::ResetPCI();
 }

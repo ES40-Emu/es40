@@ -94,6 +94,8 @@ protected:
   bool lance_selected() const;
   u16 read_lance(u32 offset) const;
   void write_lance(u32 offset, u32 value, u32 mask);
+  void register_isdn_dma_pointers();
+  static int isdn_dma_pointer_index(u64 offset);
   void register_serial();
   u32 read_scc(int index, u32 offset, u32 lanes);
   void write_scc(int index, u32 offset, u32 value, u32 mask);
@@ -115,6 +117,8 @@ protected:
   u32 console_strap = 0;
   u32 dma_interrupts = 0;
   u32 dma_transmit_pointer[2]{}, dma_receive_pointer[2]{};
+  u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
+  bool isdn_next_valid[2]{};
   CHostWakeEvent device_wakeup;
   DS1287A rtc;
   std::chrono::steady_clock::time_point device_sample{};

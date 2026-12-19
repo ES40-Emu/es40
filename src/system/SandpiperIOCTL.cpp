@@ -55,6 +55,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   register_lance();
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
+  register_isdn_dma_pointers();
   save_item(dma_interrupts, "scc.dma_interrupts");
   register_serial();
   register_clock("sandpiper-toy.rom", DenseTOY, SparseTOY);
@@ -91,8 +92,8 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
     return lance_selected();
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
-    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
-        || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
+    return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || isdn_dma_pointer_index(offset) >= 0
+        || offset == 0x100 || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
   if (is_scc(index))
     return offset < 16;
   if (index == DenseTOY || index == SparseTOY)

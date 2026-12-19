@@ -245,7 +245,7 @@ u64 PelicanIOCTL::ReadMem(int index, u64 address, int dsize)
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
   // Set bits suppress their sparse read lanes (EK-D3SYS-PM, §7.3.11).
-  const u32 lanes = sparse && (support & 0x10) ? ~enabled_bytes(support) : 0xffffffffU;
+  const u32 lanes = sparse && (support & 0x10) ? ~TurboChannel::enabled_bytes(support) : 0xffffffffU;
   const bool serial = is_scc(index);
   const bool clock = index == DenseTOY || index == SparseTOY;
   const bool network = index == DenseLANCE || index == SparseLANCE;
@@ -332,7 +332,7 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
   // Sparse STQ carries byte enables in the high longword (EK-D3SYS-PM, App. A.1).
-  const u32 mask = sparse && dsize == 64 ? enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+  const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
   refresh_devices();
   write_register(index, offset, u32(data), mask);
   if (!sparse && dsize == 64)

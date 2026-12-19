@@ -48,47 +48,75 @@ void dec3000_tc_options(TurboChannel& bus)
 }
 
 // The 400/500 TC0 interface shares slot 6 with TCDS (EK-D3SYS-PM, Tables 7 and 10).
-class TC0Interrupt final : public CSystemComponent
+class TC0Registers final : public CSystemComponent
 {
 public:
-  TC0Interrupt(CConfigurator* cfg, CSystem* system, TurboChannel& tc)
+  TC0Registers(CConfigurator* cfg, CSystem* system, TurboChannel& tc)
     : CSystemComponent(cfg, system), bus(tc)
   {
     const auto slot = dec3000_tc_slot<6>(bus);
+    slot.map_pair(this, SlotMode, SparseSlotMode, 0x2000000, 8); // IOSLOT (EK-D3SYS-PM, Table 10).
+    slot.map_pair(this, SlotMask, SparseSlotMask, 0x2000020, 8);
     slot.map_sparse(this, Read, 0x2400000, 8);      // 1.D480.0000 (EK-D3SYS-PM, §3.3.7).
     slot.map_sparse(this, ReadClear, 0x2600000, 8); // 1.D4C0.0000 (EK-D3SYS-PM, Table 12).
     save_item(status, "ir_status");
+    save_item(ioslot, "ioslot");
   }
 
-  bool decodes_memory_access(int, u64 address, int dsize, bool write) const noexcept override
+  bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
   {
-    return !write && address == 0 && (dsize == 32 || dsize == 64);
+    return address == 0 && (dsize == 32 || dsize == 64) && (!write || (index != Read && index != ReadClear));
   }
 
   void latch_status(u32 bits) { status |= bits & status_mask; }
-  void ResetPCI() override { status = 0; }
+  void ResetPCI() override
+  {
+    status = ioslot = 0;
+    update_read_lanes();
+  }
 
   u64 ReadMem(int index, u64, int dsize) override
   {
-    // IR<8:0> follow live lines; only IR<31:19> clear on read (EK-D3SYS-PM, §3.3.7, Table 12).
-    const u64 value = status | (bus.interrupt_lines() & 0x1ff);
-    if (index == ReadClear)
-      status = 0;
-    return dsize == 64 ? value | (value << 32) : value; // Sparse LDQ samples once (EK-D3SYS-PM, Table 76).
+    u64 value = ioslot;
+    if (index == Read || index == ReadClear) {
+      // IR<8:0> follow live lines; only IR<31:19> clear on read (EK-D3SYS-PM, §3.3.7, Table 12).
+      value = status | (bus.interrupt_lines() & 0x1ff);
+      if (index == ReadClear)
+        status = 0;
+    }
+    const bool sparse = index != SlotMode && index != SlotMask;
+    return sparse && dsize == 64 ? value | (value << 32) : value; // Sparse LDQ samples once (EK-D3SYS-PM, Table 76).
+  }
+
+  void WriteMem(int index, u64, int dsize, u64 data) override
+  {
+    // IOSLOT writes select PBS<26:0> or, at the alternate address, V/MASK<31:27> (EK-D3SYS-PM, §§3.3.1, 9.4.5.2).
+    u32 mask = index == SlotMode || index == SparseSlotMode ? 0x07ffffffU : 0xf8000000U;
+    if ((index == SparseSlotMode || index == SparseSlotMask) && dsize == 64)
+      mask &= TurboChannel::enabled_bytes(u32(data >> 32));
+    ioslot = (ioslot & ~mask) | (u32(data) & mask);
+    update_read_lanes();
   }
 
   int RestoreState(FILE* file) override
   {
-    if (CSystemComponent::RestoreState(file))
+    if (CSystemComponent::RestoreState(file) || (status & ~status_mask))
       return -1;
-    return (status & ~status_mask) ? -1 : 0;
+    update_read_lanes();
+    return 0;
   }
 
 private:
-  enum { Read, ReadClear };
+  void update_read_lanes()
+  {
+    // With V set, each mask bit suppresses one sparse I/O read lane (EK-D3SYS-PM, §§3.3.1, 9.4.5.2).
+    bus.set_sparse_read_lanes((ioslot & 0x80000000U) ? ~TurboChannel::enabled_bytes(ioslot >> 27) : 0xffffffffU);
+  }
+
+  enum { Read, ReadClear, SlotMode, SparseSlotMode, SlotMask, SparseSlotMask };
   static constexpr u32 status_mask = 0xfff80000U;
   TurboChannel& bus;
-  u32 status = 0;
+  u32 status = 0, ioslot = 0;
 };
 
 #endif

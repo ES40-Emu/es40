@@ -92,14 +92,14 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
   return (index == DenseROM || index == SparseROM) && selected_rom() && offset < Intel28F020::capacity;
 }
 
-u32 SandpiperIOCTL::read_register(int index, u32 offset)
+u32 SandpiperIOCTL::read_register(int index, u32 offset, u32 lanes)
 {
   if (index == DenseROM || index == SparseROM)
     return selected_rom()->read_word(offset, support);
   if (index == DenseTOY || index == SparseTOY)
     return rtc.read(offset >> 2);
   if (is_scc(index))
-    return read_scc(index, offset, 0xffffffffU);
+    return read_scc(index, offset, lanes);
   return read_csr(offset);
 }
 
@@ -108,14 +108,17 @@ u64 SandpiperIOCTL::ReadMem(int index, u64 address, int dsize)
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
   const bool clock = index == DenseTOY || index == SparseTOY;
+  const u32 lanes = sparse ? tc_slot.sparse_read_lanes() : 0xffffffffU;
+  if (clock && !(lanes & 0xff))
+    return 0; // A masked TOY read must not acknowledge register C (EK-D3SYS-PM, §§9.5.2.7, 17.5).
   const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
   if (clock || is_scc(index) || sir)
     refresh_devices();
-  const u32 low = read_register(index, offset);
+  const u32 low = read_register(index, offset, lanes) & lanes;
   u64 value = low;
   if (dsize == 64) {
     // A dense LDQ reads two longwords; a sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
-    const u32 high = sparse ? low : read_register(index, offset + 4);
+    const u32 high = sparse ? low : read_register(index, offset + 4, lanes);
     value |= u64(high) << 32;
   }
   if (is_scc(index) || sir)
@@ -135,7 +138,7 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
   // Sparse STQ carries the four byte enables in its upper longword (EK-D3SYS-PM, App. A.1, Table 76).
-  const u32 mask = sparse && dsize == 64 ? enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+  const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
   refresh_devices();
   if (index == DenseTOY || index == SparseTOY) {
     if (mask & 0xff) // The TOY port takes byte 0 (EK-D3SYS-PM, §9.5.2.7).

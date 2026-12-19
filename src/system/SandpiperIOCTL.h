@@ -45,7 +45,7 @@ public:
   int RestoreState(FILE* file) override;
 
 private:
-  u32 read_register(int index, u32 offset);
+  u32 read_register(int index, u32 offset, u32 lanes);
   // DEC's M400 updater clears SSR<9> for SAND_IO and sets it for SAND_SYS (EK-D3SYS-PM, §7.3.11).
   const std::optional<IOCTLFlash>& selected_rom() const noexcept { return chips[(support >> 9) & 1]; }
   std::array<std::optional<IOCTLFlash>, 2> chips;

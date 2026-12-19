@@ -90,7 +90,6 @@ protected:
   virtual void advance_peripherals(u64) {}
   virtual u64 peripheral_wait_ns(u64 wait_ns) const { return wait_ns; }
   void update_clock_irq(bool force = false);
-  static u32 enabled_bytes(u32 enables);
   TurboChannel::Slot tc_slot;
   u32 support = 0;
   u32 interrupt_mask = 0;

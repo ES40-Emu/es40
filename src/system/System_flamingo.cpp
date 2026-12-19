@@ -45,7 +45,7 @@ Flamingo::Flamingo(CConfigurator* cfg)
 void Flamingo::attach_board_devices(CConfigurator* cfg)
 {
   dec3000_tc_options<0, 1, 2, 3, 4, 5>(tc);
-  new TC0Interrupt(cfg, this, tc);
+  new TC0Registers(cfg, this, tc);
 }
 
 CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexcept

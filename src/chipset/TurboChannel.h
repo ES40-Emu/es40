@@ -42,11 +42,21 @@ public:
     unsigned stride;
   };
 
+  static u32 enabled_bytes(u32 enables)
+  {
+    u32 result = 0;
+    for (unsigned lane = 0; lane < 4; ++lane)
+      if (enables & (1U << lane))
+        result |= 0xffU << (lane * 8);
+    return result;
+  }
+
   class Slot
   {
     friend class TurboChannel;
   public:
     CSystem& system() const { return bus.host; }
+    u32 sparse_read_lanes() const { return bus.read_lanes; }
 
     void map_dense(CSystemComponent* device, int index, u64 offset, u64 length) const
     {
@@ -88,6 +98,8 @@ public:
   explicit TurboChannel(CSystem& system, std::function<void()> irq_changed = {})
     : host(system), changed(std::move(irq_changed)) {}
 
+  void set_sparse_read_lanes(u32 lanes) { read_lanes = lanes; }
+
   Slot slot(unsigned line, u64 dense_base, std::optional<SparseWindow> sparse = std::nullopt)
   {
     if (line >= 32)
@@ -122,6 +134,7 @@ public:
 
 private:
   CSystem& host;
+  u32 read_lanes = 0xffffffffU;
   std::function<void()> changed;
   std::vector<Slot> options;
   std::vector<std::function<bool()>> sources;

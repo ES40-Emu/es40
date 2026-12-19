@@ -315,15 +315,6 @@ void Dec3000IOCTL::register_clock(const char* default_path, int dense, int spars
   save_item(rtc.state.reset_held, "rtc.reset_held");
 }
 
-u32 Dec3000IOCTL::enabled_bytes(u32 enables)
-{
-  u32 result = 0;
-  for (unsigned lane = 0; lane < 4; ++lane)
-    if (enables & (1U << lane))
-      result |= 0xffU << (lane * 8);
-  return result;
-}
-
 void Dec3000IOCTL::run_devices()
 {
   auto next_poll = std::chrono::steady_clock::now();

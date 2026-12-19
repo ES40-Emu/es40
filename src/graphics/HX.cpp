@@ -192,7 +192,10 @@ u64 HX::ReadMem(int index, u64 address, int dsize)
 {
   std::lock_guard<std::mutex> lock(video_mutex);
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
-  const u32 low = read_word(offset);
+  const u32 lanes = index == Sparse ? slot.sparse_read_lanes() : 0xffffffffU;
+  if (!(lanes & 0xff) && offset - ramdac_base < ramdac_size)
+    return 0; // A masked byte 0 must not advance the Bt459 port (EK-D3SYS-PM, §§6.5, 9.4.5.2).
+  const u32 low = read_word(offset) & lanes;
   if (dsize == 32)
     return low;
   // Sparse LDQ repeats one TC longword; dense LDQ reads two (EK-D3SYS-PM, Tables 75-76).
@@ -204,14 +207,8 @@ void HX::WriteMem(int index, u64 address, int dsize, u64 data)
   std::lock_guard<std::mutex> lock(video_mutex);
   const bool previous_irq = sfb.interrupt();
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
-  u32 mask = 0xffffffffU;
-  if (index == Sparse && dsize == 64) {
-    // Sparse STQ enables individual bytes of the low longword with bits 35:32 (EK-D3SYS-PM, Table 76).
-    mask = 0;
-    for (unsigned lane = 0; lane < 4; ++lane)
-      if (data & (U64(1) << (32 + lane)))
-        mask |= 0xffU << (8 * lane);
-  }
+  // Sparse STQ enables individual bytes of the low longword with bits 35:32 (EK-D3SYS-PM, Table 76).
+  const u32 mask = index == Sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
   write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
     write_word(offset + 4, u32(data >> 32), mask);

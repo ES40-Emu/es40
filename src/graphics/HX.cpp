@@ -27,8 +27,10 @@
 
 #include "StdAfx.h"
 #include "graphics/HX.h"
+#include <chrono>
 #include <cstring>
 #include <fstream>
+#include <thread>
 
 HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
   : CSystemComponent(cfg, &slot.system()), CDisplayOutputProvider(0, display, cfg),
@@ -38,6 +40,12 @@ HX::HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display)
   sfb.set_save_owner(*this);
   dac.set_save_owner(*this);
   dac.map(dac_map);
+  save_item(frame, "frame");
+}
+
+HX::~HX()
+{
+  stop_threads();
 }
 
 void HX::init()
@@ -64,25 +72,66 @@ void HX::init()
 void HX::start_threads()
 {
   m_output.initialize(X_TILESIZE, Y_TILESIZE);
+  if (stop.exchange(false)) {
+    dirty = true;
+    worker.start(*this);
+  }
+}
+
+void HX::stop_threads()
+{
+  stop = true;
+  worker.join();
 }
 
 void HX::ResetPCI()
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
   sfb.reset();
+  frame = 0;
+  dac.set_frame_number(frame);
   dac.reset();
+  dirty = true;
 }
 
 int HX::RestoreState(FILE* file)
 {
   if (CSystemComponent::RestoreState(file) || !dac.valid_state())
     return -1;
+  dac.set_frame_number(frame);
+  dirty = true;
   return 0;
+}
+
+void HX::run()
+{
+  while (!stop) {
+    const auto start = std::chrono::steady_clock::now();
+    u64 period;
+    bool present;
+    {
+      std::lock_guard<std::mutex> lock(video_mutex);
+      period = sfb.frame_period_ns();
+      if (period) {
+        dac.set_frame_number(++frame);
+        if (dac.latch_coordinates() || dac.blink_changed(frame))
+          dirty = true;
+      }
+      present = dirty;
+      if (present)
+        scanout.render(frame);
+      dirty = false;
+    }
+    scanout.update_output(m_output, present);
+    const u64 delay = period ? std::max<u64>(period, 1000000) : 16000000;
+    std::this_thread::sleep_until(start + std::chrono::nanoseconds(delay));
+  }
 }
 
 void HX::check_state()
 {
-  std::lock_guard<bx_gui_c> lock(m_output.display());
-  m_output.display().handle_events();
+  if (!stop && !worker.isRunning())
+    FAILURE(Thread, "HX display thread has died");
 }
 
 std::string HX::snapshot_identity() const
@@ -127,6 +176,7 @@ void HX::write_word(u32 offset, u32 value, u32 mask)
 
 u64 HX::ReadMem(int index, u64 address, int dsize)
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
   const u32 low = read_word(offset);
   if (dsize == 32)
@@ -137,6 +187,7 @@ u64 HX::ReadMem(int index, u64 address, int dsize)
 
 void HX::WriteMem(int index, u64 address, int dsize, u64 data)
 {
+  std::lock_guard<std::mutex> lock(video_mutex);
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
   u32 mask = 0xffffffffU;
   if (index == Sparse && dsize == 64) {
@@ -149,4 +200,5 @@ void HX::WriteMem(int index, u64 address, int dsize, u64 data)
   write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
     write_word(offset + 4, u32(data >> 32), mask);
+  dirty = true;
 }

@@ -27,7 +27,6 @@
 
 #include "StdAfx.h"
 #include "graphics/CXTurbo.h"
-#include "es40_endian.h"
 
 enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, RangeMask = 0xf, AtSlotBase = 0x10 };
 
@@ -188,39 +187,6 @@ int CXTurbo::RestoreState(FILE* file)
   return 0;
 }
 
-u8* CXTurbo::scanout_data(unsigned width, unsigned height)
-{
-  const u32 base = sfb.video_base();
-  const size_t bytes = size_t((width * dac.bits_per_pixel() + 7) / 8) * height;
-#ifdef ES40_LITTLE_ENDIAN
-  if (base + bytes <= decsfb_device::vram_size)
-    return reinterpret_cast<u8*>(sfb.get_vram()) + base;
-#endif
-  wrapped_pixels.resize(bytes);
-  for (size_t i = 0; i < bytes; ++i)
-    wrapped_pixels[i] = sfb.pixel((base + u32(i)) & (decsfb_device::vram_size - 1));
-  return wrapped_pixels.data();
-}
-
-void CXTurbo::scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height)
-{
-  if (unsigned(bitmap.width()) != width || unsigned(bitmap.height()) != height) {
-    bitmap.resize(width, height);
-    screen.set_visible_area(width, height);
-  }
-  screen.set_frame_number(frame);
-  dac.screen_update(screen, bitmap, bitmap.cliprect(), scanout_data(width, height));
-}
-
-void CXTurbo::set_scanout_timing()
-{
-  // Horizontal alignment follows DEC OSF/1 sfb_bot; V starts at blanking's second sync pulse (Bt459 pp. 4-160–161).
-  const u32 h = sfb.read(0x64 >> 2), v = sfb.read(0x68 >> 2);
-  const int hsync_to_active = 4 * (((h >> 14) & 127) + ((h >> 21) & 127)) - 3;
-  const int blank_lines = ((v >> 11) & 31) + ((v >> 16) & 63) + ((v >> 22) & 63);
-  dac.set_scanout(hsync_to_active, (std::max)(0, blank_lines - 1));
-}
-
 void CXTurbo::sync_retrace()
 {
   std::lock_guard<std::mutex> lock(video_mutex);
@@ -243,8 +209,8 @@ void CXTurbo::advance_retrace()
   const u64 retraces = 1 + (now - next_retrace_ns) / period;
   next_retrace_ns += retraces * period;
   const unsigned width = sfb.width(), height = sfb.height();
-  set_scanout_timing();
-  const u8* pixels = scanout_data(width, height);
+  scanout.set_timing();
+  const u8* pixels = scanout.pixels(width, height);
   for (u64 remaining = retraces; remaining; --remaining) {
     dac.sample_signature(width, height, frame, pixels);
     // Sample the last completed frame before retrace moves its cursor (Bt459 pp. 4-160, 4-177).
@@ -262,7 +228,6 @@ void CXTurbo::run()
   try {
     if (m_output.bound())
       m_output.initialize(X_TILESIZE, Y_TILESIZE);
-    bitmap_rgb32 bitmap;
     std::unique_lock<std::mutex> lock(video_mutex);
     while (resume != Clock::time_point{}) {
       const bool previous_irq = interrupt();
@@ -271,13 +236,9 @@ void CXTurbo::run()
       const u64 now = clock_ns();
       const u64 delay = next_retrace_ns ? std::clamp<u64>(std::max(now, next_retrace_ns) - now, 1000000, 16000000) : 16000000;
       const auto next = Clock::now() + std::chrono::nanoseconds(delay);
-      const unsigned width = sfb.width(), height = sfb.height();
-      const bool active = sfb.video_valid() && width && height;
       const bool present = m_output.bound() && dirty;
-      if (active && present) {
-        set_scanout_timing();
-        scanout(bitmap, width, height);
-      }
+      if (present)
+        scanout.render(frame);
       dirty = false;
       const bool irq_changed = previous_irq != interrupt();
       lock.unlock();
@@ -286,17 +247,8 @@ void CXTurbo::run()
         std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
         slot.irq_changed();
       }
-      if (m_output.bound()) {
-        std::lock_guard<bx_gui_c> display_lock(m_output.display());
-        m_output.display().handle_events();
-        if (present) {
-          if (active)
-            m_output.present_argb32(bitmap.raw(), width, height);
-          else
-            m_output.clear_screen();
-          m_output.display().flush();
-        }
-      }
+      if (m_output.bound())
+        scanout.update_output(m_output, present);
       lock.lock();
       if (resume != Clock::time_point{})
         wake.wait_until(lock, next);

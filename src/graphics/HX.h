@@ -28,20 +28,23 @@
 #ifndef ES40_HX_H
 #define ES40_HX_H
 
+#include "base/Thread.h"
 #include "chipset/TurboChannel.h"
 #include "emu/SystemComponent.h"
-#include "graphics/Bt459.h"
 #include "graphics/GraphicsAccess.h"
-#include "graphics/SFB.h"
-#include "gui/gui.h"
+#include "graphics/SFBScanout.h"
 #include <array>
+#include <atomic>
+#include <mutex>
 
-class HX final : public CSystemComponent, public CDisplayOutputProvider
+class HX final : public CSystemComponent, public CDisplayOutputProvider, public CRunnable
 {
 public:
   HX(CConfigurator* cfg, TurboChannel::Slot slot, bx_gui_c& display);
+  ~HX() override;
   void init() override;
   void start_threads() override;
+  void stop_threads() override;
   void ResetPCI() override;
   int RestoreState(FILE* file) override;
   void check_state() override;
@@ -57,9 +60,16 @@ private:
   static constexpr u32 framebuffer_base = 0x200000; // PMAGB-BA slot offset, before the SFB video base (DEC OSF/1 pmagbba.h).
   u32 read_word(u32 offset);
   void write_word(u32 offset, u32 value, u32 mask);
+  void run() override;
   decsfb_device sfb;
   bt459_device dac;
   address_map dac_map{4};
+  SFBScanout scanout{sfb, dac};
+  u64 frame = 0;
+  bool dirty = true;
+  std::mutex video_mutex;
+  CThread worker{"hx"};
+  std::atomic<bool> stop{true};
   std::array<u8, 128 * 1024> rom;
   GraphicsAccessSet m_unimplemented_seen;
   unsigned m_unimplemented_printed = 0;

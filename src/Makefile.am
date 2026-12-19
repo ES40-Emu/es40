@@ -383,6 +383,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        graphics/GraphicsAccess.h \
        graphics/HX.h \
        graphics/SFB.h \
+       graphics/SFBScanout.h \
        graphics/Bt485.h \
        graphics/Icd2061A.cpp \
        graphics/Icd2061A.h \

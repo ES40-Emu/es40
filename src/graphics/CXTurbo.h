@@ -30,9 +30,7 @@
 
 #include "emu/SystemComponent.h"
 #include "chipset/TurboChannel.h"
-#include "graphics/Bt459.h"
-#include "graphics/SFB.h"
-#include "gui/gui.h"
+#include "graphics/SFBScanout.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -66,16 +64,12 @@ private:
   void write_word(int index, u32 offset, u32 value);
   void run();
   void advance_retrace();
-  void set_scanout_timing();
-  u8* scanout_data(unsigned width, unsigned height);
-  void scanout(bitmap_rgb32& bitmap, unsigned width, unsigned height);
 
   TurboChannel::Slot slot;
   decsfb_device sfb;
   bt459_device dac;
   address_map dac_map{4};
-  screen_device screen;
-  std::vector<u8> wrapped_pixels;
+  SFBScanout scanout{sfb, dac};
   u8 gp_outputs[2]{};
   u64 frame = 0;
   u64 elapsed_ns = 0;

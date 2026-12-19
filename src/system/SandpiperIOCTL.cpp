@@ -52,7 +52,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
   slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
   save_item(support, "ssr");
   save_item(interrupt_mask, "simr");
-  save_item(lance_dma_pointer, "lance.dma_pointer");
+  register_lance();
   save_item(dma_transmit_pointer, "scc.dma_tx_pointer");
   save_item(dma_receive_pointer, "scc.dma_rx_pointer");
   save_item(dma_interrupts, "scc.dma_interrupts");
@@ -87,10 +87,12 @@ bool SandpiperIOCTL::decodes_memory_access(int index, u64 address, int dsize, bo
     return false;
   if (is_esar(index))
     return !write && address < station_rom.size() * (sparse ? 8 : 4);
+  if (is_lance(index))
+    return lance_selected();
   const u64 offset = sparse ? address >> 1 : address;
   if (index == DenseCSR || index == SparseCSR)
     return offset == 0x20 || offset == 0x30 || offset == 0x40 || offset == 0x50 || offset == 0x60 || offset == 0x100
-        || offset == 0x110 || offset == 0x120 || offset == 0x180 || offset == 0x190;
+        || offset == 0x110 || offset == 0x120 || offset == 0x160 || offset == 0x180 || offset == 0x190;
   if (is_scc(index))
     return offset < 16;
   if (index == DenseTOY || index == SparseTOY)
@@ -104,6 +106,8 @@ u32 SandpiperIOCTL::read_register(int index, u32 offset, u32 lanes)
     return selected_rom()->read_word(offset, support);
   if (is_esar(index))
     return station_rom[offset >> 2];
+  if (is_lance(index))
+    return read_lance(offset);
   if (index == DenseTOY || index == SparseTOY)
     return rtc.read(offset >> 2);
   if (is_scc(index))
@@ -120,7 +124,7 @@ u64 SandpiperIOCTL::ReadMem(int index, u64 address, int dsize)
   if (clock && !(lanes & 0xff))
     return 0; // A masked TOY read must not acknowledge register C (EK-D3SYS-PM, §§9.5.2.7, 17.5).
   const bool sir = (index == DenseCSR || index == SparseCSR) && offset == 0x110;
-  if (clock || is_scc(index) || sir)
+  if (clock || is_scc(index) || is_lance(index) || sir)
     refresh_devices();
   const u32 low = read_register(index, offset, lanes) & lanes;
   u64 value = low;
@@ -154,6 +158,10 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
     if (!sparse && dsize == 64)
       rtc.write((offset >> 2) + 1, u8(data >> 32));
     device_wakeup.notify();
+  } else if (is_lance(index)) {
+    write_lance(offset, u32(data), mask);
+    if (!sparse && dsize == 64)
+      write_lance(offset + 4, u32(data >> 32), 0xffffffffU);
   } else if (is_scc(index)) {
     write_scc(index, offset, u32(data), mask);
     if (!sparse && dsize == 64)
@@ -173,7 +181,7 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
 
 int SandpiperIOCTL::RestoreState(FILE* file)
 {
-  if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~0xff000000U))
+  if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(0xff000000U | lance_read_error)))
     return -1;
   return (support & ~support_mask) ? -1 : 0;
 }

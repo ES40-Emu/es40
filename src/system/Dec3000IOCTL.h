@@ -36,12 +36,14 @@
 #include "io/LK401.h"
 #include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
+#include "network/Am7990.h"
 #include "network/DecStationRom.h"
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <thread>
 
 class CNetworkBackend;
@@ -77,6 +79,7 @@ public:
 
 protected:
   Dec3000IOCTL(CConfigurator* cfg, TurboChannel::Slot connection);
+  static constexpr u32 lance_read_error = 1U << 16; // SIR read error for LANCE DMA (EK-D3SYS-PM, §§7.3.11–12).
 
   enum Range {
     DenseROM, SparseROM, DenseCSR, SparseCSR, DenseSCC0, SparseSCC0, DenseSCC1, SparseSCC1,
@@ -85,7 +88,12 @@ protected:
   static bool is_sparse(int index);
   static bool is_scc(int index);
   static bool is_esar(int index) { return index == DenseESAR || index == SparseESAR; }
+  static bool is_lance(int index) { return index == DenseLANCE || index == SparseLANCE; }
   std::string station_rom_identity() const;
+  void register_lance();
+  bool lance_selected() const;
+  u16 read_lance(u32 offset) const;
+  void write_lance(u32 offset, u32 value, u32 mask);
   void register_serial();
   u32 read_scc(int index, u32 offset, u32 lanes);
   void write_scc(int index, u32 offset, u32 value, u32 mask);
@@ -95,7 +103,6 @@ protected:
   void service_scc_dma();
   static u64 ioctl_dma_address(u32 pointer);
   static u32 ioctl_dma_pointer(u64 address);
-  u64 lance_bus_address(u32 address, unsigned burst_offset);
   void register_clock(const char* default_path, int dense, int sparse);
   void refresh_devices();
   virtual void advance_peripherals(u64) {}
@@ -103,18 +110,27 @@ protected:
   void update_clock_irq(bool force = false);
   TurboChannel::Slot tc_slot;
   DecStationRom station_rom{};
-  std::unique_ptr<CNetworkBackend> ethernet_backend;
   u32 support = 0;
   u32 interrupt_mask = 0;
   u32 console_strap = 0;
   u32 dma_interrupts = 0;
-  u32 lance_dma_pointer = 0;
   u32 dma_transmit_pointer[2]{}, dma_receive_pointer[2]{};
   CHostWakeEvent device_wakeup;
   DS1287A rtc;
   std::chrono::steady_clock::time_point device_sample{};
 
 private:
+  std::unique_ptr<CNetworkBackend> ethernet_backend;
+  Am7990 lance;
+  bool lance_irq = false;
+  u32 lance_io_slot = 0, lance_dma_pointer = 0;
+  u32 lance_poll_phase_ns = 0;
+  u32 next_lance_poll_ns() const;
+  void advance_lance(u64 elapsed_ns);
+  std::optional<u64> lance_dma_address(u32 address, unsigned burst_offset, bool write);
+  bool lance_read_word(u32 address, u16& value, unsigned burst_offset);
+  bool lance_write_word(u32 address, u16 value, unsigned burst_offset);
+
   struct SerialPort {
     std::unique_ptr<SerialListener> listener;
     unsigned char input[SerialListener::input_capacity]{};

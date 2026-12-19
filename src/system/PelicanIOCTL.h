@@ -29,7 +29,6 @@
 #define ES40_PELICAN_IOCTL_H
 
 #include "chipset/Am79C30A.h"
-#include "network/Am7990.h"
 #include "system/Dec3000IOCTL.h"
 #include "system/IOCTLFlash.h"
 #include <array>
@@ -47,7 +46,6 @@ public:
   void WriteMem(int index, u64 address, int dsize, u64 data) override;
   void ResetPCI() override;
   int RestoreState(FILE* file) override;
-  void finalize_restore() noexcept override;
 
 private:
   unsigned selected_bank() const noexcept;
@@ -57,23 +55,14 @@ private:
   u32 io_interrupts() const override;
   u64 peripheral_wait_ns(u64 wait_ns) const override;
   void advance_peripherals(u64 elapsed) override;
-  u32 next_lance_poll_ns() const;
-  void advance_lance(u64 elapsed_ns);
   void advance_isdn(u64 elapsed_ns);
   void step_isdn_dma(unsigned slot);
-  u64 lance_dma_address(u32 address, unsigned burst_offset);
-  bool lance_read_word(u32 address, u16& value, unsigned burst_offset);
-  bool lance_write_word(u32 address, u16 value, unsigned burst_offset);
 
   // Each configured image corresponds to the literal SSR<9,7> chip select (EK-D3SYS-PM, §7.3.11).
   std::array<std::optional<IOCTLFlash>, 4> chips;
-  Am7990 lance;
-  bool lance_irq = false;
   u32 isdn_dma_pointers[4]{}; // TX, next TX, RX, next RX; all bits encode PA<33:2> (EK-D3SYS-PM, §§7.3.6–9).
   bool isdn_next_valid[2]{};
   u32 isdn_tx_data = 0, isdn_rx_data = 0, isdn_rx_shift = 0;
-  u32 lance_io_slot = 0;
-  u32 lance_poll_phase_ns = 0;
   Am79C30A isdn;
 };
 

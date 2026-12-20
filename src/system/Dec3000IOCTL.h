@@ -100,6 +100,7 @@ protected:
   bool lance_selected() const;
   u16 read_lance(u32 offset) const;
   void write_lance(u32 offset, u32 value, u32 mask);
+  void register_isdn_dma_pointers();
   void register_isdn();
   u32 read_isdn(u32 offset, u32 lanes);
   void write_isdn(u32 offset, u32 value, u32 mask);

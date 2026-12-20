@@ -77,9 +77,8 @@ public:
       const u64 offset = sparse ? address >> 1 : address;
       return offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
     }
-    // SCC0-A carries the mouse; SRM resets the chip through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
-    return index == DenseSCC0 || index == SparseSCC0 || index == DenseROM || index == SparseROM
-      || index == DenseSysROM || index == SparseSysROM;
+    // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
+    return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;
   }
 
   u64 ReadMem(int index, u64 address, int dsize) override
@@ -157,6 +156,11 @@ Flamingo::~Flamingo()
   if (io_control)
     io_control->stop_threads();
   destroy_components();
+}
+
+KeyboardInput* Flamingo::keyboard_input()
+{
+  return io_control ? io_control->keyboard_input() : nullptr;
 }
 
 MouseInput* Flamingo::mouse_input()

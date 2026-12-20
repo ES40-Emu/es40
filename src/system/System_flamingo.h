@@ -40,6 +40,7 @@ class Flamingo final : public CSystem
 public:
   explicit Flamingo(CConfigurator* cfg);
   ~Flamingo() override;
+  KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; } // EK-FLMNG-TM, Table 1–1.

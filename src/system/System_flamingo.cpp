@@ -88,6 +88,7 @@ public:
           || offset == 0x50 || offset == 0x60 // Printer port TX/RX pointers (EK-D3SYS-PM, §§7.3.4–5).
           || offset == 0x80 || offset == 0x90 // ISDN TX and TX buffer pointers (EK-D3SYS-PM, §§7.3.6–7).
           || offset == 0xa0 || offset == 0xb0 // ISDN RX and RX buffer pointers (EK-D3SYS-PM, §§7.3.8–9).
+          || offset == 0xc0 || offset == 0xd0 || offset == 0xe0 || offset == 0xf0 // System data buffers 0–3 (EK-D3SYS-PM, §7.3.10).
           || offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
     // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
     return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;

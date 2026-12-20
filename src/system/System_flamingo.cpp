@@ -154,7 +154,8 @@ private:
     return read_csr(offset);
   }
 
-  static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n; // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the two front-panel hex digits (EK-D3SYS-PM, §§7.3.11, 9.5.2.10).
+  static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds; // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
   std::optional<IOCTLFlash> io_rom, sys_rom;
 };
 

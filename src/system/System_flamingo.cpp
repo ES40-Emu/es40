@@ -49,7 +49,7 @@ public:
       sys_rom.emplace(sys_path);
       slot.map_pair(this, DenseSysROM, SparseSysROM, 0x2000000, 4 * Intel28F020::capacity);
     }
-    slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x124);
+    slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x144);
     slot.connect_reset(*this);
     save_item(support, "ssr");
     save_item(interrupt_mask, "simr");
@@ -58,7 +58,7 @@ public:
     save_item(dma_receive_pointer[0], "scc.dma_rx_pointer");
     save_item(dma_transmit_pointer[1], "printer.dma_tx_pointer");
     save_item(dma_receive_pointer[1], "printer.dma_rx_pointer");
-    register_isdn_dma_pointers();
+    register_isdn_dma_registers();
     register_serial();
     register_clock("flamingo-toy.rom", DenseTOY, SparseTOY);
   }
@@ -89,7 +89,8 @@ public:
           || offset == 0x80 || offset == 0x90 // ISDN TX and TX buffer pointers (EK-D3SYS-PM, §§7.3.6–7).
           || offset == 0xa0 || offset == 0xb0 // ISDN RX and RX buffer pointers (EK-D3SYS-PM, §§7.3.8–9).
           || offset == 0xc0 || offset == 0xd0 || offset == 0xe0 || offset == 0xf0 // System data buffers 0–3 (EK-D3SYS-PM, §7.3.10).
-          || offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
+          || offset == 0x100 || offset == 0x110 || offset == 0x120 // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
+          || offset == 0x140; // ISDN transmit data (EK-D3SYS-PM, §7.3.15).
     // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
     return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;
   }

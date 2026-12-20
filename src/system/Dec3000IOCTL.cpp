@@ -127,17 +127,17 @@ void Dec3000IOCTL::write_lance(u32 offset, u32 value, u32 mask)
   }
 }
 
-void Dec3000IOCTL::register_isdn_dma_pointers()
+void Dec3000IOCTL::register_isdn_dma_registers()
 {
   save_item(isdn_dma_pointers, "isdn.dma_pointers");
   save_item(isdn_next_valid, "isdn.next_valid");
+  save_item(isdn_tx_data, "isdn.tx_data");
 }
 
 void Dec3000IOCTL::register_isdn()
 {
   tc_slot.map_pair(this, DenseISDN, SparseISDN, 0x240000, 8 * 4); // Eight direct registers (EK-D3SYS-PM, Tables 27 and 29).
-  register_isdn_dma_pointers();
-  save_item(isdn_tx_data, "isdn.tx_data");
+  register_isdn_dma_registers();
   save_item(isdn_rx_data, "isdn.rx_data");
   save_item(isdn_rx_shift, "isdn.rx_shift");
   auto& codec = isdn.state;

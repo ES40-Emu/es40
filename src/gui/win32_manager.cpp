@@ -1014,7 +1014,7 @@ class win32_manager_window
             case manager_open_log: open_machine_path(true); break;
             case manager_about:
                 release_input();
-                MessageBoxW(window, L"ES40 Workstation\nNative Windows management for the AlphaServer ES40 emulator.\n\n"
+                MessageBoxW(window, L"ES40 Workstation\nNative Windows management for the ES40-Emu DEC Alpha Virtualization Platform.\n\n"
                     L"Create or add a machine, edit its hardware in Settings, then select Start. "
                     L"Display #0 stays in Console; additional displays open separately.\n\n"
                     L"Use the Machine menu to capture or release input, and View for full screen. "

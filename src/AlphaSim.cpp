@@ -367,7 +367,7 @@ int main(int argc, char* argv[])
 	}
 #endif
 
-	print_es40_banner("AlphaServer ES40 emulator");
+	print_es40_banner("ES40-Emu DEC Alpha Virtualization Platform");
 
 	const char* filename = 0;
 	FILE* f;
@@ -545,14 +545,17 @@ int main(int argc, char* argv[])
 	}
 	catch (CException& e)
 	{
-		printf("Emulator Failure: %s\n", e.displayText().c_str());
+		const bool graceful = dynamic_cast<const CGracefulException*>(&e) != nullptr;
+		printf("%s%s\n", graceful ? "" : "Emulator Failure: ", e.displayText().c_str());
 		if (theSystem)
 		{
 			theSystem->stop_threads();
 			if (detach_gui_guest_input())
 				delete theSystem;
+			else
+				return 1;
 		}
-		return 1;
+		return graceful ? 0 : 1;
 	}
 
 	// A GUI that owns main() pumps its event loop there while the emulator,

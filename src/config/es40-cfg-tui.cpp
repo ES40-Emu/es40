@@ -691,7 +691,7 @@ public:
         getmaxyx(stdscr, scrh, scrw);
     }
     void shutdown() override { endwin(); }
-    void banner() override { es40_banner("AlphaServer ES40 emulator configuration utility"); }
+    void banner() override { es40_banner("ES40-Emu DEC Alpha Virtualization Platform configuration utility"); }
     void text(const char *title, const char *body) override { tui_text(title, body); }
     size_t menu(const char *title, MenuEntry_t entry[], size_t count, int y, int x) override
     {

@@ -576,7 +576,7 @@ int main(int argc, char* argv[])
 		#define PCAP_OPENFLAG_NOCAPTURE_LOCAL 0x00000008
 	}
 #endif
-	print_es40_banner("AlphaServer ES40 emulator configuration utility");
+	print_es40_banner("ES40-Emu DEC Alpha Virtualization Platform configuration utility");
 
 	/* Explanation
 	 */

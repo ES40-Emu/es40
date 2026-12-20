@@ -658,7 +658,7 @@ bool SerialListener::initialize_connection(int64_t connection)
 			IAC, DO, TELOPT_BINARY, IAC, WILL, TELOPT_BINARY
 		};
 		char banner[100];
-		snprintf(banner, sizeof(banner), "This is %s on ES40 Emulator\r\n", port_name.c_str());
+		snprintf(banner, sizeof(banner), "This is %s on ES40-Emu DEC Alpha Virtualization Platform\r\n", port_name.c_str());
 		queue_output((const char*)options, sizeof(options));
 		queue_output(banner, strlen(banner));
 		flush_output_locked(connection);

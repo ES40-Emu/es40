@@ -54,7 +54,7 @@ public:
     slot.connect_reset(*this);
     save_item(support, "ssr");
     save_item(interrupt_mask, "simr");
-    register_lance_io_registers();
+    register_lance(); // Slot 7 RDP and RAP at 1.E00C.0000 and 1.E00C.0004 (EK-D3SYS-PM, §7.5, Table 21).
     save_item(dma_transmit_pointer[0], "scc.dma_tx_pointer");
     save_item(dma_receive_pointer[0], "scc.dma_rx_pointer");
     save_item(dma_transmit_pointer[1], "printer.dma_tx_pointer");
@@ -85,6 +85,8 @@ public:
     const u64 offset = sparse ? address >> 1 : address;
     if (is_esar(index))
       return !write && offset < station_rom.size() * 4;
+    if (is_lance(index))
+      return lance_selected();
     if (index == DenseTOY || index == SparseTOY)
       return offset < sizeof(rtc.state.regs) * 4; // RTC and 50 bytes of NVR (EK-D3SYS-PM, Tables 26, 66).
     if (index == DenseCSR || index == SparseCSR)
@@ -110,7 +112,7 @@ public:
     if (clock && !(lanes & 0xff))
       return 0; // A masked register C read must not acknowledge IRQ1 (EK-D3SYS-PM, §§9.5.2.7, 17.5).
     const bool poll = is_scc(index) || ((index == DenseCSR || index == SparseCSR) && offset == 0x110);
-    if (clock || poll)
+    if (clock || poll || is_lance(index))
       refresh_devices();
     const u32 low = read_word(index, offset, lanes) & lanes;
     // Dense LDQ reads two longwords; sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
@@ -133,7 +135,7 @@ public:
       return; // Both ROM write-enable jumpers are disabled (EK-D3SYS-PM, §§6.6, 9.5.2).
     const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
-    // Sparse STQ enables RTC data on D<7:0> and SCC data on D<15:8> (EK-D3SYS-PM, §§9.5.2.4, 9.5.2.7, Table 76).
+    // Sparse STQ enables RTC D<7:0>, SCC D<15:8> and LANCE D<15:0> (EK-D3SYS-PM, §§9.5.2.2, 9.5.2.4, 9.5.2.7, Table 76).
     const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
     refresh_devices();
     if (index == DenseTOY || index == SparseTOY) {
@@ -142,6 +144,10 @@ public:
       if (!sparse && dsize == 64)
         rtc.write((offset >> 2) + 1, u8(data >> 32));
       device_wakeup.notify();
+    } else if (is_lance(index)) {
+      write_lance(offset, u32(data), mask);
+      if (!sparse && dsize == 64)
+        write_lance(offset + 4, u32(data >> 32), 0xffffffffU);
     } else if (is_scc(index)) {
       write_scc(index, offset, u32(data), mask);
       if (!sparse && dsize == 64)
@@ -170,6 +176,8 @@ private:
       return sys_rom->read_byte(offset >> 2); // SFB presents one byte per longword on D<7:0> (EK-D3SYS-PM, §6.6).
     if (is_esar(index))
       return station_rom[offset >> 2]; // Each ESAR octet occupies D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 19).
+    if (is_lance(index))
+      return read_lance(offset);
     if (index == DenseTOY || index == SparseTOY)
       return rtc.read(offset >> 2);
     if (is_scc(index))
@@ -179,6 +187,7 @@ private:
 
   static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the two front-panel hex digits (EK-D3SYS-PM, §§7.3.11, 9.5.2.10).
   static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
+    | lance_reset_n // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
     | comm_dma_enable | printer_dma_enable; // SSR<31:28> enable SCC0-B and SCC1-B DMA (EK-D3SYS-PM, §§7.3.11, 9.5.2.5–6).
   static constexpr u32 scc_dma_interrupts = 0xff000000U; // SIR<31:24> latch communication and printer DMA events (EK-D3SYS-PM, §7.3.12).
   std::optional<IOCTLFlash> io_rom, sys_rom;

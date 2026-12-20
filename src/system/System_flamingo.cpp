@@ -54,6 +54,7 @@ public:
     save_item(support, "ssr");
     save_item(interrupt_mask, "simr");
     register_serial();
+    register_clock("flamingo-toy.rom", DenseTOY, SparseTOY);
   }
 
   void load_firmware(char* system_ram, char* io_ram) const
@@ -64,7 +65,7 @@ public:
 
   std::string snapshot_identity() const override
   {
-    return CSystemComponent::snapshot_identity() + ':' + (io_rom ? std::to_string(io_rom->image_hash()) : "")
+    return CSystemComponent::snapshot_identity() + ":DS1287A:" + (io_rom ? std::to_string(io_rom->image_hash()) : "")
       + ':' + (sys_rom ? std::to_string(sys_rom->image_hash()) : "");
   }
 
@@ -73,10 +74,11 @@ public:
     const bool sparse = is_sparse(index);
     if ((dsize != 32 && dsize != 64) || (address & (sparse || dsize == 64 ? 7 : 3)))
       return false;
-    if (index == DenseCSR || index == SparseCSR) {
-      const u64 offset = sparse ? address >> 1 : address;
+    const u64 offset = sparse ? address >> 1 : address;
+    if (index == DenseTOY || index == SparseTOY)
+      return offset < sizeof(rtc.state.regs) * 4; // RTC and 50 bytes of NVR (EK-D3SYS-PM, Tables 26, 66).
+    if (index == DenseCSR || index == SparseCSR)
       return offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
-    }
     // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
     return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;
   }
@@ -86,8 +88,11 @@ public:
     const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
     const u32 lanes = sparse ? tc_slot.sparse_read_lanes() : 0xffffffffU;
+    const bool clock = index == DenseTOY || index == SparseTOY;
+    if (clock && !(lanes & 0xff))
+      return 0; // A masked register C read must not acknowledge IRQ1 (EK-D3SYS-PM, §§9.5.2.7, 17.5).
     const bool poll = is_scc(index) || ((index == DenseCSR || index == SparseCSR) && offset == 0x110);
-    if (poll)
+    if (clock || poll)
       refresh_devices();
     const u32 low = read_word(index, offset, lanes) & lanes;
     // Dense LDQ reads two longwords; sparse LDQ repeats one (EK-D3SYS-PM, Tables 75–76).
@@ -96,19 +101,30 @@ public:
       value |= u64(sparse ? low : read_word(index, offset + 4, lanes)) << 32;
     if (poll)
       tc_slot.irq_changed();
+    if (clock) {
+      update_clock_irq();
+      if (offset == 0x30)
+        device_wakeup.notify();
+    }
     return value;
   }
 
   void WriteMem(int index, u64 address, int dsize, u64 data) override
   {
-    if (!is_scc(index) && index != DenseCSR && index != SparseCSR)
+    if (index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM)
       return; // Both ROM write-enable jumpers are disabled (EK-D3SYS-PM, §§6.6, 9.5.2).
     const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
-    // Sparse STQ enables individual bytes, including SCC data on D<15:8> (EK-D3SYS-PM, §9.5.2.4, Table 76).
+    // Sparse STQ enables RTC data on D<7:0> and SCC data on D<15:8> (EK-D3SYS-PM, §§9.5.2.4, 9.5.2.7, Table 76).
     const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
     refresh_devices();
-    if (is_scc(index)) {
+    if (index == DenseTOY || index == SparseTOY) {
+      if (mask & 0xff)
+        rtc.write(offset >> 2, u8(data));
+      if (!sparse && dsize == 64)
+        rtc.write((offset >> 2) + 1, u8(data >> 32));
+      device_wakeup.notify();
+    } else if (is_scc(index)) {
       write_scc(index, offset, u32(data), mask);
       if (!sparse && dsize == 64)
         write_scc(index, offset + 4, u32(data >> 32), 0xffffffffU);
@@ -116,6 +132,7 @@ public:
       write_csr(offset, u32(data), offset == 0x100 ? mask & support_mask : mask);
     }
     tc_slot.irq_changed();
+    update_clock_irq();
   }
 
   int RestoreState(FILE* file) override
@@ -130,12 +147,14 @@ private:
       return io_rom->read_word(offset, support);
     if (index == DenseSysROM || index == SparseSysROM)
       return sys_rom->read_byte(offset >> 2); // SFB presents one byte per longword on D<7:0> (EK-D3SYS-PM, §6.6).
+    if (index == DenseTOY || index == SparseTOY)
+      return rtc.read(offset >> 2);
     if (is_scc(index))
       return read_scc(index, offset, lanes);
     return read_csr(offset);
   }
 
-  static constexpr u32 support_mask = rom_controls | scc_reset_n; // SSR<26:24> select ROM bytes; SSR<11> releases the SCCs (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n; // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
   std::optional<IOCTLFlash> io_rom, sys_rom;
 };
 
@@ -166,6 +185,11 @@ KeyboardInput* Flamingo::keyboard_input()
 MouseInput* Flamingo::mouse_input()
 {
   return io_control ? io_control->mouse_input() : nullptr;
+}
+
+int Flamingo::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)
+{
+  return io_control->service_clock(now, budget);
 }
 
 void Flamingo::attach_board_devices(CConfigurator* cfg)

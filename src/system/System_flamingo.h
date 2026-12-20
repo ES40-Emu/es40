@@ -43,6 +43,7 @@ public:
   KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
+  int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; } // EK-FLMNG-TM, Table 1–1.
   Ev4SromFormat ev4_srom_format(u64 bytes, size_t) const noexcept override;
   int LoadROM() override;

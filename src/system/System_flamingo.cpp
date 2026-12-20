@@ -162,7 +162,7 @@ public:
 
   int RestoreState(FILE* file) override
   {
-    if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~scc_dma_interrupts))
+    if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(scc_dma_interrupts | lance_read_error)))
       return -1;
     return (support & ~support_mask) ? -1 : 0;
   }
@@ -187,7 +187,7 @@ private:
 
   static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the two front-panel hex digits (EK-D3SYS-PM, §§7.3.11, 9.5.2.10).
   static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
-    | lance_reset_n // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
+    | lance_reset_n | lance_dma_enable // SSR<8> releases the LANCE from hard reset and SSR<16> enables DMA (EK-D3SYS-PM, §7.3.11).
     | comm_dma_enable | printer_dma_enable; // SSR<31:28> enable SCC0-B and SCC1-B DMA (EK-D3SYS-PM, §§7.3.11, 9.5.2.5–6).
   static constexpr u32 scc_dma_interrupts = 0xff000000U; // SIR<31:24> latch communication and printer DMA events (EK-D3SYS-PM, §7.3.12).
   std::optional<IOCTLFlash> io_rom, sys_rom;

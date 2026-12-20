@@ -41,7 +41,7 @@
 class CXTurbo final : public CSystemComponent, public CDisplayOutputProvider
 {
 public:
-  enum class Mapping { DocumentedWindow, WithSlotBaseAlias };
+  enum class Mapping { DocumentedWindow, WithSlotBaseAlias, WithSparseSpace };
   CXTurbo(CConfigurator* cfg, TurboChannel::Slot connection, Mapping mapping = Mapping::DocumentedWindow);
   ~CXTurbo() override;
   void bind_display();
@@ -61,7 +61,7 @@ private:
   using Clock = std::chrono::steady_clock;
   u64 clock_ns() const;
   u32 read_word(int index, u32 offset);
-  void write_word(int index, u32 offset, u32 value);
+  void write_word(int index, u32 offset, u32 value, u32 mask);
   void run();
   void advance_retrace();
 

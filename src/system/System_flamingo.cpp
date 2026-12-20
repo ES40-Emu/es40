@@ -32,6 +32,7 @@
 #include "system/Dec3000TC.h"
 #include "system/IOCTLFlash.h"
 #include "config/Configurator.h"
+#include "graphics/CXTurbo.h"
 
 class FlamingoIOCTL final : public Dec3000IOCTL
 {
@@ -187,6 +188,8 @@ Flamingo::Flamingo(CConfigurator* cfg)
 
 Flamingo::~Flamingo()
 {
+  if (graphics)
+    graphics->stop_threads();
   if (io_control)
     io_control->stop_threads();
   destroy_components();
@@ -214,6 +217,13 @@ void Flamingo::attach_board_devices(CConfigurator* cfg)
   refresh_memory_map();
   new TC0Registers(cfg, this, tc);
   io_control = new FlamingoIOCTL(cfg, dec3000_tc_slot<7>(tc));
+  // CXTurbo shares slot 7 with IOCTL but drives IR<8> (EK-D3SYS-PM, §§2.4, 3.3.1, 3.3.7).
+  graphics = new CXTurbo(cfg, dec3000_tc_slot<7, 8>(tc), CXTurbo::Mapping::WithSparseSpace);
+}
+
+void Flamingo::bind_board_devices()
+{
+  graphics->bind_display();
 }
 
 CSystem::Ev4SromFormat Flamingo::ev4_srom_format(u64 bytes, size_t) const noexcept

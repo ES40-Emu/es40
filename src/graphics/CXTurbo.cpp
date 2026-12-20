@@ -28,27 +28,33 @@
 #include "StdAfx.h"
 #include "graphics/CXTurbo.h"
 
-enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, RangeMask = 0xf, AtSlotBase = 0x10 };
+enum CXTurboRange { Asic, Ramdac, Display, Alternate, Offscreen, DisplayAlias, OffscreenAlias, GP0, GP1, RangeMask = 0xf, AtSlotBase = 0x10, Sparse = 0x100 };
 
 CXTurbo::CXTurbo(CConfigurator* cfg, TurboChannel::Slot connection, Mapping mapping)
   : CSystemComponent(cfg, &connection.system()), CDisplayOutputProvider(0), slot(connection),
     sfb(machine_config{}, "sfb", nullptr, 25000000), dac(machine_config{}, "ramdac", nullptr, 0)
 {
-  // Onboard CXTurbo responds only in dense space, in slot 6 on Pelican (EK-D3SYS-PM, Tables 6–7 and §6.1).
-  auto map_window = [this](u64 base, int alias) {
-    slot.map_dense(this, Asic | alias, base + 0x100000, 0x20000);
-    slot.map_dense(this, GP0 | alias, base + 0x140000, 0x40000);
-    slot.map_dense(this, GP1 | alias, base + 0x180000, 0x40000);
-    slot.map_dense(this, Ramdac | alias, base + 0x1c0000, 0x40000);
+  // Onboard CXTurbo is dense-only in Pelican slot 6; Flamingo slot 7 also supports sparse access (EK-D3SYS-PM, Tables 6–7 and §6.1).
+  auto map_range = [this, mapping](int index, u64 offset, u64 length) {
+    if (mapping == Mapping::WithSparseSpace)
+      slot.map_pair(this, index, index | Sparse, offset, length);
+    else
+      slot.map_dense(this, index, offset, length);
+  };
+  auto map_window = [&map_range](u64 base, int alias) {
+    map_range(Asic | alias, base + 0x100000, 0x20000);
+    map_range(GP0 | alias, base + 0x140000, 0x40000);
+    map_range(GP1 | alias, base + 0x180000, 0x40000);
+    map_range(Ramdac | alias, base + 0x1c0000, 0x40000);
     for (int index = Display; index <= OffscreenAlias; ++index) {
       if (alias && (index == Offscreen || index == OffscreenAlias))
         continue;
-      slot.map_dense(this, index | alias, base + (index - Display + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
+      map_range(index | alias, base + (index - Display + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
     }
     // OSF/1 sfb_map_unmap_screen cycles eight dense display aliases at 4 MiB intervals.
     if (alias)
       for (int cycle = 1; cycle < 8; ++cycle)
-        slot.map_dense(this, Display | alias | (cycle << 5), base + (2 * cycle + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
+        map_range(Display | alias | (cycle << 5), base + (2 * cycle + 1) * decsfb_device::vram_size, decsfb_device::vram_size);
   };
   map_window(0x2000000, 0); // SRM uses the window in EK-D3SYS-PM, Table 14.
   if (mapping == Mapping::WithSlotBaseAlias)
@@ -63,6 +69,7 @@ CXTurbo::CXTurbo(CConfigurator* cfg, TurboChannel::Slot connection, Mapping mapp
   save_item(gp_outputs, "gp_outputs");
   save_item(next_retrace_ns, "next_retrace_ns");
   slot.connect_irq([this] { return interrupt(); });
+  slot.connect_reset(*this); // TC0 reset includes CXTurbo (EK-D3SYS-PM, §3.3.9).
 }
 
 CXTurbo::~CXTurbo()
@@ -86,10 +93,10 @@ void CXTurbo::bind_display()
 
 bool CXTurbo::decodes_memory_access(int index, u64 offset, int dsize, bool write) const noexcept
 {
-  index &= RangeMask;
-  if (!write && (index == GP0 || index == GP1))
+  const int range = index & RangeMask;
+  if (!write && (range == GP0 || range == GP1))
     return false;
-  return (dsize == 32 || dsize == 64) && (offset & (dsize / 8 - 1)) == 0;
+  return (dsize == 32 || dsize == 64) && !(offset & ((index & Sparse) || dsize == 64 ? 7 : 3));
 }
 
 u64 CXTurbo::clock_ns() const
@@ -114,9 +121,11 @@ u32 CXTurbo::read_word(int index, u32 offset)
   return sfb.vram_r(offset >> 2);
 }
 
-void CXTurbo::write_word(int index, u32 offset, u32 value)
+void CXTurbo::write_word(int index, u32 offset, u32 value, u32 mask)
 {
   index &= RangeMask;
+  if (!mask || (!(mask & 0xff) && (index == GP0 || index == GP1 || index == Ramdac)))
+    return;
   if (index == GP0 || index == GP1) {
     gp_outputs[index - GP0] = value & 1; // GP0 and GP1 each latch one output bit (EK-D3SYS-PM, Table 14).
     return;
@@ -124,7 +133,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
   if (index == Asic) {
     advance_retrace();
     const u64 previous = sfb.frame_period_ns();
-    sfb.write(offset >> 2, value);
+    sfb.write(offset >> 2, value, mask);
     const u64 period = sfb.frame_period_ns();
     if (previous != period) {
       next_retrace_ns = period ? clock_ns() + period : 0;
@@ -135,7 +144,7 @@ void CXTurbo::write_word(int index, u32 offset, u32 value)
     dac.set_frame_number(frame);
     dac_map.write_byte((offset >> 2) & 3, static_cast<u8>(value));
   } else if (index != Offscreen && index != OffscreenAlias) {
-    sfb.vram_w((offset + (index - Display + 1) * decsfb_device::vram_size) >> 2, value);
+    sfb.vram_w((offset + (index - Display + 1) * decsfb_device::vram_size) >> 2, value, mask);
   } else {
     return;
   }
@@ -146,9 +155,15 @@ u64 CXTurbo::ReadMem(int index, u64 address, int dsize)
 {
   std::lock_guard<std::mutex> lock(video_mutex);
   const bool previous_irq = interrupt();
-  u64 value = read_word(index, static_cast<u32>(address));
+  const bool sparse = (index & Sparse) != 0;
+  const u32 offset = u32(sparse ? address >> 1 : address);
+  const u32 lanes = sparse ? slot.sparse_read_lanes() : 0xffffffffU;
+  if (!(lanes & 0xff) && (index & RangeMask) == Ramdac)
+    return 0; // A masked byte 0 must not advance the Bt459 port (EK-D3SYS-PM, §§6.5, 9.4.5.2).
+  const u32 low = read_word(index, offset) & lanes;
+  u64 value = low;
   if (dsize == 64)
-    value |= u64(read_word(index, static_cast<u32>(address) + 4)) << 32;
+    value |= u64(sparse ? low : read_word(index, offset + 4)) << 32; // Sparse LDQ samples once (EK-D3SYS-PM, Tables 75–76).
   if (previous_irq != interrupt())
     slot.irq_changed();
   return value;
@@ -158,9 +173,13 @@ void CXTurbo::WriteMem(int index, u64 address, int dsize, u64 value)
 {
   std::lock_guard<std::mutex> lock(video_mutex);
   const bool previous_irq = interrupt();
-  write_word(index, static_cast<u32>(address), static_cast<u32>(value));
-  if (dsize == 64)
-    write_word(index, static_cast<u32>(address) + 4, static_cast<u32>(value >> 32));
+  const bool sparse = (index & Sparse) != 0;
+  const u32 offset = u32(sparse ? address >> 1 : address);
+  // Sparse STQ selects low-longword bytes with bits 35:32 (EK-D3SYS-PM, Table 76).
+  const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(value >> 32)) : 0xffffffffU;
+  write_word(index, offset, u32(value), mask);
+  if (!sparse && dsize == 64)
+    write_word(index, offset + 4, u32(value >> 32), mask);
   if (previous_irq != interrupt())
     slot.irq_changed();
 }

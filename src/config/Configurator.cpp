@@ -1096,8 +1096,15 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_flamingo)
 	{
-		if (board_devices.size() != 1 || config_class(board_devices[0]->myValue).id != c_ev4)
-			FAILURE(Configuration, "Flamingo currently accepts only one EV4 CPU");
+		unsigned cpus = 0, controllers = 0;
+		for (auto* child : board_devices) {
+			const auto id = config_class(child->myValue).id;
+			if (id == c_ev4) ++cpus;
+			else if (id == c_tcds) ++controllers;
+			else FAILURE_1(Configuration, "Class %s is unavailable on Flamingo", child->myValue);
+		}
+		if (cpus != 1 || controllers > 1)
+			FAILURE(Configuration, "Flamingo requires one EV4 CPU and accepts one onboard scsi0=tcds");
 		const bool direct_srm = get_bool_value("boot.direct_srm", false);
 		const char* srom = get_text_value("rom.srom");
 		if (direct_srm && srom)
@@ -1145,16 +1152,17 @@ void CConfigurator::initialize()
 	if (myClassId == c_tcds)
 	{
 		const auto board = pParent->get_class_id();
-		if ((board != c_pelican && board != c_sandpiper) || strcasecmp(myName, "scsi0"))
-			FAILURE(Configuration, "Name the onboard Pelican or Sandpiper SCSI controller scsi0=tcds");
-		const char last_bus = board == c_sandpiper ? '1' : '0';
+		const bool dual_channel = board == c_sandpiper || board == c_flamingo;
+		if ((board != c_pelican && !dual_channel) || strcasecmp(myName, "scsi0"))
+			FAILURE(Configuration, "Name the onboard Pelican, Sandpiper or Flamingo SCSI controller scsi0=tcds");
+		const char last_bus = dual_channel ? '1' : '0';
 		unsigned targets = 0;
 		for (int child = 0; child < iNumChildren; ++child) {
 			const char* name = pChildren[child]->myName;
 			if (!(config_class(pChildren[child]->myValue).flags & IS_DISK) || strncasecmp(name, "disk", 4) ||
 				name[4] < '0' || name[4] > last_bus || name[5] != '.' || name[6] < '0' || name[6] > '6' || name[7])
 				FAILURE_2(Configuration, "TCDS target %s must be disk0.0 through disk0.6%s", name,
-					board == c_sandpiper ? " or disk1.0 through disk1.6" : "");
+					dual_channel ? " or disk1.0 through disk1.6" : "");
 			const unsigned bit = 1u << (8 * (name[4] - '0') + (name[6] - '0'));
 			if (targets & bit) FAILURE_1(Configuration, "Duplicate TCDS SCSI target %s", name);
 			targets |= bit;
@@ -1394,9 +1402,12 @@ void CConfigurator::initialize()
 	case c_tcds:
 	{
 		auto* system = static_cast<CSystem*>(pParent->get_device());
-		myDevice = pParent->get_class_id() == c_sandpiper
-			? &static_cast<Sandpiper*>(system)->scsi_controller()
-			: &static_cast<Pelican*>(system)->scsi_controller();
+		if (pParent->get_class_id() == c_sandpiper)
+			myDevice = &static_cast<Sandpiper*>(system)->scsi_controller();
+		else if (pParent->get_class_id() == c_flamingo)
+			myDevice = &static_cast<Flamingo*>(system)->scsi_controller();
+		else
+			myDevice = &static_cast<Pelican*>(system)->scsi_controller();
 		break;
 	}
 	case c_hx:

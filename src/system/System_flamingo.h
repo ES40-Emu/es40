@@ -34,6 +34,8 @@
 template<unsigned Banks> class Dec3000MCR;
 class CXTurbo;
 class FlamingoIOCTL;
+class TCDS53C94;
+class CDiskController;
 
 // The 500 workstation and 500S server use the same CPU subsystem (EK-FLMNG-TM, §1).
 class Flamingo final : public CSystem
@@ -44,6 +46,7 @@ public:
   KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
+  CDiskController& scsi_controller();
   void bind_board_devices() override;
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 150000000; } // EK-FLMNG-TM, Table 1–1.
@@ -61,6 +64,7 @@ private:
   TurboChannel tc{*this};
   Dec3000MCR<8>* mcr = nullptr;
   FlamingoIOCTL* io_control = nullptr;
+  TCDS53C94* tcds = nullptr;
   CXTurbo* graphics = nullptr;
   u64 bank_bytes = 0, linear_bytes = 0;
   unsigned fitted_banks = 0;

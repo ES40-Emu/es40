@@ -246,10 +246,15 @@ void Flamingo::attach_board_devices(CConfigurator* cfg)
   refresh_memory_map();
   // Sample completed frames before SRM polls IR<8> for vertical blank (EK-D3SYS-PM, §§3.3.7, 6.4.9; Bt459 p. 4-176).
   new TC0Registers(cfg, this, tc, [this] { graphics->sync_retrace(); });
-  new TCDS53C94(cfg, dec3000_tc_slot<6>(tc), TCDS53C94::Channels::AB); // Slot 6 TCDS includes IMER and both 53C94s (EK-D3SYS-PM, §§8.2.2, 8.3).
+  tcds = new TCDS53C94(cfg, dec3000_tc_slot<6>(tc), TCDS53C94::Channels::AB); // Slot 6 TCDS includes IMER and both 53C94s (EK-D3SYS-PM, §§8.2.2, 8.3).
   io_control = new FlamingoIOCTL(cfg, dec3000_tc_slot<7>(tc));
   // CXTurbo shares slot 7 with IOCTL but drives IR<8> (EK-D3SYS-PM, §§2.4, 3.3.1, 3.3.7).
   graphics = new CXTurbo(cfg, dec3000_tc_slot<7, 8>(tc), CXTurbo::Mapping::WithSparseSpace);
+}
+
+CDiskController& Flamingo::scsi_controller()
+{
+  return *tcds;
 }
 
 void Flamingo::bind_board_devices()

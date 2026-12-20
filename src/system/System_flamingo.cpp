@@ -49,7 +49,7 @@ public:
       sys_rom.emplace(sys_path);
       slot.map_pair(this, DenseSysROM, SparseSysROM, 0x2000000, 4 * Intel28F020::capacity);
     }
-    slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x184);
+    slot.map_pair(this, DenseCSR, SparseCSR, 0x40000, 0x194);
     slot.connect_reset(*this);
     save_item(support, "ssr");
     save_item(interrupt_mask, "simr");
@@ -92,7 +92,7 @@ public:
           || offset == 0x100 || offset == 0x110 || offset == 0x120 // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
           || offset == 0x140 || offset == 0x150 // ISDN transmit and receive data (EK-D3SYS-PM, §§7.3.15–16).
           || offset == 0x160 // LANCE I/O slot (EK-D3SYS-PM, §7.3.17).
-          || offset == 0x180; // SCC-0 DMA slot (EK-D3SYS-PM, §7.3.18).
+          || offset == 0x180 || offset == 0x190; // SCC-0 and SCC-1 DMA slots (EK-D3SYS-PM, §§7.3.18–19).
     // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
     return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;
   }

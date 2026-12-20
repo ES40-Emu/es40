@@ -74,15 +74,17 @@ public:
   std::string snapshot_identity() const override
   {
     return CSystemComponent::snapshot_identity() + ":DS1287A:" + (io_rom ? std::to_string(io_rom->image_hash()) : "")
-      + ':' + (sys_rom ? std::to_string(sys_rom->image_hash()) : "");
+      + ':' + (sys_rom ? std::to_string(sys_rom->image_hash()) : "") + station_rom_identity();
   }
 
-  bool decodes_memory_access(int index, u64 address, int dsize, bool) const noexcept override
+  bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
   {
     const bool sparse = is_sparse(index);
     if ((dsize != 32 && dsize != 64) || (address & (sparse || dsize == 64 ? 7 : 3)))
       return false;
     const u64 offset = sparse ? address >> 1 : address;
+    if (is_esar(index))
+      return !write && offset < station_rom.size() * 4;
     if (index == DenseTOY || index == SparseTOY)
       return offset < sizeof(rtc.state.regs) * 4; // RTC and 50 bytes of NVR (EK-D3SYS-PM, Tables 26, 66).
     if (index == DenseCSR || index == SparseCSR)
@@ -166,6 +168,8 @@ private:
       return io_rom->read_word(offset, support);
     if (index == DenseSysROM || index == SparseSysROM)
       return sys_rom->read_byte(offset >> 2); // SFB presents one byte per longword on D<7:0> (EK-D3SYS-PM, §6.6).
+    if (is_esar(index))
+      return station_rom[offset >> 2]; // Each ESAR octet occupies D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 19).
     if (index == DenseTOY || index == SparseTOY)
       return rtc.read(offset >> 2);
     if (is_scc(index))

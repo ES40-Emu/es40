@@ -54,6 +54,7 @@ public:
     save_item(support, "ssr");
     save_item(interrupt_mask, "simr");
     register_lance_dma_pointer();
+    save_item(dma_transmit_pointer[0], "scc.dma_tx_pointer");
     register_serial();
     register_clock("flamingo-toy.rom", DenseTOY, SparseTOY);
   }
@@ -79,7 +80,8 @@ public:
     if (index == DenseTOY || index == SparseTOY)
       return offset < sizeof(rtc.state.regs) * 4; // RTC and 50 bytes of NVR (EK-D3SYS-PM, Tables 26, 66).
     if (index == DenseCSR || index == SparseCSR)
-      return offset == 0x20 || offset == 0x100 || offset == 0x110 || offset == 0x120; // LDP, SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.1, 7.3.11–13).
+      return offset == 0x20 || offset == 0x30 // LDP and communication port 1 TX pointer (EK-D3SYS-PM, §§7.3.1–2).
+          || offset == 0x100 || offset == 0x110 || offset == 0x120; // SSR, SIR and SIMR (EK-D3SYS-PM, §§7.3.11–13).
     // SCC0-A carries the mouse and SCC1-A the keyboard; SRM resets SCC0 through SCC0-B (EK-D3SYS-PM, Tables 24, 34; UM010901, §5.2.12).
     return is_scc(index) || index == DenseROM || index == SparseROM || index == DenseSysROM || index == SparseSysROM;
   }

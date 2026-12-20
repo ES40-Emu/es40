@@ -33,6 +33,8 @@
 #include "emu/SystemComponent.h"
 #include <algorithm>
 #include <bitset>
+#include <functional>
+#include <utility>
 
 inline bool dec3000_ram_lock_matches(const CSystem& system, u64 locked, u64 address)
 {
@@ -67,8 +69,8 @@ void dec3000_tc_options(TurboChannel& bus)
 class TC0Registers final : public CSystemComponent
 {
 public:
-  TC0Registers(CConfigurator* cfg, CSystem* system, TurboChannel& tc)
-    : CSystemComponent(cfg, system), bus(tc)
+  TC0Registers(CConfigurator* cfg, CSystem* system, TurboChannel& tc, std::function<void()> sync = {})
+    : CSystemComponent(cfg, system), bus(tc), sync_irq_sources(std::move(sync))
   {
     const auto slot = dec3000_tc_slot<6>(bus);
     slot.map_pair(this, SlotMode, SlotMode | Sparse, 0x2000000, 8); // IOSLOT (EK-D3SYS-PM, Table 10).
@@ -162,6 +164,8 @@ public:
     case Read:
     case ReadClear:
       // IR<8:0> follow live lines; only the shared IR/IMR status clears on read (EK-D3SYS-PM, §§3.3.6–7).
+      if ((index & Sparse) && sync_irq_sources)
+        sync_irq_sources();
       value = status | ((index & Sparse) ? (bus.interrupt_lines() & 0x1ff) : imr);
       if (bus.reset_remaining().count())
         value |= 1U << 22; // IR/IMR<22> reports reset in progress without raising an interrupt (EK-D3SYS-PM, §§3.3.6–7).
@@ -302,6 +306,7 @@ private:
   static constexpr u32 status_mask = 0xfff80000U;
   static constexpr u32 config_reset = 0x16; // 8 KiB pages and a DMA holdoff of 22 (EK-D3SYS-PM, §3.3.2).
   TurboChannel& bus;
+  std::function<void()> sync_irq_sources;
   u32 sgmap[sg_count]{};
   u32 imr = 0;
   bool io_irq_asserted = false, error_irq_asserted = false;

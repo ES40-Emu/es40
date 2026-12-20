@@ -215,7 +215,8 @@ void Flamingo::attach_board_devices(CConfigurator* cfg)
   dec3000_tc_options<0, 1, 2, 3, 4, 5>(tc);
   mcr = new Dec3000MCR<8>(cfg, this, [this] { refresh_memory_map(); });
   refresh_memory_map();
-  new TC0Registers(cfg, this, tc);
+  // Sample completed frames before SRM polls IR<8> for vertical blank (EK-D3SYS-PM, §§3.3.7, 6.4.9; Bt459 p. 4-176).
+  new TC0Registers(cfg, this, tc, [this] { graphics->sync_retrace(); });
   io_control = new FlamingoIOCTL(cfg, dec3000_tc_slot<7>(tc));
   // CXTurbo shares slot 7 with IOCTL but drives IR<8> (EK-D3SYS-PM, §§2.4, 3.3.1, 3.3.7).
   graphics = new CXTurbo(cfg, dec3000_tc_slot<7, 8>(tc), CXTurbo::Mapping::WithSparseSpace);

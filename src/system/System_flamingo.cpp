@@ -61,7 +61,7 @@ public:
     save_item(dma_transmit_pointer[1], "printer.dma_tx_pointer");
     save_item(dma_receive_pointer[1], "printer.dma_rx_pointer");
     save_item(dma_interrupts, "scc.dma_interrupts");
-    register_isdn_dma_registers();
+    register_isdn(); // Slot 7 AM79C30A at 1.E024.0000 (EK-D3SYS-PM, §7.8.2, Table 29).
     register_serial();
     register_clock("flamingo-toy.rom", DenseTOY, SparseTOY);
   }
@@ -88,6 +88,8 @@ public:
       return !write && offset < station_rom.size() * 4;
     if (is_lance(index))
       return lance_selected();
+    if (is_isdn(index))
+      return true;
     if (index == DenseTOY || index == SparseTOY)
       return offset < sizeof(rtc.state.regs) * 4; // RTC and 50 bytes of NVR (EK-D3SYS-PM, Tables 26, 66).
     if (index == DenseCSR || index == SparseCSR)
@@ -112,7 +114,7 @@ public:
     const bool clock = index == DenseTOY || index == SparseTOY;
     if (clock && !(lanes & 0xff))
       return 0; // A masked register C read must not acknowledge IRQ1 (EK-D3SYS-PM, §§9.5.2.7, 17.5).
-    const bool poll = is_scc(index) || ((index == DenseCSR || index == SparseCSR) && offset == 0x110);
+    const bool poll = is_scc(index) || is_isdn(index) || ((index == DenseCSR || index == SparseCSR) && offset == 0x110);
     if (clock || poll || is_lance(index))
       refresh_devices();
     const u32 low = read_word(index, offset, lanes) & lanes;
@@ -136,7 +138,7 @@ public:
       return; // Both ROM write-enable jumpers are disabled (EK-D3SYS-PM, §§6.6, 9.5.2).
     const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
-    // Sparse STQ enables RTC D<7:0>, SCC D<15:8> and LANCE D<15:0> (EK-D3SYS-PM, §§9.5.2.2, 9.5.2.4, 9.5.2.7, Table 76).
+    // Sparse STQ enables RTC D<7:0>, SCC/ISDN D<15:8> and LANCE D<15:0> (EK-D3SYS-PM, §§9.5.2.2, 9.5.2.4, 9.5.2.7–8, Table 76).
     const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
     refresh_devices();
     if (index == DenseTOY || index == SparseTOY) {
@@ -149,6 +151,10 @@ public:
       write_lance(offset, u32(data), mask);
       if (!sparse && dsize == 64)
         write_lance(offset + 4, u32(data >> 32), 0xffffffffU);
+    } else if (is_isdn(index)) {
+      write_isdn(offset, u32(data), mask);
+      if (!sparse && dsize == 64)
+        write_isdn(offset + 4, u32(data >> 32), 0xffffffffU);
     } else if (is_scc(index)) {
       write_scc(index, offset, u32(data), mask);
       if (!sparse && dsize == 64)
@@ -163,7 +169,7 @@ public:
 
   int RestoreState(FILE* file) override
   {
-    if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(scc_dma_interrupts | lance_read_error)))
+    if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~(common_dma_interrupts | printer_dma_interrupts)))
       return -1;
     return (support & ~support_mask) ? -1 : 0;
   }
@@ -179,6 +185,8 @@ private:
       return station_rom[offset >> 2]; // Each ESAR octet occupies D<7:0> of one longword (EK-D3SYS-PM, §7.4, Table 19).
     if (is_lance(index))
       return read_lance(offset);
+    if (is_isdn(index))
+      return read_isdn(offset, lanes);
     if (index == DenseTOY || index == SparseTOY)
       return rtc.read(offset >> 2);
     if (is_scc(index))
@@ -189,8 +197,9 @@ private:
   static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the two front-panel hex digits (EK-D3SYS-PM, §§7.3.11, 9.5.2.10).
   static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
     | lance_reset_n | lance_dma_enable // SSR<8> releases the LANCE from hard reset and SSR<16> enables DMA (EK-D3SYS-PM, §7.3.11).
+    | isdn_reset_n | isdn_rx_enable | isdn_tx_enable // SSR<12> releases ISDN and <20:19> enable TX/RX DMA (EK-D3SYS-PM, §7.3.11).
     | comm_dma_enable | printer_dma_enable; // SSR<31:28> enable SCC0-B and SCC1-B DMA (EK-D3SYS-PM, §§7.3.11, 9.5.2.5–6).
-  static constexpr u32 scc_dma_interrupts = 0xff000000U; // SIR<31:24> latch communication and printer DMA events (EK-D3SYS-PM, §7.3.12).
+  static constexpr u32 printer_dma_interrupts = 0x0f000000U; // SIR<27:24> add printer DMA events to the shared communication bits (EK-D3SYS-PM, §7.3.12).
   std::optional<IOCTLFlash> io_rom, sys_rom;
 };
 

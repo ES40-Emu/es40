@@ -59,6 +59,7 @@ public:
     save_item(dma_receive_pointer[0], "scc.dma_rx_pointer");
     save_item(dma_transmit_pointer[1], "printer.dma_tx_pointer");
     save_item(dma_receive_pointer[1], "printer.dma_rx_pointer");
+    save_item(dma_interrupts, "scc.dma_interrupts");
     register_isdn_dma_registers();
     register_serial();
     register_clock("flamingo-toy.rom", DenseTOY, SparseTOY);
@@ -146,13 +147,16 @@ public:
     } else {
       write_csr(offset, u32(data), offset == 0x100 ? mask & support_mask : mask);
     }
+    service_scc_dma();
     tc_slot.irq_changed();
     update_clock_irq();
   }
 
   int RestoreState(FILE* file) override
   {
-    return Dec3000IOCTL::RestoreState(file) || (support & ~support_mask) ? -1 : 0;
+    if (Dec3000IOCTL::RestoreState(file) || (dma_interrupts & ~scc_dma_interrupts))
+      return -1;
+    return (support & ~support_mask) ? -1 : 0;
   }
 
 private:
@@ -170,7 +174,9 @@ private:
   }
 
   static constexpr u32 diagnostic_leds = 0xff; // SSR<7:0> drive the two front-panel hex digits (EK-D3SYS-PM, §§7.3.11, 9.5.2.10).
-  static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds; // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
+  static constexpr u32 support_mask = rom_controls | scc_reset_n | rtc_reset_n | diagnostic_leds // SSR<26:24> select ROM bytes; <11:10> release SCCs and RTC (EK-D3SYS-PM, §7.3.11).
+    | comm_dma_enable | printer_dma_enable; // SSR<31:28> enable SCC0-B and SCC1-B DMA (EK-D3SYS-PM, §§7.3.11, 9.5.2.5–6).
+  static constexpr u32 scc_dma_interrupts = 0xff000000U; // SIR<31:24> latch communication and printer DMA events (EK-D3SYS-PM, §7.3.12).
   std::optional<IOCTLFlash> io_rom, sys_rom;
 };
 

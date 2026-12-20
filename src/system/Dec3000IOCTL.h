@@ -95,6 +95,7 @@ protected:
   static bool is_lance(int index) { return index == DenseLANCE || index == SparseLANCE; }
   static bool is_isdn(int index) { return index == DenseISDN || index == SparseISDN; }
   std::string station_rom_identity() const;
+  void register_lance_dma_pointer();
   void register_lance();
   bool lance_selected() const;
   u16 read_lance(u32 offset) const;

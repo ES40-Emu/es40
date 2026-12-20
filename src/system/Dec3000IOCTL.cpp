@@ -75,12 +75,17 @@ unsigned Dec3000IOCTL::scc_number(int index)
   return (index == DenseSCC1 || index == SparseSCC1) ? 1 : 0;
 }
 
+void Dec3000IOCTL::register_lance_dma_pointer()
+{
+  save_item(lance_dma_pointer, "lance.dma_pointer");
+}
+
 void Dec3000IOCTL::register_lance()
 {
   // RDP and RAP occupy adjacent dense longwords (EK-D3SYS-PM, §7.5, Tables 21–22).
   tc_slot.map_pair(this, DenseLANCE, SparseLANCE, 0xc0000, 8);
   save_item(lance_io_slot, "lance.io_slot");
-  save_item(lance_dma_pointer, "lance.dma_pointer");
+  register_lance_dma_pointer();
   save_item(lance_poll_phase_ns, "lance.poll_phase_ns");
   save_item(lance.state.rap, "lance.rap");
   save_item(lance.state.csr, "lance.csr");

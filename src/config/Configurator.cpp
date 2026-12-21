@@ -774,8 +774,7 @@ static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_flamingo[] = { "memory.bits", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
+static const char* const kv_kn15[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_ruby[] = { "memory.bits", "rom.srom", "rom.grom", "rom.eeprom", "rom.eeprom.nvram", "rom.toy", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
@@ -847,8 +846,8 @@ classinfo classes[] = {
   {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper},
   {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
   {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
-  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_sandpiper},
-  {"flamingo", c_flamingo, N_P | IS_CS, kv_flamingo},
+  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_kn15},
+  {"flamingo", c_flamingo, N_P | IS_CS, kv_kn15},
   {"ruby", c_ruby, N_P | IS_CS, kv_ruby},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
@@ -1069,8 +1068,9 @@ void CConfigurator::initialize()
 				board_devices.push_back(entry);
 		}
 
-	if (myClassId == c_sandpiper)
+	if (myClassId == c_sandpiper || myClassId == c_flamingo)
 	{
+		const char* board = myClassId == c_sandpiper ? "Sandpiper" : "Flamingo";
 		unsigned cpus = 0, comm = 0, printer = 0, controllers = 0;
 		for (auto* child : board_devices) {
 			const auto id = config_class(child->myValue).id;
@@ -1078,41 +1078,24 @@ void CConfigurator::initialize()
 			const bool printer_port = !strcasecmp(child->myName, "onboard.scc1.b");
 			if (comm_port || printer_port) {
 				if (id != c_serial || child->iNumChildren)
-					FAILURE(Configuration, "Sandpiper SCC ports require serial without child devices");
+					FAILURE_1(Configuration, "%s SCC ports require serial without child devices", board);
 				if (comm_port) ++comm;
 				else ++printer;
 			} else if (id == c_ev4) ++cpus;
 			else if (id == c_tcds) ++controllers;
-			else FAILURE_1(Configuration, "Class %s is unavailable here on Sandpiper", child->myValue);
+			else FAILURE_2(Configuration, "Class %s is unavailable on %s", child->myValue, board);
 		}
 		if (controllers > 1)
-			FAILURE(Configuration, "Sandpiper accepts only one onboard scsi0=tcds");
+			FAILURE_1(Configuration, "%s accepts only one onboard scsi0=tcds", board);
 		if (cpus != 1 || comm > 1 || printer > 1)
-			FAILURE(Configuration, "Sandpiper requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b");
+			FAILURE_1(Configuration, "%s requires one EV4 CPU and accepts one onboard.scc0.b and one onboard.scc1.b", board);
 		const bool direct_srm = get_bool_value("boot.direct_srm", false);
 		const char* srom = get_text_value("rom.srom");
 		if (direct_srm && srom)
-			FAILURE(Configuration, "Choose either Sandpiper boot.direct_srm or rom.srom");
+			FAILURE_1(Configuration, "Choose either %s boot.direct_srm or rom.srom", board);
 		if (!direct_srm && (!srom || !*srom))
-			FAILURE(Configuration, "Sandpiper cold boot requires the 64 KiB 400/400S CPU EPROM dump (rom.srom)");
-	}
-	if (myClassId == c_flamingo)
-	{
-		unsigned cpus = 0, controllers = 0;
-		for (auto* child : board_devices) {
-			const auto id = config_class(child->myValue).id;
-			if (id == c_ev4) ++cpus;
-			else if (id == c_tcds) ++controllers;
-			else FAILURE_1(Configuration, "Class %s is unavailable on Flamingo", child->myValue);
-		}
-		if (cpus != 1 || controllers > 1)
-			FAILURE(Configuration, "Flamingo requires one EV4 CPU and accepts one onboard scsi0=tcds");
-		const bool direct_srm = get_bool_value("boot.direct_srm", false);
-		const char* srom = get_text_value("rom.srom");
-		if (direct_srm && srom)
-			FAILURE(Configuration, "Choose either Flamingo boot.direct_srm or rom.srom");
-		if (!direct_srm && (!srom || !*srom))
-			FAILURE(Configuration, "Flamingo cold boot requires the 64 KiB 500/500S CPU EPROM dump (rom.srom)");
+			FAILURE_2(Configuration, "%s cold boot requires the 64 KiB %s CPU EPROM dump (rom.srom)",
+				board, myClassId == c_sandpiper ? "400/400S" : "500/500S");
 	}
 	if (myClassId == c_ruby)
 	{
@@ -1683,7 +1666,7 @@ void CConfigurator::initialize()
 	case c_serial:
 		if (pParent->get_class_id() == c_ruby)
 			break;
-		if (pParent->get_class_id() == c_pelican || pParent->get_class_id() == c_sandpiper)
+		if (pParent->get_class_id() == c_pelican || pParent->get_class_id() == c_sandpiper || pParent->get_class_id() == c_flamingo)
 			break; // Dec3000IOCTL attaches each terminal to its fitted SCC.
 		if (pParent->get_class_id() == c_jensen)
 		{

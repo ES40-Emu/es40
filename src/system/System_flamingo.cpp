@@ -40,6 +40,12 @@ class FlamingoIOCTL final : public Dec3000IOCTL
 public:
   FlamingoIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : Dec3000IOCTL(cfg, slot)
   {
+    const char* position = cfg->get_text_value("switch.s3", "right");
+    if (!strcasecmp(position, "left"))
+      console_strap = 1U << 3; // S3 left selects the SCC1-B alternate console (EK-FLAMI-SV, p. 3–64; EK-D3SYS-PM, §7.3.12).
+    else if (strcasecmp(position, "right"))
+      FAILURE(Configuration, "Flamingo switch.s3 must be left or right");
+
     // Slot 7 has separate IOCTL and SFB ROM windows, not an SSR<9> bank select (EK-D3SYS-PM, Tables 14, 16; §7.3.11).
     const char* io_path = cfg->get_text_value("rom.flash0", "");
     if (*io_path) {
@@ -74,8 +80,11 @@ public:
 
   std::string snapshot_identity() const override
   {
-    return CSystemComponent::snapshot_identity() + ":DS1287A:" + (io_rom ? std::to_string(io_rom->image_hash()) : "")
+    std::string id = CSystemComponent::snapshot_identity() + ":DS1287A:" + (io_rom ? std::to_string(io_rom->image_hash()) : "")
       + ':' + (sys_rom ? std::to_string(sys_rom->image_hash()) : "") + station_rom_identity();
+    if (console_strap)
+      id += ":S3:left";
+    return id;
   }
 
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override

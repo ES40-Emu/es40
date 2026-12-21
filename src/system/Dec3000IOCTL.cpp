@@ -192,8 +192,10 @@ void Dec3000IOCTL::register_serial()
 {
   tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
   tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
+  constexpr u32 scc_pclk_hz = 7372800; // Communications, printer and keyboard PCLK (EK-D3SYS-PM, §9.5.2.4).
+  scc[1].set_tx_clock(Z85C30::Channel::A, scc_pclk_hz);
   for (unsigned number = 0; number < scc.size(); ++number) {
-    scc[number].set_tx_clock(Z85C30::Channel::B, 7372800); // Communications and printer PCLK (EK-D3SYS-PM, §9.5.2.4).
+    scc[number].set_tx_clock(Z85C30::Channel::B, scc_pclk_hz);
     scc[number].set_transmit([this, number](Z85C30::Channel channel, u8 value) {
       if (channel == Z85C30::Channel::B) {
         if (ports[number].listener)
@@ -645,6 +647,8 @@ void Dec3000IOCTL::run_devices()
       wait_ns = std::min<u64>(wait_ns, next_poll);
     if (const u32 next_frame = isdn.next_frame_ns())
       wait_ns = std::min<u64>(wait_ns, next_frame);
+    if (const u64 next_tx = scc[1].next_tx_ns(Z85C30::Channel::A))
+      wait_ns = std::min<u64>(wait_ns, next_tx);
     for (const auto& controller : scc)
       if (const u64 next_tx = controller.next_tx_ns(Z85C30::Channel::B))
         wait_ns = std::min<u64>(wait_ns, next_tx);
@@ -723,6 +727,8 @@ void Dec3000IOCTL::refresh_devices()
     device_sample = now;
   }
   if (elapsed) {
+    if (scc[1].advance_tx(Z85C30::Channel::A, elapsed))
+      tc_slot.irq_changed();
     for (unsigned number = 0; number < scc.size(); ++number) {
       if (scc[number].advance_tx(Z85C30::Channel::B, elapsed)) {
         service_scc_dma(number);

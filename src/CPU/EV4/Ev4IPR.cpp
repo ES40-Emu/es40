@@ -47,6 +47,29 @@ void CAlphaCPU::ev4_bus_error(u64 address, bool write, unsigned tag_errors)
     enter_pal_exception(pal_exception_entry(AlphaPALException::MachineCheck, state.pc));
 }
 
+// D-stream ECC errors are reported separately from BIU hard errors
+// (21064 HRM 5.3.18-21, 6.6). A corrected read requests a CRD interrupt.
+void CAlphaCPU::ev4_fill_error(u64 address, u16 syndrome, bool corrected)
+{
+  auto& biu = m_ev4_biu;
+  if (biu.fill_unlocked) {
+    biu.fill_address = address;
+    biu.fill_syndrome = syndrome;
+    biu.status = (biu.status & 0xff) | ((address & 24) << 9) | (corrected ? 0x300 : 0x100);
+    biu.fill_unlocked = false;
+  } else if (!corrected) {
+    biu.status |= 0x4000;
+  }
+  if (corrected) {
+    if (m_ev4_dcache.control & 4) {
+      state.crr = 1;
+      kick_int_if_pending();
+    }
+  } else if (m_ev4_dcache.control & 2) {
+    enter_pal_exception(pal_exception_entry(AlphaPALException::MachineCheck, state.pc));
+  }
+}
+
 unsigned CAlphaCPU::ev4_advance_itb_pointer()
 {
   const bool large = state.ev4_tb_gh == 3; // Only GH=11 selects 4 MiB (21064 HRM 5.3.1).

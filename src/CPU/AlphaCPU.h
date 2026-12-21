@@ -324,6 +324,7 @@ public:
   u64           get_pc();
   u64           get_pal_base();
   void          ev4_bus_error(u64 address, bool write, unsigned tag_errors = 0);
+  void          ev4_fill_error(u64 address, u16 syndrome, bool corrected);
 
   void          enable_icache();
   void          restore_icache();

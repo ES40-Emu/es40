@@ -48,10 +48,14 @@ class Ruby::KN7AA final : public CSystemComponent
   u8 irq_levels = 0;
   u8 pending[4]{};
   bool ipi = false;
+  u64 ecc_line = ~U64(0);
+  u64 dram_parity_line = ~U64(0);
+  u8 dram_syndrome = 0;
   u64 parity_line = ~U64(0);
   u64 map_line = ~U64(0);
   u32 map_error = 0;
   unsigned tag_errors = 0;
+  u8 forced_ecc = 0;
 
   u8 interrupt_summary() const
   {
@@ -155,7 +159,8 @@ class Ruby::KN7AA final : public CSystemComponent
   bool diagnostic_line(u64 address) const noexcept
   {
     return address < U64(0x3f0000000) &&
-           ((address & 0x3fffc0) == parity_line ||
+           ((address & ~U64(63)) == ecc_line || (address & ~U64(63)) == dram_parity_line ||
+            (memory[0x21c0 / 64] & 0x300) || (address & 0x3fffc0) == parity_line ||
             map_match(address));
   }
 
@@ -166,8 +171,67 @@ class Ruby::KN7AA final : public CSystemComponent
     node[0x740 / 64] = 0x8008 | (u32(std::bitset<32>(ca).count() & 1) << 6);
   }
 
+  void cache_ecc(u64 address, bool write)
+  {
+    // FSBE inverts one check bit per longword, FDBE all seven (Table 9-17).
+    if (node[0xd00 / 64] & 0x18) {
+      forced_ecc = (node[0xd00 / 64] & 0x10) ? 0x7f : 0x40;
+      return;
+    }
+    if (!forced_ecc) return;
+    if (write && (bcache[(address >> 6) & 65535] & 0x20000000)) {
+      // LEVI checks data unloaded from a shared backup cache line. All
+      // four longwords have bad check bits. Record TDE and both the first
+      // and subsequent errors (EK-KN7AA-TM, Tables 9-4, 9-7).
+      const bool single = forced_ecc == 0x40;
+      node[0xc40 / 64] |= single ? 0x80 : 0x100;
+      node[0x40 / 64] |= single ? 0x219 : 0x207;
+      record_write(address);
+      std::fill_n(node + 0x600 / 64, 4, forced_ecc);
+      if ((memory[0x2040 / 64] & 1) && address < cSystem->linear_ram_size()) {
+        memory[0x40 / 64] |= node[0x40 / 64] & 0x1f;
+        std::copy_n(node + 0x600 / 64, 6, memory + 0x600 / 64);
+      }
+      if (!single || (node[0x80 / 64] & 1))
+        cSystem->get_cpu(0)->irq_h(4, true, 0);
+      return;
+    }
+    // An EV4 refill consumes the bad data. A private store replaces it
+    // without sending the old data across the LSB.
+    if (!write)
+      cSystem->get_cpu(0)->ev4_fill_error(address, forced_ecc | (forced_ecc << 7),
+                                          (std::bitset<7>(forced_ecc).count() & 1) != 0);
+    forced_ecc = 0;
+    ecc_line = ~U64(0);
+  }
+
   void diagnostic_access(u64 address, bool write)
   {
+    // MDRA.FCPE/FRPE write bad address parity. The following memory
+    // read reports APER and UCER (MS7AA Technical Manual, Tables 7-15, 7-17).
+    if (write && (memory[0x21c0 / 64] & 0x300)) {
+      dram_parity_line = address & ~U64(63);
+      dram_syndrome = (memory[0x21c0 / 64] & 0x200) ? 0xfe : 0xfd;
+      return;
+    }
+    if ((address & ~U64(63)) == dram_parity_line) {
+      if (write) {
+        dram_parity_line = ~U64(0);
+      } else {
+        // The same address drives both MICs. Each reports the address
+        // syndrome and forces all seven outgoing ECC bits per longword.
+        memory[0x2140 / 64] |= 0xc0a;
+        memory[0x4140 / 64] |= 0xa;
+        memory[0x2180 / 64] = memory[0x4180 / 64] = dram_syndrome;
+        memory[0x2100 / 64] = u32(address >> 5) & 0x1ffffffe;
+        memory[0x40 / 64] |= 0x207;
+        node[0x40 / 64] |= 7;
+        std::fill_n(memory + 0x600 / 64, 4, 0x7f);
+        std::fill_n(node + 0x600 / 64, 4, 0x7f);
+        cSystem->get_cpu(0)->irq_h(4, true, 0);
+      }
+      return;
+    }
     if (map_match(address) && (write || map_error != 0x40)) {
       node[0xc40 / 64] |= map_error;
       node[0x40 / 64] |= 1;
@@ -186,6 +250,8 @@ class Ruby::KN7AA final : public CSystemComponent
       parity_line = ~U64(0);
       return;
     }
+    if ((address & ~U64(63)) == ecc_line)
+      cache_ecc(address, write);
   }
 
 public:
@@ -287,10 +353,14 @@ public:
     save_item(irq_levels, "irq_levels");
     save_item(ipi, "ipi");
     save_item(pending, "pending");
+    save_item(ecc_line, "ecc_line");
+    save_item(forced_ecc, "forced_ecc");
     save_item(parity_line, "parity_line");
     save_item(tag_errors, "tag_errors");
     save_item(map_line, "map_line");
     save_item(map_error, "map_error");
+    save_item(dram_parity_line, "dram_parity_line");
+    save_item(dram_syndrome, "dram_syndrome");
   }
 
   int RestoreState(FILE* file) override
@@ -307,7 +377,10 @@ public:
     irq_levels = 0;
     ipi = false;
     memset(pending, 0, sizeof(pending));
-    map_error = tag_errors = 0;
+    forced_ecc = 0;
+    map_error = tag_errors = dram_syndrome = 0;
+    dram_parity_line = ~U64(0);
+    ecc_line = ~U64(0);
     parity_line = ~U64(0);
     map_line = ~U64(0);
     watch.set_reset(true);
@@ -435,6 +508,12 @@ public:
         break;
       case 0xd00:
         node[reg] = value & 0x7ff;
+        if (value & 0x18) {
+          // The address is split between the cache index and the physical
+          // tag programmed through LTAGA and LTAGW (Tables 9-18, 9-19).
+          ecc_line = (u64(node[0xd80 / 64] & 0xfff000) << 10) |
+                     ((node[0xd40 / 64] & 0x1fffe) << 5);
+        }
         break;
       case 0xd40: node[reg] = value & 0x7ffff; break;
       case 0xd80: node[reg] = value & 0x7fffffff; break;
@@ -508,17 +587,6 @@ void Ruby::bind_board_devices()
 
   u32 r[16]{}, ipr[256]{};
   auto& pc = r[15];
-  auto fetch = [&]() {
-    if (pc >= sizeof(pcache))
-      FAILURE_1(NotImplemented, "SROM fetch outside P-cache at %08X", pc);
-    return pcache[pc++];
-  };
-  auto immediate = [&](unsigned bytes) {
-    u32 value = 0;
-    for (unsigned shift = 0; shift < bytes * 8; shift += 8)
-      value |= u32(fetch()) << shift;
-    return value;
-  };
 
   // The SROM clears BIU_CTL.FHIT after initializing the tags. The console
   // image then lives in valid B-cache lines while main memory is offline.
@@ -532,6 +600,23 @@ void Ruby::bind_board_devices()
     return &cache[address >> 2];
   };
 
+  unsigned console_start = 0;
+  auto fetch = [&]() -> u8 {
+    if (console_start) {
+      const u32 address = pc++;
+      return u8(*cache_word(address, 1, false) >> (8 * (address & 3)));
+    }
+    if (pc >= sizeof(pcache))
+      FAILURE_1(NotImplemented, "SROM fetch outside P-cache at %08X", pc);
+    return pcache[pc++];
+  };
+  auto immediate = [&](unsigned bytes) {
+    u32 value = 0;
+    for (unsigned shift = 0; shift < bytes * 8; shift += 8)
+      value |= u32(fetch()) << shift;
+    return value;
+  };
+
   enum : u32 {
     watch_ram = 0xf6000500, whami = 0xf7000000, led_port = 0xf7000040,
     misc_port = 0xf7000180, ltagrw = 0xf7800100, lber = 0xf8000040,
@@ -542,19 +627,35 @@ void Ruby::bind_board_devices()
   auto grom_byte = [](u32 address) {
     return address >= 0xf0000000 && address < 0xf3800000 && !(address & 63);
   };
+  auto effective = [&](unsigned spec, unsigned bytes, bool write) -> u32 {
+    u32 offset = 0;
+    if (spec >= 0x40 && spec < 0x4f) {
+      offset = r[spec & 15] * bytes;
+      spec = fetch();
+    }
+    auto& base = r[spec & 15];
+    if (spec >= 0x60 && spec < 0x6f) return base + offset;
+    if (spec >= 0x80 && spec < 0x8f) {
+      const u32 address = base + offset;
+      base += bytes;
+      return address;
+    }
+    if (spec == 0x9f) return immediate(4) + offset;
+    // PC-relative displacements use the PC after the displacement bytes.
+    switch (spec >> 4) {
+    case 0xa: offset += s8(fetch()); break;
+    case 0xc: offset += s16(immediate(2)); break;
+    case 0xe: offset += immediate(4); break;
+    default: FAILURE_3(NotImplemented, "SROM %s %02X at %08X",
+                       write ? "destination" : "source", spec, pc - 1);
+    }
+    return base + offset;
+  };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; };
   auto location = [&](unsigned spec, bool write) -> Operand {
     if (spec >= 0x50 && spec < 0x5f) return {&r[spec & 15], 0};
-    u32 address;
-    if (spec >= 0x60 && spec < 0x6f) address = r[spec & 15];
-    else if (write && spec >= 0x80 && spec < 0x8f) { // (Rn)+, longword destination
-      address = r[spec & 15];
-      r[spec & 15] += 4;
-    } else if (spec == 0x9f) address = immediate(4);
-    else if (spec >= 0xc0 && spec < 0xcf) address = r[spec & 15] + s16(immediate(2));
-    else FAILURE_3(NotImplemented, "SROM %s %02X at %08X",
-                   write ? "destination" : "source", spec, pc - 1);
+    const u32 address = effective(spec, 4, write);
     if (address < cache_bytes) return {cache_word(address, 4, write), 0};
     if (!write && grom_byte(address)) {
       if (!module->has_grom())
@@ -601,31 +702,53 @@ void Ruby::bind_board_devices()
     return u64(s64(bits) >> (count <= -64 ? 63 : -count));
   };
 
+  enum : u32 {
+    ksp = 0x00, isp = 0x04, cpuid = 0x0e, pcbb = 0x10, ipl = 0x12,
+    tbia = 0x39, sid = 0x3e, ecr = 0x7d,
+    vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, tbsts = 0xed, pcsts = 0xf4,
+    savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000
+  };
+  ipr[savpsl] = 3u << 8; // Initial power-up (EK-KA7AA-TM, Table 9-2).
+  ipr[sid] = 0x17000002; // NVAX+, unpatched microcode revision 2 (Table 2-16).
   // With the VIC disabled, VMAR selects the diagnostic row and longword
   // (EK-KA7AA-TM, Tables 2-18 to 2-20).
-  enum : u32 {
-    cpuid = 0x0e, ipl = 0x12, tbia = 0x39, ecr = 0x7d,
-    vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, tbsts = 0xed, pcsts = 0xf4
-  };
   u32 tags[64]{}, data[512]{};
   u32 fill_low = 0, read_high = 0;
+  // PCTAG has a separate IPR for each 32-byte P-cache block (Table 2-44).
+  u32 pc_tags[256]{};
+  unsigned tag_writes = 0;
   auto processor_register = [&](bool write) -> u32 {
     const u32 index = source();
+    if (index >= pctag && index < pctag + sizeof(pcache) && !(index & 31))
+      return index;
     switch (index) {
+    case savpsl: case sid:
+      if (!write) return index;
+      break;
     case tbia:
       if (write) return index;
       break;
-    case cpuid: case ipl: case ecr: case 0xa0: case 0xa1: case 0xa4:
-    case vmar: case vtag: case vdata: case 0xd3: case tbsts: case pcsts: case 0xf8:
+    case ksp: case isp: case pcbb: case cpuid: case ipl: case ecr: case 0xa0: case 0xa1: case 0xa4:
+    case vmar: case vtag: case vdata: case 0xd3: case tbsts: case pcsts: case pcctl:
       return index;
     }
     FAILURE_1(NotImplemented, "SROM processor register %08X", index);
   };
+  bool interrupt_stack = true;
   auto write_ipr = [&](u32 index, u32 value) {
+    if (index >= pctag) {
+      pc_tags[(index - pctag) >> 5] = value & 0xfffff03f;
+      ++tag_writes;
+      return;
+    }
     const unsigned word = ipr[vmar] >> 2;
     switch (index) {
     // Console firmware loads the eight-bit CPU ID at power-up (Table 2-15).
     case cpuid: ipr[cpuid] = u8(value); break;
+    case ksp: case isp:
+      ipr[index] = value;
+      if (index == (interrupt_stack ? isp : ksp)) r[14] = value;
+      break;
     case ipl: ipr[ipl] = value & 0x1f; break;
     case tbia: break; // Reset runs unmapped, with no cached translations.
     case vmar: ipr[vmar] = value & 0x7fc; break;
@@ -646,8 +769,10 @@ void Ruby::bind_board_devices()
     }
   };
   auto read_ipr = [&](u32 index) -> u32 {
+    if (index >= pctag) return pc_tags[(index - pctag) >> 5];
     const unsigned word = ipr[vmar] >> 2;
     switch (index) {
+    case ksp: case isp: return index == (interrupt_stack ? isp : ksp) ? r[14] : ipr[index];
     case vmar: return ipr[vmar] & ~4u; // longword select is write-only
     case vtag: return tags[word >> 3] | 0x600;
     case vdata:
@@ -658,6 +783,19 @@ void Ruby::bind_board_devices()
     }
   };
 
+  auto& ap = r[12];
+  auto& fp = r[13];
+  auto& sp = r[14];
+  auto push = [&](u32 data) {
+    sp -= 4;
+    *cache_word(sp, 4, true) = data;
+  };
+  auto pop = [&]() {
+    const u32 data = *cache_word(sp, 4, false);
+    sp += 4;
+    return data;
+  };
+  u32 psw = 0;
   auto branch = [&](bool take, bool word = false) {
     const s32 displacement = word ? s16(immediate(2)) : s8(fetch());
     if (take) pc += displacement;
@@ -671,7 +809,7 @@ void Ruby::bind_board_devices()
   // Allow the full diagnostics, console copy and a second pass for recovery.
   for (unsigned count = 1; count <= 36000000; ++count) {
     // Both the watch RAM shortcut and the full diagnostics rejoin here.
-    if (trace_boot && pc == 0xa6e) {
+    if (trace_boot && !console_start && pc == 0xa6e) {
       printf("%%SYS-I-SROM: PC=%08X R0=%08X R5=%08X R7=%08X R8=%08X "
              "R10=%08X R11=%08X instructions=%u\n",
              pc, r[0], r[5], r[7], r[8], r[10], r[11], count - 1);
@@ -696,10 +834,92 @@ void Ruby::bind_board_devices()
     };
     u32 value;
     switch (op) {
+    case 0x02: { // REI from the power-up interrupt stack into kernel mode
+      const u32 resume = pop();
+      const u32 psl = pop();
+      if (!interrupt_stack || (psl & 0xfc000000))
+        FAILURE_1(NotImplemented, "Console REI with PSL %08X", psl);
+      ipr[isp] = sp;
+      interrupt_stack = false;
+      sp = ipr[ksp];
+      ipr[ipl] = (psl >> 16) & 31;
+      psw = psl & 0xe0;
+      negative = psl & 8;
+      zero = psl & 4;
+      overflow = psl & 2;
+      carry = psl & 1;
+      pc = resume;
+      continue;
+    }
+    case 0xfb: { // CALLS
+      const u32 argc = source();
+      const u32 target = effective(fetch(), 1, false);
+      const u32 resume = pc;
+      pc = target;
+      const u32 mask = immediate(2);
+      if (mask & 0x3000) FAILURE_1(NotImplemented, "Console entry mask %04X", mask);
+      push(argc);
+      const u32 args = sp;
+      sp &= ~3u;
+      for (int i = 11; i >= 0; --i)
+        if (mask & (1u << i)) push(r[i]);
+      push(resume);
+      push(fp);
+      push(ap);
+      push((args << 30) | 0x20000000 | ((mask & 0xfff) << 16) | psw);
+      push(0);
+      fp = sp;
+      ap = args;
+      psw = (mask >> 8) & 0xc0;
+      negative = zero = overflow = carry = false;
+      continue;
+    }
+    case 0x04: { // RET
+      sp = fp + 4;
+      const u32 frame = pop();
+      ap = pop();
+      fp = pop();
+      pc = pop();
+      for (int i = 0; i < 12; ++i)
+        if (frame & (0x10000u << i)) r[i] = pop();
+      sp += frame >> 30;
+      if (frame & 0x20000000) {
+        const u32 argc = pop();
+        sp += 4 * u8(argc);
+      }
+      psw = frame & 0xe0;
+      negative = frame & 8;
+      zero = frame & 4;
+      overflow = frame & 2;
+      carry = frame & 1;
+      continue;
+    }
+    case 0x9f: case 0xdd: { // PUSHAB, PUSHL
+      const u32 data = op == 0xdd ? source() : effective(fetch(), 1, false);
+      push(data);
+      set_nz(s32(data));
+      continue;
+    }
     case 0x11: branch(true); continue;               // BRB
     case 0x12: branch(!zero); continue;              // BNEQ
     case 0x13: branch(zero); continue;               // BEQL
     case 0x14: branch(!negative && !zero); continue; // BGTR
+    case 0x17: { // JMP (Rn)
+      const unsigned spec = fetch();
+      if (spec < 0x60 || spec >= 0x6f)
+        FAILURE_2(NotImplemented, "SROM JMP operand %02X at %08X", spec, start);
+      pc = r[spec & 15];
+      if (console_start) continue;
+      console_start = count;
+      if (trace_boot) {
+        printf("%%SYS-I-SROM: PC=%08X JMP (R%u) next=%08X R0=%08X R5=%08X "
+               "R8=%08X R10=%08X R11=%08X GROM reads=%u instructions=%u\n",
+               start, spec & 15, pc, r[0], r[5], r[8], r[10], r[11], grom_reads, count);
+      } else {
+        printf("%%SYS-I-SROM: Ruby starting console firmware\n");
+      }
+      continue;
+    }
     case 0x19: branch(negative); continue;           // BLSS
     case 0x1c: branch(!overflow); continue;           // BVC
     case 0x1e: branch(!carry); continue;              // BCC
@@ -783,12 +1003,19 @@ void Ruby::bind_board_devices()
       set_nz(s8(value));
       continue;
     }
+    case 0x9e: value = effective(fetch(), 1, false); break; // MOVAB
     case 0x9a: value = u8(source(1)); break; // MOVZBL
     case 0x9c: { // ROTL
       const unsigned amount = source(1) & 31;
       const u32 bits = source();
       value = amount ? (bits << amount) | (bits >> (32 - amount)) : bits;
       break;
+    }
+    case 0xc4: { // MULL2
+      const u32 factor = source();
+      const auto dst = location(fetch(), true);
+      store(dst, load(dst) * factor);
+      continue;
     }
     case 0xc5: case 0xc9: case 0xcb: {
       const u32 first = source();
@@ -798,9 +1025,19 @@ void Ruby::bind_board_devices()
       else value = second & ~first;                // BICL3
       break;
     }
-    case 0x91: case 0xd1: { // CMPB, CMPL
+    case 0x91: case 0xd1: case 0xed: { // CMPB, CMPL, CMPZV
       const bool byte = op == 0x91;
-      const u32 first = byte ? u8(source(1)) : source();
+      u32 first;
+      if (op == 0xed) {
+        const u32 pos = source();
+        const unsigned width = u8(source(1));
+        const u32 base = modify();
+        if (width && (pos >= 32 || width > 32 - pos))
+          FAILURE_2(NotImplemented, "SROM CMPZV register field %u:%u", pos, width);
+        first = width ? (base >> pos) & (~0u >> (32 - width)) : 0;
+      } else {
+        first = byte ? u8(source(1)) : source();
+      }
       const u32 second = byte ? u8(source(1)) : source();
       zero = first == second;
       negative = byte ? s8(first) < s8(second) : s32(first) < s32(second);
@@ -808,10 +1045,18 @@ void Ruby::bind_board_devices()
       overflow = false;
       continue;
     }
-    case 0xda: // MTPR
+    case 0xda: { // MTPR
       value = source();
-      write_ipr(processor_register(true), value);
+      const u32 index = processor_register(true);
+      write_ipr(index, value);
+      // V07 and later consoles enable both P-cache streams at different PCs.
+      if (trace_boot && console_start && index == pcctl && (value & 3) == 3) {
+        printf("%%SYS-I-CONSOLE: PC=%08X SID=%08X R0=%08X PCCTL=%02X "
+               "PCTAG writes=%u console=%u instructions=%u\n",
+               pc, ipr[sid], r[0], value, tag_writes, count - console_start, count);
+      }
       continue;
+    }
     case 0xdb: value = read_ipr(processor_register(false)); break; // MFPR
     case 0xd5: set_nz(s32(source())); carry = false; continue; // TSTL
     case 0xd6: set_nz(s32(++modify())); continue; // INCL
@@ -829,6 +1074,15 @@ void Ruby::bind_board_devices()
     }
     const unsigned dest = fetch();
     store(location(dest, true), value);
+    // FRRC takes a separate entry path. Stop after it installs the stack.
+    if (console_start && r[8] == 1 && op == 0xd0 && dest == 0x5e) {
+      if (trace_boot) {
+        printf("%%SYS-I-CONSOLE: FRRC PC=%08X ISP=%08X SP=%08X IPL=%02X "
+               "console=%u instructions=%u\n",
+               pc, ipr[isp], r[14], ipr[ipl], count - console_start, count);
+      }
+      throw CGracefulException("Recovery console initialized the stack");
+    }
     if (trace_boot && op == 0xd0 && dest >= 0x50 && dest < 0x5f &&
         (read_address == watch_ram || (grom_reads == 1 && grom_byte(read_address)))) {
       const bool flash = read_address != watch_ram;

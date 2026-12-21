@@ -29,6 +29,7 @@
 #include "system/System_ruby.h"
 #include "config/Configurator.h"
 #include "system/RubySerial.h"
+#include "storage/KDM70.h"
 #include "chipset/DS1287A.h"
 #include "CPU/AlphaCPU.h"
 #include "emu/coretmpl.h"
@@ -45,6 +46,8 @@ class Ruby::KN7AA final : public CSystemComponent
   std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
   u8 leds = 0xff, pmask = 0xff, misc = 0xff;
   u32 node[64]{}, memory[0x4200 / 64 + 1]{}, iop[0x2100 / 64 + 1]{};
+  CKDM70* kdm = nullptr;
+  u32 lamb[0x60 / 4]{};
   u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
 
   bool reset_clock = false;
@@ -271,12 +274,19 @@ class Ruby::KN7AA final : public CSystemComponent
   }
 
 public:
+  bool lsb_reset = false;
+  void reset_console()
+  {
+    serial.ResetPCI();
+    ResetPCI();
+    lsb_reset = false;
+  }
   bool has_grom() const noexcept { return !flash.empty(); }
   bool begin_console()
   {
     // The reset interpreter runs before normal device initialization.
     reset_clock = true;
-    serial.init();
+    if (!serial.listening()) serial.init();
     return serial.listening();
   }
 
@@ -388,7 +398,121 @@ public:
   bool isolated() const noexcept { return (node[0xd00 / 64] & 0x80) != 0; }
   bool command_parity() const noexcept { return (node[0xd00 / 64] & 0x20) != 0; }
 
-  void console_mailbox(u32* line)
+  void attach_xmi(CKDM70* controller)
+  {
+    kdm = controller;
+    iop[0x20c0 / 64] = 6; // IPCHST hose 0 powered and cabled.
+    memset(lamb, 0, sizeof(lamb));
+    lamb[0] = 0x0104102a; // DWLMA
+    lamb[1] = 0x202;
+    lamb[0x2c / 4] = 0x7000000f;
+    kdm->reset();
+  }
+
+  void xmi_interrupt(u32 levels, u32 vector)
+  {
+    levels &= iop[0xb00 / 64]; // LCPUMASK
+    for (unsigned i = 0; i < 4; ++i) {
+      if (!(levels & (1u << i))) continue;
+      auto& id = iop[0xa00 / 64 + i];
+      if (id) continue; // One outstanding request per hose and level.
+      id = vector & 0xffff;
+      if (pending[i] < 4) ++pending[i];
+    }
+    update_irqs();
+  }
+
+  bool xmi_access(u32 command, u32 address, u32& data, const CKDM70::Dma& dma)
+  {
+    // The hose ID request precedes the first XMI CSR cycle.
+    if (command == 0x40000000) {
+      data = lamb[0];
+      return true;
+    }
+    const bool write = (command & 0xff) == 7;
+    if (address & 3) return false;
+    const u32 base = address & ~0x7ffffu;
+    u32 offset = address & 0x7ffff;
+    auto& xber = lamb[1];
+    auto signal = [&](u32 mask) {
+      if (lamb[0x44 / 4] & mask) xmi_interrupt(8, lamb[0x48 / 4]);
+    };
+    auto bus_error = [&](u32 bits) {
+      // XFADR retains the first failure until software acknowledges XBER.
+      if (!(xber & 0x80000000)) lamb[2] = address;
+      xber |= 0x80000000 | bits;
+      signal(bits);
+      return false;
+    };
+    auto& diag = lamb[0x40 / 4];
+    auto& error = lamb[0x4c / 4];
+    if (diag & 0x80000) {
+      // Inject a parity fault on the next mailbox transfer.
+      diag &= ~0x80000u;
+      error |= 0x4000;
+      return false;
+    }
+    if (!write && command != 1) {
+      error |= 0x2000; // Illegal mailbox command
+      signal(0x10);
+      return false;
+    }
+    if ((diag & 0x800000) && base != 0x60000000) {
+      // DWLMA DMA loopback. The first returned longword is visible in LGPR.
+      const u32 ram = address & 0x1ffffffc;
+      constexpr unsigned lengths[] = {8, 1, 2, 4};
+      for (unsigned i = 0; i < lengths[(diag >> 26) & 3]; ++i) {
+        auto* word = dma(ram + 4 * i, write);
+        if (!word) return bus_error(0xa000);
+        if (write) *word = data;
+        else if (!i) lamb[0x50 / 4] = data = *word;
+      }
+      return true;
+    }
+    if (base == 0x61a00000) { // Slot 4
+      const bool ok = write ? kdm->write(offset, data, dma) : kdm->read(offset, data, dma);
+      if (const u32 irq = kdm->take_interrupt()) xmi_interrupt(irq >> 16, irq);
+      return ok;
+    }
+
+    // The DWLMA responds at its node-private address and XMI slot 8.
+    if ((base != 0x60000000 && base != 0x61c00000) || offset >= 0x80)
+      return bus_error(0xa000); // CNAK, transaction timeout
+    if (base == 0x61c00000 && (diag & 0x600000)) {
+      constexpr u32 faults[] = {0, 0x80000, 0x220000, 0x10000};
+      return bus_error(faults[(diag >> 21) & 3]);
+    }
+    offset &= ~0x20u; // CSR repeats within each 64-byte block.
+    u32& reg = lamb[offset / 4];
+    if (!write) {
+      data = reg;
+      if (offset == 4 && error) data |= 0x1000; // XBER.NSES
+      if (offset == 0x40) {
+        data |= 8u << 28; // LDIAG node ID
+        if ((reg & 0x1400) == 0x400) data |= 1u << 25;
+      }
+      if (offset == 0x10) data = 3; // Idle serial EEPROM bus
+    } else if (offset == 4) {
+      reg &= ~(data & 0x7fffe400);
+      if (!(reg & 0x7fffe400)) reg &= ~0x80000000u;
+      reg = (reg & ~6u) | (data & 6);
+    } else if (offset == 0x40) {
+      diag = data & 0x0cff7f00;
+      if (data & 0x20000) {
+        iop[0x2000 / 64] |= 0x1000; // Hose 0 parity error
+        diag &= ~0xa0000u;
+      }
+    } else if (offset == 0x48) {
+      reg = data & 0xfffc;
+    } else if (offset == 0x4c) {
+      reg &= ~data;
+    } else if (offset >= 0x40) {
+      reg = data;
+    }
+    return true;
+  }
+
+  void console_mailbox(u32* line, const CKDM70::Dma& dma)
   {
     auto& lber = iop[0x40 / 64];
     if (!line) {
@@ -404,6 +528,16 @@ public:
       parity(memory[0x40 / 64]);
       parity(node[0x40 / 64]);
       lber |= 0x200;
+      return;
+    }
+    if (!(diag & 0xc00)) {
+      u32 data = line[4];
+      const bool ok = kdm && !(line[1] & 0x30000) && !(line[3] & ~0x08000000u) &&
+                      xmi_access(line[0], line[2], data, dma);
+      line[8] = ok ? data : 0;
+      line[9] = 0;
+      line[10] = ok ? 1 : 3; // DON, ERR for an unpopulated slot.
+      line[11] = 0;
       return;
     }
     // In hose loopback the first four longwords replace the normal
@@ -536,7 +670,17 @@ public:
     system->RegisterMemory(this, Memory, U64(0x3f9c00000), sizeof(memory) * 16);
     system->RegisterMemory(this, Iop, U64(0x3fa000000), sizeof(iop) * 16);
     system->RegisterMemory(this, Broadcast, U64(0x3fe000000), 128);
+    // An optional CPU EEPROM image seeds the console environment. BUILD
+    // EEPROM and subsequent SET commands change only the in-memory copy.
     memset(eeprom, 0xff, sizeof(eeprom));
+    if (const char* path = cfg->get_text_value("rom.eeprom")) {
+      std::ifstream image(path, std::ios::binary | std::ios::ate);
+      if (!image || image.tellg() != std::streamoff(sizeof(eeprom)))
+        FAILURE(Configuration, "Ruby rom.eeprom requires an 8 KiB CPU EEPROM image");
+      image.seekg(0);
+      if (!image.read(reinterpret_cast<char*>(eeprom), sizeof(eeprom)))
+        FAILURE(IO, std::string("Cannot read Ruby EEPROM ") + path);
+    }
     ResetPCI();
     save_item(eeprom, "eeprom");
     save_item(watch.state.regs, "watch.regs");
@@ -549,6 +693,7 @@ public:
     save_item(node, "node");
     save_item(memory, "memory");
     save_item(iop, "iop");
+    save_item(lamb, "lamb");
     save_item(pmap, "pmap");
     save_item(bmap, "bmap");
     save_item(bcache, "bcache");
@@ -600,9 +745,8 @@ public:
     memory[0xc0 / 64] = 3;
     constexpr u32 mcr[] = { 0, 4, 1, 5, 9, 13 };
     memory[0x2000 / 64] = mcr[cSystem->get_memory_bits() - 26];
-    // Slot 8 I/O port, no hoses connected. IPCHST and the four LILID
-    // queues read zero (IOP Functional Specification, sections 6.3-6.4).
-    iop[0] = 0x62000;
+    iop[0] = 0x62000; // Slot 8 I/O port
+    if (kdm) attach_xmi(kdm);
   }
 
   bool decodes_memory_access(int index, u64 address, int size, bool write) const noexcept override
@@ -710,6 +854,7 @@ public:
         if (value & 0x40) ipi = false;
         update_irqs();
         break;
+      case 0x140: lsb_reset = true; break;
       case 0x180: misc = u8(value | 0xf8); break;
       }
       break;
@@ -801,14 +946,11 @@ void Ruby::attach_board_devices(CConfigurator* cfg)
 
 void Ruby::bind_board_devices()
 {
-#if defined(IDB)
-  static constexpr bool trace_boot = true;
-#else
-  static constexpr bool trace_boot = false;
-#endif
   // The Gbus is mapped here, before CPU initialization loads an EV4 stream.
   auto* cpu = config()->find_direct_child("cpu0");
   if (!cpu || cpu->get_class_id() != c_ev6v) return;
+  if (auto* slot = config()->find_direct_child("xmi0.4"))
+    module->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
 
   const char* path = config()->get_text_value("rom.srom");
   std::ifstream rom(path, std::ios::binary);
@@ -822,6 +964,21 @@ void Ruby::bind_board_devices()
   for (auto& byte : pcache)
     byte = bitswap<8>(byte, 0, 1, 2, 3, 4, 5, 6, 7);
 
+  // Gbus$LSBRST restarts the serial load and self-tests, preserving
+  // EEPROM, watch RAM and the console connection (EK-KA7AA-TM, 8.1).
+  for (;;) {
+    run_srom(pcache);
+    module->reset_console();
+  }
+}
+
+void Ruby::run_srom(const u8 (&pcache)[8192])
+{
+#if defined(IDB)
+  static constexpr bool trace_boot = true;
+#else
+  static constexpr bool trace_boot = false;
+#endif
   u32 r[16]{}, ipr[256]{};
   auto& pc = r[15];
 
@@ -849,6 +1006,11 @@ void Ruby::bind_board_devices()
       }
     }
     return &cache[(address & (cache_bytes - 1)) >> 2];
+  };
+
+  const CKDM70::Dma dma = [&](u32 address, bool write) -> u32* {
+    if ((address & 3) || !module->console_ram(address)) return nullptr;
+    return cache_word(address, 4, write);
   };
 
   auto read_byte = [&](u32 address) -> u8 {
@@ -882,6 +1044,14 @@ void Ruby::bind_board_devices()
   auto grom_byte = [](u32 address) {
     return address >= 0xf0000000 && address < 0xf3800000 && !(address & 63);
   };
+  auto deferred = [&](u32 address) -> u32 {
+    if (!(address & 3)) return *cache_word(address, 4, false);
+    // A VAX indirect address can straddle two longwords or cache lines.
+    u32 value = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      value |= u32(read_byte(address + i)) << (8 * i);
+    return value;
+  };
   auto effective = [&](unsigned spec, unsigned bytes, bool write) -> u32 {
     u32 offset = 0;
     if (spec >= 0x40 && spec < 0x4f) {
@@ -906,7 +1076,7 @@ void Ruby::bind_board_devices()
     }
     if (spec == 0x9f) return immediate(4) + offset;
     if (spec >= 0x90 && spec < 0x9f) {
-      const u32 address = *cache_word(base, 4, false);
+      const u32 address = deferred(base);
       base += 4;
       return address + offset;
     }
@@ -920,11 +1090,14 @@ void Ruby::bind_board_devices()
                        write ? "destination" : "source", spec, pc - 1);
     }
     const u32 address = base + displacement;
-    return offset + ((spec & 0x10) ? *cache_word(address, 4, false) : address);
+    return offset + ((spec & 0x10) ? deferred(address) : address);
   };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; u32 original = 0; };
-  auto iop_csr = [](u32 address) { return address >= 0xfa000000 && address < 0xfa002104; };
+  auto longword_csr = [&](u32 address) {
+    return (address & ~3u) == node_base + 0x80 ||
+           (address >= 0xfa000000 && address < 0xfa002104);
+  };
   // One pending longword is enough for the console's write-queue test.
   // Forward the new data to matching physical addresses. In force-hit mode
   // a different physical tag can still read the previous B-cache data
@@ -989,8 +1162,8 @@ void Ruby::bind_board_devices()
     // also probes the gaps in the IOP CSR map (IOP spec, section 2.2).
     if (address >= 0xf9c00000 && address <= 0xf9c04200 && !(address & 63))
       return {nullptr, address};
-    if (iop_csr(address) && (address & 63) + bytes <= 4) {
-      // IOP registers use longword transfers. Keep the other lanes for
+    if (longword_csr(address) && (address & 63) + bytes <= 4) {
+      // LCNR and IOP registers use longword transfers. Keep the other lanes for
       // byte and word updates without a second read of a live register.
       if (bytes < 4)
         return {nullptr, address, u32(ReadMem(gbus(address & ~3u), 32, nullptr))};
@@ -1007,6 +1180,9 @@ void Ruby::bind_board_devices()
       return {nullptr, address};
     switch (address) {
     case 0xf70000c0: return {nullptr, address}; // Gbus interrupt summary
+    case 0xf7000140: // Gbus system reset
+      if (!write) break;
+      return {nullptr, address};
     case 0xf7000100: // Gbus halt status
     case whami:
       if (write) break;
@@ -1032,7 +1208,7 @@ void Ruby::bind_board_devices()
     }
     read_address = src.port;
     if (src.port >= node_base + 0x1000 && src.port < 0xf9c00000) return 0;
-    if (bytes < 4 && iop_csr(src.port))
+    if (bytes < 4 && longword_csr(src.port))
       return src.original >> (8 * (src.port & 3));
     if (grom_byte(src.port)) ++grom_reads;
     return u32(ReadMem(gbus(src.port & ~3u), 32, nullptr)) >> ((src.port & 3) * 8);
@@ -1096,7 +1272,7 @@ void Ruby::bind_board_devices()
   };
   auto quad = [&](unsigned spec, bool write, bool clear = false) -> u32* {
     if (spec >= 0x50 && spec < 0x5e) return &r[spec & 15];
-    if (spec >= 0x60 && spec != 0x8f && spec != 0xff) {
+    if ((spec >= 0x40 && spec < 0x4f) || (spec >= 0x60 && spec != 0x8f && spec != 0xff)) {
       const u32 address = effective(spec, 8, write);
       if (!console_start) return cache_word(address, 8, write);
       if (write && tag_error(address, true)) return discarded;
@@ -1236,7 +1412,7 @@ void Ruby::bind_board_devices()
   enum : u32 {
     ksp = 0x00, isp = 0x04, cpuid = 0x0e, pcbb = 0x10, ipl = 0x12,
     sirr = 0x14, sisr = 0x15, iccs = 0x18, nicr = 0x19, icr = 0x1a, todr = 0x1b,
-    tbia = 0x39, pme = 0x3d, sid = 0x3e, lmbox = 0x79, pcscr = 0x7c, ecr = 0x7d,
+    mapen = 0x38, tbia = 0x39, pme = 0x3d, sid = 0x3e, lmbox = 0x79, pcscr = 0x7c, ecr = 0x7d,
     chalt = 0xb0, vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, icsr = 0xd3, pamode = 0xe7,
     bpcr = 0xd4, tbsts = 0xed, pcadr = 0xf2, pcsts = 0xf4,
     savpc = 0x2a, savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000, pcdap = 0x01c00000
@@ -1278,7 +1454,7 @@ void Ruby::bind_board_devices()
       break;
     case 0x01: case 0x02: case 0x03: // ESP, SSP, USP in the saved process context
     case 0x26: // MCESR
-    case sisr: case iccs: case nicr: case icr: case todr:
+    case mapen: case sisr: case iccs: case nicr: case icr: case todr:
     case 0x08: case 0x09: case 0x0a: case 0x0b: // P0BR, P0LR, P1BR, P1LR
     case 0x11: case 0x13: // SCBB, ASTLVL
     case ksp: case isp: case pcbb: case chalt: case pme: case cpuid: case ipl:
@@ -1369,6 +1545,9 @@ void Ruby::bind_board_devices()
         csr_error_delay = 0;
         hard_error = true;
       }
+      break;
+    case mapen:
+      if (value & 1) FAILURE_1(NotImplemented, "VAX virtual addressing enabled at PC %08X", pc);
       break;
     case tbia: break; // Reset runs unmapped, with no cached translations.
     case bpcr: // Diagnostic access to the branch history table (Tables 2-22, 2-23).
@@ -1511,6 +1690,7 @@ void Ruby::bind_board_devices()
   unsigned limit = 60000000;
   for (unsigned count = 1; interactive || count <= limit; ++count) {
     if (console_start) {
+      if (module->lsb_reset) return;
       // Finish a shared store after its data has reached the cache, before
       // the next instruction can invalidate the tag or change MDRA.
       if (broadcast != no_write) {
@@ -1600,7 +1780,10 @@ void Ruby::bind_board_devices()
         if (!csr_error_delay) csr_error_delay = instructions_per_us;
         return;
       }
-      if (bytes < 4 && iop_csr(dst.port)) {
+      if (bytes < 4 && longword_csr(dst.port)) {
+        // Keep LCNR's writable bits, without acknowledging reset or
+        // error status in lanes outside the store.
+        if ((dst.port & ~3u) == node_base + 0x80) dst.original &= 0x20000001;
         const unsigned shift = 8 * (dst.port & 3);
         const u32 mask = (~0u >> (32 - 8 * bytes)) << shift;
         result = (dst.original & ~mask) | ((result << shift) & mask);
@@ -1719,22 +1902,24 @@ void Ruby::bind_board_devices()
       pc = resume;
       continue;
     }
-    case 0xfb: { // CALLS
-      const u32 argc = source();
+    case 0xfa: case 0xfb: { // CALLG, CALLS
+      const bool stack_args = op == 0xfb;
+      const u32 arg = stack_args ? source() : effective(fetch(), 1, false);
       const u32 target = effective(fetch(), 1, false);
       const u32 resume = pc;
       pc = target;
       const u32 mask = immediate(2);
       if (mask & 0x3000) FAILURE_1(NotImplemented, "Console entry mask %04X", mask);
-      push(argc);
-      const u32 args = sp;
+      if (stack_args) push(arg);
+      const u32 args = stack_args ? sp : arg;
+      const u32 frame = (sp << 30) | (stack_args ? 0x20000000 : 0);
       sp &= ~3u;
       for (int i = 11; i >= 0; --i)
         if (mask & (1u << i)) push(r[i]);
       push(resume);
       push(fp);
       push(ap);
-      push((args << 30) | 0x20000000 | ((mask & 0xfff) << 16) | psw);
+      push(frame | ((mask & 0xfff) << 16) | psw);
       push(0);
       fp = sp;
       ap = args;
@@ -1873,17 +2058,22 @@ void Ruby::bind_board_devices()
       branch(step < 0 ? next >= limit : next <= limit, true);
       continue;
     }
-    case 0xea: { // FFS, register field
+    case 0xea: case 0xeb: { // FFS, FFC
       const u32 pos = source();
       const u32 width = u8(source(1));
       const unsigned spec = fetch();
-      if (spec < 0x50 || spec >= 0x5f || pos > 31 || width > 32 - pos)
-        FAILURE(NotImplemented, "Console FFS field");
-      const u32 bits = r[spec & 15];
-      u32 bit = pos;
-      while (bit < pos + width && !(bits & (1u << bit))) ++bit;
-      store(location(fetch(), true), bit);
-      zero = bit == pos + width;
+      const bool reg = spec >= 0x50 && spec < 0x5f;
+      if (width > 32 || (reg && width && (pos > 31 || width > 32 - pos)))
+        FAILURE(NotImplemented, "Console find-bit field");
+      const u32 base = reg ? 0 : effective(spec, 1, false);
+      u32 offset = 0;
+      for (; offset < width; ++offset) {
+        const u32 bit = pos + offset;
+        const u32 bits = reg ? r[spec & 15] : read_byte(base + (s32(bit) >> 3));
+        if (((bits >> (reg ? bit : bit & 7)) & 1) == (op == 0xea)) break;
+      }
+      store(location(fetch(), true), pos + offset);
+      zero = offset == width;
       negative = carry = false;
       continue;
     }
@@ -2296,11 +2486,21 @@ void Ruby::bind_board_devices()
       value = amount ? (bits << amount) | (bits >> (32 - amount)) : bits;
       break;
     }
-    case 0xcf: { // CASEL
-      const u32 selector = source();
-      const u32 offset = selector - source();
-      const u32 limit = source();
-      negative = s32(offset) < s32(limit);
+    case 0x93: case 0xb3: case 0xd3: { // BITB, BITW, BITL
+      const unsigned bytes = 1u << ((op - 0x93) >> 5);
+      const u32 mask = source(bytes);
+      const u32 bits = mask & source(bytes);
+      set_nz(bytes == 1 ? s8(bits) : bytes == 2 ? s16(bits) : s32(bits));
+      continue;
+    }
+    case 0x8f: case 0xaf: case 0xcf: { // CASEB, CASEW, CASEL
+      const unsigned bytes = 1u << ((op - 0x8f) >> 5);
+      const u32 mask = ~0u >> (32 - 8 * bytes);
+      const u32 selector = source(bytes);
+      const u32 offset = (selector - source(bytes)) & mask;
+      const u32 limit = source(bytes) & mask;
+      negative = bytes == 1 ? s8(offset) < s8(limit) :
+                 bytes == 2 ? s16(offset) < s16(limit) : s32(offset) < s32(limit);
       zero = offset == limit;
       carry = offset < limit;
       overflow = false;
@@ -2356,8 +2556,9 @@ void Ruby::bind_board_devices()
       else value = first ^ second;                // XORL3
       break;
     }
-    case 0x91: case 0xd1: case 0xed: { // CMPB, CMPL, CMPZV
-      const bool byte = op == 0x91;
+    case 0x91: case 0xb1: case 0xd1: case 0xed: { // CMPB, CMPW, CMPL, CMPZV
+      const unsigned bytes = op == 0x91 ? 1 : op == 0xb1 ? 2 : 4;
+      const u32 mask = ~0u >> (32 - 8 * bytes);
       u32 first;
       if (op == 0xed) {
         const u32 pos = source();
@@ -2367,11 +2568,12 @@ void Ruby::bind_board_devices()
           FAILURE_2(NotImplemented, "SROM CMPZV register field %u:%u", pos, width);
         first = width ? (base >> pos) & (~0u >> (32 - width)) : 0;
       } else {
-        first = byte ? u8(source(1)) : source();
+        first = source(bytes) & mask;
       }
-      const u32 second = byte ? u8(source(1)) : source();
+      const u32 second = source(bytes) & mask;
       zero = first == second;
-      negative = byte ? s8(first) < s8(second) : s32(first) < s32(second);
+      negative = bytes == 1 ? s8(first) < s8(second) :
+                 bytes == 2 ? s16(first) < s16(second) : s32(first) < s32(second);
       carry = first < second;
       overflow = false;
       continue;
@@ -2400,9 +2602,15 @@ void Ruby::bind_board_devices()
         zero = port == 0xfa000c00;
         if (!zero) continue;
         if (address & 63) FAILURE_1(NotImplemented, "Unaligned mailbox %08X", address);
-        auto* line = module->console_ram(address) ? cache_word(address, 4, true) : nullptr;
-        module->console_mailbox(line);
-        if (!line) hard_error = true;
+        // DMA may evict the mailbox from B-cache during an XMI transfer.
+        u32 mailbox[16];
+        auto* line = dma(address, false);
+        if (line) std::copy_n(line, 16, mailbox);
+        module->console_mailbox(line ? mailbox : nullptr, dma);
+        if (line)
+          std::copy_n(mailbox + 8, 4, dma(address, true) + 8);
+        else
+          hard_error = true;
         continue;
       }
       write_ipr(index, value);
@@ -2503,13 +2711,28 @@ void Ruby::bind_board_devices()
         continue;
       }
       break;
+    case 0x92: case 0xb2: { // MCOMB, MCOMW
+      const unsigned bytes = op == 0x92 ? 1 : 2;
+      value = ~source(bytes);
+      store(location(fetch(), true, bytes), value, bytes);
+      continue;
+    }
     case 0xd2: value = ~source(); break; // MCOML
     case 0xe0: case 0xe1: case 0xe2: case 0xe3:
     case 0xe4: case 0xe5: case 0xe6: case 0xe7: { // Bit branches, including BBSSI/BBCCI
+      u32 saved[15];
+      std::copy_n(r, 15, saved);
       const u32 bit = source();
       const unsigned spec = fetch();
       const bool reg = spec >= 0x50 && spec < 0x5f;
-      if (reg && bit >= 32) FAILURE_1(NotImplemented, "SROM BBC register bit %u", bit);
+      if (reg && bit >= 32) {
+        // A register field cannot extend beyond bit 31. Restart at the
+        // opcode after undoing auto-increment/decrement of the position.
+        std::copy_n(saved, 15, r);
+        pc = start;
+        enter_vector(0x18, ipr[ipl]);
+        continue;
+      }
       const u32 addr = reg ? 0 : effective(spec, 1, op >= 0xe2) + (s32(bit) >> 3);
       // Device bit tests read the enclosing Gbus longword.
       u32 bits;

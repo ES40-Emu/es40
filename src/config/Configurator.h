@@ -148,7 +148,8 @@ typedef enum
   c_flamingo,
   c_hx,
   c_ruby,
-  c_ev6v
+  c_ev6v,
+  c_kdm70
 } classid;
 
 class CConfigurator

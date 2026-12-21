@@ -169,6 +169,7 @@
 #include "network/DE422.h"
 #include "network/DEC21143.h"
 #include "storage/AHA1742.h"
+#include "storage/KDM70.h"
 #include "chipset/EISABus.h"
 #include "storage/LSI53C1020.h"
 #include "storage/Sym53C895.h"
@@ -775,7 +776,7 @@ static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_ruby[] = { "memory.bits", "rom.srom", "rom.grom", 0 };
+static const char* const kv_ruby[] = { "memory.bits", "rom.srom", "rom.grom", "rom.eeprom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -872,6 +873,7 @@ classinfo classes[] = {
   {"sym53c810", c_sym53c810, IS_PCI | HAS_DISK, kv_none},
   {"floppy", c_floppy, ON_CS | HAS_DISK, kv_none},
   {"tcds", c_tcds, ON_CS | HAS_DISK, kv_none},
+  {"kdm70", c_kdm70, ON_CS | HAS_DISK, kv_none},
   {"file", c_file, IS_DISK, kv_disk_file},
   {"device", c_device, IS_DISK, kv_disk_device},
   {"ramdisk", c_ramdisk, IS_DISK, kv_disk_ram},
@@ -1122,6 +1124,9 @@ void CConfigurator::initialize()
 				if (id != c_serial || child->iNumChildren)
 					FAILURE(Configuration, "Ruby onboard.scc0.a requires a serial terminal");
 				++ports;
+			} else if (!strcasecmp(child->myName, "xmi0.4")) {
+				if (id != c_kdm70 || find_direct_child("xmi0.4") != child)
+					FAILURE(Configuration, "Ruby accepts only one xmi0.4=kdm70");
 			} else if (id == c_ev4 || id == c_ev6v) {
 				++cpus;
 			} else {
@@ -1161,6 +1166,15 @@ void CConfigurator::initialize()
 			FAILURE(Configuration, "Name the onboard Pelican or Sandpiper Ethernet controller onboard.net0=lance without child devices");
 		if (pParent->find_direct_child(myName) != this)
 			FAILURE(Configuration, "Only one onboard.net0=lance is allowed");
+	}
+	if (myClassId == c_kdm70)
+	{
+		auto* cpu = pParent->find_direct_child("cpu0");
+		if (pParent->get_class_id() != c_ruby || !cpu || config_class(cpu->myValue).id != c_ev6v)
+			FAILURE(Configuration, "KDM70 requires a compatible Ruby CPU configuration");
+		if (iNumChildren > 1 || (iNumChildren && (strcasecmp(pChildren[0]->myName, "disk0.0") ||
+			!(config_class(pChildren[0]->myValue).flags & IS_DISK))))
+			FAILURE(Configuration, "KDM70 accepts only one disk at disk0.0");
 	}
 	if (myClassId == c_tcds)
 	{
@@ -1414,6 +1428,9 @@ void CConfigurator::initialize()
 		[[fallthrough]];
 	case c_ev4:
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv4Profile);
+		break;
+	case c_kdm70:
+		myDevice = static_cast<CDiskController*>(new CKDM70(this, static_cast<CSystem*>(pParent->get_device())));
 		break;
 	case c_tcds:
 	{

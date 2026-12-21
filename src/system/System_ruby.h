@@ -53,6 +53,7 @@ public:
   }
 private:
   void bind_board_devices() override;
+  void run_srom(const u8 (&pcache)[8192]);
   u64 read_unmapped(u64 address, int size, CSystemComponent* source) override;
   void write_unmapped(u64 address, int size, u64 data, CSystemComponent* source) override;
   class KN7AA;

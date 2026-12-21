@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <utility>
 
+static constexpr Z85C30::Channel scc_channels[] = {Z85C30::Channel::A, Z85C30::Channel::B};
 static constexpr u32 scc0_interrupt = 1U << 6; // SIR<6> and SIR<7> are the SCC0 and SCC1 interrupt pins (EK-D3SYS-PM, §7.3.12).
 static constexpr u32 scc1_interrupt = 1U << 7;
 static constexpr u32 lance_interrupt = 1U << 8; // SIR<8> follows the Ethernet interrupt pin (EK-D3SYS-PM, §7.3.12).
@@ -192,10 +193,10 @@ void Dec3000IOCTL::register_serial()
 {
   tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
   tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
-  constexpr u32 scc_pclk_hz = 7372800; // Communications, printer and keyboard PCLK (EK-D3SYS-PM, §9.5.2.4).
-  scc[1].set_tx_clock(Z85C30::Channel::A, scc_pclk_hz);
+  constexpr u32 scc_pclk_hz = 7372800; // Communications, printer, mouse and keyboard PCLK (EK-D3SYS-PM, §9.5.2.4).
   for (unsigned number = 0; number < scc.size(); ++number) {
-    scc[number].set_tx_clock(Z85C30::Channel::B, scc_pclk_hz);
+    for (const auto channel : scc_channels)
+      scc[number].set_tx_clock(channel, scc_pclk_hz);
     scc[number].set_transmit([this, number](Z85C30::Channel channel, u8 value) {
       if (channel == Z85C30::Channel::B) {
         if (ports[number].listener)
@@ -647,11 +648,11 @@ void Dec3000IOCTL::run_devices()
       wait_ns = std::min<u64>(wait_ns, next_poll);
     if (const u32 next_frame = isdn.next_frame_ns())
       wait_ns = std::min<u64>(wait_ns, next_frame);
-    if (const u64 next_tx = scc[1].next_tx_ns(Z85C30::Channel::A))
-      wait_ns = std::min<u64>(wait_ns, next_tx);
-    for (const auto& controller : scc)
-      if (const u64 next_tx = controller.next_tx_ns(Z85C30::Channel::B))
-        wait_ns = std::min<u64>(wait_ns, next_tx);
+    for (const auto& controller : scc) {
+      for (const auto channel : scc_channels)
+        if (const u64 next_tx = controller.next_tx_ns(channel))
+          wait_ns = std::min<u64>(wait_ns, next_tx);
+    }
     const auto deadline = device_sample + std::chrono::nanoseconds(wait_ns); // TOY IRQ1 can recur every 976.5625 µs (EK-D3SYS-PM, §§9.5.2.7, 17.5).
     const auto observed = device_wakeup.generation();
     lock.unlock();
@@ -727,11 +728,12 @@ void Dec3000IOCTL::refresh_devices()
     device_sample = now;
   }
   if (elapsed) {
-    if (scc[1].advance_tx(Z85C30::Channel::A, elapsed))
-      tc_slot.irq_changed();
     for (unsigned number = 0; number < scc.size(); ++number) {
-      if (scc[number].advance_tx(Z85C30::Channel::B, elapsed)) {
-        service_scc_dma(number);
+      for (const auto channel : scc_channels) {
+        if (!scc[number].advance_tx(channel, elapsed))
+          continue;
+        if (channel == Z85C30::Channel::B)
+          service_scc_dma(number);
         tc_slot.irq_changed();
       }
     }

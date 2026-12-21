@@ -287,10 +287,10 @@ public:
         !(node[0xd00 / 64] & 0x18))
       forced_ecc = 0;
     if (!write || (entry & 0x60000000) == 0x40000000) return true;
-    // A shared write goes to the LSB. During isolated console tests no
-    // other CPU asserts SHARED, so the line becomes private and dirty
-    // (EK-KA7AA-TM, Table 3-4). Valid + dirty has even parity.
-    if ((entry & 0x20000000) && (!console || !(node[0xd00 / 64] & 0x80))) return false;
+    // No other CPU asserts SHARED on a broadcast write, even after
+    // the console reconnects to the LSB. The line becomes private and
+    // dirty (EK-KA7AA-TM, Table 3-4). Valid + dirty has even parity.
+    if ((entry & 0x20000000) && !console) return false;
     if ((entry & 0x20000000) && map_match(address))
       record_map_error(address);
     if ((entry & 0x20000000) && (address & ~63u) == ecc_line) {
@@ -805,6 +805,7 @@ void Ruby::bind_board_devices()
   // until an IPR, I/O or conflicting access drains the queue (section 3.3).
   constexpr u32 no_write = ~0u;
   u32 queued_address = no_write, previous_word = 0;
+  unsigned op = 0;
   bool map_fault = false;
   u32 read_address = no_write;
   auto memory_operand = [&](u32 address, unsigned bytes, bool write) -> Operand {
@@ -813,6 +814,7 @@ void Ruby::bind_board_devices()
       if (console_start && !(ipr[0xa0] & 8) && module->console_map_fault(address)) {
         // Abort the miss before reading data. MOVL takes the machine
         // check after decoding the source and before writing its target.
+        if (op != 0xd0) FAILURE(NotImplemented, "Console P-map fault outside MOVL");
         map_fault = true;
         return {nullptr, no_write};
       }
@@ -942,14 +944,32 @@ void Ruby::bind_board_devices()
     soft_error = true;
     return fatal;
   };
-  u32 discarded[2]{};
+  u32 discarded[2]{}, unaligned[2]{};
+  u32 unaligned_address = 0;
+  auto store_quad = [&](u32* dst, u64 bits) {
+    if (dst == unaligned) {
+      for (unsigned i = 0; i < 8; ++i)
+        write_byte(unaligned_address + i, u8(bits >> (8 * i)));
+    } else {
+      dst[0] = u32(bits);
+      dst[1] = u32(bits >> 32);
+    }
+  };
   auto quad = [&](unsigned spec, bool write, bool clear = false) -> u32* {
     if (spec >= 0x50 && spec < 0x5e) return &r[spec & 15];
     if (spec >= 0x60 && spec != 0x8f && spec != 0xff) {
       const u32 address = effective(spec, 8, write);
       if (!console_start) return cache_word(address, 8, write);
       if (write && tag_error(address, true)) return discarded;
-      // Console data structures can align a quadword on a longword boundary.
+      // Avoid unaligned host loads and stores. Two-operand arithmetic
+      // also needs the old value of the destination.
+      if (address & 3) {
+        unaligned_address = address;
+        unaligned[0] = unaligned[1] = 0;
+        for (unsigned i = 0; i < 8; ++i)
+          unaligned[i / 4] |= u32(read_byte(address + i)) << (8 * (i & 3));
+        return unaligned;
+      }
       if ((address & (cache_bytes - 1)) > cache_bytes - 8)
         FAILURE(NotImplemented, "Console split B-cache quadword");
       auto* first = cache_word(address, 4, write);
@@ -969,6 +989,105 @@ void Ruby::bind_board_devices()
     }
     FAILURE_2(NotImplemented, "SROM quadword operand %02X at %08X", spec, pc - 1);
   };
+  // F, D and G share a normalized fraction. Keep the hidden bit at
+  // bit 62 and round once to the destination precision (24, 56 or 53).
+  struct Floating {
+    u64 fraction;
+    int exponent;
+    bool sign;
+  };
+  constexpr u64 half = U64(1) << 62;
+  auto unpack = [&](u64 bits, bool g) -> Floating {
+    const unsigned shift = g ? 52 : 55;
+    const int exp = int((bits & ~(U64(1) << 63)) >> shift);
+    if (!exp) {
+      if (bits >> 63) FAILURE(NotImplemented, "Console reserved floating operand");
+      return {};
+    }
+    return {half | ((bits << (62 - shift)) & (half - 1)),
+            exp - (g ? 1024 : 128), (bits >> 63) != 0};
+  };
+  auto pack = [&](Floating f, unsigned precision, u64& bits) -> unsigned {
+    bits = 0;
+    if (!f.fraction) return 0;
+    const bool g = precision == 53;
+    const unsigned shift = g ? 52 : 55;
+    const unsigned drop = 63 - precision;
+    f.fraction += U64(1) << (drop - 1);
+    if (f.fraction >= half * 2) {
+      f.fraction >>= 1;
+      ++f.exponent;
+    }
+    const int exp = f.exponent + (g ? 1024 : 128);
+    if (exp >= (g ? 2048 : 256)) return 8;
+    if (exp <= 0) return 10;
+    bits = (u64(f.sign) << 63) | (u64(exp) << shift) |
+           (((f.fraction - half) >> drop) << (precision == 24 ? 32 : 0));
+    return 0;
+  };
+  auto divide = [&](Floating dividend, Floating divisor) -> Floating {
+    if (!dividend.fraction) return {};
+    u64 rem = dividend.fraction;
+    int power = dividend.exponent - divisor.exponent;
+    if (rem < divisor.fraction) rem <<= 1;
+    else ++power;
+    u64 quotient = 0;
+    for (unsigned i = 0; i < 57; ++i) {
+      quotient = (quotient << 1) | u64(rem >= divisor.fraction);
+      if (rem >= divisor.fraction) rem -= divisor.fraction;
+      rem <<= 1;
+    }
+    return {quotient << 6, power, dividend.sign != divisor.sign};
+  };
+  auto multiply = [&](Floating a, Floating b) -> Floating {
+    if (!a.fraction || !b.fraction) return {};
+    u64 product;
+    uemul64(a.fraction << 1, b.fraction << 1, &product);
+    int power = a.exponent + b.exponent;
+    if (product >= 2 * half) product >>= 1;
+    else --power;
+    return {product, power, a.sign != b.sign};
+  };
+  auto add_float = [&](Floating a, Floating b) -> Floating {
+    if (!a.fraction) return b;
+    if (!b.fraction) return a;
+    if (a.exponent < b.exponent ||
+        (a.exponent == b.exponent && a.fraction < b.fraction))
+      std::swap(a, b);
+    const unsigned diff = a.exponent - b.exponent;
+    const u64 aligned = diff < 64 ? b.fraction >> diff : 0;
+    if (a.sign == b.sign) {
+      a.fraction += aligned;
+      if (a.fraction >= 2 * half) {
+        a.fraction >>= 1;
+        ++a.exponent;
+      }
+    } else {
+      a.fraction -= aligned;
+      if (!a.fraction) return {};
+      while (a.fraction < half) {
+        a.fraction <<= 1;
+        --a.exponent;
+      }
+    }
+    return a;
+  };
+  auto float_bits = [&](bool short_real) -> u64 {
+    const unsigned spec = fetch();
+    if (spec < 0x40) return u64(0x4000 | (spec << 4)) << 48;
+    u64 raw;
+    if (spec == 0x8f) {
+      raw = immediate(4);
+      if (!short_real) raw |= u64(immediate(4)) << 32;
+    } else if (short_real) {
+      raw = load(location(spec, false));
+    } else {
+      const auto* src = quad(spec, false);
+      if (!src) FAILURE(NotImplemented, "Console floating source ECC fault");
+      raw = src[0] | (u64(src[1]) << 32);
+    }
+    return SWAP_VAXG(raw);
+  };
   auto shift = [](u64 bits, int count) -> u64 {
     if (count >= 64) return 0;
     if (count >= 0) return bits << count;
@@ -981,7 +1100,7 @@ void Ruby::bind_board_devices()
     tbia = 0x39, pme = 0x3d, sid = 0x3e, pcscr = 0x7c, ecr = 0x7d,
     chalt = 0xb0, vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, icsr = 0xd3, pamode = 0xe7,
     bpcr = 0xd4, tbsts = 0xed, pcadr = 0xf2, pcsts = 0xf4,
-    savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000, pcdap = 0x01c00000
+    savpc = 0x2a, savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000, pcdap = 0x01c00000
   };
   ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
   ipr[savpsl] = 3u << 8; // Initial power-up (EK-KA7AA-TM, Table 9-2).
@@ -1007,7 +1126,7 @@ void Ruby::bind_board_devices()
     switch (index) {
     case 0xa6: // BIU_ADDR
     case 0xa8: case 0xaa: // FILL_SYND, FILL_ADDR
-    case savpsl: case sid: case pcadr:
+    case savpc: case savpsl: case sid: case pcadr:
       if (!write) return index;
       break;
     case sirr:
@@ -1017,6 +1136,7 @@ void Ruby::bind_board_devices()
     case tbia:
       if (write) return index;
       break;
+    case 0x01: case 0x02: case 0x03: // ESP, SSP, USP in the saved process context
     case 0x26: // MCESR
     case sisr: case iccs: case nicr: case icr: case todr:
     case 0x08: case 0x09: case 0x0a: case 0x0b: // P0BR, P0LR, P1BR, P1LR
@@ -1221,16 +1341,19 @@ void Ruby::bind_board_devices()
   // TODR and the watch advance together every 10 ms (Tables 2-49, 2-50).
   constexpr unsigned instructions_per_us = 13;
   unsigned clock_phase = 0;
+  auto advance_clock = [&]() {
+    if (++clock_phase % instructions_per_us == 0 && (ipr[iccs] & 1))
+      tick_interval();
+    if (clock_phase == 10000 * instructions_per_us) {
+      if (ipr[todr]) ++ipr[todr]; // Writing zero stops TODR (Table 2-50).
+      module->tick_console();
+      clock_phase = 0;
+    }
+  };
   unsigned limit = 60000000;
   for (unsigned count = 1; count <= limit; ++count) {
     if (console_start) {
-      if (++clock_phase % instructions_per_us == 0 && (ipr[iccs] & 1))
-        tick_interval();
-      if (clock_phase == 10000 * instructions_per_us) {
-        if (ipr[todr]) ++ipr[todr]; // Writing zero stops TODR (Table 2-50).
-        module->tick_console();
-        clock_phase = 0;
-      }
+      advance_clock();
       if ((ipr[ecr] & 0x3f0000) == 0x130000) {
         // KA7AA has an 11 ns CPU cycle. Preserve fractional cycles.
         constexpr unsigned divisor = 11 * instructions_per_us;
@@ -1290,10 +1413,9 @@ void Ruby::bind_board_devices()
         }
       }
     }
-    if (map_fault) FAILURE(NotImplemented, "Console P-map fault outside MOVL");
     read_address = no_write;
     const u32 start = pc;
-    const unsigned op = fetch();
+    op = fetch();
     auto store = [&](Operand dst, u32 result, unsigned bytes = 4) {
       set_nz(bytes == 1 ? s8(result) : bytes == 2 ? s16(result) : s32(result));
       if (dst.word) {
@@ -1322,6 +1444,26 @@ void Ruby::bind_board_devices()
     };
     u32 value;
     switch (op) {
+    case 0x00: // Kernel HALT dispatches through CHALT (EK-KA7AA-TM, section 9.3).
+      if (!console_start || !ipr[chalt])
+        FAILURE_1(NotImplemented, "SROM HALT at %08X", start);
+      // Save the following PC and the active stack without an SCB frame.
+      // This interpreter runs unmapped, so SAVPSL.MAPEN stays clear.
+      ipr[savpc] = pc;
+      ipr[savpsl] = (status() & 0xffff00ff) | (6u << 8); // ERR_HLTINS
+      ipr[interrupt_stack ? isp : ksp] = sp;
+      interrupt_stack = true;
+      sp = ipr[isp];
+      ipr[ipl] = 31;
+      set_psw(0);
+      queued_address = no_write;
+      pc = ipr[chalt];
+      if (trace_boot) {
+        printf("%%SYS-I-CONSOLE: HALT PC=%08X CHALT=%08X SAVPC=%08X SAVPSL=%08X "
+               "ISP=%08X PSL=%08X instructions=%u\n",
+               start, pc, ipr[savpc], ipr[savpsl], sp, status(), count);
+      }
+      continue;
     case 0x01: continue; // NOP
     case 0x07: { // SVPCTX
       const u32 pcb = ipr[pcbb];
@@ -1369,6 +1511,10 @@ void Ruby::bind_board_devices()
     }
     case 0xba: case 0xbb: { // POPR, PUSHR
       const u32 mask = source(2) & 0x7fff;
+      // V07 times a two-microsecond interval around PUSHR/POPR.
+      // Charge each stack transfer in addition to decoding the mask.
+      if (console_start)
+        for (u32 bits = mask; bits; bits &= bits - 1) advance_clock();
       if (op == 0xbb) {
         for (int i = 14; i >= 0; --i)
           if (mask & (1u << i)) push(r[i]);
@@ -1487,12 +1633,15 @@ void Ruby::bind_board_devices()
       continue;
     }
     case 0x05: pc = pop(); continue; // RSB
-    case 0x17: { // JMP (Rn)
+    case 0x17: { // JMP
       const unsigned spec = fetch();
+      if (console_start) {
+        pc = effective(spec, 1, false);
+        continue;
+      }
       if (spec < 0x60 || spec >= 0x6f)
         FAILURE_2(NotImplemented, "SROM JMP operand %02X at %08X", spec, start);
       pc = r[spec & 15];
-      if (console_start) continue;
       console_start = count;
       limit = count + 120000000 * instructions_per_us;
       recovery_console = r[8] == 1;
@@ -1651,6 +1800,119 @@ void Ruby::bind_board_devices()
       store(dst, op == 0xc8 ? target | operand : op == 0xca ? target & ~operand : target ^ operand);
       continue;
     }
+    case 0x50: case 0x70: case 0x51: case 0x71: case 0x73: { // MOVF/D, CMPF/D, TSTD
+      const bool single = op < 0x60;
+      const u64 bits = float_bits(single);
+      if (op & 1) {
+        const u64 second = op == 0x73 ? 0 : float_bits(single);
+        zero = bits == second;
+        negative = (bits & second) >> 63 ? bits > second : s64(bits) < s64(second);
+        overflow = carry = false;
+      } else {
+        const u64 raw = SWAP_VAXG(bits);
+        if (single) store(location(fetch(), true), u32(raw));
+        else {
+          auto* dst = quad(fetch(), true);
+          store_quad(dst, raw);
+        }
+        set_nz(s64(bits));
+      }
+      continue;
+    }
+    case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
+    case 0x60: case 0x61: case 0x62: case 0x63: case 0x64: case 0x65:
+    case 0xfd: { // F/D arithmetic and extended G operations
+      const unsigned code = op == 0xfd ? fetch() : op;
+      const bool g = op == 0xfd;
+      const bool single = !g && op < 0x60;
+      if (!(ipr[ecr] & 2)) {
+        pc = start;
+        enter_vector(0x10, ipr[ipl]); // Floating point disabled
+        continue;
+      }
+      if (g && code != 0x41 && code != 0x45 && code != 0x47 && code != 0x99 && code != 0x4c)
+        FAILURE_2(NotImplemented, "Console extended opcode %02X at %08X", code, start);
+      auto read_float = [&](bool short_real) {
+        return unpack(float_bits(short_real), g && !short_real);
+      };
+      if (g && (code == 0x99 || code == 0x4c)) { // CVTFG, CVTBG
+        Floating input{};
+        if (code == 0x99) input = read_float(true);
+        else {
+          const int byte = s8(source(1));
+          input = {u64(byte < 0 ? -byte : byte), 63, byte < 0};
+          while (input.fraction && input.fraction < half) {
+            input.fraction <<= 1;
+            --input.exponent;
+          }
+        }
+        u64 bits;
+        pack(input, 53, bits);
+        const u64 raw = SWAP_VAXG(bits);
+        auto* dst = quad(fetch(), true);
+        store_quad(dst, raw);
+        set_nz(s64(bits));
+        carry = false;
+        continue;
+      }
+      const Floating first = read_float(single);
+      Floating second{};
+      Operand target{};
+      u32* pair = nullptr;
+      if (code & 1) second = read_float(single);
+      if (single) {
+        target = location(fetch(), true);
+        if (!(code & 1)) {
+          const u64 raw = load(target);
+          second = unpack(SWAP_VAXG(raw), false);
+        }
+      } else {
+        pair = quad(fetch(), true);
+        if (!(code & 1)) {
+          const u64 raw = pair[0] | (u64(pair[1]) << 32);
+          second = unpack(SWAP_VAXG(raw), g);
+        }
+      }
+      unsigned fault = 0;
+      Floating result{};
+      switch (code & 6) {
+      case 0: result = add_float(second, first); break;
+      case 2: result = add_float(second, {first.fraction, first.exponent, !first.sign}); break;
+      case 4: result = multiply(second, first); break;
+      case 6:
+        if (first.fraction) result = divide(second, first);
+        else fault = 9;
+        break;
+      }
+      u64 bits = 0;
+      if (!fault) fault = pack(result, single ? 24 : g ? 53 : 56, bits);
+      if (fault == 10 && !(psw & 0x40)) fault = 0;
+      if (fault) {
+        pc = start;
+        enter_vector(0x34, ipr[ipl]);
+        push(fault);
+        continue;
+      }
+      const u64 raw = SWAP_VAXG(bits);
+      if (single) store(target, u32(raw));
+      else store_quad(pair, raw);
+      set_nz(s64(bits));
+      carry = false;
+      continue;
+    }
+    case 0x48: { // CVTFB
+      const Floating input = unpack(float_bits(true), false);
+      const u64 magnitude = input.exponent <= 0 || input.exponent > 63 ? 0 :
+                            input.fraction >> (63 - input.exponent);
+      store(location(fetch(), true, 1), input.sign ? 0u - u32(magnitude) : u32(magnitude), 1);
+      carry = false;
+      overflow = input.exponent > 63 || magnitude > (input.sign ? 128u : 127u);
+      if (overflow && (psw & 0x20)) {
+        enter_vector(0x34, ipr[ipl]); // Integer overflow is a trap.
+        push(1);
+      }
+      continue;
+    }
     case 0x56: case 0x6e: case 0x66: case 0x6a: { // CVTFD, CVTLD, DIVD2, CVTDL
       // D-floating has a 56-bit significand. Keep all its bits during the
       // console's clock calculation, using VAX word order at the operands.
@@ -1662,8 +1924,7 @@ void Ruby::bind_board_devices()
       u64 bits = 0;
       u32* dst;
       if (op == 0x56) {
-        const u64 input = source();
-        bits = SWAP_VAXG(input); // F has the same exponent and 32 fewer fraction bits.
+        bits = float_bits(true); // F has the same exponent and 32 fewer fraction bits.
         dst = quad(fetch(), true);
       } else if (op == 0x6e) {
         const s32 input = s32(source());
@@ -1695,25 +1956,11 @@ void Ruby::bind_board_devices()
         if (!exp) FAILURE(NotImplemented, "Console DIVD2 zero divisor");
         dst = quad(fetch(), true);
         const u64 dividend = read_d(dst);
-        if (u8(dividend >> 55)) {
-          int power = u8(dividend >> 55) - exp + 129;
-          u64 rem = hidden | (dividend & (hidden - 1));
-          if (rem < fraction) { rem <<= 1; --power; }
-          u64 quotient = 0;
-          for (unsigned i = 0; i < 56; ++i) {
-            quotient = (quotient << 1) | u64(rem >= fraction);
-            if (rem >= fraction) rem -= fraction;
-            rem <<= 1;
-          }
-          if (rem >= fraction) ++quotient;
-          if (power <= 0 || power > 255) FAILURE(NotImplemented, "Console DIVD2 exponent");
-          bits = ((dividend ^ src) & (U64(1) << 63)) |
-                 ((u64(power) << 55) + (quotient - hidden));
-        }
+        if (pack(divide(unpack(dividend, false), unpack(src, false)), 56, bits))
+          FAILURE(NotImplemented, "Console DIVD2 exponent");
       }
       const u64 raw = SWAP_VAXG(bits);
-      dst[0] = u32(raw);
-      dst[1] = u32(raw >> 32);
+      store_quad(dst, raw);
       set_nz(s64(bits));
       carry = false;
       continue;
@@ -1728,8 +1975,7 @@ void Ruby::bind_board_devices()
       const s64 product = first * s32(source());
       const s64 result = product + s32(source());
       auto* dst = quad(fetch(), true);
-      dst[0] = u32(result);
-      dst[1] = u32(u64(result) >> 32);
+      store_quad(dst, u64(result));
       set_nz(result);
       carry = false;
       continue;
@@ -1763,6 +2009,9 @@ void Ruby::bind_board_devices()
         const unsigned spec = fetch();
         if (spec < 0x40) {
           bits = spec;
+        } else if (spec == 0x8f) {
+          bits = immediate(4);
+          bits |= u64(immediate(4)) << 32;
         } else {
           const auto* src = quad(spec, false);
           if (!src) {
@@ -1774,8 +2023,7 @@ void Ruby::bind_board_devices()
         bits = shift(bits, amount);
       }
       auto* dst = quad(fetch(), true, op == 0x7c);
-      dst[0] = u32(bits);
-      dst[1] = u32(bits >> 32);
+      store_quad(dst, bits);
       set_nz(s64(bits));
       continue;
     }
@@ -1845,6 +2093,11 @@ void Ruby::bind_board_devices()
       value = effective(fetch(), op == 0x9e ? 1 : op == 0x3e ? 2 : 4, false);
       break;
     case 0x9a: value = u8(source(1)); break; // MOVZBL
+    case 0x9b: { // MOVZBW
+      const u8 byte = u8(source(1));
+      store(location(fetch(), true, 2), byte, 2);
+      continue;
+    }
     case 0x9c: { // ROTL
       const unsigned amount = source(1) & 31;
       const u32 bits = source();
@@ -1903,7 +2156,7 @@ void Ruby::bind_board_devices()
         carry = false;
         continue;
       }
-      else if (op == 0xc9) value = first | second; // BISL3
+      if (op == 0xc9) value = first | second; // BISL3
       else if (op == 0xcb) value = second & ~first; // BICL3
       else value = first ^ second;                // XORL3
       break;

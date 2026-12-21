@@ -172,6 +172,7 @@ noinst_HEADERS += storage/Disk.h \
        storage/AHA1742.h \
        storage/LSI53C1020.h \
        storage/SCSIBus.h \
+       storage/KDM70.h \
        storage/NCR53C94.h \
        storage/SCSIDevice.h \
        storage/Sym53C810.h \
@@ -407,6 +408,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        graphics/REALimage2100.cpp \
        graphics/REALimage2100.h \
        storage/SCSIBus.cpp \
+       storage/KDM70.cpp \
        storage/NCR53C94.cpp \
        storage/SCSIDevice.cpp \
        io/Serial.cpp \

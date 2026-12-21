@@ -1,0 +1,329 @@
+/* ES40 emulator -- KDM70 XMI disk controller
+ * Copyright (C) 2026 by gdwnldsKSC
+ * All rights reserved.
+ *
+ * WWW    : https://github.com/ES40-Emu/es40
+ *
+ * SPDX-License-Identifier: BSD-1-Clause
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS AND CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "StdAfx.h"
+#include "KDM70.h"
+#include "Disk.h"
+
+namespace
+{
+constexpr u32 software = 30, hardware = 0x11; // V3.0, T2022/T2023 revision 1.
+constexpr u32 xdev = (software << 24) | (hardware << 16) | 0x0c22;
+constexpr u32 port_model = 27;
+constexpr u32 owned = 0x80000000, flag = 0x40000000;
+constexpr u32 block_size = 512, max_transfer = 0x10000;
+
+enum MscpCommand : u32
+{
+  get_status = 3, set_controller = 4, available = 8, bring_online = 9,
+  set_unit = 10, access_blocks = 16, read_blocks = 33, write_blocks = 34
+};
+
+enum MscpStatus : u32
+{
+  success = 0, offline = 3, unit_available = 4, drive_error = 11,
+  already_online = 0x100, write_protected = 0x2006, invalid_opcode = 0x801,
+  invalid_count = 0xc01, invalid_lbn = 0x1c01, host_nxm = 0x69, bad_map = 0xa9
+};
+
+// Physical, byte-addressed DMA. Each translation is valid for one longword.
+u32 read_data(CDisk& disk, const CKDM70::Dma& dma, u32 lbn, u32 address,
+              u32 count, u32& transferred)
+{
+  if (address & 0x80000000) // Mapped buffers require a host page table.
+    return bad_map;
+  if (count && !disk.seek_byte(off_t_large(lbn) * block_size))
+    return drive_error;
+
+  u8 block[block_size];
+  while (transferred < count)
+  {
+    const u32 left = count - transferred;
+    const u32 bytes = left < block_size ? left : block_size;
+    if (disk.read_bytes(block, bytes) != bytes)
+      return drive_error;
+    for (u32 i = 0; i < bytes; )
+    {
+      u32* word = dma(address & ~3u, true);
+      if (!word)
+        return host_nxm;
+      do
+      {
+        const u32 shift = (address & 3) * 8;
+        *word = (*word & ~(0xffu << shift)) | (u32(block[i++]) << shift);
+        ++address;
+        ++transferred;
+      } while ((address & 3) && i < bytes);
+    }
+  }
+  return success;
+}
+
+// Longword zero of both packets is the port header. The MSCP reference
+// number follows it and the message length excludes the port header.
+void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
+             const u32* cmd, u32* rsp)
+{
+  const u32 opcode = cmd[3] & 0xff;
+  u32 unit = cmd[2] & 0xffff;
+  if (opcode == get_status && (cmd[3] & 0x10000)) // NEXT UNIT wraps to zero.
+    unit = 0;
+  const u32 connection = cmd[0] & 0xff000000;
+  rsp[0] = connection | 0x10000 | 12; // Return one command credit.
+  rsp[1] = cmd[1];
+  rsp[2] = unit;
+  rsp[3] = opcode | 0x80;
+
+  if (opcode == set_controller)
+  {
+    rsp[0] = connection | 0x40000 | 32;
+    rsp[4] = 0x80000000; // Controller handles bad block replacement.
+    rsp[5] = (hardware << 24) | (software << 16) | 120;
+    rsp[7] = (1u << 24) | (port_model << 16);
+    rsp[8] = max_transfer;
+    return;
+  }
+  // Only disk unit zero is attached. A tape-unit probe must not see it.
+  if (connection || unit || !disk || !disk->is_ready())
+  {
+    rsp[3] |= offline << 16;
+    return;
+  }
+
+  const u32 blocks = u32(disk->get_byte_size() / block_size);
+  u32 status = success;
+  switch (opcode)
+  {
+  case available:
+    online = false;
+    break;
+
+  case get_status:
+  case bring_online:
+  case set_unit:
+    if (opcode == bring_online)
+    {
+      status = online ? already_online : success;
+      online = true;
+    }
+    else if (!online)
+      status = unit_available;
+
+    // RA92 SDI identity and geometry, with capacity from the attached image.
+    rsp[4] = 0xa0000000; // Hardware write protection and controller replacement.
+    rsp[7] = 0x021d0000;
+    rsp[8] = 0x2564105c;
+    if (opcode == get_status)
+    {
+      rsp[0] = 0x10000 | 48;
+      rsp[10] = (13u << 16) | 73;
+      rsp[11] = 1;
+      rsp[12] = (0x101u << 16) | 949;
+    }
+    else
+    {
+      rsp[0] = 0x10000 | 44;
+      rsp[10] = blocks;
+      rsp[11] = 1;
+    }
+    break;
+
+  case access_blocks:
+  case read_blocks:
+  case write_blocks:
+    rsp[0] = 0x10000 | 32;
+    if (!online)
+      status = unit_available;
+    else if (opcode == write_blocks)
+      status = write_protected;
+    else if ((cmd[0] & 0xffff) < 32 || cmd[4] > max_transfer)
+      status = invalid_count;
+    else if (cmd[8] >= blocks || (cmd[4] + block_size - 1) / block_size > blocks - cmd[8])
+      status = invalid_lbn;
+    else if (opcode == access_blocks)
+      rsp[4] = cmd[4];
+    else
+      status = read_data(*disk, dma, cmd[8], cmd[5], cmd[4], rsp[4]);
+    break;
+
+  default:
+    status = invalid_opcode;
+    break;
+  }
+  rsp[3] |= status << 16;
+}
+}
+
+void CKDM70::reset()
+{
+  sa = 0x0800;
+  comm = step1 = cmd_index = rsp_index = pd = 0;
+  online = false;
+}
+
+// KDM70 Controller Service Manual, Appendix C, XMI node space offsets.
+bool CKDM70::read(u32 offset, u32& data, const Dma& dma)
+{
+  data = 0;
+  switch (offset)
+  {
+  case 0x00: data = xdev; break;
+  case 0x04: // XBE
+  case 0x08: // XFADR
+  case 0x2c: // XFAER
+    break;
+  case 0x40:
+  case 0x4c:
+    return poll(dma);
+  case 0x44: data = sa; break;
+  case 0x48: data = pd; break;
+  default: return false;
+  }
+  return true;
+}
+
+bool CKDM70::write(u32 offset, u32 data, const Dma& dma)
+{
+  switch (offset)
+  {
+  case 0x04:
+    if (data & 0x60000000) // NRST or NHALT
+      reset();
+    return true;
+  case 0x40: return poll(dma); // Soft initialization requires a subsequent NHALT.
+  case 0x44: break;
+  case 0x48: pd = data; return true;
+  case 0x4c: return true;
+  default: return false;
+  }
+
+  // XMI uses the four-step SSP handshake without the U/Q bus valid bit.
+  switch (sa & 0xf800)
+  {
+  case 0x0800:
+    step1 = data & 0xffff;
+    sa = 0x1000 | (step1 >> 8);
+    break;
+  case 0x1000:
+    comm = data & 0xfffc;
+    sa = 0x2000 | (step1 & 0xff);
+    break;
+  case 0x2000:
+    comm |= (data & 0x7fff) << 16;
+    sa = 0x4000 | (port_model << 4) | ((xdev >> 24) & 15);
+    break;
+  case 0x4000:
+    if (data & 1) // GO
+      sa = 0;
+    break;
+  }
+  return true;
+}
+
+bool CKDM70::poll(const Dma& dma)
+{
+  if (sa)
+    return true;
+
+  const u32 responses = 1u << ((step1 >> 8) & 7);
+  const u32 commands = 1u << ((step1 >> 11) & 7);
+  for (u32 n = 0; n < commands; ++n)
+  {
+    const u32 ca = comm + (responses + cmd_index) * 4;
+    const u32 ra = comm + rsp_index * 4;
+    u32* word = dma(ca, false);
+    if (!word)
+    {
+      sa = 0x8006; // Queue read error.
+      break;
+    }
+    const u32 cd = *word;
+    if (!(cd & owned))
+      break;
+    word = dma(ra, false);
+    if (!word)
+    {
+      sa = 0x8006;
+      break;
+    }
+    const u32 rd = *word;
+    if (!(rd & owned))
+      break;
+
+    // Both descriptor addresses point just past the four-byte SSP header.
+    const u32 cp = (cd & 0x3ffffffc) - 4;
+    const u32 rp = (rd & 0x3ffffffc) - 4;
+    u32 cmd[9] = {}, rsp[13] = {};
+    for (u32 i = 0; i < 9; ++i)
+    {
+      word = dma(cp + i * 4, false);
+      if (!word)
+      {
+        sa = 0x8001; // Packet read error.
+        return true;
+      }
+      cmd[i] = *word;
+      if (i * 4 >= (cmd[0] & 0xffff))
+        break;
+    }
+    command(get_disk(0, 0), online, dma, cmd, rsp);
+    for (u32 i = 0; i <= (rsp[0] & 0xffff) / 4; ++i)
+    {
+      word = dma(rp + i * 4, true);
+      if (!word)
+      {
+        sa = 0x8002; // Packet write error.
+        return true;
+      }
+      *word = rsp[i];
+    }
+
+    // Publish the response before returning descriptor ownership to the host.
+    auto complete = [&](u32 addr, u32 desc, u32 transition) {
+      u32* entry = dma(addr, true);
+      if (!entry)
+        return false;
+      *entry = (desc & ~owned) | flag;
+      if (desc & flag)
+      {
+        u32* flags = dma(comm - 4, true);
+        if (!flags)
+          return false;
+        *flags |= transition;
+      }
+      return true;
+    };
+    if (!complete(ca, cd, 1) || !complete(ra, rd, 1u << 16))
+    {
+      sa = 0x8007; // Queue write error.
+      break;
+    }
+    cmd_index = (cmd_index + 1) % commands;
+    rsp_index = (rsp_index + 1) % responses;
+  }
+  return true;
+}

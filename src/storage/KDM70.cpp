@@ -50,11 +50,13 @@ enum MscpStatus : u32
   invalid_count = 0xc01, invalid_lbn = 0x1c01, host_nxm = 0x69, bad_map = 0xa9
 };
 
-// Physical, byte-addressed DMA. Each translation is valid for one longword.
+// MSCP supports a physical byte address or a mapped buffer. In mapped
+// mode the second buffer longword points at a list of 512-byte VAX PTEs.
 u32 read_data(CDisk& disk, const CKDM70::Dma& dma, u32 lbn, u32 address,
-              u32 count, u32& transferred)
+              u32 map, u32 count, u32& transferred)
 {
-  if (address & 0x80000000) // Mapped buffers require a host page table.
+  const bool mapped = (address & 0x80000000) != 0;
+  if (mapped && ((address & 0x7ffffe00) || (map & 3)))
     return bad_map;
   if (count && !disk.seek_byte(off_t_large(lbn) * block_size))
     return drive_error;
@@ -63,7 +65,18 @@ u32 read_data(CDisk& disk, const CKDM70::Dma& dma, u32 lbn, u32 address,
   while (transferred < count)
   {
     const u32 left = count - transferred;
-    const u32 bytes = left < block_size ? left : block_size;
+    u32 bytes = left < block_size ? left : block_size;
+    if (mapped)
+    {
+      const u32* pte = dma(map, false);
+      if (!pte || !(*pte & 0x80000000))
+        return bad_map;
+      map += 4;
+      const u32 offset = address & (block_size - 1);
+      address = ((*pte & 0x7fffff) << 9) | offset;
+      if (bytes > block_size - offset)
+        bytes = block_size - offset;
+    }
     if (disk.read_bytes(block, bytes) != bytes)
       return drive_error;
     for (u32 i = 0; i < bytes; )
@@ -167,7 +180,7 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
     else if (opcode == access_blocks)
       rsp[4] = cmd[4];
     else
-      status = read_data(*disk, dma, cmd[8], cmd[5], cmd[4], rsp[4]);
+      status = read_data(*disk, dma, cmd[8], cmd[5], cmd[6], cmd[4], rsp[4]);
     break;
 
   default:
@@ -180,9 +193,20 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
 
 void CKDM70::reset()
 {
+  interrupt = false;
   sa = 0x0800;
   comm = step1 = cmd_index = rsp_index = pd = 0;
   online = false;
+}
+
+// The XMI port descriptor supplies the IPL mask and high vector bits.
+// The remaining vector bits are carried by the initial SA handshake.
+u32 CKDM70::take_interrupt()
+{
+  if (!interrupt) return 0;
+  interrupt = false;
+  return (pd & 0xf0000) | ((pd >> 10) & 0xfc00) |
+         ((step1 >> 6) & 0x200) | ((step1 & 0x7f) << 2);
 }
 
 // KDM70 Controller Service Manual, Appendix C, XMI node space offsets.
@@ -314,6 +338,7 @@ bool CKDM70::poll(const Dma& dma)
         if (!flags)
           return false;
         *flags |= transition;
+        if (step1 & 0x80) interrupt = true;
       }
       return true;
     };

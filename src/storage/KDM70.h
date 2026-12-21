@@ -53,11 +53,12 @@ public:
   bool read(u32 offset, u32& data, const Dma& dma);
   bool write(u32 offset, u32 data, const Dma& dma);
   void reset();
+  u32 take_interrupt();
 
 private:
   bool poll(const Dma& dma);
   u32 sa = 0, pd = 0, comm = 0, step1 = 0, cmd_index = 0, rsp_index = 0;
-  bool online = false;
+  bool online = false, interrupt = false;
 };
 
 #endif

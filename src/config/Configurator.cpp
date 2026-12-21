@@ -775,7 +775,7 @@ static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_sandpiper[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
 static const char* const kv_flamingo[] = { "memory.bits", "boot.direct_srm", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", 0 };
-static const char* const kv_ruby[] = { "memory.bits", "rom.srom", 0 };
+static const char* const kv_ruby[] = { "memory.bits", "rom.srom", "rom.grom", 0 };
 static const char* const kv_alpha_cpu[] = {
   "speed", "palcode.vms.nohle", "idle_nap", "idle_detect",
   "idle_spin_count", "idle_nap_poll_us", "idle_pc_lo", "idle_pc_hi",
@@ -1115,11 +1115,11 @@ void CConfigurator::initialize()
 	if (myClassId == c_ruby)
 	{
 		const auto id = iNumChildren == 1 ? config_class(pChildren[0]->myValue).id : c_none;
-		if (id != c_ev4 && id != c_ev6v)
-			FAILURE(Configuration, "Ruby currently accepts only one KN7AA CPU (ev4)");
+		if ((id != c_ev4 && id != c_ev6v) || !find_direct_child("cpu0"))
+			FAILURE(Configuration, "Ruby requires cpu0");
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
-			FAILURE(Configuration, "Ruby requires the KN7AA serial ROM image (rom.srom)");
+			FAILURE(Configuration, "Ruby requires rom.srom");
 	}
 	if (myClassId == c_pelican)
 	{
@@ -1396,6 +1396,9 @@ void CConfigurator::initialize()
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv68CBProfile);
 		break;
 	case c_ev6v:
+		// Ruby creates these processors with their LSB modules at serial reset.
+		if (pParent->get_class_id() == c_ruby) break;
+		[[fallthrough]];
 	case c_ev4:
 		myDevice = new CAlphaCPU(this, (CSystem*)pParent->get_device(), kEv4Profile);
 		break;

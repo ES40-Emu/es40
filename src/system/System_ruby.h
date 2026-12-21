@@ -34,7 +34,8 @@ class Ruby final : public CSystem
 {
 public:
   explicit Ruby(CConfigurator* cfg);
-  void attach_board_devices(CConfigurator*) override {}
+  void attach_board_devices(CConfigurator* cfg) override;
+  int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 182000000; }
   Ev4SromFormat ev4_srom_format(u64 bytes,
                                size_t stream_bytes) const noexcept override;
@@ -44,6 +45,10 @@ public:
     // KN7AA I/O space has PA<33:28> all set (EK-KN7AA-TM, section 2.2).
     return (address >> 28) == 0x3f;
   }
+private:
+  void bind_board_devices() override;
+  class KN7AA;
+  KN7AA* module = nullptr;
 };
 
 #endif

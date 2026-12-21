@@ -49,7 +49,7 @@ public:
     u64 stamp;
   };
 
-  DS1287A();
+  explicit DS1287A(u8 initial_mode = 0);
   u8 read(unsigned reg);
   void write(unsigned reg, u8 value);
   void set_reset(bool held);

@@ -28,8 +28,382 @@
 #include "StdAfx.h"
 #include "system/System_ruby.h"
 #include "config/Configurator.h"
+#include "chipset/DS1287A.h"
+#include "CPU/AlphaCPU.h"
+#include "emu/coretmpl.h"
+#include <bitset>
+#include <fstream>
 
-[[maybe_unused]] static constexpr char kReservedEV7ZName[] = "EV6v";
+class Ruby::KN7AA final : public CSystemComponent
+{
+  enum { Flash, Eeprom, Watch, Control, Tags, Node, Memory, Iop, Broadcast };
+  std::vector<u8> flash;
+  u8 eeprom[8192];
+  DS1287A watch{0x06}; // The KN7AA console uses binary, 24-hour time.
+  std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
+  u8 leds = 0xff, pmask = 0xff, misc = 0xff;
+  u8 irq_levels = 0;
+  u8 pending[4]{};
+  bool ipi = false;
+  u8 interrupt_summary() const
+  {
+    return (watch.interrupt() ? 0x80 : 0) | (ipi ? 0x40 : 0) |
+           (pending[2] ? 0x20 : 0) | (pending[1] ? 8 : 0) |
+           (pending[0] ? 4 : 0);
+  }
+
+  void update_irqs()
+  {
+    if (!cSystem->get_cpu_num()) return;
+    // LSB 0 shares IRQ0 with both console SCCs. The watch and IPI share IRQ2
+    // with LSB 2 (EK-KN7AA-TM, Tables 4-6 and 7-6).
+    const u8 intr = interrupt_summary();
+    const u8 levels = (pending[3] ? 8 : 0) | ((intr & 0xe0) ? 4 : 0) |
+                      ((intr & 8) ? 2 : 0) | ((intr & 7) ? 1 : 0);
+    for (int i = 0; i < 4; ++i)
+      if ((levels ^ irq_levels) & (1 << i))
+        cSystem->get_cpu(0)->irq_h(i, (levels & (1 << i)) != 0, 0);
+    irq_levels = levels;
+  }
+
+public:
+  void service(std::chrono::steady_clock::time_point now)
+  {
+    if (now > sample) {
+      watch.advance(std::chrono::duration_cast<std::chrono::nanoseconds>(now - sample).count());
+      sample = now;
+    }
+    update_irqs();
+  }
+
+  KN7AA(CConfigurator* cfg, Ruby* system)
+    : CSystemComponent(cfg, system)
+  {
+    if (const char* path = cfg->get_text_value("rom.grom")) {
+      std::ifstream file(path, std::ios::binary);
+      if (!file)
+        FAILURE(Configuration, std::string("Cannot open Ruby GROM ") + path);
+      flash.resize(0xe0000);
+      if (!file.read(reinterpret_cast<char*>(flash.data()), flash.size()))
+        FAILURE(IO, std::string("Cannot read Ruby GROM ") + path);
+      system->RegisterMemory(this, Flash, U64(0x3f0000000), 0x3800000);
+    }
+    // Gbus byte registers occupy individual 64-byte blocks (EK-KN7AA-TM,
+    // Figure 2-3 and Tables 7-1, 7-2). CPU 0 and memory 7 are LSB nodes.
+    system->RegisterMemory(this, Eeprom, U64(0x3f3800000), sizeof(eeprom) * 64);
+    system->RegisterMemory(this, Watch, U64(0x3f6000000), 64 * 64);
+    system->RegisterMemory(this, Control, U64(0x3f7000000), 7 * 64);
+    memset(eeprom, 0xff, sizeof(eeprom));
+    ResetPCI();
+    save_item(eeprom, "eeprom");
+    save_item(watch.state.regs, "watch.regs");
+    save_item(watch.state.visible, "watch.visible");
+    save_item(watch.state.phase_ns, "watch.phase");
+    save_item(watch.state.fall_back, "watch.fall_back");
+    save_item(leds, "leds");
+    save_item(pmask, "pmask");
+    save_item(misc, "misc");
+    save_item(irq_levels, "irq_levels");
+    save_item(ipi, "ipi");
+    save_item(pending, "pending");
+  }
+
+  int RestoreState(FILE* file) override
+  {
+    if (CSystemComponent::RestoreState(file) || !watch.valid_state())
+      return -1;
+    sample = std::chrono::steady_clock::now();
+    return 0;
+  }
+
+  void ResetPCI() override
+  {
+    leds = pmask = misc = 0xff;
+    irq_levels = 0;
+    ipi = false;
+    memset(pending, 0, sizeof(pending));
+    watch.set_reset(true);
+    watch.set_reset(false);
+    sample = std::chrono::steady_clock::now();
+  }
+
+  bool decodes_memory_access(int index, u64 address, int size, bool write) const noexcept override
+  {
+    return (size == 32 || size == 64) && !(address & 63) && (index != Flash || !write);
+  }
+
+  u64 ReadMem(int index, u64 address, int) override
+  {
+    const size_t reg = address >> 6;
+    switch (index) {
+    case Flash: {
+      // The updater places recovery FPROM 4 after the six console banks.
+      constexpr unsigned banks[] = {0, 1, 2, 3, 6, 4, 5};
+      return flash[banks[reg >> 17] * 0x20000 + (reg & 0x1ffff)];
+    }
+    case Eeprom: return eeprom[reg];
+    case Watch: {
+      service(cSystem->device_access_time());
+      const u8 value = watch.read(unsigned(reg));
+      update_irqs();
+      return value;
+    }
+    case Control:
+      switch (address) {
+      case 0: return 0x80 | ((misc & 4) << 2) | ((leds & 2) ? 0 : 0x20);
+      case 0x40: return leds;
+      case 0x80: return pmask;
+      case 0xc0: service(cSystem->device_access_time()); return interrupt_summary();
+      case 0x100: return 0x38;
+      case 0x180: return misc;
+      }
+      break;
+    }
+    return 0;
+  }
+
+  void WriteMem(int index, u64 address, int, u64 data) override
+  {
+    const size_t reg = address >> 6;
+    const u32 value = u32(data);
+    switch (index) {
+    case Eeprom: eeprom[reg] = u8(value); break;
+    case Watch:
+      service(cSystem->device_access_time());
+      watch.write(unsigned(reg), u8(value));
+      update_irqs();
+      break;
+    case Control:
+      switch (address) {
+      case 0x40: leds = u8(value); break;
+      case 0x80: pmask = u8(value); break;
+      case 0xc0:
+        if (value & 0x40) ipi = false;
+        update_irqs();
+        break;
+      case 0x180: misc = u8(value | 0xf8); break;
+      }
+      break;
+    }
+  }
+};
+
+void Ruby::attach_board_devices(CConfigurator* cfg)
+{
+  module = new KN7AA(cfg, this);
+}
+
+void Ruby::bind_board_devices()
+{
+#if defined(IDB)
+  static constexpr bool trace_boot = true;
+#else
+  static constexpr bool trace_boot = false;
+#endif
+  // The Gbus is mapped here, before CPU initialization loads an EV4 stream.
+  auto* cpu = config()->find_direct_child("cpu0");
+  if (!cpu || cpu->get_class_id() != c_ev6v) return;
+
+  const char* path = config()->get_text_value("rom.srom");
+  std::ifstream rom(path, std::ios::binary);
+  u8 pcache[8192];
+  if (!rom) FAILURE(IO, std::string("Cannot open Ruby SROM ") + path);
+  if (!rom.read(reinterpret_cast<char*>(pcache), sizeof(pcache)))
+    FAILURE(IO, std::string("Cannot read Ruby SROM ") + path);
+
+  // NVAX+ shifts the first serial bit into bit zero and starts fetching
+  // at PC zero from the P-cache (EK-KA7AA-TM, sections 5.1.1 and 8.2.1).
+  for (auto& byte : pcache)
+    byte = bitswap<8>(byte, 0, 1, 2, 3, 4, 5, 6, 7);
+
+  u32 r[16]{}, ipr[256]{};
+  auto& pc = r[15];
+  auto fetch = [&]() {
+    if (pc >= sizeof(pcache))
+      FAILURE_1(NotImplemented, "SROM fetch outside P-cache at %08X", pc);
+    return pcache[pc++];
+  };
+  auto immediate = [&](unsigned bytes) {
+    u32 value = 0;
+    for (unsigned shift = 0; shift < bytes * 8; shift += 8)
+      value |= u32(fetch()) << shift;
+    return value;
+  };
+  enum : u32 { watch_ram = 0xf6000500, led_port = 0xf7000040, misc_port = 0xf7000180 };
+  auto gbus = [](u32 address) { return U64(0x300000000) | address; };
+  u32 read_address = 0;
+  auto source = [&](unsigned bytes = 4) -> u32 {
+    const unsigned spec = fetch();
+    if (spec < 0x40) return spec;
+    if (spec >= 0x50 && spec < 0x5f) return r[spec & 15];
+    if (spec == 0x8f) return immediate(bytes);
+    if (spec == 0x9f && bytes == 4) {
+      read_address = immediate(4);
+      if (read_address != led_port && read_address != watch_ram && read_address != misc_port)
+        FAILURE_1(NotImplemented, "SROM load from %08X", read_address);
+      return u32(ReadMem(gbus(read_address), 32, nullptr));
+    }
+    FAILURE_2(NotImplemented, "SROM source %02X at %08X", spec, pc - 1);
+  };
+  auto modify = [&]() -> u32& {
+    const unsigned spec = fetch();
+    if (spec >= 0x50 && spec < 0x5f) return r[spec & 15];
+    FAILURE_2(NotImplemented, "SROM modify operand %02X at %08X", spec, pc - 1);
+  };
+
+  // With the VIC disabled, VMAR selects the diagnostic row and longword
+  // (EK-KA7AA-TM, Tables 2-18 to 2-20).
+  enum : u32 { vmar = 0xd0, vtag = 0xd1, vdata = 0xd2 };
+  u32 tags[64]{}, data[512]{};
+  u32 fill_low = 0, read_high = 0;
+  auto processor_register = [&]() -> u32 {
+    const u32 index = source();
+    if ((index < vmar || index > 0xd3) && index != 0xf8 &&
+        index != 0xa0 && index != 0xa1 && index != 0xa4)
+      FAILURE_1(NotImplemented, "SROM processor register %08X", index);
+    return index;
+  };
+  auto write_ipr = [&](u32 index, u32 value) {
+    const unsigned word = ipr[vmar] >> 2;
+    switch (index) {
+    case vmar: ipr[vmar] = value & 0x7fc; break;
+    case vtag: tags[word >> 3] = value; break;
+    case vdata:
+      // Writing the high half commits both longwords at the selected address.
+      if (word & 1) {
+        data[word - 1] = fill_low;
+        data[word] = value;
+      } else {
+        fill_low = value;
+      }
+      break;
+    case 0xa4: ipr[index] &= ~value; break; // BIU_STAT, write one to clear
+    default: ipr[index] = value;
+    }
+  };
+  auto read_ipr = [&](u32 index) -> u32 {
+    const unsigned word = ipr[vmar] >> 2;
+    switch (index) {
+    case vmar: return ipr[vmar] & ~4u; // longword select is write-only
+    case vtag: return tags[word >> 3] | 0x600;
+    case vdata:
+      if (word & 1) return read_high;
+      read_high = data[word + 1];
+      return data[word];
+    default: return ipr[index];
+    }
+  };
+
+  bool zero = false;
+  for (unsigned count = 1; count <= 16384; ++count) {
+    // Both the watch RAM shortcut and the full diagnostics rejoin here.
+    if (trace_boot && pc == 0xa6e) {
+      printf("%%SYS-I-SROM: PC=%08X R0=%08X R5=%08X R7=%08X R8=%08X "
+             "R10=%08X R11=%08X instructions=%u\n",
+             pc, r[0], r[5], r[7], r[8], r[10], r[11], count - 1);
+    }
+    read_address = 0;
+    const u32 start = pc;
+    const unsigned op = fetch();
+    u32 value;
+    switch (op) {
+    case 0x11: case 0x12: case 0x13: case 0x31: { // BRB, BNEQ, BEQL, BRW
+      const s32 displacement = op == 0x31 ? s16(immediate(2)) : s8(fetch());
+      if (op == 0x11 || op == 0x31 || (op == 0x12 && !zero) || (op == 0x13 && zero))
+        pc += displacement;
+      continue;
+    }
+    case 0x3d: { // ACBW
+      const s16 limit = s16(source(2));
+      const s16 step = s16(source(2));
+      auto& index = modify();
+      const s16 displacement = s16(immediate(2));
+      const s16 next = s16(s16(index) + step);
+      index = (index & 0xffff0000) | u16(next);
+      zero = next == 0;
+      if (step < 0 ? next >= limit : next <= limit) pc += displacement;
+      continue;
+    }
+    case 0xc0: case 0xc2: case 0xc8: case 0xca: { // ADDL2, SUBL2, BISL2, BICL2
+      const u32 operand = source();
+      auto& target = modify();
+      if (op == 0xc0) target += operand;
+      else if (op == 0xc2) target -= operand;
+      else if (op == 0xc8) target |= operand;
+      else target &= ~operand;
+      zero = target == 0;
+      continue;
+    }
+    case 0x8a: { // BICB2
+      const u32 clear = u8(source(1));
+      auto& target = modify();
+      target &= ~clear;
+      zero = u8(target) == 0;
+      continue;
+    }
+    case 0x89: { // BISB3
+      value = source(1);
+      value = u8(value | source(1));
+      auto& target = modify();
+      target = (target & 0xffffff00) | value;
+      zero = value == 0;
+      continue;
+    }
+    case 0xc9: // BISL3
+      value = source();
+      value |= source();
+      break;
+    case 0x91: // CMPB
+      value = u8(source(1));
+      zero = value == u8(source(1));
+      continue;
+    case 0xd1: // CMPL
+      value = source();
+      zero = value == source();
+      continue;
+    case 0xda: // MTPR
+      value = source();
+      write_ipr(processor_register(), value);
+      continue;
+    case 0xdb: value = read_ipr(processor_register()); break; // MFPR
+    case 0xd4: value = 0; break; // CLRL
+    case 0xd0: value = source(); break; // MOVL
+    case 0xd2: value = ~source(); break; // MCOML
+    default: FAILURE_2(NotImplemented, "SROM opcode %02X at %08X", op, start);
+    }
+    zero = value == 0;
+    const unsigned dest = fetch();
+    if (dest >= 0x50 && dest < 0x5f) {
+      r[dest & 15] = value;
+      if (trace_boot && op == 0xd0 && read_address == watch_ram) {
+        printf("%%SYS-I-SROM: PC=%08X watch[%08X]=%02X R%u=%08X next=%08X instructions=%u\n",
+               start, read_address, value, dest & 15, r[dest & 15], pc, count);
+      }
+      continue;
+    }
+    if (dest != 0x9f)
+      FAILURE_2(NotImplemented, "SROM destination %02X at %08X", dest, pc - 1);
+    const u32 address = immediate(4);
+    if (address != led_port && address != misc_port && address != watch_ram)
+      FAILURE_1(NotImplemented, "SROM store to %08X", address);
+    WriteMem(gbus(address), 32, value, nullptr);
+    if (address != led_port) continue;
+    const auto leds = unsigned(ReadMem(gbus(address), 32, nullptr));
+    if (leds != u8(value)) FAILURE(System, "Ruby LED readback mismatch");
+    if (trace_boot) {
+      printf("%%SYS-I-SROM: PC=%08X LEDs[%08X]=%02X next=%08X instructions=%u\n",
+             start, address, leds, pc, count);
+    }
+  }
+  FAILURE_1(NotImplemented, "SROM instruction limit at %08X", pc);
+}
+
+int Ruby::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)
+{
+  std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
+  module->service(now);
+  return budget;
+}
 
 static unsigned checked_memory_bits(u64 bits)
 {

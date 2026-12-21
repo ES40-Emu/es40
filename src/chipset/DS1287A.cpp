@@ -48,11 +48,12 @@ static u64 wall_time_ns()
   return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-DS1287A::DS1287A()
+DS1287A::DS1287A(u8 initial_mode)
 {
   // RCLR clears the 50 RAM bytes to ones; VRT is factory-set for a good battery (DS1287A pp. 350, 360).
   std::fill(state.regs + reg_d + 1, std::end(state.regs), u8{0xff});
   state.regs[reg_d] = 0x80;
+  state.regs[reg_b] = initial_mode;
   const auto now = std::time(nullptr);
   std::tm date{};
 #ifdef _WIN32

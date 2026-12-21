@@ -43,9 +43,16 @@ class Ruby::KN7AA final : public CSystemComponent
   std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
   u8 leds = 0xff, pmask = 0xff, misc = 0xff;
   u32 node[64]{}, memory[0x4200 / 64 + 1]{}, iop[0x2100 / 64 + 1]{};
+  u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
+
   u8 irq_levels = 0;
   u8 pending[4]{};
   bool ipi = false;
+  u64 parity_line = ~U64(0);
+  u64 map_line = ~U64(0);
+  u32 map_error = 0;
+  unsigned tag_errors = 0;
+
   u8 interrupt_summary() const
   {
     return (watch.interrupt() ? 0x80 : 0) | (ipi ? 0x40 : 0) |
@@ -67,9 +74,134 @@ class Ruby::KN7AA final : public CSystemComponent
     irq_levels = levels;
   }
 
+  // FBCP corrupts the outgoing command. FBDP corrupts the data returned
+  // by this module. LBECR retains the first failing transaction.
+  void csr_parity(u64 address)
+  {
+    const bool command = (node[0xd00 / 64] & 0x20) != 0;
+    const u32 bit = command ? 0x20 : 0x80;
+    auto& lber = node[0x40 / 64];
+    if (!(lber & 0x10aa)) {
+      const u32 ca = 0x400000 | u32(address >> 5);
+      const u32 parity = u32(std::bitset<32>(ca).count() & 1);
+      node[0x700 / 64] = ca;
+      node[0x740 / 64] = (command ? 0x20 : 0x8020) | ((parity ^ u32(command)) << 6);
+    }
+    lber |= 0x201 | ((lber & bit) ? bit << 1 : bit);
+    if (command) {
+      // Every LSB node checks command parity, even on a CSR cycle
+      // addressed to the CPU itself.
+      auto& receiver = memory[0x40 / 64];
+      if (!(receiver & 0x20)) {
+        memory[0x700 / 64] = node[0x700 / 64];
+        memory[0x740 / 64] = node[0x740 / 64];
+      }
+      receiver |= (receiver & 0x20) ? 0x41 : 0x21;
+      cSystem->get_cpu(0)->ev4_bus_error(U64(0x3f8000000) + address, false);
+    }
+    cSystem->get_cpu(0)->irq_h(4, true, 0);
+  }
+
+  // LTAGA and LTAGW select the location and data. LTagRW strobes the RAMs
+  // selected in LDIAG (EK-KN7AA-TM, sections 7.1 and 9.3).
+  u32 tag_access(bool write)
+  {
+    const u32 select = node[0xd00 / 64], addr = node[0xd40 / 64];
+    const u32 data = node[0xd80 / 64];
+    u32 result = 0;
+    auto access = [&](u32& entry, u32 mask) {
+      if (write) entry = data & mask;
+      result |= entry;
+    };
+    if (select & 0x100) access(pmap[addr & 255], 0x18003fff);
+    if (select & 0x200) access(bmap[(addr >> 1) & 65535], 0x14fff000);
+    if (select & 0x400) access(bcache[(addr >> 1) & 65535], 0x73fff000);
+    if (write && (select & 0x400)) {
+      const u64 index = (addr & 0x1fffe) << 5;
+      // Even parity covers the tag address and the three status bits
+      // independently (EK-KN7AA-TM, Table 9-19).
+      const bool tag = std::bitset<32>(data & 0x01fff000).count() & 1;
+      const bool status = std::bitset<32>(data & 0x72000000).count() & 1;
+      if ((data & 0x10000000) && (tag || status)) {
+        parity_line = index;
+        tag_errors = unsigned(tag) | (unsigned(status) << 1);
+      } else if (index == parity_line) {
+        parity_line = ~U64(0);
+      }
+    }
+    if (write && (select & 0x300)) {
+      const u64 index = (addr & 0x1fffe) << 5;
+      if (index == map_line)
+        map_line = ~U64(0);
+      if ((data & 0x10000000) && (select & 0x200) &&
+          (std::bitset<32>(data & 0x14fff000).count() & 1)) {
+        map_error = 0x40;
+        map_line = index;
+      } else if ((data & 0x10000000) && (select & 0x100) &&
+                 (std::bitset<32>(data & 0x18003fff).count() & 1)) {
+        map_error = 1u << (((addr >> 6) & 2) | (addr & 1));
+        map_line = index;
+      }
+    }
+    return result;
+  }
+
+  bool map_match(u64 address) const noexcept
+  {
+    return map_line != ~U64(0) &&
+           !((address ^ map_line) & (map_error == 0x40 ? 0x3fffc0 : 0xfc0));
+  }
+
+  bool diagnostic_line(u64 address) const noexcept
+  {
+    return address < U64(0x3f0000000) &&
+           ((address & 0x3fffc0) == parity_line ||
+            map_match(address));
+  }
+
+  void record_write(u64 address)
+  {
+    const u32 ca = u32(address >> 5) & 0x1ffffffe;
+    node[0x700 / 64] = ca;
+    node[0x740 / 64] = 0x8008 | (u32(std::bitset<32>(ca).count() & 1) << 6);
+  }
+
+  void diagnostic_access(u64 address, bool write)
+  {
+    if (map_match(address) && (write || map_error != 0x40)) {
+      node[0xc40 / 64] |= map_error;
+      node[0x40 / 64] |= 1;
+      record_write(address);
+      cSystem->get_cpu(0)->irq_h(4, true, 0);
+      map_line = ~U64(0);
+      if (!write) cSystem->get_cpu(0)->ev4_bus_error(address, false);
+      return;
+    }
+    if ((address & 0x3fffc0) == parity_line) {
+      node[0xc40 / 64] |= tag_errors << 4;
+      node[0x40 / 64] |= 1;
+      node[0x700 / 64] = u32(address >> 5) & 0x1ffffffe;
+      cSystem->get_cpu(0)->irq_h(4, true, 0);
+      cSystem->get_cpu(0)->ev4_bus_error(address, write, tag_errors);
+      parity_line = ~U64(0);
+      return;
+    }
+  }
+
 public:
+  bool has_grom() const noexcept { return !flash.empty(); }
+
+  bool bcache_hit(u32 address, bool write) const noexcept
+  {
+    // A write hit also requires a nonshared line (EK-KA7AA-TM, section 3.3).
+    const u32 entry = bcache[(address >> 6) & 65535];
+    const u32 tag = (address >> 22) << 12;
+    return (entry & 0x10fff000) == (0x10000000 | tag) && (!write || !(entry & 0x20000000));
+  }
+
   u64 ram_offset(u64 address) const noexcept
   {
+    if (diagnostic_line(address)) return ~U64(0);
     // The console initially runs in B-cache before enabling the MS7AA,
     // then moves the module to exercise each address line. MADR contains
     // PA<39:25>, of which AW high bits participate (KN7AA Table 9-6).
@@ -86,6 +218,10 @@ public:
   void bus_access(u64 address, bool write, CSystemComponent* source)
   {
     if (!source || !cSystem->get_cpu_num() || source != cSystem->get_cpu(0)) return;
+    if (diagnostic_line(address)) {
+      diagnostic_access(address, write);
+      return;
+    }
     if (address < U64(0x3f8000000) || address >= U64(0x3fa400000))
       return;
     // Unconfirmed LSB CSR cycle. LBER.NXAE locks the failing command
@@ -145,9 +281,16 @@ public:
     save_item(node, "node");
     save_item(memory, "memory");
     save_item(iop, "iop");
+    save_item(pmap, "pmap");
+    save_item(bmap, "bmap");
+    save_item(bcache, "bcache");
     save_item(irq_levels, "irq_levels");
     save_item(ipi, "ipi");
     save_item(pending, "pending");
+    save_item(parity_line, "parity_line");
+    save_item(tag_errors, "tag_errors");
+    save_item(map_line, "map_line");
+    save_item(map_error, "map_error");
   }
 
   int RestoreState(FILE* file) override
@@ -164,12 +307,18 @@ public:
     irq_levels = 0;
     ipi = false;
     memset(pending, 0, sizeof(pending));
+    map_error = tag_errors = 0;
+    parity_line = ~U64(0);
+    map_line = ~U64(0);
     watch.set_reset(true);
     watch.set_reset(false);
     sample = std::chrono::steady_clock::now();
     memset(node, 0, sizeof(node));
     memset(memory, 0, sizeof(memory));
     memset(iop, 0, sizeof(iop));
+    memset(pmap, 0, sizeof(pmap));
+    memset(bmap, 0, sizeof(bmap));
+    memset(bcache, 0, sizeof(bcache));
     node[0x80 / 64] = 0x80000000;
     node[0xd00 / 64] = 0x80;
     memory[0] = 0x4000;
@@ -212,7 +361,10 @@ public:
       case 0x180: return misc;
       }
       break;
+    case Tags: return address == 0x100 ? tag_access(false) : 0;
     case Node:
+      if (cSystem->get_cpu_num() && (node[0xd00 / 64] & 0x60))
+        csr_parity(address);
       if (address == 0x40)
         return node[reg] | (node[0xc40 / 64] ? 0x40000 : 0);
       if (address == 0xc80) {
@@ -259,6 +411,10 @@ public:
         break;
       case 0x180: misc = u8(value | 0xf8); break;
       }
+      break;
+    case Tags:
+      if (address == 0x100) tag_access(true);
+      if (address == 0) node[0xd00 / 64] |= 0x80;
       break;
     case Node:
       if (address >= 0x200 && address <= 0x3c0) {
@@ -364,47 +520,63 @@ void Ruby::bind_board_devices()
     return value;
   };
 
-  // BIU_CTL enables the B-cache and forces hits for the data RAM tests.
-  // These accesses do not reach main memory, even before tag initialization.
+  // The SROM clears BIU_CTL.FHIT after initializing the tags. The console
+  // image then lives in valid B-cache lines while main memory is offline.
   constexpr u32 cache_bytes = 4u << 20;
   std::vector<u32> cache(cache_bytes / sizeof(u32));
-  auto cache_word = [&](u32 address, unsigned bytes) -> u32* {
-    if ((ipr[0xa0] & 9) != 9 || address >= cache_bytes || (address & (bytes - 1)))
+  auto cache_word = [&](u32 address, unsigned bytes, bool write) -> u32* {
+    if (!(ipr[0xa0] & 1) || address >= cache_bytes || (address & (bytes - 1)))
       FAILURE_1(NotImplemented, "SROM B-cache access at %08X", address);
+    if (!(ipr[0xa0] & 8) && !module->bcache_hit(address, write))
+      FAILURE_1(NotImplemented, "SROM B-cache miss at %08X", address);
     return &cache[address >> 2];
   };
 
   enum : u32 {
     watch_ram = 0xf6000500, whami = 0xf7000000, led_port = 0xf7000040,
-    misc_port = 0xf7000180, ltagrw = 0xf7800100, lmode = 0xf8000c00,
-    ldiag = 0xf8000d00, ltaga = 0xf8000d40, ltagw = 0xf8000d80
+    misc_port = 0xf7000180, ltagrw = 0xf7800100, lber = 0xf8000040,
+    lmode = 0xf8000c00, lmerr = 0xf8000c40, ldiag = 0xf8000d00,
+    ltaga = 0xf8000d40, ltagw = 0xf8000d80
   };
   auto gbus = [](u32 address) { return U64(0x300000000) | address; };
+  auto grom_byte = [](u32 address) {
+    return address >= 0xf0000000 && address < 0xf3800000 && !(address & 63);
+  };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; };
   auto location = [&](unsigned spec, bool write) -> Operand {
     if (spec >= 0x50 && spec < 0x5f) return {&r[spec & 15], 0};
     u32 address;
     if (spec >= 0x60 && spec < 0x6f) address = r[spec & 15];
-    else if (spec == 0x9f) address = immediate(4);
+    else if (write && spec >= 0x80 && spec < 0x8f) { // (Rn)+, longword destination
+      address = r[spec & 15];
+      r[spec & 15] += 4;
+    } else if (spec == 0x9f) address = immediate(4);
     else if (spec >= 0xc0 && spec < 0xcf) address = r[spec & 15] + s16(immediate(2));
     else FAILURE_3(NotImplemented, "SROM %s %02X at %08X",
                    write ? "destination" : "source", spec, pc - 1);
-    if (address < cache_bytes) return {cache_word(address, 4), 0};
+    if (address < cache_bytes) return {cache_word(address, 4, write), 0};
+    if (!write && grom_byte(address)) {
+      if (!module->has_grom())
+        FAILURE_1(Configuration, "Ruby SROM read at %08X requires rom.grom", address);
+      return {nullptr, address};
+    }
     switch (address) {
     case whami:
       if (write) break;
       return {nullptr, address};
     case watch_ram: case led_port: case misc_port: case ltagrw:
-    case lmode: case ldiag: case ltaga: case ltagw:
+    case lber: case lmode: case lmerr: case ldiag: case ltaga: case ltagw:
       return {nullptr, address};
     }
     FAILURE_2(NotImplemented, "SROM %s %08X", write ? "store to" : "load from", address);
   };
   u32 read_address = 0;
+  unsigned grom_reads = 0;
   auto load = [&](Operand src) -> u32 {
     if (src.word) return *src.word;
     read_address = src.port;
+    if (grom_byte(src.port)) ++grom_reads;
     return u32(ReadMem(gbus(src.port), 32, nullptr));
   };
   auto source = [&](unsigned bytes = 4) -> u32 {
@@ -418,10 +590,9 @@ void Ruby::bind_board_devices()
     if (spec >= 0x50 && spec < 0x5f) return r[spec & 15];
     FAILURE_2(NotImplemented, "SROM modify operand %02X at %08X", spec, pc - 1);
   };
-  auto quad = [&]() -> u32* {
-    const unsigned spec = fetch();
+  auto quad = [&](unsigned spec, bool write) -> u32* {
     if (spec >= 0x50 && spec < 0x5e) return &r[spec & 15];
-    if (spec >= 0x60 && spec < 0x6f) return cache_word(r[spec & 15], 8);
+    if (spec >= 0x60 && spec < 0x6f) return cache_word(r[spec & 15], 8, write);
     FAILURE_2(NotImplemented, "SROM quadword operand %02X at %08X", spec, pc - 1);
   };
   auto shift = [](u64 bits, int count) -> u64 {
@@ -432,19 +603,31 @@ void Ruby::bind_board_devices()
 
   // With the VIC disabled, VMAR selects the diagnostic row and longword
   // (EK-KA7AA-TM, Tables 2-18 to 2-20).
-  enum : u32 { vmar = 0xd0, vtag = 0xd1, vdata = 0xd2 };
+  enum : u32 {
+    cpuid = 0x0e, ipl = 0x12, tbia = 0x39, ecr = 0x7d,
+    vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, tbsts = 0xed, pcsts = 0xf4
+  };
   u32 tags[64]{}, data[512]{};
   u32 fill_low = 0, read_high = 0;
-  auto processor_register = [&]() -> u32 {
+  auto processor_register = [&](bool write) -> u32 {
     const u32 index = source();
-    if ((index < vmar || index > 0xd3) && index != 0xf8 &&
-        index != 0xa0 && index != 0xa1 && index != 0xa4)
-      FAILURE_1(NotImplemented, "SROM processor register %08X", index);
-    return index;
+    switch (index) {
+    case tbia:
+      if (write) return index;
+      break;
+    case cpuid: case ipl: case ecr: case 0xa0: case 0xa1: case 0xa4:
+    case vmar: case vtag: case vdata: case 0xd3: case tbsts: case pcsts: case 0xf8:
+      return index;
+    }
+    FAILURE_1(NotImplemented, "SROM processor register %08X", index);
   };
   auto write_ipr = [&](u32 index, u32 value) {
     const unsigned word = ipr[vmar] >> 2;
     switch (index) {
+    // Console firmware loads the eight-bit CPU ID at power-up (Table 2-15).
+    case cpuid: ipr[cpuid] = u8(value); break;
+    case ipl: ipr[ipl] = value & 0x1f; break;
+    case tbia: break; // Reset runs unmapped, with no cached translations.
     case vmar: ipr[vmar] = value & 0x7fc; break;
     case vtag: tags[word >> 3] = value; break;
     case vdata:
@@ -456,7 +639,9 @@ void Ruby::bind_board_devices()
         fill_low = value;
       }
       break;
-    case 0xa4: ipr[index] &= ~value; break; // BIU_STAT, write one to clear
+    case 0xa4: case tbsts: case pcsts: // Clear latched errors on write.
+      ipr[index] &= ~value;
+      break;
     default: ipr[index] = value;
     }
   };
@@ -473,9 +658,18 @@ void Ruby::bind_board_devices()
     }
   };
 
-  bool zero = false;
-  // The 4 MiB sweep and the tag/map tests take about 23 million instructions.
-  for (unsigned count = 1; count <= 24000000; ++count) {
+  auto branch = [&](bool take, bool word = false) {
+    const s32 displacement = word ? s16(immediate(2)) : s8(fetch());
+    if (take) pc += displacement;
+  };
+  bool zero = false, negative = false, overflow = false, carry = false;
+  auto set_nz = [&](s64 result) {
+    zero = result == 0;
+    negative = result < 0;
+    overflow = false;
+  };
+  // Allow the full diagnostics, console copy and a second pass for recovery.
+  for (unsigned count = 1; count <= 36000000; ++count) {
     // Both the watch RAM shortcut and the full diagnostics rejoin here.
     if (trace_boot && pc == 0xa6e) {
       printf("%%SYS-I-SROM: PC=%08X R0=%08X R5=%08X R7=%08X R8=%08X "
@@ -486,7 +680,7 @@ void Ruby::bind_board_devices()
     const u32 start = pc;
     const unsigned op = fetch();
     auto store = [&](Operand dst, u32 result) {
-      zero = result == 0;
+      set_nz(s32(result));
       if (dst.word) {
         *dst.word = result;
         return;
@@ -502,34 +696,52 @@ void Ruby::bind_board_devices()
     };
     u32 value;
     switch (op) {
-    case 0x11: case 0x12: case 0x13: case 0x31: { // BRB, BNEQ, BEQL, BRW
-      const s32 displacement = op == 0x31 ? s16(immediate(2)) : s8(fetch());
-      if (op == 0x11 || op == 0x31 || (op == 0x12 && !zero) || (op == 0x13 && zero))
-        pc += displacement;
-      continue;
-    }
+    case 0x11: branch(true); continue;               // BRB
+    case 0x12: branch(!zero); continue;              // BNEQ
+    case 0x13: branch(zero); continue;               // BEQL
+    case 0x14: branch(!negative && !zero); continue; // BGTR
+    case 0x19: branch(negative); continue;           // BLSS
+    case 0x1c: branch(!overflow); continue;           // BVC
+    case 0x1e: branch(!carry); continue;              // BCC
+    case 0x31: branch(true, true); continue;         // BRW
     case 0x3d: case 0xf1: { // ACBW, ACBL
       const bool word = op == 0x3d;
       const s32 limit = word ? s16(source(2)) : s32(source());
       const s32 step = word ? s16(source(2)) : s32(source());
       auto& index = modify();
-      const s16 displacement = s16(immediate(2));
       const u32 sum = index + u32(step);
       const s32 next = word ? s16(sum) : s32(sum);
       index = word ? (index & 0xffff0000) | u16(sum) : sum;
-      zero = next == 0;
-      if (step < 0 ? next >= limit : next <= limit) pc += displacement;
+      set_nz(next);
+      branch(step < 0 ? next >= limit : next <= limit, true);
       continue;
     }
-    case 0xc0: case 0xc2: case 0xc8: case 0xca: { // ADDL2, SUBL2, BISL2, BICL2
+    case 0xf2: { // AOBLSS
+      const s32 limit = s32(source());
+      const s32 next = s32(++modify());
+      set_nz(next);
+      branch(next < limit);
+      continue;
+    }
+    case 0xc0: case 0xc1: case 0xc2: case 0xc3: { // ADDL2/3, SUBL2/3
+      const bool three = op & 1, subtract = op & 2;
+      const u32 first = source();
+      u32 second = three ? source() : 0;
+      const auto dst = location(fetch(), true);
+      if (!three) second = load(dst);
+      // The checksum folds signed overflow back into the next addition.
+      const s64 delta = s32(first);
+      const s64 result = s32(second) + (subtract ? -delta : delta);
+      store(dst, u32(result));
+      overflow = result != s32(result);
+      carry = subtract ? second < first : u32(result) < second;
+      continue;
+    }
+    case 0xc8: case 0xca: { // BISL2, BICL2
       const u32 operand = source();
       const auto dst = location(fetch(), true);
-      u32 target = load(dst);
-      if (op == 0xc0) target += operand;
-      else if (op == 0xc2) target -= operand;
-      else if (op == 0xc8) target |= operand;
-      else target &= ~operand;
-      store(dst, target);
+      const u32 target = load(dst);
+      store(dst, op == 0xc8 ? target | operand : target & ~operand);
       continue;
     }
     case 0x78: { // ASHL
@@ -541,20 +753,26 @@ void Ruby::bind_board_devices()
       u64 bits = 0;
       if (op != 0x7c) {
         const int amount = op == 0x79 ? s8(source(1)) : 0;
-        const auto* src = quad();
-        bits = shift(u64(src[0]) | (u64(src[1]) << 32), amount);
+        const unsigned spec = fetch();
+        if (spec < 0x40) {
+          bits = spec;
+        } else {
+          const auto* src = quad(spec, false);
+          bits = u64(src[0]) | (u64(src[1]) << 32);
+        }
+        bits = shift(bits, amount);
       }
-      auto* dst = quad();
+      auto* dst = quad(fetch(), true);
       dst[0] = u32(bits);
       dst[1] = u32(bits >> 32);
-      zero = bits == 0;
+      set_nz(s64(bits));
       continue;
     }
     case 0x8a: { // BICB2
       const u32 clear = u8(source(1));
       auto& target = modify();
       target &= ~clear;
-      zero = u8(target) == 0;
+      set_nz(s8(target));
       continue;
     }
     case 0x89: { // BISB3
@@ -562,44 +780,62 @@ void Ruby::bind_board_devices()
       value = u8(value | source(1));
       auto& target = modify();
       target = (target & 0xffffff00) | value;
-      zero = value == 0;
+      set_nz(s8(value));
       continue;
     }
     case 0x9a: value = u8(source(1)); break; // MOVZBL
-    case 0xc1: case 0xc5: case 0xc9: case 0xcb: { // ADDL3, MULL3, BISL3, BICL3
-      const u32 first = source();
-      const u32 second = source();
-      if (op == 0xc1) value = first + second;
-      else if (op == 0xc5) value = first * second;
-      else if (op == 0xc9) value = first | second;
-      else value = second & ~first;
+    case 0x9c: { // ROTL
+      const unsigned amount = source(1) & 31;
+      const u32 bits = source();
+      value = amount ? (bits << amount) | (bits >> (32 - amount)) : bits;
       break;
     }
-    case 0x91: // CMPB
-      value = u8(source(1));
-      zero = value == u8(source(1));
+    case 0xc5: case 0xc9: case 0xcb: {
+      const u32 first = source();
+      const u32 second = source();
+      if (op == 0xc5) value = first * second;      // MULL3
+      else if (op == 0xc9) value = first | second; // BISL3
+      else value = second & ~first;                // BICL3
+      break;
+    }
+    case 0x91: case 0xd1: { // CMPB, CMPL
+      const bool byte = op == 0x91;
+      const u32 first = byte ? u8(source(1)) : source();
+      const u32 second = byte ? u8(source(1)) : source();
+      zero = first == second;
+      negative = byte ? s8(first) < s8(second) : s32(first) < s32(second);
+      carry = first < second;
+      overflow = false;
       continue;
-    case 0xd1: // CMPL
-      value = source();
-      zero = value == source();
-      continue;
+    }
     case 0xda: // MTPR
       value = source();
-      write_ipr(processor_register(), value);
+      write_ipr(processor_register(true), value);
       continue;
-    case 0xdb: value = read_ipr(processor_register()); break; // MFPR
-    case 0xd5: zero = source() == 0; continue; // TSTL
-    case 0xd6: zero = ++modify() == 0; continue; // INCL
+    case 0xdb: value = read_ipr(processor_register(false)); break; // MFPR
+    case 0xd5: set_nz(s32(source())); carry = false; continue; // TSTL
+    case 0xd6: set_nz(s32(++modify())); continue; // INCL
     case 0xd4: value = 0; break; // CLRL
     case 0xd0: value = source(); break; // MOVL
     case 0xd2: value = ~source(); break; // MCOML
+    case 0xe1: { // BBC, register base
+      const u32 bit = source();
+      if (bit >= 32) FAILURE_1(NotImplemented, "SROM BBC register bit %u", bit);
+      const u32 bits = modify();
+      branch(!(bits & (1u << bit)));
+      continue;
+    }
     default: FAILURE_2(NotImplemented, "SROM opcode %02X at %08X", op, start);
     }
     const unsigned dest = fetch();
     store(location(dest, true), value);
-    if (trace_boot && op == 0xd0 && read_address == watch_ram && dest >= 0x50 && dest < 0x5f)
-      printf("%%SYS-I-SROM: PC=%08X watch[%08X]=%02X R%u=%08X next=%08X instructions=%u\n",
-             start, read_address, value, dest & 15, r[dest & 15], pc, count);
+    if (trace_boot && op == 0xd0 && dest >= 0x50 && dest < 0x5f &&
+        (read_address == watch_ram || (grom_reads == 1 && grom_byte(read_address)))) {
+      const bool flash = read_address != watch_ram;
+      printf("%%SYS-I-SROM: PC=%08X %s[%08X]=%02X R%u=%08X next=%08X instructions=%u\n",
+             start, flash ? "GROM" : "watch", read_address, value, dest & 15,
+             r[dest & 15], pc, count);
+    }
   }
   FAILURE_1(NotImplemented, "SROM instruction limit at %08X", pc);
 }

@@ -1037,7 +1037,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (ipr[pamode]) return pa;
     return pa & 0x20000000 ? pa | 0xc0000000 : pa & 0x3fffffff;
   };
-  auto translate = [&](u32 va, bool write, unsigned probe = 4) -> u32 {
+  auto translate = [&](u32 va, bool write, unsigned access = 4, bool probe = false) -> u32 {
     if (!ipr[mapen]) return physical(va);
     const u32 flags = write ? 4 : 0;
     auto& entry = lookup(va);
@@ -1071,11 +1071,11 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     static constexpr u8 readers[] = {0,0,1,1,15,3,3,3,7,7,7,7,15,15,15,15};
     static constexpr u8 writers[] = {0,0,1,0,15,3,1,0,7,3,1,0,7,3,1,0};
     const unsigned prot = (entry.pte >> 27) & 15;
-    const unsigned access = probe < 4 && probe > mode ? probe : mode;
+    if (access == 4) access = mode;
     if (!((write ? writers : readers)[prot] & (1u << access)))
       throw MemoryFault{0x20, va, flags, entry.address};
     // PROBE tests protection, independent of residency or modification.
-    if (probe < 4) {
+    if (probe) {
       if (!(entry.pte & 0x80000000)) entry = {};
       return 0;
     }
@@ -1259,7 +1259,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0xf7000140: // Gbus system reset
       if (!write) break;
       return {nullptr, address};
-    case 0xf7000100: // Gbus halt status
+    // Gbus$Halt accepts a write-one-to-clear for Ctrl/P. With no
+    // Ctrl/P latched, the read-only power and NHALT bits are unchanged.
+    case 0xf7000100: return {nullptr, address};
     case whami:
       if (write) break;
       return {nullptr, address};
@@ -1625,7 +1627,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       break;
     // The SPT starts on a 512-byte boundary (CPU manual, figure 2-3).
     case 0x0c: ipr[index] = value & (ipr[pamode] ? 0xfffffe00u : 0x3ffffe00u); break;
-    case 0x0d: ipr[index] = value & 0x3fffff; break; // SLR, 512-byte pages
+    // P0LR/P1LR share their PCB slots with ASTLVL/PME. MFPR must
+    // return just the page count, as it does after LDPCTX.
+    case 0x09: case 0x0b: case 0x0d: ipr[index] = value & 0x3fffff; break;
     case mapen: ipr[mapen] = value & 1; invalidate(true); break;
     case tbia: invalidate(true); break;
     case tbis:
@@ -1693,6 +1697,12 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   auto& ap = r[12];
   auto& fp = r[13];
   auto& sp = r[14];
+  // Queue instructions must be restartable even when the second link
+  // takes a page fault. Check every destination before changing any link.
+  auto check_long_write = [&](u32 address) {
+    translate(address, true);
+    if ((address & 511) > 508) translate(address + 3, true);
+  };
   auto write_long = [&](u32 address, u32 data) {
     if (address & 3) {
       if ((address & 511) > 508) translate(address + 3, true);
@@ -1966,6 +1976,12 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0xbc: case 0xbd: case 0xbe: case 0xbf: { // CHMK, CHME, CHMS, CHMU
       const s16 code = s16(source(2));
       if (interrupt_stack) FAILURE(NotImplemented, "CHM on interrupt stack");
+      // Check the entire CHM frame before changing mode. A page fault on
+      // the destination stack must restart from the caller's stack and PSL.
+      const unsigned target = std::min<unsigned>(mode, op & 3);
+      const u32 top = target == mode ? sp : ipr[target];
+      translate(top - 1, true, target);
+      translate(top - 12, true, target);
       enter_vector(0x40 + 4 * (op & 3), ipr[ipl]);
       push(code);
       continue;
@@ -2082,10 +2098,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         entry = end;
         if (tail) prev = entry + deferred(entry + 4);
         else next = entry + deferred(entry);
-        if (!reg) {
-          translate(result, true);
-          translate(result + 3, true);
-        }
+        if (!reg) check_long_write(result);
       } else translate(entry, true);
       if ((prev | next) & 7) {
         pc = start;
@@ -2110,12 +2123,12 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       continue;
     }
     case 0x0c: case 0x0d: { // PROBER, PROBEW
-      const unsigned requested = source(1) & 3;
+      const unsigned requested = std::max<unsigned>(mode, source(1) & 3);
       const u32 length = u16(source(2));
       const u32 base = effective(fetch(), 1, false);
       try {
-        translate(base, op == 0x0d, requested);
-        translate(base + length - 1, op == 0x0d, requested);
+        translate(base, op == 0x0d, requested, true);
+        translate(base + length - 1, op == 0x0d, requested, true);
         zero = false;
       } catch (const MemoryFault& fault) {
         if (fault.vector != 0x20) throw; // Process page table is paged out.
@@ -2130,7 +2143,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const auto dst = location(fetch(), true);
       const u32 next = deferred(entry);
       const u32 prev = deferred(entry + 4);
+      if (dst.ram) check_long_write(dst.port);
       if (entry != prev) {
+        check_long_write(prev);
+        check_long_write(next + 4);
         write_long(prev, next);
         write_long(next + 4, prev);
       }
@@ -2145,6 +2161,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const u32 entry = effective(fetch(), 1, false);
       const u32 prev = effective(fetch(), 1, false);
       const u32 next = deferred(prev);
+      check_long_write(entry);
+      check_long_write(entry + 4);
+      check_long_write(next + 4);
+      check_long_write(prev);
       write_long(entry, next);
       write_long(entry + 4, prev);
       write_long(next + 4, entry);
@@ -2197,6 +2217,12 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0x1f: branch(carry); continue;              // BCS
     case 0x1c: branch(!overflow); continue;           // BVC
     case 0x1e: branch(!carry); continue;              // BCC
+    case 0x08: case 0x09: // CVTPS, CVTSP
+    case 0x20: case 0x21: case 0x22: case 0x23: // ADDP4/6, SUBP4/6
+    case 0x25: case 0x37: // MULP, CMPP4
+    case 0x34: case 0x35: // MOVP, CMPP3
+    case 0x36: case 0xf9: // CVTPL, CVTLP
+    case 0x24: case 0x26: // CVTPT, CVTTP
     case 0x2e: case 0x2f: // MOVTC, MOVTUC
     case 0x0b: case 0x27: case 0x38: case 0x39: { // CRC, DIVP, EDITPC, MATCHC
       // Emulation start (CPU manual, figure 2-13). The instruction
@@ -2210,6 +2236,23 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         args[3] = address();
         args[4] = u16(source(2));
         args[5] = address();
+      } else if (op == 0xf9) {
+        args[0] = source();
+        args[1] = u16(source(2));
+        args[2] = address();
+      } else if (op >= 0x34 && op <= 0x36) {
+        args[0] = u16(source(2));
+        args[1] = address();
+        const unsigned spec = fetch();
+        // CVTPL passes a complemented register number or the destination VA.
+        const bool reg = op == 0x36 && spec >= 0x50 && spec < 0x5f;
+        args[2] = reg ? ~(spec & 15u) : effective(spec, op == 0x36 ? 4 : 1, op == 0x36);
+      } else if (op == 0x24 || op == 0x26) {
+        args[0] = u16(source(2));
+        args[1] = address();
+        args[2] = address(); // Translation table
+        args[3] = u16(source(2));
+        args[4] = address();
       } else if (op == 0x0b) {
         args[0] = address();
         args[1] = source();
@@ -2220,7 +2263,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         args[1] = address();
         args[2] = op == 0x38 ? address() : u16(source(2));
         args[3] = address();
-        if (op == 0x27) {
+        if (op >= 0x21 && op <= 0x27 && (op & 1)) {
           args[4] = u16(source(2));
           args[5] = address();
         }
@@ -2349,7 +2392,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const unsigned width = u8(source(1));
       const unsigned spec = fetch();
       const bool reg = spec >= 0x50 && spec < 0x5f;
-      if (width > 32 || (reg && width && (u32(pos) >= 32 || width > 32 - u32(pos))))
+      // Register fields may extend into the next register, but never PC.
+      const unsigned rn = spec & 15;
+      if (width > 32 || (reg && width && (u32(pos) >= 32 || (rn == 14 && pos + width > 32))))
         FAILURE(NotImplemented, "Console bit field");
       const u32 base = reg ? 0 : effective(spec, 1, insert);
       // Read a device register just once, including for a multibit field.
@@ -2369,15 +2414,15 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       } else {
         for (unsigned i = 0; i < width; ++i) {
           const u32 bit = u32(pos) + i;
-          const u32 mask = 1u << (reg ? bit : bit & 7);
+          const u32 mask = 1u << (bit & (reg ? 31 : 7));
           const u32 addr = base + (s32(bit) >> 3);
-          const u32 old = reg ? r[spec & 15] : read_byte(addr);
+          const u32 old = reg ? r[rn + (bit >> 5)] : read_byte(addr);
           if (!insert) {
             if (old & mask) data |= 1u << i;
             continue;
           }
           const u32 next = (data & (1u << i)) ? old | mask : old & ~mask;
-          if (reg) r[spec & 15] = next;
+          if (reg) r[rn + (bit >> 5)] = next;
           else write_byte(addr, u8(next));
         }
       }
@@ -2478,6 +2523,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
       continue;
     }
+    case 0xff: // BUGW/BUGL fault at the prefix. OpenVMS reads the inline identifier.
     // Unsupported floating instructions fault before consuming operands.
     case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
     case 0x52: case 0x53: case 0x54: case 0x55:
@@ -2640,8 +2686,14 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     }
     case 0x78: { // ASHL
       const int amount = s8(source(1));
-      value = u32(shift(u64(s32(source())), amount));
-      break;
+      const u64 input = u64(s32(source()));
+      const u32 result = u32(shift(input, amount));
+      store(location(fetch(), true), result);
+      // A left shift overflows if sign extension cannot recover the input.
+      overflow = amount > 0 && shift(u64(s32(result)), -amount) != input;
+      carry = false;
+      check_integer_overflow();
+      continue;
     }
     case 0x7a: { // EMUL
       const s64 first = s32(source());
@@ -2677,6 +2729,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     }
     case 0x79: case 0x7c: case 0x7d: { // ASHQ, CLRQ, MOVQ
       u64 bits = 0;
+      bool lost = false;
       if (op != 0x7c) {
         const int amount = op == 0x79 ? s8(source(1)) : 0;
         const unsigned spec = fetch();
@@ -2693,11 +2746,18 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
           }
           bits = u64(src[0]) | (u64(src[1]) << 32);
         }
-        bits = shift(bits, amount);
+        const u64 input = bits;
+        bits = shift(input, amount);
+        lost = amount > 0 && shift(bits, -amount) != input;
       }
       auto* dst = quad(fetch(), true, op == 0x7c);
       store_quad(dst, bits);
       set_nz(s64(bits));
+      if (op == 0x79) {
+        overflow = lost;
+        carry = false;
+        check_integer_overflow();
+      }
       continue;
     }
     case 0x88: case 0x89: case 0x8a: case 0x8b: // BISB2/3, BICB2/3

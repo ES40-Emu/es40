@@ -1172,9 +1172,14 @@ void CConfigurator::initialize()
 		auto* cpu = pParent->find_direct_child("cpu0");
 		if (pParent->get_class_id() != c_ruby || !cpu || config_class(cpu->myValue).id != c_ev6v)
 			FAILURE(Configuration, "KDM70 requires a compatible Ruby CPU configuration");
-		if (iNumChildren > 1 || (iNumChildren && (strcasecmp(pChildren[0]->myName, "disk0.0") ||
-			!(config_class(pChildren[0]->myValue).flags & IS_DISK))))
-			FAILURE(Configuration, "KDM70 accepts only one disk at disk0.0");
+		for (int i = 0; i < iNumChildren; ++i) {
+			const char* name = pChildren[i]->myName;
+			if (!(config_class(pChildren[i]->myValue).flags & IS_DISK) ||
+				(strcasecmp(name, "disk0.0") && strcasecmp(name, "disk0.1")))
+				FAILURE(Configuration, "KDM70 accepts disk0.0 and disk0.1");
+			if (find_direct_child(name) != pChildren[i])
+				FAILURE_1(Configuration, "Duplicate KDM70 unit %s", name);
+		}
 	}
 	if (myClassId == c_tcds)
 	{

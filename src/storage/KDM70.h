@@ -38,7 +38,7 @@ public:
   using Dma = std::function<u32*(u32 address, bool write)>;
 
   CKDM70(CConfigurator* cfg, CSystem* system)
-    : CDiskController(1, 1), CSystemComponent(cfg, system)
+    : CDiskController(1, units), CSystemComponent(cfg, system)
   {
     reset();
     save_item(sa, "sa");
@@ -48,6 +48,7 @@ public:
     save_item(cmd_index, "cmd_index");
     save_item(rsp_index, "rsp_index");
     save_item(online, "online");
+    save_item(protected_unit, "protected_unit");
   }
 
   bool read(u32 offset, u32& data, const Dma& dma);
@@ -56,9 +57,11 @@ public:
   u32 take_interrupt();
 
 private:
+  static constexpr u32 units = 2;
+  void command(const Dma& dma, const u32* cmd, u32* rsp);
   bool poll(const Dma& dma);
   u32 sa = 0, pd = 0, comm = 0, step1 = 0, cmd_index = 0, rsp_index = 0;
-  bool online = false, interrupt = false;
+  bool online[units]{}, protected_unit[units]{}, interrupt = false;
 };
 
 #endif

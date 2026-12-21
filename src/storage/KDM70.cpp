@@ -28,6 +28,7 @@
 #include "StdAfx.h"
 #include "KDM70.h"
 #include "Disk.h"
+#include <vector>
 
 namespace
 {
@@ -40,71 +41,96 @@ constexpr u32 block_size = 512, max_transfer = 0x10000;
 enum MscpCommand : u32
 {
   get_status = 3, set_controller = 4, available = 8, bring_online = 9,
-  set_unit = 10, access_blocks = 16, read_blocks = 33, write_blocks = 34
+  set_unit = 10, access_blocks = 16, erase_blocks = 18, read_blocks = 33, write_blocks = 34
 };
 
 enum MscpStatus : u32
 {
-  success = 0, offline = 3, unit_available = 4, drive_error = 11,
-  already_online = 0x100, write_protected = 0x2006, invalid_opcode = 0x801,
+  success = 0, offline = 3, no_volume = 0x23, unit_available = 4, drive_error = 11,
+  already_online = 0x100, software_protected = 0x1006, write_protected = 0x2006,
+  invalid_opcode = 0x801,
   invalid_count = 0xc01, invalid_lbn = 0x1c01, host_nxm = 0x69, bad_map = 0xa9
 };
 
 // MSCP supports a physical byte address or a mapped buffer. In mapped
 // mode the second buffer longword points at a list of 512-byte VAX PTEs.
-u32 read_data(CDisk& disk, const CKDM70::Dma& dma, u32 lbn, u32 address,
-              u32 map, u32 count, u32& transferred)
+u32 transfer(CDisk& disk, const CKDM70::Dma& dma, u32 opcode, u32 lbn,
+             u32 address, u32 map, u32 count, u32& transferred)
 {
-  const bool mapped = (address & 0x80000000) != 0;
-  if (mapped && ((address & 0x7ffffe00) || (map & 3)))
-    return bad_map;
-  if (count && !disk.seek_byte(off_t_large(lbn) * block_size))
+  const bool write = opcode != read_blocks;
+  const bool mapped = opcode != erase_blocks && (address & 0x80000000);
+  if (mapped && (map & 3)) return bad_map;
+  // The offset is relative to the mapped buffer, not just its first page.
+  // VMS paging I/O can start several entries into a shared PTE list.
+  u64 pte_address = u64(map) + ((address & 0x7fffffffu) / block_size) * 4;
+  if (!count) return success;
+  if (!disk.seek_byte(off_t_large(lbn) * block_size))
     return drive_error;
 
-  u8 block[block_size];
-  while (transferred < count)
+  // Gather the entire write before touching the disk. A host page boundary
+  // need not be a sector boundary. Only the last sector gets zero padding.
+  const u32 size = write ? (count + block_size - 1) & ~(block_size - 1) : count;
+  std::vector<u8> buffer(size);
+  if (!write && disk.read_bytes(buffer.data(), size) != size)
+    return drive_error;
+  u32 pos = 0;
+  // ERASE writes the zero-filled buffer without accessing guest memory.
+  while (opcode != erase_blocks && pos < count)
   {
-    const u32 left = count - transferred;
-    u32 bytes = left < block_size ? left : block_size;
+    u32 bytes = count - pos;
     if (mapped)
     {
-      const u32* pte = dma(map, false);
+      if (pte_address > 0xfffffffcu) return bad_map;
+      const u32* pte = dma(u32(pte_address), false);
       if (!pte || !(*pte & 0x80000000))
         return bad_map;
-      map += 4;
+      pte_address += 4;
       const u32 offset = address & (block_size - 1);
       address = ((*pte & 0x7fffff) << 9) | offset;
       if (bytes > block_size - offset)
         bytes = block_size - offset;
     }
-    if (disk.read_bytes(block, bytes) != bytes)
-      return drive_error;
-    for (u32 i = 0; i < bytes; )
+    const u32 end = pos + bytes;
+    while (pos < end)
     {
-      u32* word = dma(address & ~3u, true);
+      u32* word = dma(address & ~3u, !write);
       if (!word)
         return host_nxm;
       do
       {
         const u32 shift = (address & 3) * 8;
-        *word = (*word & ~(0xffu << shift)) | (u32(block[i++]) << shift);
+        if (write)
+          buffer[pos] = u8(*word >> shift);
+        else
+          *word = (*word & ~(0xffu << shift)) | (u32(buffer[pos]) << shift);
         ++address;
-        ++transferred;
-      } while ((address & 3) && i < bytes);
+        ++pos;
+      } while ((address & 3) && pos < end);
+      if (!write) transferred = pos;
     }
   }
+  if (write) {
+    const size_t stored = disk.write_bytes(buffer.data(), size);
+    transferred = stored < count ? u32(stored) : count;
+    if (stored != size) return drive_error;
+    disk.flush();
+  }
   return success;
+}
 }
 
 // Longword zero of both packets is the port header. The MSCP reference
 // number follows it and the message length excludes the port header.
-void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
-             const u32* cmd, u32* rsp)
+void CKDM70::command(const Dma& dma, const u32* cmd, u32* rsp)
 {
   const u32 opcode = cmd[3] & 0xff;
   u32 unit = cmd[2] & 0xffff;
-  if (opcode == get_status && (cmd[3] & 0x10000)) // NEXT UNIT wraps to zero.
-    unit = 0;
+  if (opcode == get_status && (cmd[3] & 0x10000)) {
+    // The console ends its scan when NEXT UNIT wraps to plug zero,
+    // even when only the system disk on plug one has media.
+    const u32 last = get_disk(0, 1) ? 1 : 0;
+    if (unit > last) unit = 0;
+  }
   const u32 connection = cmd[0] & 0xff000000;
   rsp[0] = connection | 0x10000 | 12; // Return one command credit.
   rsp[1] = cmd[1];
@@ -120,10 +146,12 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
     rsp[8] = max_transfer;
     return;
   }
-  // Only disk unit zero is attached. A tape-unit probe must not see it.
-  if (connection || unit || !disk || !disk->is_ready())
+  // The tape connection has its own unit number space.
+  CDisk* disk = get_disk(0, unit);
+  if (connection || !disk || !disk->is_ready())
   {
-    rsp[3] |= offline << 16;
+    const bool empty = !connection && unit == 0 && get_disk(0, 1);
+    rsp[3] |= (empty ? no_volume : offline) << 16;
     return;
   }
 
@@ -132,7 +160,7 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
   switch (opcode)
   {
   case available:
-    online = false;
+    online[unit] = protected_unit[unit] = false;
     break;
 
   case get_status:
@@ -140,16 +168,25 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
   case set_unit:
     if (opcode == bring_online)
     {
-      status = online ? already_online : success;
-      online = true;
+      status = online[unit] ? already_online : success;
+      online[unit] = true;
     }
-    else if (!online)
+    else if (!online[unit])
       status = unit_available;
 
+    // A repeated ONLINE reports existing flags. Only a new ONLINE or
+    // SET UNIT can request software write protection (MD_SWP, UF_WPS).
+    if ((opcode == bring_online || opcode == set_unit) && status == success)
+      protected_unit[unit] = (cmd[3] & 0x40000) && (cmd[4] & 0x10000000);
+
     // RA92 SDI identity and geometry, with capacity from the attached image.
-    rsp[4] = 0xa0000000; // Hardware write protection and controller replacement.
+    rsp[4] = 0x80000000 | unit; // Controller replacement and multi-unit code.
+    if (protected_unit[unit]) rsp[4] |= 0x10000000;
+    if (disk->ro()) rsp[4] |= 0x20000000; // Hardware write protection.
+    rsp[6] = unit; // Unique unit ID, low longword.
     rsp[7] = 0x021d0000;
     rsp[8] = 0x2564105c;
+    rsp[9] = unit;
     if (opcode == get_status)
     {
       rsp[0] = 0x10000 | 48;
@@ -161,18 +198,21 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
     {
       rsp[0] = 0x10000 | 44;
       rsp[10] = blocks;
-      rsp[11] = 1;
+      rsp[11] = unit + 1;
     }
     break;
 
   case access_blocks:
+  case erase_blocks:
   case read_blocks:
   case write_blocks:
     rsp[0] = 0x10000 | 32;
-    if (!online)
+    if (!online[unit])
       status = unit_available;
-    else if (opcode == write_blocks)
+    else if ((opcode == write_blocks || opcode == erase_blocks) && disk->ro())
       status = write_protected;
+    else if ((opcode == write_blocks || opcode == erase_blocks) && protected_unit[unit])
+      status = software_protected;
     else if ((cmd[0] & 0xffff) < 32 || cmd[4] > max_transfer)
       status = invalid_count;
     else if (cmd[8] >= blocks || (cmd[4] + block_size - 1) / block_size > blocks - cmd[8])
@@ -180,7 +220,8 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
     else if (opcode == access_blocks)
       rsp[4] = cmd[4];
     else
-      status = read_data(*disk, dma, cmd[8], cmd[5], cmd[6], cmd[4], rsp[4]);
+      status = transfer(*disk, dma, opcode, cmd[8],
+                        cmd[5], cmd[6], cmd[4], rsp[4]);
     break;
 
   default:
@@ -189,14 +230,14 @@ void command(CDisk* disk, bool& online, const CKDM70::Dma& dma,
   }
   rsp[3] |= status << 16;
 }
-}
 
 void CKDM70::reset()
 {
   interrupt = false;
   sa = 0x0800;
   comm = step1 = cmd_index = rsp_index = pd = 0;
-  online = false;
+  for (auto& state : online) state = false;
+  for (auto& state : protected_unit) state = false;
 }
 
 // The XMI port descriptor supplies the IPL mask and high vector bits.
@@ -316,7 +357,7 @@ bool CKDM70::poll(const Dma& dma)
       if (i * 4 >= (cmd[0] & 0xffff))
         break;
     }
-    command(get_disk(0, 0), online, dma, cmd, rsp);
+    command(dma, cmd, rsp);
     for (u32 i = 0; i <= (rsp[0] & 0xffff) / 4; ++i)
     {
       word = dma(rp + i * 4, true);

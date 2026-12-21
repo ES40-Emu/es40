@@ -265,6 +265,8 @@ bool CKDM70::write(u32 offset, u32 data, const Dma& dma)
       sa = 0;
     break;
   }
+  // With IE set, the host waits for an interrupt at steps 2, 3 and 4.
+  if ((step1 & 0x80) && (sa & 0x7000)) interrupt = true;
   return true;
 }
 

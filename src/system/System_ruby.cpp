@@ -1024,7 +1024,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   };
   // The system page table is physical. P0/P1 page tables are themselves
   // mapped through system space (CPU manual, section 2.5).
-  struct Translation { u32 page = ~0u, pte = 0; };
+  struct Translation { u32 page = ~0u, pte = 0, address = 0; };
+  struct MemoryFault { u32 vector, va, flags, pte; };
+  unsigned mode = 0, previous_mode = 0;
   Translation tb[96];
   auto invalidate = [&](bool all) {
     for (auto& entry : tb)
@@ -1035,8 +1037,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (ipr[pamode]) return pa;
     return pa & 0x20000000 ? pa | 0xc0000000 : pa & 0x3fffffff;
   };
-  auto translate = [&](u32 va, bool write) -> u32 {
+  auto translate = [&](u32 va, bool write, unsigned probe = 4) -> u32 {
     if (!ipr[mapen]) return physical(va);
+    const u32 flags = write ? 4 : 0;
     auto& entry = lookup(va);
     if (entry.page != (va >> 9)) {
       const bool process = !(va & 0x80000000);
@@ -1046,22 +1049,40 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         const unsigned base = p1 ? 10 : 8;
         const u32 vpn = (va & 0x3fffffff) >> 9;
         if ((vpn >= (ipr[base + 1] & 0x3fffff)) != p1)
-          FAILURE_2(NotImplemented, "Process length fault VA=%08X PC=%08X", va, pc);
+          throw MemoryFault{0x20, va, flags | 1, 0};
         address = ipr[base] + vpn * 4;
       }
       const u32 vpn = (address & 0x7fffffff) >> 9;
       if (!(address & 0x80000000) || vpn >= ipr[0x0d])
-        FAILURE_2(NotImplemented, "System length fault VA=%08X PC=%08X", va, pc);
-      u32 pte = *cache_word(physical(ipr[0x0c] + vpn * 4), 4, false);
+        throw MemoryFault{0x20, va, flags | (process ? 3u : 1u), 0};
+      u32 slot = physical(ipr[0x0c] + vpn * 4);
+      u32 pte = *cache_word(slot, 4, false);
       if (process) {
+        if (!(pte & 0x78000000)) throw MemoryFault{0x20, va, flags | 2, slot};
         if (!(pte & 0x80000000))
-          FAILURE_3(NotImplemented, "Invalid process table VA=%08X PTE=%08X PC=%08X", va, pte, pc);
-        pte = *cache_word(physical((pte << 9) | (address & 511)), 4, false);
+          throw MemoryFault{0x24, va, flags | 2, slot};
+        slot = physical((pte << 9) | (address & 511));
+        pte = *cache_word(slot, 4, false);
       }
-      if (!(pte & 0x80000000))
-        FAILURE_3(NotImplemented, "Invalid translation VA=%08X PTE=%08X PC=%08X", va, pte, pc);
-      entry = {va >> 9, pte};
+      entry = {va >> 9, pte, slot};
     }
+    // Protection is checked before validity. A clean page on NVAX+
+    // takes a modify fault so the OS can update its PTE.
+    static constexpr u8 readers[] = {0,0,1,1,15,3,3,3,7,7,7,7,15,15,15,15};
+    static constexpr u8 writers[] = {0,0,1,0,15,3,1,0,7,3,1,0,7,3,1,0};
+    const unsigned prot = (entry.pte >> 27) & 15;
+    const unsigned access = probe < 4 && probe > mode ? probe : mode;
+    if (!((write ? writers : readers)[prot] & (1u << access)))
+      throw MemoryFault{0x20, va, flags, entry.address};
+    // PROBE tests protection, independent of residency or modification.
+    if (probe < 4) {
+      if (!(entry.pte & 0x80000000)) entry = {};
+      return 0;
+    }
+    if (!(entry.pte & 0x80000000))
+      throw MemoryFault{0x24, va, flags, entry.address};
+    if (write && !(entry.pte & 0x04000000))
+      throw MemoryFault{0x3c, va, flags, entry.address};
     return physical((entry.pte << 9) | (va & 511));
   };
   auto virtual_word = [&](u32 va, unsigned bytes, bool write) {
@@ -1274,11 +1295,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (spec == 0x8f) return immediate(bytes);
     return load(location(spec, false, bytes), bytes);
   };
-  auto modify = [&]() -> u32& {
-    const unsigned spec = fetch();
-    if (spec >= 0x50 && spec < 0x5f) return r[spec & 15];
-    FAILURE_2(NotImplemented, "SROM modify operand %02X at %08X", spec, pc - 1);
-  };
   // The console injects check-bit errors into one quadword at a time using
   // DIAG_CTL.SW_ECC and BEDECC (Tables 2-52, 2-56 and 2-59).
   u32 ecc_address = no_write, ecc_syndrome = 0;
@@ -1463,6 +1479,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     return u64(s64(bits) >> (count <= -64 ? 63 : -count));
   };
 
+  ipr[0x13] = 4; // No pending AST before the first process context is loaded.
   ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
   ipr[savpsl] = 3u << 8; // Initial power-up (EK-KA7AA-TM, Table 9-2).
   ipr[sid] = 0x17000002; // NVAX+, unpatched microcode revision 2 (Table 2-16).
@@ -1485,6 +1502,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (index >= pctag && index < pctag + sizeof(pcache) && !(index & 31))
       return index;
     switch (index) {
+    // Machine-check logout reads these implementation-dependent slots.
+    // Return zero for unpopulated registers.
+    case 0x44: case 0x90: case 0x91: case 0x92:
+    case 0xe8: case 0xe9: // MMEADR, MMEPTE
     case 0xa2: // BC_TAG
     case 0xa6: // BIU_ADDR
     case 0xa8: case 0xaa: // FILL_SYND, FILL_ADDR
@@ -1499,6 +1520,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       if (write) return index;
       break;
     case 0x01: case 0x02: case 0x03: // ESP, SSP, USP in the saved process context
+    case 0xea: case 0xec: // MMESTS, TBADR
     case 0x26: // MCESR
     case mapen: case sisr: case iccs: case nicr: case icr: case todr:
     case 0x08: case 0x09: case 0x0a: case 0x0b: // P0BR, P0LR, P1BR, P1LR
@@ -1539,6 +1561,13 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     }
   };
   bool interrupt_stack = true;
+  auto stack_index = [&]() -> u32 { return interrupt_stack ? isp : mode; };
+  auto switch_stack = [&](unsigned target, bool use_isp) {
+    ipr[stack_index()] = r[14];
+    mode = target;
+    interrupt_stack = use_isp;
+    r[14] = ipr[stack_index()];
+  };
   auto write_ipr = [&](u32 index, u32 value) {
     if (index >= pcdap) {
       pc_parity[(index - pcdap) >> 3] = u8(value);
@@ -1554,9 +1583,9 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     switch (index) {
     // Console firmware loads the eight-bit CPU ID at power-up (Table 2-15).
     case cpuid: ipr[cpuid] = u8(value); break;
-    case ksp: case isp:
+    case ksp: case 1: case 2: case 3: case isp:
       ipr[index] = value;
-      if (index == (interrupt_stack ? isp : ksp)) r[14] = value;
+      if (index == stack_index()) r[14] = value;
       break;
     // This interpreter executes macroinstructions. Retain the revision
     // fields, but the write-only control-store strobes have no microcode here.
@@ -1640,7 +1669,14 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (index >= pctag) return pc_tags[(index - pctag) >> 5];
     const unsigned word = (ipr[vmar] & 0x7fc) >> 2;
     switch (index) {
-    case ksp: case isp: return index == (interrupt_stack ? isp : ksp) ? r[14] : ipr[index];
+    case ksp: case 1: case 2: case 3: case isp:
+      return index == stack_index() ? r[14] : ipr[index];
+    // BIU_CTL reads return the complement of both interleaved CSRs.
+    // DIAG_CTL itself is write-only (CPU manual, Tables 2-51 and 2-52).
+    case 0xa0: {
+      constexpr u32 diag = 0x0fe088c0;
+      return ~((ipr[0xa0] & ~diag) | (ipr[0xa1] & diag));
+    }
     case pme: return (ipr[ecr] >> 16) & 1;
     case bpcr: return ipr[bpcr] | history[history_index++ & 511];
     case pcsts: return ipr[pcsts] | 0xfffff800;
@@ -1657,12 +1693,18 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   auto& ap = r[12];
   auto& fp = r[13];
   auto& sp = r[14];
+  auto write_long = [&](u32 address, u32 data) {
+    if (address & 3) {
+      if ((address & 511) > 508) translate(address + 3, true);
+      for (unsigned i = 0; i < 4; ++i) write_byte(address + i, u8(data >> (8 * i)));
+    } else *virtual_word(address, 4, true) = data;
+  };
   auto push = [&](u32 data) {
     sp -= 4;
-    *virtual_word(sp, 4, true) = data;
+    write_long(sp, data);
   };
   auto pop = [&]() {
-    const u32 data = *virtual_word(sp, 4, false);
+    const u32 data = deferred(sp);
     sp += 4;
     return data;
   };
@@ -1678,7 +1720,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     overflow = false;
   };
   auto status = [&]() -> u32 {
-    return (u32(interrupt_stack) << 26) | (ipr[ipl] << 16) | psw |
+    return (u32(interrupt_stack) << 26) | (mode << 24) | (previous_mode << 22) |
+           (ipr[ipl] << 16) | psw |
            (negative << 3) | (zero << 2) | (overflow << 1) | u32(carry);
   };
   auto set_psw = [&](u32 flags) {
@@ -1692,11 +1735,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     const u32 vector = *cache_word(ipr[0x11] + offset, 4, false);
     if (vector & 2) FAILURE_1(NotImplemented, "Console SCB vector %08X", vector);
     const u32 psl = status();
-    if ((vector & 1) && !interrupt_stack) {
-      ipr[ksp] = sp;
-      sp = ipr[isp];
-      interrupt_stack = true;
-    }
+    const bool change_mode = offset >= 0x40 && offset <= 0x4c;
+    const unsigned target = change_mode ? (offset - 0x40) >> 2 : 0;
+    previous_mode = offset >= 0x50 && offset != 0xc8 ? 0 : mode;
+    switch_stack(target < mode ? target : mode, interrupt_stack || (vector & 1));
     push(psl);
     push(pc);
     // Exceptions serviced on the interrupt stack run at IPL 31.
@@ -1740,7 +1782,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   // terminal can wait indefinitely at the firmware prompt.
   bool interactive = false;
   unsigned limit = 60000000;
-  for (unsigned count = 1; interactive || count <= limit; ++count) {
+  u32 saved[16]{}, saved_flags = 0;
+  bool restartable = false;
+  for (unsigned count = 1; interactive || count <= limit; ++count) try {
+    restartable = false;
     if (console_start) {
       if (module->lsb_reset) return;
       // Finish a shared store after its data has reached the cache, before
@@ -1811,6 +1856,13 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
     }
     read_address = no_write;
+    // Autoincrement and autodecrement addressing may have changed several
+    // registers by the time a later specifier faults.
+    if (ipr[mapen]) {
+      std::copy_n(r, 16, saved);
+      saved_flags = status();
+      restartable = true;
+    }
     const u32 start = pc;
     op = fetch();
     auto store = [&](Operand dst, u32 result, unsigned bytes = 4) {
@@ -1860,9 +1912,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       ipr[savpsl] = (status() & 0xffff00ff) | (6u << 8) | (ipr[mapen] << 15); // ERR_HLTINS
       ipr[mapen] = 0;
       invalidate(true);
-      ipr[interrupt_stack ? isp : ksp] = sp;
-      interrupt_stack = true;
-      sp = ipr[isp];
+      switch_stack(0, true);
+      previous_mode = 0;
       ipr[ipl] = 31;
       set_psw(0);
       queued_address = no_write;
@@ -1912,10 +1963,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       push(*cache_word(pcb + 0x48, 4, false));
       continue;
     }
-    case 0xbc: { // CHMK from the console kernel
+    case 0xbc: case 0xbd: case 0xbe: case 0xbf: { // CHMK, CHME, CHMS, CHMU
       const s16 code = s16(source(2));
-      if (interrupt_stack) FAILURE(NotImplemented, "Console CHMK on interrupt stack");
-      enter_vector(0x40, ipr[ipl]);
+      if (interrupt_stack) FAILURE(NotImplemented, "CHM on interrupt stack");
+      enter_vector(0x40 + 4 * (op & 3), ipr[ipl]);
       push(code);
       continue;
     }
@@ -1940,19 +1991,19 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       pc += offset;
       continue;
     }
-    case 0x02: { // REI to kernel mode
+    case 0x02: { // REI
       const u32 resume = pop();
       const u32 psl = pop();
       const bool resume_is = psl & 0x04000000;
       if ((psl & 0xf8000000) || (resume_is && !interrupt_stack))
         FAILURE_1(NotImplemented, "Console REI with PSL %08X", psl);
-      if (interrupt_stack && !resume_is) {
-        ipr[isp] = sp;
-        interrupt_stack = false;
-        sp = ipr[ksp];
-      }
+      previous_mode = (psl >> 22) & 3;
+      switch_stack((psl >> 24) & 3, resume_is);
       ipr[ipl] = (psl >> 16) & 31;
       set_psw(psl);
+      // Deliver a pending asynchronous system trap via software IPL 2
+      // when returning to a sufficiently unprivileged process mode.
+      if (!resume_is && ipr[ipl] < 2 && ipr[0x13] <= mode) ipr[sisr] |= 1u << 2;
       pc = resume;
       continue;
     }
@@ -2004,14 +2055,84 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       set_nz(s32(data));
       continue;
     }
+    case 0x5c: case 0x5d: case 0x5e: case 0x5f: { // INSQHI/TI, REMQHI/TI
+      const bool remove = op & 2, tail = op & 1;
+      u32 entry = remove ? 0 : effective(fetch(), 1, true);
+      const u32 head = effective(fetch(), 8, true);
+      const unsigned dst = remove ? fetch() : 0;
+      const bool reg = dst >= 0x50 && dst < 0x5f;
+      const u32 result = remove && !reg ? effective(dst, 4, true) : 0;
+      // There is only one CPU. Check the guest interlock and validate all
+      // links before writing any of the self-relative displacements.
+      if ((head | entry) & 7 || (!remove && entry == head)) {
+        pc = start;
+        enter_vector(0x18, ipr[ipl]);
+        continue;
+      }
+      const u32 forward = *virtual_word(head, 4, true);
+      if (forward & 1) {
+        negative = zero = false;
+        overflow = remove;
+        carry = true;
+        continue;
+      }
+      const u32 end = head + (tail ? deferred(head + 4) : forward);
+      u32 prev = tail ? end : head, next = tail ? head : end;
+      if (remove) {
+        entry = end;
+        if (tail) prev = entry + deferred(entry + 4);
+        else next = entry + deferred(entry);
+        if (!reg) {
+          translate(result, true);
+          translate(result + 3, true);
+        }
+      } else translate(entry, true);
+      if ((prev | next) & 7) {
+        pc = start;
+        enter_vector(0x18, ipr[ipl]);
+        continue;
+      }
+      translate(prev, true);
+      translate(next + 4, true);
+      if (!remove) {
+        *virtual_word(entry, 4, true) = next - entry;
+        *virtual_word(entry + 4, 4, true) = prev - entry;
+      }
+      *virtual_word(prev, 4, true) = (remove ? next : entry) - prev;
+      *virtual_word(next + 4, 4, true) = (remove ? prev : entry) - next;
+      if (remove) {
+        if (reg) r[dst & 15] = entry;
+        else store(memory_operand(result, 4, true), entry);
+      }
+      negative = carry = false;
+      zero = prev == next;
+      overflow = remove && !forward;
+      continue;
+    }
+    case 0x0c: case 0x0d: { // PROBER, PROBEW
+      const unsigned requested = source(1) & 3;
+      const u32 length = u16(source(2));
+      const u32 base = effective(fetch(), 1, false);
+      try {
+        translate(base, op == 0x0d, requested);
+        translate(base + length - 1, op == 0x0d, requested);
+        zero = false;
+      } catch (const MemoryFault& fault) {
+        if (fault.vector != 0x20) throw; // Process page table is paged out.
+        lookup(fault.va) = {};
+        zero = true;
+      }
+      negative = carry = overflow = false;
+      continue;
+    }
     case 0x0f: { // REMQUE
       const u32 entry = effective(fetch(), 1, false);
       const auto dst = location(fetch(), true);
-      const u32 next = *virtual_word(entry, 4, false);
-      const u32 prev = *virtual_word(entry + 4, 4, false);
+      const u32 next = deferred(entry);
+      const u32 prev = deferred(entry + 4);
       if (entry != prev) {
-        *virtual_word(prev, 4, true) = next;
-        *virtual_word(next + 4, 4, true) = prev;
+        write_long(prev, next);
+        write_long(next + 4, prev);
       }
       store(dst, entry);
       negative = s32(next) < s32(prev);
@@ -2023,11 +2144,11 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0x0e: { // INSQUE
       const u32 entry = effective(fetch(), 1, false);
       const u32 prev = effective(fetch(), 1, false);
-      const u32 next = *virtual_word(prev, 4, false);
-      *virtual_word(entry, 4, true) = next;
-      *virtual_word(entry + 4, 4, true) = prev;
-      *virtual_word(next + 4, 4, true) = entry;
-      *virtual_word(prev, 4, true) = entry;
+      const u32 next = deferred(prev);
+      write_long(entry, next);
+      write_long(entry + 4, prev);
+      write_long(next + 4, entry);
+      write_long(prev, entry);
       negative = s32(next) < s32(prev);
       zero = next == prev;
       overflow = false;
@@ -2076,12 +2197,20 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0x1f: branch(carry); continue;              // BCS
     case 0x1c: branch(!overflow); continue;           // BVC
     case 0x1e: branch(!carry); continue;              // BCC
+    case 0x2e: case 0x2f: // MOVTC, MOVTUC
     case 0x0b: case 0x27: case 0x38: case 0x39: { // CRC, DIVP, EDITPC, MATCHC
       // Emulation start (CPU manual, figure 2-13). The instruction
       // trap supplies decoded specifiers and both PCs to the OS.
       u32 args[8]{};
       auto address = [&]() { return effective(fetch(), 1, false); };
-      if (op == 0x0b) {
+      if (op == 0x2e || op == 0x2f) {
+        args[0] = u16(source(2));
+        args[1] = address();
+        args[2] = u8(source(1));
+        args[3] = address();
+        args[4] = u16(source(2));
+        args[5] = address();
+      } else if (op == 0x0b) {
         args[0] = address();
         args[1] = source();
         args[2] = u16(source(2));
@@ -2110,6 +2239,22 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       while (i < length && (read_byte(base + i) == match) == (op == 0x3b)) ++i;
       r[0] = length - i;
       r[1] = base + i;
+      set_nz(r[0]);
+      carry = false;
+      continue;
+    }
+    case 0x2a: case 0x2b: { // SCANC, SPANC
+      const u32 length = u16(source(2));
+      const u32 base = effective(fetch(), 1, false);
+      const u32 table = effective(fetch(), 1, false);
+      const u8 mask = u8(source(1));
+      u32 i = 0;
+      while (i < length && bool(read_byte(table + read_byte(base + i)) & mask) == (op == 0x2b))
+        ++i;
+      r[0] = length - i;
+      r[1] = base + i;
+      r[2] = 0;
+      r[3] = table;
       set_nz(r[0]);
       carry = false;
       continue;
@@ -2163,17 +2308,17 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       continue;
     }
     case 0x31: branch(true, true); continue;         // BRW
-    case 0x3d: case 0xf1: { // ACBW, ACBL
-      const bool word = op == 0x3d;
-      const s32 limit = word ? s16(source(2)) : s32(source());
-      const s32 step = word ? s16(source(2)) : s32(source());
-      const unsigned bytes = word ? 2 : 4;
+    case 0x9d: case 0x3d: case 0xf1: { // ACBB, ACBW, ACBL
+      const unsigned bytes = op == 0x9d ? 1 : op == 0x3d ? 2 : 4;
+      auto extend = [&](u32 x) { return bytes == 1 ? s8(x) : bytes == 2 ? s16(x) : s32(x); };
+      const s32 limit = extend(source(bytes));
+      const s32 step = extend(source(bytes));
       const auto index = location(fetch(), true, bytes);
       const u32 old = load(index, bytes);
       const u32 sum = old + u32(step);
-      const s32 next = word ? s16(sum) : s32(sum);
+      const s32 next = extend(sum);
       store(index, sum, bytes);
-      overflow = ((old ^ sum) & (u32(step) ^ sum) & (word ? 0x8000u : 0x80000000u)) != 0;
+      overflow = ((old ^ sum) & (u32(step) ^ sum) & (1u << (bytes * 8 - 1))) != 0;
       branch(step < 0 ? next >= limit : next <= limit, true);
       continue;
     }
@@ -2196,6 +2341,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       negative = carry = false;
       continue;
     }
+    case 0xec: case 0xed: // CMPV, CMPZV
     case 0xee: case 0xef: case 0xf0: { // EXTV, EXTZV, INSV
       const bool insert = op == 0xf0;
       u32 data = insert ? source() : 0;
@@ -2236,7 +2382,15 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         }
       }
       if (insert) continue;
-      value = op == 0xee && width ? u32(s32(data << (32 - width)) >> (32 - width)) : data;
+      value = !(op & 1) && width ? u32(s32(data << (32 - width)) >> (32 - width)) : data;
+      if (op == 0xec || op == 0xed) {
+        const u32 other = source();
+        zero = value == other;
+        negative = s32(value) < s32(other);
+        carry = value < other;
+        overflow = false;
+        continue;
+      }
       break;
     }
     case 0xf4: case 0xf5: { // SOBGEQ, SOBGTR
@@ -2278,18 +2432,24 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       check_integer_overflow();
       continue;
     }
-    case 0xc0: case 0xc1: case 0xc2: case 0xc3: { // ADDL2/3, SUBL2/3
-      const bool three = op & 1, subtract = op & 2;
+    case 0xc0: case 0xc1: case 0xc2: case 0xc3: // ADDL2/3, SUBL2/3
+    case 0xd8: case 0xd9: { // ADWC, SBWC
+      const bool extended = op >= 0xd8;
+      const bool three = !extended && (op & 1);
+      const bool subtract = op & (extended ? 1 : 2);
+      const unsigned incoming = extended && carry;
       const u32 first = source();
       u32 second = three ? source() : 0;
       const auto dst = location(fetch(), true);
       if (!three) second = load(dst);
       // The checksum folds signed overflow back into the next addition.
-      const s64 delta = s32(first);
+      const s64 delta = s64(s32(first)) + incoming;
       const s64 result = s32(second) + (subtract ? -delta : delta);
       store(dst, u32(result));
       overflow = result != s32(result);
-      carry = subtract ? second < first : u32(result) < second;
+      const u64 operand = u64(first) + incoming;
+      carry = subtract ? second < operand : second + operand > 0xffffffffu;
+      check_integer_overflow();
       continue;
     }
     case 0xc8: case 0xca: case 0xcc: { // BISL2, BICL2, XORL2
@@ -2318,17 +2478,24 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
       continue;
     }
-    case 0x54: case 0x55: // EMODF and POLYF require software support.
+    // Unsupported floating instructions fault before consuming operands.
+    case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
+    case 0x52: case 0x53: case 0x54: case 0x55:
+    case 0x67: case 0x68: case 0x69: case 0x6b: case 0x6c: case 0x6d: case 0x6f:
+    case 0x72: case 0x74: case 0x75: case 0x76:
       pc = start;
       enter_vector(0x10, ipr[ipl]);
       continue;
-    case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
+    case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
     case 0x60: case 0x61: case 0x62: case 0x63: case 0x64: case 0x65:
     case 0xfd: { // F/D arithmetic and extended G operations
       const unsigned code = op == 0xfd ? fetch() : op;
       const bool g = op == 0xfd;
       const bool single = !g && op < 0x60;
-      if (g && code == 0x70) { // MOVH, unsupported H-floating format
+      if (g && ((code >= 0x40 && code <= 0x56 && code != 0x41 && code != 0x45 &&
+                 code != 0x47 && code != 0x4c && code != 0x50) ||
+                (code >= 0x60 && code <= 0x76) || (code >= 0x7c && code <= 0x7f) ||
+                code == 0x32 || code == 0x33 || code == 0x98 || code == 0xf6 || code == 0xf7)) {
         pc = start;
         enter_vector(0x10, ipr[ipl]);
         continue;
@@ -2447,12 +2614,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         }
         dst = quad(fetch(), true);
       } else {
-        const auto* pair = quad(fetch(), false);
-        if (!pair) {
-          machine_check(start, op, ecc_address);
-          continue;
-        }
-        const u64 src = read_d(pair);
+        const u64 src = float_bits(false);
         const int exp = u8(src >> 55);
         const u64 fraction = hidden | (src & (hidden - 1));
         if (op == 0x6a) {
@@ -2557,13 +2719,14 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       carry = false;
       continue;
     }
-    case 0x94: case 0xf6: { // CLRB, CVTLB
-      const u32 input = op == 0xf6 ? source() : 0;
+    case 0x33: case 0x94: case 0xf6: { // CVTWB, CLRB, CVTLB
+      const s32 input = op == 0x33 ? s16(source(2)) : op == 0xf6 ? s32(source()) : 0;
       const auto dst = location(fetch(), true, 1);
       store(dst, u8(input), 1);
-      if (op == 0xf6) {
-        overflow = s32(input) != s8(input);
+      if (op != 0x94) {
+        overflow = input != s8(input);
         carry = false;
+        check_integer_overflow();
       }
       continue;
     }
@@ -2598,6 +2761,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const u32 result = (load(dst, bytes) + ((op & 1) ? -1 : 1)) & (2 * sign - 1);
       store(dst, result, bytes);
       overflow = result == sign - (op & 1);
+      carry = result == ((op & 1) ? 2 * sign - 1 : 0);
       check_integer_overflow();
       continue;
     }
@@ -2610,11 +2774,14 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0x32: value = s16(source(2)); carry = false; break; // CVTWL
     case 0x98: value = s8(source(1)); carry = false; break; // CVTBL
     case 0x3c: value = u16(source(2)); break; // MOVZWL
-    case 0x85: case 0xa5: { // MULB3, MULW3
-      const unsigned bytes = op == 0x85 ? 1 : 2;
+    case 0x84: case 0x85: case 0xa4: case 0xa5: { // MULB2/3, MULW2/3
+      const unsigned bytes = op < 0xa0 ? 1 : 2;
       const s32 first = bytes == 1 ? s8(source(1)) : s16(source(2));
-      const s32 result = first * (bytes == 1 ? s8(source(1)) : s16(source(2)));
-      store(location(fetch(), true, bytes), result, bytes);
+      u32 second = op & 1 ? source(bytes) : 0;
+      const auto dst = location(fetch(), true, bytes);
+      if (!(op & 1)) second = load(dst, bytes);
+      const s32 result = first * (bytes == 1 ? s8(second) : s16(second));
+      store(dst, result, bytes);
       overflow = result != (bytes == 1 ? s8(result) : s16(result));
       carry = false;
       check_integer_overflow();
@@ -2669,26 +2836,32 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
       continue;
     }
-    case 0xae: case 0xce: { // MNEGW, MNEGL
-      const unsigned bytes = op == 0xae ? 2 : 4;
-      const u32 input = bytes == 2 ? u16(source(2)) : source();
-      const u32 result = 0u - input;
-      store(location(fetch(), true, bytes), bytes == 2 ? u16(result) : result, bytes);
+    case 0x8e: case 0xae: case 0xce: { // MNEGB, MNEGW, MNEGL
+      const unsigned bytes = op == 0x8e ? 1 : op == 0xae ? 2 : 4;
+      const u32 input = source(bytes) & (~0u >> (32 - 8 * bytes));
+      store(location(fetch(), true, bytes), 0u - input, bytes);
       carry = input != 0;
-      overflow = input == (bytes == 2 ? 0x8000u : 0x80000000u);
+      overflow = input == (1u << (bytes * 8 - 1));
       check_integer_overflow();
       continue;
     }
+    case 0x86: case 0x87: case 0xa6: case 0xa7: // DIVB2/3, DIVW2/3
     case 0xc6: case 0xc7: { // DIVL2, DIVL3
-      const s32 divisor = s32(source());
-      s32 dividend = op == 0xc7 ? s32(source()) : 0;
-      const auto dst = location(fetch(), true);
-      if (op == 0xc6) dividend = s32(load(dst));
-      if (!divisor) FAILURE(NotImplemented, "Console DIVL by zero");
-      const s64 result = s64(dividend) / divisor;
-      store(dst, u32(result));
-      overflow = result != s32(result);
+      const unsigned bytes = op < 0xa0 ? 1 : op < 0xc0 ? 2 : 4;
+      auto extend = [&](u32 x) { return bytes == 1 ? s8(x) : bytes == 2 ? s16(x) : s32(x); };
+      const s32 divisor = extend(source(bytes));
+      s32 dividend = op & 1 ? extend(source(bytes)) : 0;
+      const auto dst = location(fetch(), true, bytes);
+      if (!(op & 1)) dividend = extend(load(dst, bytes));
+      const s64 result = divisor ? s64(dividend) / divisor : dividend;
+      const bool invalid = !divisor || result != extend(u32(result));
+      store(dst, invalid ? u32(dividend) : u32(result), bytes);
+      overflow = invalid;
       carry = false;
+      if (!divisor) {
+        enter_vector(0x34, ipr[ipl]);
+        push(2);
+      } else check_integer_overflow();
       continue;
     }
     case 0xc4: { // MULL2
@@ -2712,20 +2885,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       else value = first ^ second;                // XORL3
       break;
     }
-    case 0x91: case 0xb1: case 0xd1: case 0xed: { // CMPB, CMPW, CMPL, CMPZV
+    case 0x91: case 0xb1: case 0xd1: { // CMPB, CMPW, CMPL
       const unsigned bytes = op == 0x91 ? 1 : op == 0xb1 ? 2 : 4;
       const u32 mask = ~0u >> (32 - 8 * bytes);
-      u32 first;
-      if (op == 0xed) {
-        const u32 pos = source();
-        const unsigned width = u8(source(1));
-        const u32 base = modify();
-        if (width && (pos >= 32 || width > 32 - pos))
-          FAILURE_2(NotImplemented, "SROM CMPZV register field %u:%u", pos, width);
-        first = width ? (base >> pos) & (~0u >> (32 - width)) : 0;
-      } else {
-        first = source(bytes) & mask;
-      }
+      const u32 first = source(bytes) & mask;
       const u32 second = source(bytes) & mask;
       zero = first == second;
       negative = bytes == 1 ? s8(first) < s8(second) :
@@ -2758,8 +2921,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         // LMBOX posts a conditional write to LMBPR (EK-KA7AA-TM, 6.2).
         // The two longwords need not share a cache line. Z reports
         // acceptance, independent of the mailbox completion status.
-        const u32 port = *cache_word(value, 4, false);
-        const u32 address = *cache_word(value + 4, 4, false);
+        const u32 port = translate(deferred(value), true);
+        const u32 address = deferred(value + 4);
         zero = port == 0xfa000c00;
         if (!zero) continue;
         if (address & 63) FAILURE_1(NotImplemented, "Unaligned mailbox %08X", address);
@@ -2826,6 +2989,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const u32 next = load(dst) + (inc ? 1u : ~0u);
       store(dst, next);
       overflow = next == (inc ? 0x80000000 : 0x7fffffff);
+      carry = next == (inc ? 0u : ~0u);
+      check_integer_overflow();
       continue;
     }
     case 0xd4: value = 0; break; // CLRL
@@ -2930,6 +3095,23 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       printf("%%SYS-I-SROM: PC=%08X %s[%08X]=%02X R%u=%08X next=%08X instructions=%u\n",
              start, flash ? "GROM" : "watch", read_address, value, dest & 15,
              r[dest & 15], pc, count);
+    }
+  } catch (const MemoryFault& fault) {
+    if (!restartable)
+      FAILURE_2(NotImplemented, "Fault entering vector VA=%08X PC=%08X", fault.va, pc);
+    std::copy_n(saved, 16, r);
+    set_psw(saved_flags);
+    lookup(fault.va) = {};
+    ipr[0xe8] = fault.va;
+    if (fault.vector == 0x3c) ipr[0xe9] = fault.pte;
+    const u32 type = fault.vector == 0x20 ? 1 : fault.vector == 0x24 ? 2 : 3;
+    ipr[0xea] = (type << 14) | fault.flags;
+    try {
+      enter_vector(fault.vector, ipr[ipl]);
+      push(fault.va);
+      push(fault.flags);
+    } catch (const MemoryFault& nested) {
+      FAILURE_2(NotImplemented, "Fault stacking VA=%08X at %08X", fault.va, nested.va);
     }
   }
   FAILURE_1(NotImplemented, "SROM instruction limit at %08X", pc);

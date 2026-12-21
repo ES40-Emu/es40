@@ -36,37 +36,61 @@
 
 class Pelican::Registers final : public CSystemComponent
 {
-  enum { MemoryAndLeds, Interrupt, SparseInterrupt };
+  enum { MemoryAndLeds, Interrupt, SparseInterrupt, Options };
+  static constexpr u32 timeout = 1U << 29;
 public:
   Registers(CConfigurator* cfg, Pelican& system) : CSystemComponent(cfg, &system), board(system)
   {
     // MCR and LED occupy consecutive dense quadwords in slot 7 (EK-D3SYS-PM, Tables 6 and 9).
     const auto slot = dec3000_tc_slot<7>(board.tc);
+    system.RegisterMemory(this, Options, U64(0x100000000), 0x80000000); // Windows 0–1 have connectors; 2–3 have no responder (EK-D3SYS-PM, Table 6).
     slot.map_dense(this, MemoryAndLeds, 0x10, 16);
-    slot.map_dense(this, Interrupt, 0, 8);
-    slot.map_sparse(this, SparseInterrupt, 0, 8); // PELI_IO I21F's SCSI interrupt test reads IR via I/O descriptor 4 (offset 0x19c50).
+    slot.map_dense(this, Interrupt, 0, 16); // IR and TCSR (EK-D3SYS-PM, Table 9).
+    slot.map_sparse(this, SparseInterrupt, 0, 16); // I21F's SCSI test reads IR via descriptor 4 (0x19c50); S889 PAL reads TCSR at 1.F000.0008.
     save_item(board.lit_leds, "lit_leds");
+    save_item(timeout_pending, "timeout_pending");
+    save_item(active_port, "tcsr");
   }
+
+  bool uses_subtractive_decode(int index, u64, int, bool) const noexcept override { return index == Options; }
 
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
   {
+    if (index == Options)
+      return dec3000_tc_cycle(address, dsize, 0x04000000);
     if (index != MemoryAndLeds)
-      return !write && address == 0 && (dsize == 32 || (index == Interrupt && dsize == 64));
+      return (address == 0 || (!write && address == 8)) && (dsize == 32 || (index == Interrupt && dsize == 64));
     return (dsize == 32 || dsize == 64) && address == (write ? 8u : 0u);
   }
 
-  u64 ReadMem(int index, u64, int) override
+  u64 ReadMem(int index, u64 address, int dsize) override
   {
+    if (index == Options) {
+      io_timeout(address);
+      return dsize == 64 ? ~U64(0) : 0xffffffffU;
+    }
     if (index != MemoryAndLeds) {
+      if (address == 8)
+        return active_port;
       if (board.graphics)
         board.graphics->sync_retrace();
-      return board.tc.interrupt_lines(); // IR<4:2> report slot 5 I/O, TCDS and CXTurbo; IR<1:0> report options (EK-D3SYS-PM, §3.2.1).
+      // IR<4:2> report slot 5 I/O, TCDS and CXTurbo; IR<1:0> report options (EK-D3SYS-PM, §3.2.1).
+      return board.tc.interrupt_lines() | (timeout_pending ? timeout : 0);
     }
     return board.population.size_straps;
   }
 
-  void WriteMem(int, u64, int, u64 data) override
+  void WriteMem(int index, u64 address, int, u64 data) override
   {
+    if (index == Options) {
+      io_timeout(address);
+      return;
+    }
+    if (index != MemoryAndLeds) {
+      if (timeout_pending && (data & timeout))
+        set_timeout(false); // IR<29> is write-one-to-clear (EK-D3SYS-PM, §3.2.1).
+      return;
+    }
     // LED[7:0] occupies bits 23:16 and each zero lights one LED (EK-D3SYS-PM, §3.2.4).
     const u8 lit = static_cast<u8>(~(data >> 16));
     if (board.lit_leds != lit) {
@@ -75,7 +99,14 @@ public:
     }
   }
 
-  void ResetPCI() override { board.lit_leds = 0xff; }
+  void ResetPCI() override
+  {
+    board.lit_leds = 0xff;
+    active_port = 0;
+    set_timeout(false);
+  }
+
+  void finalize_restore() noexcept override { set_timeout(timeout_pending); }
 
   std::string snapshot_identity() const override
   {
@@ -84,7 +115,26 @@ public:
   }
 
 private:
+  void io_timeout(u64 address)
+  {
+    // TCSR locks the first failing port until IR<29> clears; unused windows select no port (EK-D3SYS-PM, §§3.2.1–2).
+    if (!timeout_pending) {
+      const unsigned window = unsigned(address >> 29);
+      active_port = window < 2 ? 1U << window : 0;
+      set_timeout(true);
+    }
+  }
+
+  void set_timeout(bool pending)
+  {
+    timeout_pending = pending;
+    if (board.get_cpu_num())
+      board.get_cpu(0)->irq_h(4, pending, 0); // Hard error interrupt (EK-D3SYS-PM, §9.4.3).
+  }
+
   Pelican& board;
+  bool timeout_pending = false;
+  u32 active_port = 0;
 };
 
 unsigned Pelican::MemoryPopulation::backing_bits() const

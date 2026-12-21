@@ -55,11 +55,17 @@ public:
     return result;
   }
 
-  static u32 sparse_write_lanes(bool sparse, int dsize, u64 data)
+  static u32 sparse_write_enables(bool sparse, int dsize, u64 data)
   {
     // Sparse STQ carries byte enables in D<35:32>; 0000 writes all four bytes (EK-D3SYS-PM, App. A.1, Tables 76, 78).
     const u32 enables = sparse && dsize == 64 ? u32(data >> 32) & 0xf : 0;
-    return enables ? enabled_bytes(enables) : 0xffffffffU;
+    return enables ? enables : 0xf;
+  }
+
+  static u32 sparse_write_lanes(bool sparse, int dsize, u64 data)
+  {
+    const u32 enables = sparse_write_enables(sparse, dsize, data);
+    return enables == 0xf ? 0xffffffffU : enabled_bytes(enables);
   }
 
   class Slot

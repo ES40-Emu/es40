@@ -65,6 +65,19 @@ void dec3000_tc_options(TurboChannel& bus)
   (bus.add_option_slot(dec3000_tc_slot<Windows>(bus)), ...);
 }
 
+// Normalize a slot-relative I/O address to the dense byte offset (EK-D3SYS-PM, §§2.3–4).
+inline u32 dec3000_tc_offset(u64 address)
+{
+  return u32(address & 0x0fffffff) >> ((address >> 28) & 1);
+}
+
+inline bool dec3000_tc_cycle(u64 address, int dsize, unsigned dense_bytes)
+{
+  const bool sparse = (address & 0x10000000) != 0;
+  return (dsize == 32 || dsize == 64) && !(address & (sparse || dsize == 64 ? 7 : 3))
+    && dec3000_tc_offset(address) < dense_bytes;
+}
+
 // The 400/500 TC0 interface shares slot 6 with TCDS (EK-D3SYS-PM, Tables 7 and 10).
 class TC0Registers final : public CSystemComponent
 {
@@ -73,6 +86,7 @@ public:
     : CSystemComponent(cfg, system), bus(tc), sync_irq_sources(std::move(sync))
   {
     const auto slot = dec3000_tc_slot<6>(bus);
+    system->RegisterMemory(this, Options, U64(0x100000000), 0xc0000000); // Option windows 0–5 precede TCDS (EK-D3SYS-PM, Table 7).
     slot.map_pair(this, SlotMode, SlotMode | Sparse, 0x2000000, 8); // IOSLOT (EK-D3SYS-PM, Table 10).
     slot.map_pair(this, Config, Config | Sparse, 0x2000008, 8); // TCCONFIG (EK-D3SYS-PM, §3.3.2).
     slot.map_pair(this, FailingAddress, FailingAddress | Sparse, 0x2000010, 8); // FADR (EK-D3SYS-PM, §3.3.3).
@@ -94,8 +108,12 @@ public:
     save_item(reset_remaining_ns, "reset_remaining_ns");
   }
 
+  bool uses_subtractive_decode(int index, u64, int, bool) const noexcept override { return index == Options; }
+
   bool decodes_memory_access(int index, u64 address, int dsize, bool write) const noexcept override
   {
+    if (index == Options)
+      return dec3000_tc_cycle(address, dsize, 0x02000000);
     const int reg = index & ~Sparse;
     if (dsize != 32 && dsize != 64)
       return false;
@@ -151,6 +169,9 @@ public:
     const int reg = index & ~Sparse;
     u64 value;
     switch (reg) {
+    case Options:
+      io_timeout(address, Transfer::IORead, 0);
+      return dsize == 64 ? ~U64(0) : 0xffffffffU;
     case Config:         value = tcconfig; break;
     case FailingAddress: value = fadr; break;
     case Error:          value = tcereg; break;
@@ -181,6 +202,11 @@ public:
 
   void WriteMem(int index, u64 address, int dsize, u64 data) override
   {
+    if (index == Options) {
+      const u32 enables = TurboChannel::sparse_write_enables((address & 0x10000000) != 0, dsize, data);
+      io_timeout(address, Transfer::IOWrite, enables ^ 0xf); // AD<4:1> mask disabled bytes (EK-369AA-OD, Fig. 1-4).
+      return;
+    }
     const int reg = index & ~Sparse;
     if (reg == Reset) {
       bus.reset_slots(reset_duration); // Any write resets only the slots, not the host ASICs (EK-D3SYS-PM, §3.3.9).
@@ -246,6 +272,13 @@ public:
   void finalize_restore() noexcept override { update_interrupts(true); }
 
 private:
+  void io_timeout(u64 address, Transfer transfer, u32 byte_mask)
+  {
+    // Unanswered cycles latch IR<27>, FADR and TCEREG and assert IRQ4 (EK-D3SYS-PM, §§3.3.3–4, 3.3.7, 9.4.3).
+    const u32 cycle = (dec3000_tc_offset(address) << 3) | (byte_mask << 1);
+    latch_error(1U << 27, unsigned(address >> 29), transfer, cycle);
+  }
+
   static bool is_slot_io(u64 address)
   {
     // The TC0 CSRs in slot 6 remain accessible during reset (EK-D3SYS-PM, Table 7, §3.3.9).
@@ -297,7 +330,7 @@ private:
     bus.set_sparse_read_lanes((ioslot & 0x80000000U) ? ~TurboChannel::enabled_bytes(ioslot >> 27) : 0xffffffffU);
   }
 
-  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, SgMap, Reset, Sparse = 0x10 };
+  enum { SlotMode, Config, FailingAddress, Error, SlotMask, Read, ReadClear, SgMap, Reset, Options, Sparse = 0x10 };
   static constexpr std::chrono::milliseconds reset_duration{250};
   static constexpr unsigned sg_count = 32768;
   static constexpr u32 sg_valid = 1U << 23, sg_funny = 1U << 22, sg_ppn = 0x1ffff0;

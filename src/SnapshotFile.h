@@ -33,6 +33,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -47,6 +48,25 @@
 class CSnapshotFile
 {
 public:
+  static bool same_file(const std::string& a, const std::string& b) try
+  {
+    if (a.empty() || b.empty())
+      return false;
+    namespace fs = std::filesystem;
+    if (fs::exists(a) && fs::exists(b))
+      return fs::equivalent(a, b);
+    const auto left = fs::weakly_canonical(fs::absolute(a));
+    const auto right = fs::weakly_canonical(fs::absolute(b));
+#if defined(_WIN32)
+    return _wcsicmp(left.c_str(), right.c_str()) == 0;
+#else
+    return left == right;
+#endif
+  }
+  catch (const std::filesystem::filesystem_error& error) {
+    FAILURE(Configuration, std::string("Cannot compare image paths: ") + error.what());
+  }
+
   explicit CSnapshotFile(const char* destination) : destination_(destination)
   {
     static std::atomic<unsigned long> sequence{0};

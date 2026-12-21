@@ -160,6 +160,8 @@ void CKDM70::command(const Dma& dma, const u32* cmd, u32* rsp)
   switch (opcode)
   {
   case available:
+    // VMS releases the system disk before waiting for a console halt.
+    if (online[unit]) disk->flush_storage();
     online[unit] = protected_unit[unit] = false;
     break;
 

@@ -30,11 +30,14 @@
 #include "config/Configurator.h"
 #include "system/RubySerial.h"
 #include "storage/KDM70.h"
+#include "SnapshotFile.h"
 #include "chipset/DS1287A.h"
 #include "CPU/AlphaCPU.h"
 #include "emu/coretmpl.h"
 #include <bitset>
+#include <filesystem>
 #include <fstream>
+#include <optional>
 
 class Ruby::KN7AA final : public CSystemComponent
 {
@@ -42,6 +45,10 @@ class Ruby::KN7AA final : public CSystemComponent
   RubySerial& serial;
   std::vector<u8> flash;
   u8 eeprom[8192];
+  std::string eeprom_path;
+  bool eeprom_dirty = false;
+  bool restoring = false;
+  bool ctrl_p_halt = false;
   DS1287A watch{0x06}; // The KN7AA console uses binary, 24-hour time.
   std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
   u8 leds = 0xff, pmask = 0xff, misc = 0xff;
@@ -50,6 +57,7 @@ class Ruby::KN7AA final : public CSystemComponent
   u32 lamb[0x60 / 4]{};
   u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
 
+  std::chrono::steady_clock::time_point next_flush{};
   bool reset_clock = false;
   u8 irq_levels = 0;
   u8 pending[4]{};
@@ -62,6 +70,16 @@ class Ruby::KN7AA final : public CSystemComponent
   u32 map_error = 0;
   unsigned tag_errors = 0;
   u8 forced_ecc = 0;
+
+  void read_eeprom(const std::string& path)
+  {
+    std::ifstream image(path, std::ios::binary | std::ios::ate);
+    if (!image || image.tellg() != std::streamoff(sizeof(eeprom)))
+      FAILURE(Configuration, "Ruby requires an 8 KiB CPU EEPROM image: " + path);
+    image.seekg(0);
+    if (!image.read(reinterpret_cast<char*>(eeprom), sizeof(eeprom)))
+      FAILURE(IO, "Cannot read Ruby EEPROM " + path);
+  }
 
   u8 interrupt_summary() const
   {
@@ -275,6 +293,36 @@ class Ruby::KN7AA final : public CSystemComponent
 
 public:
   bool lsb_reset = false;
+  void load_nvram(CConfigurator* cfg, bool run_console)
+  {
+    const char* toy = cfg->get_text_value("rom.toy", run_console ? "ruby-toy.rom" : "");
+    const std::string seed = cfg->get_text_value("rom.eeprom", "");
+    const char* file = cfg->get_text_value("rom.eeprom.nvram");
+    if (file)
+      eeprom_path = file; // An explicit empty path keeps writes in memory only.
+    else if (run_console)
+      eeprom_path = seed.empty() ? "ruby-eeprom.nvram" : seed + ".nvram";
+
+    if (!eeprom_path.empty()) {
+      namespace fs = std::filesystem;
+      std::error_code error;
+      const auto path = fs::absolute(eeprom_path, error);
+      if (error) FAILURE(Configuration, "Cannot resolve Ruby EEPROM path: " + eeprom_path);
+      eeprom_path = path.string();
+      if (CSnapshotFile::same_file(eeprom_path, seed) ||
+          CSnapshotFile::same_file(eeprom_path, cfg->get_text_value("rom.srom", "")) ||
+          CSnapshotFile::same_file(eeprom_path, cfg->get_text_value("rom.grom", "")) ||
+          CSnapshotFile::same_file(eeprom_path, toy))
+        FAILURE(Configuration, "Ruby EEPROM backing must be separate from ROM and watch images");
+      const bool saved = fs::exists(path, error);
+      if (error) FAILURE(Configuration, "Cannot check Ruby EEPROM image: " + eeprom_path);
+      if (saved) read_eeprom(eeprom_path);
+    }
+    watch.load_battery(toy);
+    watch.set_reset(false);
+    sample = std::chrono::steady_clock::now();
+  }
+
   void reset_console()
   {
     serial.ResetPCI();
@@ -633,10 +681,19 @@ public:
 
   // Before the normal device loop starts, TODR and the battery-backed
   // clock must advance together, including while the console polls LSB_BAD.
-  void tick_console()
+  bool tick_console()
   {
     watch.advance(10000000); // one 100 Hz tick, in nanoseconds
-    serial.check_state(); // Poll UART0A until the normal device loop starts.
+    // This loop also runs the OS, before the normal storage flush hooks.
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= next_flush) {
+      next_flush = now + std::chrono::seconds(1);
+      flush_storage();
+    }
+    // PMask selects UART0A with both HALT_EN and PHALT_EN set (Table 5-5).
+    if (!serial.poll_console() || (pmask & 0xf) != 9 || ctrl_p_halt) return false;
+    ctrl_p_halt = true;
+    return true;
   }
 
   void service(std::chrono::steady_clock::time_point now)
@@ -670,17 +727,9 @@ public:
     system->RegisterMemory(this, Memory, U64(0x3f9c00000), sizeof(memory) * 16);
     system->RegisterMemory(this, Iop, U64(0x3fa000000), sizeof(iop) * 16);
     system->RegisterMemory(this, Broadcast, U64(0x3fe000000), 128);
-    // An optional CPU EEPROM image seeds the console environment. BUILD
-    // EEPROM and subsequent SET commands change only the in-memory copy.
+    // Start erased or with the supplied seed. Never write back to this image.
     memset(eeprom, 0xff, sizeof(eeprom));
-    if (const char* path = cfg->get_text_value("rom.eeprom")) {
-      std::ifstream image(path, std::ios::binary | std::ios::ate);
-      if (!image || image.tellg() != std::streamoff(sizeof(eeprom)))
-        FAILURE(Configuration, "Ruby rom.eeprom requires an 8 KiB CPU EEPROM image");
-      image.seekg(0);
-      if (!image.read(reinterpret_cast<char*>(eeprom), sizeof(eeprom)))
-        FAILURE(IO, std::string("Cannot read Ruby EEPROM ") + path);
-    }
+    if (const char* path = cfg->get_text_value("rom.eeprom")) read_eeprom(path);
     ResetPCI();
     save_item(eeprom, "eeprom");
     save_item(watch.state.regs, "watch.regs");
@@ -710,8 +759,52 @@ public:
     save_item(dram_syndrome, "dram_syndrome");
   }
 
+  ~KN7AA() override
+  {
+    try {
+      flush_storage();
+    } catch (const CException& error) {
+      printf("%%NVRAM-F-NOSAVE: %s\n", error.displayText().c_str());
+    }
+  }
+
+  void flush_storage() override
+  {
+    DS1287A::BatteryImage image;
+    {
+      std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
+      if (restoring) return;
+      // Publish the whole image so a failed save leaves the old one intact.
+      if (eeprom_dirty && !eeprom_path.empty()) {
+        CSnapshotFile file(eeprom_path.c_str());
+        if (fwrite(eeprom, 1, sizeof(eeprom), file.get()) != sizeof(eeprom))
+          FAILURE(IO, "Cannot save Ruby EEPROM: " + eeprom_path);
+        file.publish();
+        eeprom_dirty = false;
+      }
+      if (!watch.take_battery_image(image)) return;
+    }
+    try {
+      watch.save_battery(image);
+    } catch (...) {
+      std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
+      watch.mark_battery_dirty();
+      throw;
+    }
+  }
+
+  void finalize_restore() noexcept override
+  {
+    restoring = false;
+    eeprom_dirty = true;
+    watch.mark_battery_dirty();
+  }
+
   int RestoreState(FILE* file) override
   {
+    // Keep the last good images if this or a later device fails to restore.
+    flush_storage();
+    restoring = true;
     if (CSystemComponent::RestoreState(file) || !watch.valid_state())
       return -1;
     sample = std::chrono::steady_clock::now();
@@ -721,6 +814,7 @@ public:
   void ResetPCI() override
   {
     leds = pmask = misc = 0xff;
+    ctrl_p_halt = false;
     irq_levels = 0;
     ipi = false;
     memset(pending, 0, sizeof(pending));
@@ -776,7 +870,8 @@ public:
       case 0x40: return leds;
       case 0x80: return pmask;
       case 0xc0: service(cSystem->device_access_time()); return interrupt_summary();
-      case 0x100: return 0x38 | ((node[0x80 / 64] >> 28) & 2); // NHALT
+      case 0x100: // Gbus$Halt (Table 5-7)
+        return (ctrl_p_halt ? 0x40 : 0) | 0x38 | ((node[0x80 / 64] >> 28) & 2);
       case 0x180: return misc;
       }
       break;
@@ -840,7 +935,12 @@ public:
     const size_t reg = address >> 6;
     const u32 value = u32(data);
     switch (index) {
-    case Eeprom: eeprom[reg] = u8(value); break;
+    case Eeprom:
+      if (eeprom[reg] != u8(value)) {
+        eeprom[reg] = u8(value);
+        eeprom_dirty = true;
+      }
+      break;
     case Watch:
       service(cSystem->device_access_time());
       watch.write(unsigned(reg), u8(value));
@@ -853,6 +953,9 @@ public:
       case 0xc0:
         if (value & 0x40) ipi = false;
         update_irqs();
+        break;
+      case 0x100:
+        if (value & 0x40) ctrl_p_halt = false;
         break;
       case 0x140: lsb_reset = true; break;
       case 0x180: misc = u8(value | 0xf8); break;
@@ -948,7 +1051,10 @@ void Ruby::bind_board_devices()
 {
   // The Gbus is mapped here, before CPU initialization loads an EV4 stream.
   auto* cpu = config()->find_direct_child("cpu0");
-  if (!cpu || cpu->get_class_id() != c_ev6v) return;
+  const bool run_console = cpu && cpu->get_class_id() == c_ev6v;
+  // Load battery state only on power-up, never on a Gbus reset.
+  module->load_nvram(config(), run_console);
+  if (!run_console) return;
   if (auto* slot = config()->find_direct_child("xmi0.4"))
     module->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
 
@@ -959,7 +1065,7 @@ void Ruby::bind_board_devices()
   if (!rom.read(reinterpret_cast<char*>(pcache), sizeof(pcache)))
     FAILURE(IO, std::string("Cannot read Ruby SROM ") + path);
 
-  // NVAX+ shifts the first serial bit into bit zero and starts fetching
+  // The CPU shifts the first serial bit into bit zero and starts fetching
   // at PC zero from the P-cache (EK-KA7AA-TM, sections 5.1.1 and 8.2.1).
   for (auto& byte : pcache)
     byte = bitswap<8>(byte, 0, 1, 2, 3, 4, 5, 6, 7);
@@ -968,6 +1074,7 @@ void Ruby::bind_board_devices()
   // EEPROM, watch RAM and the console connection (EK-KA7AA-TM, 8.1).
   for (;;) {
     run_srom(pcache);
+    flush_storage();
     module->reset_console();
   }
 }
@@ -1066,7 +1173,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
       entry = {va >> 9, pte, slot};
     }
-    // Protection is checked before validity. A clean page on NVAX+
+    // Protection is checked before validity. A write to a clean page
     // takes a modify fault so the OS can update its PTE.
     static constexpr u8 readers[] = {0,0,1,1,15,3,3,3,7,7,7,7,15,15,15,15};
     static constexpr u8 writers[] = {0,0,1,0,15,3,1,0,7,3,1,0,7,3,1,0};
@@ -1098,8 +1205,18 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     word = (word & ~(0xffu << shift)) | (u32(byte) << shift);
   };
   bool recovery_console = false;
+  // Retain the rest of a sequential instruction fetch across MTPR MAPEN.
+  // CONTINUE places the following REI in the same aligned longword, while
+  // its stack reads use the new mapping (VAX Architecture Standard, 4.2).
+  u32 instruction_word = 0, next_byte = 0;
   auto fetch = [&]() -> u8 {
-    if (console_start) return read_byte(pc++);
+    if (console_start) {
+      if (!(pc & 3) || pc != next_byte)
+        instruction_word = *virtual_word(pc, 1, false);
+      const u8 byte = u8(instruction_word >> ((pc & 3) * 8));
+      next_byte = ++pc;
+      return byte;
+    }
     if (pc >= sizeof(pcache))
       FAILURE_1(NotImplemented, "SROM fetch outside P-cache at %08X", pc);
     return pcache[pc++];
@@ -1259,9 +1376,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0xf7000140: // Gbus system reset
       if (!write) break;
       return {nullptr, address};
-    // Gbus$Halt accepts a write-one-to-clear for Ctrl/P. With no
-    // Ctrl/P latched, the read-only power and NHALT bits are unchanged.
-    case 0xf7000100: return {nullptr, address};
+    case 0xf7000100: return {nullptr, address}; // Gbus$Halt
     case whami:
       if (write) break;
       return {nullptr, address};
@@ -1484,7 +1599,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   ipr[0x13] = 4; // No pending AST before the first process context is loaded.
   ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
   ipr[savpsl] = 3u << 8; // Initial power-up (EK-KA7AA-TM, Table 9-2).
-  ipr[sid] = 0x17000002; // NVAX+, unpatched microcode revision 2 (Table 2-16).
+  ipr[sid] = 0x17000002; // Unpatched microcode revision 2 (Table 2-16).
   // With the VIC disabled, VMAR selects the diagnostic row and longword
   // (EK-KA7AA-TM, Tables 2-18 to 2-20).
   u32 tags[64]{}, data[512]{};
@@ -1545,7 +1660,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     else interval_request = (ipr[iccs] & 0x40) != 0;
     ipr[iccs] |= 0x80;
   };
-  // NVAX+ performance monitor (CPU functional specification, section 16.2).
+  // Performance monitor (CPU functional specification, section 16.2).
   // The console times an interval using the Ebox cycle/instruction pair.
   u16 counters[2]{};
   unsigned cycle_phase = 0;
@@ -1610,7 +1725,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       if (value & 0x10) ipr[icr] = ipr[nicr]; // XFR
       else if ((value & 0x21) == 0x20) tick_interval(); // SGL while stopped
       break;
-    case 0x7a: // INT.SYS request resets (NVAX+ functional spec, Table 10-3)
+    case 0x7a: // INT.SYS request resets (CPU functional spec, Table 10-3)
       if (value & 0x08000000) soft_error = false;
       if (value & 0x01000000) interval_request = false;
       break;
@@ -1668,7 +1783,16 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     default: ipr[index] = value;
     }
   };
+  std::optional<u32> halted_ksp;
   auto read_ipr = [&](u32 index) -> u32 {
+    // V4.3 copies its temporary SP to KSP before saving the interrupted
+    // stacks. Supply the original KSP for that read on the interrupt stack.
+    if (index == ksp && halted_ksp && interrupt_stack && !ipr[mapen] &&
+        ipr[ksp] == r[14]) {
+      const u32 saved = *halted_ksp;
+      halted_ksp.reset();
+      return saved;
+    }
     if (index >= pcdap) return pc_parity[(index - pcdap) >> 3];
     if (index >= pctag) return pc_tags[(index - pctag) >> 5];
     const unsigned word = (ipr[vmar] & 0x7fc) >> 2;
@@ -1741,6 +1865,31 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     overflow = flags & 2;
     carry = flags & 1;
   };
+  // Console entry (CPU manual, section 9.3 and Table 9-2).
+  auto enter_console = [&](u32 start, u32 reason, unsigned count) {
+    if (!console_start || !ipr[chalt])
+      FAILURE_1(NotImplemented, "SROM HALT at %08X", start);
+    // The guest may power down at the console without leaving this loop.
+    // Synchronize the disks as well as the board's battery-backed state.
+    flush_storage();
+    // Save the resume PC and the active stack without an SCB frame.
+    ipr[savpc] = pc;
+    ipr[savpsl] = (status() & 0xffff00ff) | (reason << 8) | (ipr[mapen] << 15);
+    ipr[mapen] = 0;
+    invalidate(true);
+    switch_stack(0, true);
+    if (reason == 2 && (ipr[savpsl] & 0x8000)) halted_ksp = ipr[ksp];
+    previous_mode = 0;
+    ipr[ipl] = 31;
+    set_psw(0);
+    queued_address = no_write;
+    pc = ipr[chalt];
+    if (trace_boot) {
+      printf("%%SYS-I-CONSOLE: HALT PC=%08X CHALT=%08X SAVPC=%08X SAVPSL=%08X "
+             "ISP=%08X PSL=%08X instructions=%u\n",
+             start, pc, ipr[savpc], ipr[savpsl], sp, status(), count);
+    }
+  };
   auto enter_vector = [&](u32 offset, u32 level) {
     const u32 vector = *cache_word(ipr[0x11] + offset, 4, false);
     if (vector & 2) FAILURE_1(NotImplemented, "Console SCB vector %08X", vector);
@@ -1779,13 +1928,16 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   // TODR and the watch advance together every 10 ms (Tables 2-49, 2-50).
   constexpr unsigned instructions_per_us = 13;
   unsigned clock_phase = 0;
+  // Internal cycles of PUSHR/POPR can sample HALT_H mid-instruction.
+  // Keep that request until the next instruction boundary.
+  bool halt_pending = false;
   auto advance_clock = [&]() {
     if (++clock_phase % instructions_per_us == 0 && (ipr[iccs] & 1))
       tick_interval();
     if (clock_phase == 10000 * instructions_per_us) {
       if (ipr[todr]) ++ipr[todr]; // Writing zero stops TODR (Table 2-50).
-      module->tick_console();
       clock_phase = 0;
+      if (module->tick_console()) halt_pending = true;
     }
   };
   // Keep the diagnostic guard for unattended boots. An attached
@@ -1804,7 +1956,13 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         module->console_writeback(broadcast, cache.data() + ((broadcast & 0x3fffc0) >> 2));
         broadcast = no_write;
       }
+      // HALT_H is sampled at an instruction boundary even at IPL 1F.
       advance_clock();
+      if (halt_pending) {
+        halt_pending = false;
+        enter_console(pc, 2, count); // ERR_HLTPIN
+        continue;
+      }
       if (csr_error_delay && !--csr_error_delay) hard_error = true;
       if ((ipr[ecr] & 0x3f0000) == 0x130000) {
         // KA7AA has an 11 ns CPU cycle. Preserve fractional cycles.
@@ -1914,25 +2072,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     };
     u32 value;
     switch (op) {
-    case 0x00: // Kernel HALT dispatches through CHALT (EK-KA7AA-TM, section 9.3).
-      if (!console_start || !ipr[chalt])
-        FAILURE_1(NotImplemented, "SROM HALT at %08X", start);
-      // Save the following PC and the active stack without an SCB frame.
-      ipr[savpc] = pc;
-      ipr[savpsl] = (status() & 0xffff00ff) | (6u << 8) | (ipr[mapen] << 15); // ERR_HLTINS
-      ipr[mapen] = 0;
-      invalidate(true);
-      switch_stack(0, true);
-      previous_mode = 0;
-      ipr[ipl] = 31;
-      set_psw(0);
-      queued_address = no_write;
-      pc = ipr[chalt];
-      if (trace_boot) {
-        printf("%%SYS-I-CONSOLE: HALT PC=%08X CHALT=%08X SAVPC=%08X SAVPSL=%08X "
-               "ISP=%08X PSL=%08X instructions=%u\n",
-               start, pc, ipr[savpc], ipr[savpsl], sp, status(), count);
-      }
+    case 0x00: // HALT
+      enter_console(start, 6, count); // ERR_HLTINS
       continue;
     case 0x01: continue; // NOP
     case 0x07: { // SVPCTX
@@ -2020,6 +2161,8 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       // Deliver a pending asynchronous system trap via software IPL 2
       // when returning to a sufficiently unprivileged process mode.
       if (!resume_is && ipr[ipl] < 2 && ipr[0x13] <= mode) ipr[sisr] |= 1u << 2;
+      halted_ksp.reset(); // End of the console entry prologue.
+      next_byte = 0; // REI synchronizes the instruction stream.
       pc = resume;
       continue;
     }

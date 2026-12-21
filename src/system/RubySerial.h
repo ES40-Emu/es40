@@ -34,6 +34,7 @@
 #include "io/SerialListener.h"
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <mutex>
 
@@ -105,10 +106,13 @@ public:
     return (duart[0].interrupt() ? 1 : 0) | (duart[1].interrupt() ? 2 : 0);
   }
 
-  void check_state() override
+  void check_state() override { poll_console(); }
+
+  bool poll_console()
   {
     if (!listener || std::chrono::steady_clock::now() < next_poll)
-      return;
+      return false;
+    bool ctrl_p = false;
     next_poll = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
     const bool connected = listener->service_connection();
     std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
@@ -118,8 +122,12 @@ public:
       bool got_break = false;
       pos = 0;
       size = listener->read_input(input, got_break);
+      // UART2A monitors a copy of the line. UART0A still receives the
+      // character even when the CPU takes a halt (CPU manual, 5.1.5.1).
+      ctrl_p = std::memchr(input, 0x10, size) != nullptr;
     }
     receive();
+    return ctrl_p;
   }
 
   void ResetPCI() override

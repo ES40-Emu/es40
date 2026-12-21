@@ -49,25 +49,6 @@ std::vector<u8> read_image(const std::string& path, unsigned bank)
     FAILURE(IO, "Error reading Jensen FEPROM image: " + path);
   return image;
 }
-
-bool same_file(const std::string& a, const std::string& b) try
-{
-  if (a.empty() || b.empty())
-    return false;
-  namespace fs = std::filesystem;
-  if (fs::exists(a) && fs::exists(b))
-    return fs::equivalent(a, b);
-  const auto left = fs::weakly_canonical(fs::absolute(a));
-  const auto right = fs::weakly_canonical(fs::absolute(b));
-#if defined(_WIN32)
-  return _wcsicmp(left.c_str(), right.c_str()) == 0;
-#else
-  return left == right;
-#endif
-}
-catch (const std::filesystem::filesystem_error& error) {
-  FAILURE(Configuration, std::string("Cannot compare Jensen FEPROM paths: ") + error.what());
-}
 }
 
 JensenFlash::JensenFlash(CConfigurator* cfg, CSystem& sys, unsigned bank) : system(sys)
@@ -89,7 +70,7 @@ JensenFlash::JensenFlash(CConfigurator* cfg, CSystem& sys, unsigned bank) : syst
   if (error)
     FAILURE(Configuration, "Cannot resolve Jensen FEPROM image: " + backing_path + ": " + error.message());
   backing_path = destination.string();
-  if (same_file(seed_path, backing_path))
+  if (CSnapshotFile::same_file(seed_path, backing_path))
     FAILURE(Configuration, key + ".nvram must be separate from its firmware image");
   vpp_high = cfg->get_bool_value((key + ".vpp").c_str(), true);
   const bool saved = std::filesystem::exists(backing_path, error);
@@ -101,14 +82,15 @@ JensenFlash::JensenFlash(CConfigurator* cfg, CSystem& sys, unsigned bank) : syst
 
 void JensenFlash::check_paths(const JensenFlash& other) const
 {
-  if (same_file(backing_path, other.backing_path) || same_file(backing_path, other.seed_path) ||
-      same_file(other.backing_path, seed_path))
+  if (CSnapshotFile::same_file(backing_path, other.backing_path) ||
+      CSnapshotFile::same_file(backing_path, other.seed_path) ||
+      CSnapshotFile::same_file(other.backing_path, seed_path))
     FAILURE(Configuration, "Jensen FEPROM sockets require distinct writable images");
 }
 
 bool JensenFlash::uses_path(const std::string& path) const
 {
-  return same_file(seed_path, path) || same_file(backing_path, path);
+  return CSnapshotFile::same_file(seed_path, path) || CSnapshotFile::same_file(backing_path, path);
 }
 
 void JensenFlash::advance(Clock::time_point now)

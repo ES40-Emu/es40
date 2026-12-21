@@ -97,6 +97,8 @@ public:
       duart[index].write_control(channel, u8(data));
   }
 
+  bool listening() const noexcept { return listener != nullptr; }
+
   u8 interrupts() const
   {
     // Only DUART0 and DUART1 appear in Gbus$Intr (EK-KN7AA-TM, Table 7-6).

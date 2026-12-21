@@ -193,6 +193,7 @@ void Dec3000IOCTL::register_serial()
   tc_slot.map_pair(this, DenseSCC0, SparseSCC0, 0x100000, 16);
   tc_slot.map_pair(this, DenseSCC1, SparseSCC1, 0x180000, 16);
   for (unsigned number = 0; number < scc.size(); ++number) {
+    scc[number].set_tx_clock(Z85C30::Channel::B, 7372800); // Communications and printer PCLK (EK-D3SYS-PM, §9.5.2.4).
     scc[number].set_transmit([this, number](Z85C30::Channel channel, u8 value) {
       if (channel == Z85C30::Channel::B) {
         if (ports[number].listener)
@@ -312,6 +313,9 @@ void Dec3000IOCTL::register_scc_state(unsigned number)
     save_item(p.tx, "scc.tx", i);
     save_item(p.tx_full, "scc.tx_full", i);
     save_item(p.tx_pending, "scc.tx_pending", i);
+    save_item(p.tx_shift, "scc.tx_shift", i);
+    save_item(p.tx_starting, "scc.tx_starting", i);
+    save_item(p.tx_remaining_ns, "scc.tx_remaining_ns", i);
     save_item(p.rx_first, "scc.rx_first", i);
     save_item(p.underrun, "scc.underrun", i);
   }
@@ -334,10 +338,13 @@ void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
   const auto channel = (offset & 8) ? Z85C30::Channel::A : Z85C30::Channel::B;
   const u8 byte = static_cast<u8>(value >> 8);
   auto& controller = scc[scc_number(index)];
+  const bool idle = !controller.next_tx_ns(channel);
   if (offset & 4)
     controller.write_data(channel, byte);
   else
     controller.write_control(channel, byte);
+  if (idle && controller.next_tx_ns(channel))
+    device_wakeup.notify();
 }
 
 static int isdn_dma_pointer_index(u64 offset)
@@ -638,6 +645,9 @@ void Dec3000IOCTL::run_devices()
       wait_ns = std::min<u64>(wait_ns, next_poll);
     if (const u32 next_frame = isdn.next_frame_ns())
       wait_ns = std::min<u64>(wait_ns, next_frame);
+    for (const auto& controller : scc)
+      if (const u64 next_tx = controller.next_tx_ns(Z85C30::Channel::B))
+        wait_ns = std::min<u64>(wait_ns, next_tx);
     const auto deadline = device_sample + std::chrono::nanoseconds(wait_ns); // TOY IRQ1 can recur every 976.5625 µs (EK-D3SYS-PM, §§9.5.2.7, 17.5).
     const auto observed = device_wakeup.generation();
     lock.unlock();
@@ -713,6 +723,12 @@ void Dec3000IOCTL::refresh_devices()
     device_sample = now;
   }
   if (elapsed) {
+    for (unsigned number = 0; number < scc.size(); ++number) {
+      if (scc[number].advance_tx(Z85C30::Channel::B, elapsed)) {
+        service_scc_dma(number);
+        tc_slot.irq_changed();
+      }
+    }
     const bool codec_irq = isdn.interrupt();
     const u32 previous_dma = dma_interrupts;
     advance_isdn(elapsed);

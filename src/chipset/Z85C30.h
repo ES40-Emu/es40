@@ -43,6 +43,8 @@ public:
     // Three receive FIFO bytes plus the shift register (UM010901, p. 7-3).
     u8 rx[4]{}, count{}, rx_errors{}, overrun{}, rx_locked{}, last_rx{};
     u8 tx{}, tx_full{}, tx_pending{}, rx_first{}, underrun{};
+    u8 tx_shift{}, tx_starting{};
+    u64 tx_remaining_ns{};
 
     bool rx_error() const { return overrun || (rx_errors & 1); }
   };
@@ -63,6 +65,9 @@ public:
   bool receive_dma_request(Channel channel) const;
   bool interrupt() const;
   void set_transmit(Transmit callback);
+  void set_tx_clock(Channel channel, u32 pclk_hz);
+  u64 next_tx_ns(Channel channel) const { return port(channel).tx_remaining_ns; }
+  bool advance_tx(Channel channel, u64 elapsed_ns);
   State& state() { return chip; }
   bool valid_state() const;
 
@@ -70,7 +75,9 @@ private:
   ChannelState& port(Channel channel) { return chip.channels[static_cast<unsigned>(channel)]; }
   const ChannelState& port(Channel channel) const { return chip.channels[static_cast<unsigned>(channel)]; }
   void reset_port(Channel channel, bool hardware);
-  void transmit(Channel channel);
+  u64 tx_delay_ns(Channel channel, bool starting) const;
+  void transmit(Channel channel, bool clock_edge = false);
+  void finish_transmit(Channel channel);
   bool accept_rx(ChannelState& p, u8 value);
   void pop_rx(ChannelState& p);
   u8 pending() const;
@@ -78,6 +85,7 @@ private:
   u8 read_vector(Channel channel);
 
   State chip{};
+  u32 tx_pclk_hz[2]{};
   Transmit send;
 };
 

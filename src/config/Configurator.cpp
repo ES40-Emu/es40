@@ -1114,9 +1114,22 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_ruby)
 	{
-		const auto id = iNumChildren == 1 ? config_class(pChildren[0]->myValue).id : c_none;
-		if ((id != c_ev4 && id != c_ev6v) || !find_direct_child("cpu0"))
-			FAILURE(Configuration, "Ruby requires cpu0");
+		unsigned cpus = 0, ports = 0;
+		for (int n = 0; n < iNumChildren; ++n) {
+			auto* child = pChildren[n];
+			const auto id = config_class(child->myValue).id;
+			if (!strcasecmp(child->myName, "onboard.scc0.a")) {
+				if (id != c_serial || child->iNumChildren)
+					FAILURE(Configuration, "Ruby onboard.scc0.a requires a serial terminal");
+				++ports;
+			} else if (id == c_ev4 || id == c_ev6v) {
+				++cpus;
+			} else {
+				FAILURE_1(Configuration, "Class %s is unavailable on Ruby", child->myValue);
+			}
+		}
+		if (cpus != 1 || !find_direct_child("cpu0") || ports > 1)
+			FAILURE(Configuration, "Ruby requires one CPU and accepts at most one onboard.scc0.a");
 		const char* srom = get_text_value("rom.srom");
 		if (!srom || !*srom)
 			FAILURE(Configuration, "Ruby requires rom.srom");
@@ -1641,6 +1654,8 @@ void CConfigurator::initialize()
 		break;
 
 	case c_serial:
+		if (pParent->get_class_id() == c_ruby)
+			break;
 		if (pParent->get_class_id() == c_pelican || pParent->get_class_id() == c_sandpiper)
 			break; // Dec3000IOCTL attaches each terminal to its fitted SCC.
 		if (pParent->get_class_id() == c_jensen)

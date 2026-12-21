@@ -214,6 +214,7 @@ noinst_HEADERS += storage/Disk.h \
        system/System_sandpiper.h \
        system/System_flamingo.h \
        system/System_ruby.h \
+       system/RubySerial.h \
        system/System_tsunami.h \
        system/i2c_spd.h \
        io/Keyboard.h \

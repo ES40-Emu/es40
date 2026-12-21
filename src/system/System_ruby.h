@@ -29,6 +29,7 @@
 #define ES40_SYSTEM_RUBY_H
 
 #include "System.h"
+#include <vector>
 
 class Ruby final : public CSystem
 {
@@ -58,8 +59,7 @@ private:
   u64 read_unmapped(u64 address, int size, CSystemComponent* source) override;
   void write_unmapped(u64 address, int size, u64 data, CSystemComponent* source) override;
   class KN7AA;
-  KN7AA* module = nullptr;
-  KN7AA* secondary = nullptr;
+  std::vector<KN7AA*> modules;
 };
 
 #endif

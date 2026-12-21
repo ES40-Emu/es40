@@ -43,7 +43,7 @@ class Ruby::KN7AA final : public CSystemComponent
 {
   enum { Flash, Eeprom, Watch, Control, Tags, Node, Memory, Iop, Broadcast };
   RubySerial& serial;
-  KN7AA* peer = nullptr;
+  const std::vector<KN7AA*>& modules;
   KN7AA* local = this;
   const unsigned slot;
   std::vector<u8> flash;
@@ -59,6 +59,7 @@ class Ruby::KN7AA final : public CSystemComponent
   decltype(memory_bank)& memory;
   CKDM70* kdm = nullptr;
   u32 lamb[0x60 / 4]{};
+  u32 primary_lines[256]{};
   u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
 
   std::chrono::steady_clock::time_point next_flush{};
@@ -94,7 +95,7 @@ class Ruby::KN7AA final : public CSystemComponent
 
   void update_irqs()
   {
-    if (cSystem->get_cpu_num() <= slot) return;
+    if (cSystem->get_cpu_num() <= int(slot)) return;
     // LSB 0 shares IRQ0 with both console SCCs. The watch and IPI share IRQ2
     // with LSB 2 (EK-KN7AA-TM, Tables 4-6 and 7-6).
     const u8 intr = interrupt_summary();
@@ -302,6 +303,8 @@ public:
   bool lsb_reset = false;
   std::vector<u32> cache;
 
+  unsigned node_id() const noexcept { return slot; }
+
   void select(KN7AA* cpu)
   {
     // The executing CPU selects the private Gbus. LSB addresses always
@@ -312,8 +315,8 @@ public:
 
   void seed_secondary()
   {
-    std::copy_n(peer->eeprom, sizeof(eeprom), eeprom);
-    watch.state = peer->watch.state;
+    std::copy_n(modules.front()->eeprom, sizeof(eeprom), eeprom);
+    watch.state = modules.front()->watch.state;
     reset_clock = true;
   }
 
@@ -353,12 +356,12 @@ public:
     ResetPCI();
     lsb_reset = false;
   }
-  bool has_grom() const noexcept { return slot ? peer->has_grom() : !flash.empty(); }
+  bool has_grom() const noexcept { return !modules.front()->flash.empty(); }
   bool begin_console()
   {
     // The reset interpreter runs before normal device initialization.
     reset_clock = true;
-    if (slot) return peer->serial.listening();
+    if (slot) return modules.front()->serial.listening();
     if (!serial.listening()) serial.init();
     return serial.listening();
   }
@@ -394,12 +397,12 @@ public:
       cSystem->WriteMem(base + 4 * i, 32, line[i], nullptr);
   }
 
-  u32* peer_line(u32 address) noexcept
+  bool shares_line(const KN7AA* peer, u32 address) const noexcept
   {
-    if (!peer || isolated() || peer->isolated()) return nullptr;
-    auto& entry = peer->bcache[(address >> 6) & 65535];
+    if (peer == this || peer->isolated()) return false;
+    const u32 entry = peer->bcache[(address >> 6) & 65535];
     const u32 tag = (address >> 22) << 12;
-    return (entry & 0x10fff000) == (0x10000000 | tag) ? &entry : nullptr;
+    return (entry & 0x10fff000) == (0x10000000 | tag);
   }
 
   bool console_refill(u32 address, u32* line)
@@ -410,16 +413,27 @@ public:
     if ((entry & 0x50000000) == 0x50000000) {
       const u64 old = (u64(entry & 0x00fff000) << 10) | (address & 0x3fffc0);
       if (!console_ram(old)) return false;
-      console_writeback(old, line);
+      // A shared store becomes dirty and exclusive until its broadcast.
+      // A second operand can evict it before the instruction completes.
+      if (!(entry & 0x20000000) && modules.size() > 1)
+        finish_broadcast(u32(old));
+      else
+        console_writeback(old, line);
     }
     const u32 base = address & ~63u;
-    // The owner supplies the line and retains responsibility for
-    // writing it back. Both tags now indicate sharing (Table 3-4).
-    if (auto* other = peer_line(address)) {
-      const auto* data = peer->cache.data() + ((base & 0x3fffc0) >> 2);
+    // A dirty owner takes precedence over clean readers and retains
+    // writeback responsibility as more nodes share the line (Table 3-4).
+    const u32* data = nullptr;
+    for (auto* peer : modules) {
+      if (!shares_line(peer, address)) continue;
+      auto& other = peer->bcache[(address >> 6) & 65535];
+      const bool dirty = (other & 0x40000000) != 0;
+      if (!data || dirty) data = peer->cache.data() + ((base & 0x3fffc0) >> 2);
+      entry = (other & 0x01fff000) | 0x30000000;
+      other = entry | (dirty ? 0x42000000 : 0);
+    }
+    if (data) {
       std::copy_n(data, 16, line);
-      entry = (*other & 0x01fff000) | 0x30000000;
-      *other = entry | ((*other & 0x40000000) ? 0x42000000 : 0);
       return true;
     }
     if (base == dram_parity_line) diagnostic_access(base, false);
@@ -430,19 +444,21 @@ public:
     return true;
   }
 
-  bool bcache_hit(u32 address, bool write, u32* broadcast) noexcept
+  bool bcache_hit(u32 address, bool write, std::vector<u32>* broadcasts)
   {
     auto& entry = bcache[(address >> 6) & 65535];
     const u32 tag = (address >> 22) << 12;
     if ((entry & 0x10fff000) != (0x10000000 | tag)) return false;
+    if (modules.size() > 1 && !write && !isolated())
+      primary_lines[(address >> 5) & 255] = address & ~31u;
     if (write && (address & ~15u) == ecc_line && !(entry & 0x20000000) &&
         !(node[0xd00 / 64] & 0x18))
       forced_ecc = 0;
     if (!write || (entry & 0x60000000) == 0x40000000) return true;
     // The data for a broadcast write arrives after operand decoding.
     if (entry & 0x20000000) {
-      if (!broadcast) return false;
-      if (console_ram(address)) *broadcast = address & ~63u;
+      if (!broadcasts) return false;
+      if (console_ram(address)) broadcasts->push_back(address & ~63u);
     }
     if ((entry & 0x20000000) && map_match(address))
       record_map_error(address);
@@ -461,15 +477,29 @@ public:
   void finish_broadcast(u32 base)
   {
     const unsigned index = (base & 0x3fffc0) >> 2;
-    console_writeback(base, cache.data() + index);
-    if (!peer || peer->isolated()) return;
     auto& entry = bcache[index >> 4];
-    auto* other = peer_line(base);
-    entry = (entry & 0x01fff000) | (other ? 0x30000000 : 0x12000000);
-    if (other) {
+    const u32 tag = (base >> 22) << 12;
+    if ((entry & 0x70fff000) != (0x50000000 | tag)) return; // Evicted or already sent.
+    console_writeback(base, cache.data() + index);
+    if (modules.size() == 1 || isolated()) return;
+    bool shared = false;
+    for (auto* peer : modules) {
+      if (!shares_line(peer, base)) continue;
+      auto& other = peer->bcache[index >> 4];
+      // LMODE.WMODE selects invalidate, update, or a P-map lookup.
+      // Either 32-byte P-cache block can keep the 64-byte line shared.
+      const unsigned mode = (peer->node[0xc00 / 64] >> 2) & 3;
+      const unsigned p = (base >> 5) & 255;
+      const bool hit = peer->primary_lines[p] == base || peer->primary_lines[p + 1] == base + 32;
+      if (mode == 1 || (mode == 0 && !hit)) {
+        other = 0;
+        continue;
+      }
       std::copy_n(cache.data() + index, 16, peer->cache.data() + index);
-      *other = entry;
+      other = (entry & 0x01fff000) | 0x30000000;
+      shared = true;
     }
+    entry = (entry & 0x01fff000) | (shared ? 0x30000000 : 0x12000000);
   }
 
   bool console_map_fault(u32 address)
@@ -760,12 +790,12 @@ public:
   }
 
   KN7AA(CConfigurator* cfg, Ruby* system, RubySerial& uart, KN7AA* primary = nullptr)
-    : CSystemComponent(cfg, system), serial(uart), peer(primary), slot(primary ? 1 : 0),
+    : CSystemComponent(cfg, system), serial(uart), modules(system->modules),
+      slot(unsigned(modules.size())),
       memory(*(primary ? &primary->memory : &memory_bank))
   {
     system->RegisterMemory(this, Node, U64(0x3f8000000) + slot * 0x400000, sizeof(node) * 16);
     if (primary) {
-      primary->peer = this;
       ResetPCI();
       return;
     }
@@ -890,6 +920,7 @@ public:
     memset(node, 0, sizeof(node));
     if (!slot) memset(memory, 0, sizeof(memory));
     memset(iop, 0, sizeof(iop));
+    std::fill_n(primary_lines, 256, ~0u);
     memset(pmap, 0, sizeof(pmap));
     memset(bmap, 0, sizeof(bmap));
     memset(bcache, 0, sizeof(bcache));
@@ -928,9 +959,12 @@ public:
     }
     case Control:
       switch (address) {
-      case 0: { // WHAMI includes the wired-OR state of both modules.
-        const u8 requests = misc | (peer ? peer->misc : 0);
-        const u8 status = leds & (peer ? peer->leds : 0xff);
+      case 0: { // WHAMI includes the wired-OR signals from all modules.
+        u8 requests = 0, status = 0xff;
+        for (const auto* cpu : modules) {
+          requests |= cpu->misc;
+          status &= cpu->leds;
+        }
         return 0x80 | ((requests & 4) << 2) | ((status & 2) ? 0 : 0x20) | slot;
       }
       case 0x40: return leds;
@@ -947,7 +981,12 @@ public:
         csr_parity(address);
       if (address == 0x40)
         return node[reg] | (node[0xc40 / 64] ? 0x40000 : 0);
-      if (address == 0xc00 && peer) return node[reg] | 0x10000; // LEVI pass 2
+      if (address == 0xc00 && modules.size() > 1) {
+        // LMODE<17:16> identifies the LEVI revision. The six-way part
+        // supports interrupt destinations above LSB node 3.
+        const u32 revision = modules.size() > 4 ? 3 : 1;
+        return (node[reg] & ~0x30000u) | (revision << 16);
+      }
       if (address == 0xc80) {
         // Only registered Alpha CPUs have load-locked reservations.
         if (int(slot) >= cSystem->get_cpu_num()) return 0;
@@ -1099,8 +1138,8 @@ public:
     case Broadcast:
       // Four I/O levels and one interprocessor interrupt per LSB node.
       // An isolated node still receives its own diagnostic broadcasts.
-      for (auto* cpu : {this, peer}) {
-        if (!cpu || (cpu != local && (local->isolated() || cpu->isolated()))) continue;
+      for (auto* cpu : modules) {
+        if (cpu != local && (local->isolated() || cpu->isolated())) continue;
         if (!address) {
           const u32 levels = value >> (4 * cpu->slot);
           for (unsigned i = 0; i < 4; ++i)
@@ -1118,9 +1157,11 @@ public:
 void Ruby::attach_board_devices(CConfigurator* cfg)
 {
   auto* serial = new RubySerial(cfg, this);
-  module = new KN7AA(cfg, this, *serial);
-  if (auto* cpu = cfg->find_direct_child("cpu1"))
-    secondary = new KN7AA(cpu, this, *new RubySerial(cpu, this, false), module);
+  modules.push_back(new KN7AA(cfg, this, *serial));
+  while (auto* cpu = cfg->find_direct_child(("cpu" + std::to_string(modules.size())).c_str())) {
+    auto* local = new RubySerial(cpu, this, false);
+    modules.push_back(new KN7AA(cpu, this, *local, modules.front()));
+  }
 }
 
 void Ruby::bind_board_devices()
@@ -1129,11 +1170,11 @@ void Ruby::bind_board_devices()
   auto* cpu = config()->find_direct_child("cpu0");
   const bool run_console = cpu && cpu->get_class_id() == c_ev6v;
   // Load battery state only on power-up, never on a Gbus reset.
-  module->load_nvram(config(), run_console);
+  modules.front()->load_nvram(config(), run_console);
   if (!run_console) return;
-  if (secondary) secondary->seed_secondary();
+  for (size_t i = 1; i < modules.size(); ++i) modules[i]->seed_secondary();
   if (auto* slot = config()->find_direct_child("xmi0.4"))
-    module->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
+    modules.front()->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
 
   const char* path = config()->get_text_value("rom.srom");
   std::ifstream rom(path, std::ios::binary);
@@ -1152,8 +1193,7 @@ void Ruby::bind_board_devices()
   for (;;) {
     run_srom(pcache);
     flush_storage();
-    module->reset_console();
-    if (secondary) secondary->reset_console();
+    for (auto* board : modules) board->reset_console();
   }
 }
 
@@ -1174,7 +1214,7 @@ struct Ruby::Processor
   // image then lives in valid B-cache lines while main memory is offline.
   static constexpr u32 cache_bytes = 4u << 20;
   unsigned console_start = 0;
-  u32 broadcast = ~0u;
+  std::vector<u32> broadcasts;
   enum : u32 {
     ksp = 0x00, isp = 0x04, cpuid = 0x0e, pcbb = 0x10, ipl = 0x12,
     sirr = 0x14, sisr = 0x15, iccs = 0x18, nicr = 0x19, icr = 0x1a, todr = 0x1b,
@@ -1245,18 +1285,19 @@ struct Ruby::Processor
 
 void Ruby::run_srom(const u8 (&pcache)[8192])
 {
-  Processor cpu(*this, module);
-  std::optional<Processor> other;
-  if (secondary) other.emplace(*this, secondary);
+  std::vector<Processor> cpus;
+  cpus.reserve(modules.size());
+  for (auto* board : modules) cpus.emplace_back(*this, board);
   // Switch only between instructions, including interlocked queue and
-  // bit operations. Both processors start from the same serial image.
-  while (!module->lsb_reset) {
-    cpu.execute(pcache, 4096);
-    if (other && !module->lsb_reset) {
-      module->select(secondary);
-      other->execute(pcache, 4096);
-      module->select(module);
-      if (secondary->lsb_reset) return;
+  // bit operations. Every processor starts from the same serial image.
+  for (;;) {
+    for (auto& cpu : cpus) {
+      modules.front()->select(cpu.module);
+      cpu.execute(pcache, 4096);
+      if (cpu.module->lsb_reset) {
+        modules.front()->select(modules.front());
+        return;
+      }
     }
   }
 }
@@ -1266,6 +1307,11 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
   auto& pc = r[15];
   auto& cache = module->cache;
 
+  // INSQUE and REMQUE can modify links in several shared lines.
+  auto publish_stores = [&]() {
+    for (u32 base : broadcasts) module->finish_broadcast(base);
+    broadcasts.clear();
+  };
   auto probe_tag = [&](u32 address) {
     // Freeze on tag, tag-control or primary fill errors until BIU_STAT clears.
     if (!(ipr[0xa4] & 0x50c)) ipr[0xa2] = module->probe_tag(address);
@@ -1276,10 +1322,10 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
       FAILURE_1(NotImplemented, "SROM B-cache access at %08X", address);
     if (!(ipr[0xa0] & 8)) {
       probe_tag(address);
-      if (!module->bcache_hit(address, write, console_start ? &broadcast : nullptr)) {
+      if (!module->bcache_hit(address, write, console_start ? &broadcasts : nullptr)) {
         auto* line = cache.data() + ((address & 0x3fffc0) >> 2);
         if (!console_start || !module->console_refill(address, line) ||
-            !module->bcache_hit(address, write, &broadcast))
+            !module->bcache_hit(address, write, &broadcasts))
           FAILURE_1(NotImplemented, "SROM B-cache miss at %08X", address);
       }
     }
@@ -1330,8 +1376,7 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
       }
       entry = {va >> 9, pte, slot};
     }
-    // Protection is checked before validity. A write to a clean page
-    // takes a modify fault so the OS can update its PTE.
+    // Check protection and validity before the modify assist.
     static constexpr u8 readers[] = {0,0,1,1,15,3,3,3,7,7,7,7,15,15,15,15};
     static constexpr u8 writers[] = {0,0,1,0,15,3,1,0,7,3,1,0,7,3,1,0};
     const unsigned prot = (entry.pte >> 27) & 15;
@@ -1439,7 +1484,7 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
   };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; u32 original = 0; bool ram = false; };
-  const u32 node_end = node_base + (system.secondary ? 2 : 1) * 0x400000;
+  const u32 node_end = node_base + u32(system.modules.size()) * 0x400000;
   auto cpu_csr = [&](u32 address) {
     return address >= node_base && address < node_end && (address & 0x3fffff) < 0x1000;
   };
@@ -2075,10 +2120,7 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
       if (module->lsb_reset) return;
       // Finish a shared store after its data has reached the cache, before
       // the next instruction can invalidate the tag or change MDRA.
-      if (broadcast != no_write) {
-        module->finish_broadcast(broadcast);
-        broadcast = no_write;
-      }
+      if (!broadcasts.empty()) publish_stores();
       // HALT_H is sampled at an instruction boundary even at IPL 1F.
       advance_clock();
       if (halt_pending) {
@@ -2190,7 +2232,7 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
       if (leds != u8(result)) FAILURE(System, "Ruby LED readback mismatch");
       if (trace_boot) {
         printf("%%SYS-I-SROM: PC=%08X LEDs[%08X]=%02X next=%08X instructions=%u cpu=%u\n",
-               start, dst.port, leds, pc, count, unsigned(module == system.secondary));
+               start, dst.port, leds, pc, count, module->node_id());
       }
     };
     u32 value;
@@ -2470,7 +2512,7 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
         printf("%%SYS-I-SROM: PC=%08X JMP (R%u) next=%08X R0=%08X R5=%08X "
                "R8=%08X R10=%08X R11=%08X GROM reads=%u instructions=%u\n",
                start, spec & 15, pc, r[0], r[5], r[8], r[10], r[11], grom_reads, count);
-      } else {
+      } else if (module->node_id() == 0) {
         printf("%%SYS-I-SROM: Ruby starting console firmware\n");
       }
       continue;
@@ -3256,7 +3298,9 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
         u32 mailbox[16];
         auto* line = dma(address, false);
         if (line) std::copy_n(line, 16, mailbox);
-        module->console_mailbox(line ? mailbox : nullptr, dma);
+        // The IOP and XMI hose are shared. DMA uses the issuing CPU's
+        // coherent memory view, regardless of which CPU owns the device.
+        system.modules.front()->console_mailbox(line ? mailbox : nullptr, dma);
         if (line)
           std::copy_n(mailbox + 8, 4, dma(address, true) + 8);
         else
@@ -3431,6 +3475,13 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
     if (fault.vector == 0x3c) ipr[0xe9] = fault.pte;
     const u32 type = fault.vector == 0x20 ? 1 : fault.vector == 0x24 ? 2 : 3;
     ipr[0xea] = (type << 14) | fault.flags;
+    // Ebox microcode handles M=0. Set M in the current PTE
+    // and retry the instruction after invalidating the translation
+    // (CPU functional specification, section 5.3.3.4).
+    if (fault.vector == 0x3c) {
+      *cache_word(fault.pte, 4, true) |= 0x04000000;
+      continue;
+    }
     try {
       enter_vector(fault.vector, ipr[ipl]);
       push(fault.va);
@@ -3440,20 +3491,17 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
     }
   }
   // Publish a store in the last instruction before handing off the bus.
-  if (broadcast != no_write) {
-    module->finish_broadcast(broadcast);
-    broadcast = no_write;
-  }
+  publish_stores();
 }
 
 u64 Ruby::ram_offset(u64 address) const noexcept
 {
-  return module ? module->ram_offset(address) : address;
+  return modules.empty() ? address : modules.front()->ram_offset(address);
 }
 
 u64 Ruby::read_unmapped(u64 address, int size, CSystemComponent* source)
 {
-  module->bus_access(address, false, source);
+  modules.front()->bus_access(address, false, source);
   if (address < linear_ram_size())
     return dram_read(ram_data(), address, size);
   return CSystem::read_unmapped(address, size, source);
@@ -3461,7 +3509,7 @@ u64 Ruby::read_unmapped(u64 address, int size, CSystemComponent* source)
 
 void Ruby::write_unmapped(u64 address, int size, u64 data, CSystemComponent* source)
 {
-  module->bus_access(address, true, source);
+  modules.front()->bus_access(address, true, source);
   if (address < linear_ram_size())
     cpu_write_ram(address, size, data);
 }
@@ -3469,7 +3517,7 @@ void Ruby::write_unmapped(u64 address, int size, u64 data, CSystemComponent* sou
 int Ruby::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)
 {
   std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
-  module->service(now);
+  for (auto* board : modules) board->service(now);
   return budget;
 }
 

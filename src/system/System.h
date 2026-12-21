@@ -435,6 +435,13 @@ protected:
   virtual void reset_chipset() {}
   virtual void finish_board_restore() {}
   virtual bool lock_addresses_match(int cpuid, u64 locked, u64 address) const;
+  bool cpu_lock_state(int cpuid, u64& address) const
+  {
+    const auto& reservation = m_ll_reservations[cpuid];
+    address = reservation.address;
+    const auto& bucket = m_ll_buckets[(address >> 6) & (kLLBuckets - 1)];
+    return reservation.valid && reservation.sequence == bucket.sequence.load(std::memory_order_relaxed);
+  }
   virtual void pio_write(u64 address, int dsize, u64 data, CSystemComponent* source);
   virtual bool allows_shared_access(u64 address, int dsize) const { return false; }
   virtual u64 read_unmapped(u64 address, int dsize, CSystemComponent* source);

@@ -29,6 +29,24 @@
 #include "Ev4ArithmeticTrap.h"
 #include "Ev4IPR.h"
 
+// CACK_HERR terminates a bus cycle. BIU_ADDR unlocks the first error
+// for replacement, independently of the fill-error group (21064 HRM 5.3.18).
+void CAlphaCPU::ev4_bus_error(u64 address, bool write, unsigned tag_errors)
+{
+  auto& biu = m_ev4_biu;
+  if (biu.bus_unlocked) {
+    biu.bus_address = address & U64(0x3ffffffe0);
+    // A bad tag is seen both on the probe and on the subsequent miss.
+    const unsigned cause = tag_errors ? (tag_errors << 2) | 0x80 : 1;
+    biu.status = (biu.status & ~0xff) | ((write ? 5 : 4) << 4) | cause;
+    biu.bus_unlocked = false;
+  } else {
+    biu.status |= 0x80; // FATAL1
+  }
+  if (m_ev4_dcache.control & 2) // ABOX_CTL.MCHK_EN
+    enter_pal_exception(pal_exception_entry(AlphaPALException::MachineCheck, state.pc));
+}
+
 unsigned CAlphaCPU::ev4_advance_itb_pointer()
 {
   const bool large = state.ev4_tb_gh == 3; // Only GH=11 selects 4 MiB (21064 HRM 5.3.1).

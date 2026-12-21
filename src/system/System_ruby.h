@@ -40,6 +40,12 @@ public:
   Ev4SromFormat ev4_srom_format(u64 bytes,
                                size_t stream_bytes) const noexcept override;
   void ResetMem(unsigned int membits) override;
+  u64 ram_offset(u64 address) const noexcept override;
+  bool lock_addresses_match(int, u64 locked, u64 address) const override
+  {
+    // LLOCK compares PA<33:6> for memory-space accesses (EK-KN7AA-TM, p. 9-26).
+    return address < linear_ram_size() && (locked ^ address) < 64;
+  }
   bool bypasses_cpu_cache(u64 address) const noexcept override
   {
     // KN7AA I/O space has PA<33:28> all set (EK-KN7AA-TM, section 2.2).
@@ -47,6 +53,8 @@ public:
   }
 private:
   void bind_board_devices() override;
+  u64 read_unmapped(u64 address, int size, CSystemComponent* source) override;
+  void write_unmapped(u64 address, int size, u64 data, CSystemComponent* source) override;
   class KN7AA;
   KN7AA* module = nullptr;
 };

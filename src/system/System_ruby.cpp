@@ -43,6 +43,9 @@ class Ruby::KN7AA final : public CSystemComponent
 {
   enum { Flash, Eeprom, Watch, Control, Tags, Node, Memory, Iop, Broadcast };
   RubySerial& serial;
+  KN7AA* peer = nullptr;
+  KN7AA* local = this;
+  const unsigned slot;
   std::vector<u8> flash;
   u8 eeprom[8192];
   std::string eeprom_path;
@@ -52,7 +55,8 @@ class Ruby::KN7AA final : public CSystemComponent
   DS1287A watch{0x06}; // The KN7AA console uses binary, 24-hour time.
   std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
   u8 leds = 0xff, pmask = 0xff, misc = 0xff;
-  u32 node[64]{}, memory[0x4200 / 64 + 1]{}, iop[0x2100 / 64 + 1]{};
+  u32 node[64]{}, memory_bank[0x4200 / 64 + 1]{}, iop[0x2100 / 64 + 1]{};
+  decltype(memory_bank)& memory;
   CKDM70* kdm = nullptr;
   u32 lamb[0x60 / 4]{};
   u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
@@ -90,7 +94,7 @@ class Ruby::KN7AA final : public CSystemComponent
 
   void update_irqs()
   {
-    if (!cSystem->get_cpu_num()) return;
+    if (cSystem->get_cpu_num() <= slot) return;
     // LSB 0 shares IRQ0 with both console SCCs. The watch and IPI share IRQ2
     // with LSB 2 (EK-KN7AA-TM, Tables 4-6 and 7-6).
     const u8 intr = interrupt_summary();
@@ -98,7 +102,7 @@ class Ruby::KN7AA final : public CSystemComponent
                       ((intr & 8) ? 2 : 0) | ((intr & 7) ? 1 : 0);
     for (int i = 0; i < 4; ++i)
       if ((levels ^ irq_levels) & (1 << i))
-        cSystem->get_cpu(0)->irq_h(i, (levels & (1 << i)) != 0, 0);
+        cSystem->get_cpu(slot)->irq_h(i, (levels & (1 << i)) != 0, 0);
     irq_levels = levels;
   }
 
@@ -110,10 +114,11 @@ class Ruby::KN7AA final : public CSystemComponent
     const u32 bit = command ? 0x20 : 0x80;
     auto& lber = node[0x40 / 64];
     if (!(lber & 0x10aa)) {
-      const u32 ca = 0x400000 | u32(address >> 5);
+      const u32 ca = 0x400000 | (slot << 17) | u32(address >> 5);
       const u32 parity = u32(std::bitset<32>(ca).count() & 1);
       node[0x700 / 64] = ca;
-      node[0x740 / 64] = (command ? 0x20 : 0x8020) | ((parity ^ u32(command)) << 6);
+      node[0x740 / 64] = (command ? 0x20 : 0x8020) | (slot << 11) |
+                         ((parity ^ u32(command)) << 6);
     }
     lber |= 0x201 | ((lber & bit) ? bit << 1 : bit);
     if (command) {
@@ -122,7 +127,7 @@ class Ruby::KN7AA final : public CSystemComponent
       auto& receiver = memory[0x40 / 64];
       if (!(receiver & 0x20)) {
         memory[0x700 / 64] = node[0x700 / 64];
-        memory[0x740 / 64] = node[0x740 / 64];
+        memory[0x740 / 64] = (node[0x740 / 64] & ~0x7800u) | (slot << 7);
       }
       receiver |= (receiver & 0x20) ? 0x41 : 0x21;
       if (cSystem->get_cpu_num())
@@ -201,7 +206,7 @@ class Ruby::KN7AA final : public CSystemComponent
   {
     const u32 ca = u32(address >> 5) & 0x1ffffffe;
     node[0x700 / 64] = ca;
-    node[0x740 / 64] = 0x8008 | (u32(std::bitset<32>(ca).count() & 1) << 6);
+    node[0x740 / 64] = 0x8008 | (slot << 11) | (u32(std::bitset<32>(ca).count() & 1) << 6);
   }
 
   void record_cache_ecc(u64 address)
@@ -217,7 +222,9 @@ class Ruby::KN7AA final : public CSystemComponent
     // The receiving MS7AA records the same ECC syndromes as LEVI.
     if ((memory[0x2040 / 64] & 1) && address < cSystem->linear_ram_size()) {
       memory[0x40 / 64] |= node[0x40 / 64] & 0x1f;
-      std::copy_n(node + 0x600 / 64, 6, memory + 0x600 / 64);
+      std::copy_n(node + 0x600 / 64, 5, memory + 0x600 / 64);
+      // MS7AA records the commander in bits 10:7, LEVI in bits 14:11.
+      memory[0x740 / 64] = (node[0x740 / 64] & ~0x7800u) | (slot << 7);
     }
   }
 
@@ -293,6 +300,23 @@ class Ruby::KN7AA final : public CSystemComponent
 
 public:
   bool lsb_reset = false;
+  std::vector<u32> cache;
+
+  void select(KN7AA* cpu)
+  {
+    // The executing CPU selects the private Gbus. LSB addresses always
+    // select the node encoded in the address, independent of the caller.
+    local = cpu;
+    serial.select(cpu->serial);
+  }
+
+  void seed_secondary()
+  {
+    std::copy_n(peer->eeprom, sizeof(eeprom), eeprom);
+    watch.state = peer->watch.state;
+    reset_clock = true;
+  }
+
   void load_nvram(CConfigurator* cfg, bool run_console)
   {
     const char* toy = cfg->get_text_value("rom.toy", run_console ? "ruby-toy.rom" : "");
@@ -329,11 +353,12 @@ public:
     ResetPCI();
     lsb_reset = false;
   }
-  bool has_grom() const noexcept { return !flash.empty(); }
+  bool has_grom() const noexcept { return slot ? peer->has_grom() : !flash.empty(); }
   bool begin_console()
   {
     // The reset interpreter runs before normal device initialization.
     reset_clock = true;
+    if (slot) return peer->serial.listening();
     if (!serial.listening()) serial.init();
     return serial.listening();
   }
@@ -369,6 +394,14 @@ public:
       cSystem->WriteMem(base + 4 * i, 32, line[i], nullptr);
   }
 
+  u32* peer_line(u32 address) noexcept
+  {
+    if (!peer || isolated() || peer->isolated()) return nullptr;
+    auto& entry = peer->bcache[(address >> 6) & 65535];
+    const u32 tag = (address >> 22) << 12;
+    return (entry & 0x10fff000) == (0x10000000 | tag) ? &entry : nullptr;
+  }
+
   bool console_refill(u32 address, u32* line)
   {
     // Evict dirty data before replacing the tag in this 4 MB cache.
@@ -380,6 +413,15 @@ public:
       console_writeback(old, line);
     }
     const u32 base = address & ~63u;
+    // The owner supplies the line and retains responsibility for
+    // writing it back. Both tags now indicate sharing (Table 3-4).
+    if (auto* other = peer_line(address)) {
+      const auto* data = peer->cache.data() + ((base & 0x3fffc0) >> 2);
+      std::copy_n(data, 16, line);
+      entry = (*other & 0x01fff000) | 0x30000000;
+      *other = entry | ((*other & 0x40000000) ? 0x42000000 : 0);
+      return true;
+    }
     if (base == dram_parity_line) diagnostic_access(base, false);
     for (unsigned i = 0; i < 16; ++i)
       line[i] = u32(cSystem->ReadMem(base + 4 * i, 32, nullptr));
@@ -397,9 +439,7 @@ public:
         !(node[0xd00 / 64] & 0x18))
       forced_ecc = 0;
     if (!write || (entry & 0x60000000) == 0x40000000) return true;
-    // No other CPU asserts SHARED on a broadcast write, even after
-    // the console reconnects to the LSB. The line becomes private and
-    // dirty (EK-KA7AA-TM, Table 3-4). Valid + dirty has even parity.
+    // The data for a broadcast write arrives after operand decoding.
     if (entry & 0x20000000) {
       if (!broadcast) return false;
       if (console_ram(address)) *broadcast = address & ~63u;
@@ -416,6 +456,20 @@ public:
     }
     entry = (entry & 0x01fff000) | 0x50000000;
     return true;
+  }
+
+  void finish_broadcast(u32 base)
+  {
+    const unsigned index = (base & 0x3fffc0) >> 2;
+    console_writeback(base, cache.data() + index);
+    if (!peer || peer->isolated()) return;
+    auto& entry = bcache[index >> 4];
+    auto* other = peer_line(base);
+    entry = (entry & 0x01fff000) | (other ? 0x30000000 : 0x12000000);
+    if (other) {
+      std::copy_n(cache.data() + index, 16, peer->cache.data() + index);
+      *other = entry;
+    }
   }
 
   bool console_map_fault(u32 address)
@@ -674,7 +728,7 @@ public:
       node[0x40 / 64] |= 0x1001;
       const u32 ca = u32(address >> 5) & 0x7ffffe;
       node[0x700 / 64] = ca;
-      node[0x740 / 64] = ((write ? 5 : 4) << 3) |
+      node[0x740 / 64] = ((write ? 5 : 4) << 3) | (slot << 11) |
                          ((u32(std::bitset<32>(ca).count() & 1) ^ u32(write)) << 6);
     }
   }
@@ -705,9 +759,16 @@ public:
     update_irqs();
   }
 
-  KN7AA(CConfigurator* cfg, Ruby* system, RubySerial& uart)
-    : CSystemComponent(cfg, system), serial(uart)
+  KN7AA(CConfigurator* cfg, Ruby* system, RubySerial& uart, KN7AA* primary = nullptr)
+    : CSystemComponent(cfg, system), serial(uart), peer(primary), slot(primary ? 1 : 0),
+      memory(*(primary ? &primary->memory : &memory_bank))
   {
+    system->RegisterMemory(this, Node, U64(0x3f8000000) + slot * 0x400000, sizeof(node) * 16);
+    if (primary) {
+      primary->peer = this;
+      ResetPCI();
+      return;
+    }
     if (const char* path = cfg->get_text_value("rom.grom")) {
       std::ifstream file(path, std::ios::binary);
       if (!file)
@@ -723,7 +784,6 @@ public:
     system->RegisterMemory(this, Watch, U64(0x3f6000000), 64 * 64);
     system->RegisterMemory(this, Control, U64(0x3f7000000), 7 * 64);
     system->RegisterMemory(this, Tags, U64(0x3f7800000), 5 * 64);
-    system->RegisterMemory(this, Node, U64(0x3f8000000), sizeof(node) * 16);
     system->RegisterMemory(this, Memory, U64(0x3f9c00000), sizeof(memory) * 16);
     system->RegisterMemory(this, Iop, U64(0x3fa000000), sizeof(iop) * 16);
     system->RegisterMemory(this, Broadcast, U64(0x3fe000000), 128);
@@ -828,7 +888,7 @@ public:
     watch.set_reset(false);
     sample = std::chrono::steady_clock::now();
     memset(node, 0, sizeof(node));
-    memset(memory, 0, sizeof(memory));
+    if (!slot) memset(memory, 0, sizeof(memory));
     memset(iop, 0, sizeof(iop));
     memset(pmap, 0, sizeof(pmap));
     memset(bmap, 0, sizeof(bmap));
@@ -850,6 +910,8 @@ public:
 
   u64 ReadMem(int index, u64 address, int) override
   {
+    if (index >= Eeprom && index <= Tags && local != this)
+      return local->ReadMem(index, address, 32);
     const size_t reg = address >> 6;
     switch (index) {
     case Flash: {
@@ -866,7 +928,11 @@ public:
     }
     case Control:
       switch (address) {
-      case 0: return 0x80 | ((misc & 4) << 2) | ((leds & 2) ? 0 : 0x20);
+      case 0: { // WHAMI includes the wired-OR state of both modules.
+        const u8 requests = misc | (peer ? peer->misc : 0);
+        const u8 status = leds & (peer ? peer->leds : 0xff);
+        return 0x80 | ((requests & 4) << 2) | ((status & 2) ? 0 : 0x20) | slot;
+      }
       case 0x40: return leds;
       case 0x80: return pmask;
       case 0xc0: service(cSystem->device_access_time()); return interrupt_summary();
@@ -881,11 +947,12 @@ public:
         csr_parity(address);
       if (address == 0x40)
         return node[reg] | (node[0xc40 / 64] ? 0x40000 : 0);
+      if (address == 0xc00 && peer) return node[reg] | 0x10000; // LEVI pass 2
       if (address == 0xc80) {
         // Only registered Alpha CPUs have load-locked reservations.
-        if (!cSystem->get_cpu_num()) return 0;
+        if (int(slot) >= cSystem->get_cpu_num()) return 0;
         u64 locked;
-        const bool valid = static_cast<Ruby*>(cSystem)->cpu_lock_state(0, locked);
+        const bool valid = static_cast<Ruby*>(cSystem)->cpu_lock_state(slot, locked);
         return (valid ? 0x80000000 : 0) | ((locked >> 5) & 0x1ffffffe);
       }
       return node[reg];
@@ -916,9 +983,10 @@ public:
         }
       }
       if (address >= 0xa00 && address <= 0xac0) {
-        auto& count = pending[reg - 0xa00 / 64];
+        auto& count = local->pending[reg - 0xa00 / 64];
         if (count) --count;
-        update_irqs();
+        local->update_irqs();
+        if (local->isolated()) return 0;
         const u32 vector = iop[reg];
         iop[reg] = 0; // LILID reads consume the interrupt ID.
         return vector;
@@ -932,6 +1000,8 @@ public:
 
   void WriteMem(int index, u64 address, int, u64 data) override
   {
+    if (index >= Eeprom && index <= Tags && local != this)
+      return local->WriteMem(index, address, 32, data);
     const size_t reg = address >> 6;
     const u32 value = u32(data);
     switch (index) {
@@ -979,8 +1049,8 @@ public:
         break;
       case 0x80: node[reg] = (node[reg] & ~value & 0x90000000) | (value & 0x20000001); break;
       case 0xc80:
-        if ((value & 0x80000000) && cSystem->get_cpu_num())
-          cSystem->cpu_clear_lock(0);
+        if ((value & 0x80000000) && int(slot) < cSystem->get_cpu_num())
+          cSystem->cpu_clear_lock(slot);
         break;
       case 0xd00:
         node[reg] = value & 0x7ff;
@@ -1027,15 +1097,19 @@ public:
         iop[reg] = value;
       break;
     case Broadcast:
-      // CPU 0 receives LIOINTR bits 3:0 and LIPINTR bit 0. Reading a
-      // corresponding IOP LILID consumes one request (sections 9-16..18).
-      if (!address) {
-        for (unsigned i = 0; i < 4; ++i)
-          if ((value & (1 << i)) && pending[i] < 4) ++pending[i];
-      } else if (value & 1) {
-        ipi = true;
+      // Four I/O levels and one interprocessor interrupt per LSB node.
+      // An isolated node still receives its own diagnostic broadcasts.
+      for (auto* cpu : {this, peer}) {
+        if (!cpu || (cpu != local && (local->isolated() || cpu->isolated()))) continue;
+        if (!address) {
+          const u32 levels = value >> (4 * cpu->slot);
+          for (unsigned i = 0; i < 4; ++i)
+            if ((levels & (1 << i)) && cpu->pending[i] < 4) ++cpu->pending[i];
+        } else if (value & (1u << cpu->slot)) {
+          cpu->ipi = true;
+        }
+        cpu->update_irqs();
       }
-      update_irqs();
       break;
     }
   }
@@ -1045,6 +1119,8 @@ void Ruby::attach_board_devices(CConfigurator* cfg)
 {
   auto* serial = new RubySerial(cfg, this);
   module = new KN7AA(cfg, this, *serial);
+  if (auto* cpu = cfg->find_direct_child("cpu1"))
+    secondary = new KN7AA(cpu, this, *new RubySerial(cpu, this, false), module);
 }
 
 void Ruby::bind_board_devices()
@@ -1055,6 +1131,7 @@ void Ruby::bind_board_devices()
   // Load battery state only on power-up, never on a Gbus reset.
   module->load_nvram(config(), run_console);
   if (!run_console) return;
+  if (secondary) secondary->seed_secondary();
   if (auto* slot = config()->find_direct_child("xmi0.4"))
     module->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
 
@@ -1076,25 +1153,119 @@ void Ruby::bind_board_devices()
     run_srom(pcache);
     flush_storage();
     module->reset_console();
+    if (secondary) secondary->reset_console();
   }
 }
 
-void Ruby::run_srom(const u8 (&pcache)[8192])
+// State that survives an instruction boundary. Operand temporaries and
+// fault recovery stay local to a single execution slice.
+struct Ruby::Processor
 {
+  Ruby& system;
+  KN7AA* module;
 #if defined(IDB)
   static constexpr bool trace_boot = true;
 #else
   static constexpr bool trace_boot = false;
 #endif
+  unsigned count = 1;
   u32 r[16]{}, ipr[256]{};
-  auto& pc = r[15];
-
   // The SROM clears BIU_CTL.FHIT after initializing the tags. The console
   // image then lives in valid B-cache lines while main memory is offline.
-  constexpr u32 cache_bytes = 4u << 20;
-  std::vector<u32> cache(cache_bytes / sizeof(u32));
+  static constexpr u32 cache_bytes = 4u << 20;
   unsigned console_start = 0;
   u32 broadcast = ~0u;
+  enum : u32 {
+    ksp = 0x00, isp = 0x04, cpuid = 0x0e, pcbb = 0x10, ipl = 0x12,
+    sirr = 0x14, sisr = 0x15, iccs = 0x18, nicr = 0x19, icr = 0x1a, todr = 0x1b,
+    mapen = 0x38, tbia = 0x39, tbis = 0x3a, pme = 0x3d, sid = 0x3e, tbchk = 0x3f,
+    lmbox = 0x79, pcscr = 0x7c, ecr = 0x7d,
+    chalt = 0xb0, vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, icsr = 0xd3, pamode = 0xe7,
+    bpcr = 0xd4, tbsts = 0xed, pcadr = 0xf2, pcsts = 0xf4,
+    savpc = 0x2a, savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000, pcdap = 0x01c00000
+  };
+  // The system page table is physical. P0/P1 page tables are themselves
+  // mapped through system space (CPU manual, section 2.5).
+  struct Translation { u32 page = ~0u, pte = 0, address = 0; };
+  unsigned mode = 0, previous_mode = 0;
+  Translation tb[96];
+  bool recovery_console = false;
+  // Retain the rest of a sequential instruction fetch across MTPR MAPEN.
+  // CONTINUE places the following REI in the same aligned longword, while
+  // its stack reads use the new mapping (VAX Architecture Standard, 4.2).
+  u32 instruction_word = 0, next_byte = 0;
+  static constexpr u32 no_write = ~0u;
+  u32 queued_address = no_write, previous_word = 0;
+  unsigned grom_reads = 0;
+  u32 ecc_address = no_write, ecc_syndrome = 0;
+  bool soft_error = false, hard_error = false;
+  unsigned csr_error_delay = 0;
+  // With the VIC disabled, VMAR selects the diagnostic row and longword
+  // (CPU manual, Tables 2-18 to 2-20).
+  u32 tags[64]{}, data[512]{};
+  u32 fill_low = 0, read_high = 0;
+  // PCTAG has a separate IPR for each 32-byte P-cache block (Table 2-44).
+  u32 pc_tags[256]{};
+  u8 pc_parity[1024]{};
+  unsigned tag_writes = 0;
+  u8 history[512];
+  unsigned history_index = 0;
+  bool interval_request = false;
+  // Performance monitor (CPU functional specification, section 16.2).
+  // The console times an interval using the Ebox cycle/instruction pair.
+  u16 counters[2]{};
+  unsigned cycle_phase = 0;
+  bool interrupt_stack = true;
+  std::optional<u32> halted_ksp;
+  u32 psw = 0;
+  bool zero = false, negative = false, overflow = false, carry = false;
+  static constexpr unsigned instructions_per_us = 13;
+  unsigned clock_phase = 0;
+  // Internal cycles of PUSHR/POPR can sample HALT_H mid-instruction.
+  // Keep that request until the next instruction boundary.
+  bool halt_pending = false;
+  // Keep the diagnostic guard for unattended boots. An attached
+  // terminal can wait indefinitely at the firmware prompt.
+  bool interactive = false;
+  unsigned limit = 60000000;
+
+  Processor(Ruby& owner, KN7AA* board)
+    : system(owner), module(board)
+  {
+    module->cache.assign(cache_bytes / sizeof(u32), 0);
+    ipr[0x13] = 4; // No pending AST before the first process context is loaded.
+    ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
+    ipr[savpsl] = 3u << 8; // Initial power-up (CPU manual, Table 9-2).
+    ipr[sid] = 0x17000002; // Unpatched microcode revision 2 (Table 2-16).
+    memset(history, 4, sizeof(history)); // Neutral history is 0100.
+  }
+
+  void execute(const u8 (&pcache)[8192], unsigned budget);
+};
+
+void Ruby::run_srom(const u8 (&pcache)[8192])
+{
+  Processor cpu(*this, module);
+  std::optional<Processor> other;
+  if (secondary) other.emplace(*this, secondary);
+  // Switch only between instructions, including interlocked queue and
+  // bit operations. Both processors start from the same serial image.
+  while (!module->lsb_reset) {
+    cpu.execute(pcache, 4096);
+    if (other && !module->lsb_reset) {
+      module->select(secondary);
+      other->execute(pcache, 4096);
+      module->select(module);
+      if (secondary->lsb_reset) return;
+    }
+  }
+}
+
+void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
+{
+  auto& pc = r[15];
+  auto& cache = module->cache;
+
   auto probe_tag = [&](u32 address) {
     // Freeze on tag, tag-control or primary fill errors until BIU_STAT clears.
     if (!(ipr[0xa4] & 0x50c)) ipr[0xa2] = module->probe_tag(address);
@@ -1120,21 +1291,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     return cache_word(address, 4, write);
   };
 
-  enum : u32 {
-    ksp = 0x00, isp = 0x04, cpuid = 0x0e, pcbb = 0x10, ipl = 0x12,
-    sirr = 0x14, sisr = 0x15, iccs = 0x18, nicr = 0x19, icr = 0x1a, todr = 0x1b,
-    mapen = 0x38, tbia = 0x39, tbis = 0x3a, pme = 0x3d, sid = 0x3e, tbchk = 0x3f,
-    lmbox = 0x79, pcscr = 0x7c, ecr = 0x7d,
-    chalt = 0xb0, vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, icsr = 0xd3, pamode = 0xe7,
-    bpcr = 0xd4, tbsts = 0xed, pcadr = 0xf2, pcsts = 0xf4,
-    savpc = 0x2a, savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000, pcdap = 0x01c00000
-  };
-  // The system page table is physical. P0/P1 page tables are themselves
-  // mapped through system space (CPU manual, section 2.5).
-  struct Translation { u32 page = ~0u, pte = 0, address = 0; };
   struct MemoryFault { u32 vector, va, flags, pte; };
-  unsigned mode = 0, previous_mode = 0;
-  Translation tb[96];
   auto invalidate = [&](bool all) {
     for (auto& entry : tb)
       if (all || entry.page < 0x400000) entry = {};
@@ -1204,11 +1361,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     const unsigned shift = 8 * (address & 3);
     word = (word & ~(0xffu << shift)) | (u32(byte) << shift);
   };
-  bool recovery_console = false;
-  // Retain the rest of a sequential instruction fetch across MTPR MAPEN.
-  // CONTINUE places the following REI in the same aligned longword, while
-  // its stack reads use the new mapping (VAX Architecture Standard, 4.2).
-  u32 instruction_word = 0, next_byte = 0;
   auto fetch = [&]() -> u8 {
     if (console_start) {
       if (!(pc & 3) || pc != next_byte)
@@ -1287,16 +1439,22 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; u32 original = 0; bool ram = false; };
+  const u32 node_end = node_base + (system.secondary ? 2 : 1) * 0x400000;
+  auto cpu_csr = [&](u32 address) {
+    return address >= node_base && address < node_end && (address & 0x3fffff) < 0x1000;
+  };
+  auto absent_csr = [&](u32 address) {
+    return address >= node_base && address < 0xf9c00000 && !cpu_csr(address);
+  };
+  auto lcnr = [&](u32 address) { return cpu_csr(address) && (address & 0x3ffffc) == 0x80; };
   auto longword_csr = [&](u32 address) {
-    return (address & ~3u) == node_base + 0x80 ||
+    return lcnr(address) ||
            (address >= 0xfa000000 && address < 0xfa002104);
   };
   // One pending longword is enough for the console's write-queue test.
   // Forward the new data to matching physical addresses. In force-hit mode
   // a different physical tag can still read the previous B-cache data
   // until an IPR, I/O or conflicting access drains the queue (section 3.3).
-  constexpr u32 no_write = ~0u;
-  u32 queued_address = no_write, previous_word = 0;
   unsigned op = 0;
   bool map_fault = false;
   u32 read_address = no_write;
@@ -1359,17 +1517,17 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       // LCNR and IOP registers use longword transfers. Preserve other
       // lanes without a second read of a live register.
       if (bytes < 4)
-        return {nullptr, address, u32(ReadMem(gbus(address & ~3u), 32, nullptr))};
+        return {nullptr, address, u32(system.ReadMem(gbus(address & ~3u), 32, nullptr))};
       return {nullptr, address};
     }
     // LDEV identifies each of the nine LSB slots.
     if (!write && address >= node_base && address <= 0xfa000000 && !(address & 0x3fffff))
       return {nullptr, address};
-    if (address >= node_base && address < node_base + 0x1000 &&
+    if (cpu_csr(address) &&
         (!(address & 63) || (!write && (address & 63) + bytes <= 4)))
       return {nullptr, address};
     // No CSR responds beyond the local node register block.
-    if (address >= node_base + 0x1000 && address < 0xf8400000)
+    if (address >= node_base && address < node_end)
       return {nullptr, address};
     switch (address) {
     case 0xf70000c0: return {nullptr, address}; // Gbus interrupt summary
@@ -1389,7 +1547,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     if (spec >= 0x50 && spec < 0x5f) return {&r[spec & 15], 0};
     return memory_operand(effective(spec, bytes, write), bytes, write);
   };
-  unsigned grom_reads = 0;
   auto load = [&](Operand src, unsigned bytes = 4) -> u32 {
     if (src.word) return *src.word;
     if (map_fault) return 0;
@@ -1400,11 +1557,11 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       return value;
     }
     read_address = src.port;
-    if (src.port >= node_base + 0x1000 && src.port < 0xf9c00000) return 0;
+    if (absent_csr(src.port)) return 0;
     if (bytes < 4 && longword_csr(src.port))
       return src.original >> (8 * (src.port & 3));
     if (grom_byte(src.port)) ++grom_reads;
-    return u32(ReadMem(gbus(src.port & ~3u), 32, nullptr)) >> ((src.port & 3) * 8);
+    return u32(system.ReadMem(gbus(src.port & ~3u), 32, nullptr)) >> ((src.port & 3) * 8);
   };
   auto source = [&](unsigned bytes = 4) -> u32 {
     const unsigned spec = fetch();
@@ -1414,9 +1571,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   };
   // The console injects check-bit errors into one quadword at a time using
   // DIAG_CTL.SW_ECC and BEDECC (Tables 2-52, 2-56 and 2-59).
-  u32 ecc_address = no_write, ecc_syndrome = 0;
-  bool soft_error = false, hard_error = false;
-  unsigned csr_error_delay = 0;
   auto tag_error = [&](u32 address, bool write) {
     if (address >= cache_bytes || (ipr[0xa0] & 8)) return false;
     const unsigned error = module->console_tag_error(address);
@@ -1596,21 +1750,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     return u64(s64(bits) >> (count <= -64 ? 63 : -count));
   };
 
-  ipr[0x13] = 4; // No pending AST before the first process context is loaded.
-  ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
-  ipr[savpsl] = 3u << 8; // Initial power-up (EK-KA7AA-TM, Table 9-2).
-  ipr[sid] = 0x17000002; // Unpatched microcode revision 2 (Table 2-16).
-  // With the VIC disabled, VMAR selects the diagnostic row and longword
-  // (EK-KA7AA-TM, Tables 2-18 to 2-20).
-  u32 tags[64]{}, data[512]{};
-  u32 fill_low = 0, read_high = 0;
-  // PCTAG has a separate IPR for each 32-byte P-cache block (Table 2-44).
-  u32 pc_tags[256]{};
-  u8 pc_parity[1024]{};
-  unsigned tag_writes = 0;
-  u8 history[512];
-  memset(history, 4, sizeof(history)); // Neutral history is 0100.
-  unsigned history_index = 0;
   auto processor_register = [&](bool write) -> u32 {
     queued_address = no_write;
     const u32 index = source();
@@ -1652,7 +1791,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   };
   // The interval counter reloads on carry. A second overflow before
   // acknowledgement sets ERR (EK-KA7AA-TM, Tables 2-47 through 2-49).
-  bool interval_request = false;
   auto tick_interval = [&]() {
     if (++ipr[icr]) return;
     ipr[icr] = ipr[nicr];
@@ -1660,10 +1798,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     else interval_request = (ipr[iccs] & 0x40) != 0;
     ipr[iccs] |= 0x80;
   };
-  // Performance monitor (CPU functional specification, section 16.2).
-  // The console times an interval using the Ebox cycle/instruction pair.
-  u16 counters[2]{};
-  unsigned cycle_phase = 0;
   auto drain_counters = [&]() {
     const u32 descriptor = *cache_word(ipr[0x11] + 0x58, 4, false);
     if ((descriptor & 7) != 3)
@@ -1677,7 +1811,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       counters[i] = 0;
     }
   };
-  bool interrupt_stack = true;
   auto stack_index = [&]() -> u32 { return interrupt_stack ? isp : mode; };
   auto switch_stack = [&](unsigned target, bool use_isp) {
     ipr[stack_index()] = r[14];
@@ -1783,7 +1916,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     default: ipr[index] = value;
     }
   };
-  std::optional<u32> halted_ksp;
   auto read_ipr = [&](u32 index) -> u32 {
     // V4.3 copies its temporary SP to KSP before saving the interrupted
     // stacks. Supply the original KSP for that read on the interrupt stack.
@@ -1842,12 +1974,10 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     sp += 4;
     return data;
   };
-  u32 psw = 0;
   auto branch = [&](bool take, bool word = false) {
     const s32 displacement = word ? s16(immediate(2)) : s8(fetch());
     if (take) pc += displacement;
   };
-  bool zero = false, negative = false, overflow = false, carry = false;
   auto set_nz = [&](s64 result) {
     zero = result == 0;
     negative = result < 0;
@@ -1871,7 +2001,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       FAILURE_1(NotImplemented, "SROM HALT at %08X", start);
     // The guest may power down at the console without leaving this loop.
     // Synchronize the disks as well as the board's battery-backed state.
-    flush_storage();
+    system.flush_storage();
     // Save the resume PC and the active stack without an SCB frame.
     ipr[savpc] = pc;
     ipr[savpsl] = (status() & 0xffff00ff) | (reason << 8) | (ipr[mapen] << 15);
@@ -1926,11 +2056,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   // The KA7AA console calibrates its millisecond delay at 13,000 SOBGTRs.
   // Use that rate for cached instructions. ICR counts microseconds, while
   // TODR and the watch advance together every 10 ms (Tables 2-49, 2-50).
-  constexpr unsigned instructions_per_us = 13;
-  unsigned clock_phase = 0;
-  // Internal cycles of PUSHR/POPR can sample HALT_H mid-instruction.
-  // Keep that request until the next instruction boundary.
-  bool halt_pending = false;
   auto advance_clock = [&]() {
     if (++clock_phase % instructions_per_us == 0 && (ipr[iccs] & 1))
       tick_interval();
@@ -1940,20 +2065,18 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       if (module->tick_console()) halt_pending = true;
     }
   };
-  // Keep the diagnostic guard for unattended boots. An attached
-  // terminal can wait indefinitely at the firmware prompt.
-  bool interactive = false;
-  unsigned limit = 60000000;
   u32 saved[16]{}, saved_flags = 0;
   bool restartable = false;
-  for (unsigned count = 1; interactive || count <= limit; ++count) try {
+  for (; budget; --budget, ++count) try {
+    if (!interactive && count > limit)
+      FAILURE_1(NotImplemented, "SROM instruction limit at %08X", pc);
     restartable = false;
     if (console_start) {
       if (module->lsb_reset) return;
       // Finish a shared store after its data has reached the cache, before
       // the next instruction can invalidate the tag or change MDRA.
       if (broadcast != no_write) {
-        module->console_writeback(broadcast, cache.data() + ((broadcast & 0x3fffc0) >> 2));
+        module->finish_broadcast(broadcast);
         broadcast = no_write;
       }
       // HALT_H is sampled at an instruction boundary even at IPL 1F.
@@ -2045,7 +2168,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
           write_byte(dst.port + i, u8(result >> (8 * i)));
         return;
       }
-      if (dst.port >= node_base + 0x1000 && dst.port < 0xf8400000) {
+      if (absent_csr(dst.port)) {
         // An unconfirmed CSR write reports an asynchronous hard error.
         // Approximate the posted write latency with one timer quantum.
         module->latch_nxae(gbus(dst.port), true);
@@ -2055,19 +2178,19 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       if (bytes < 4 && longword_csr(dst.port)) {
         // Keep LCNR's writable bits, without acknowledging reset or
         // error status in lanes outside the store.
-        if ((dst.port & ~3u) == node_base + 0x80) dst.original &= 0x20000001;
+        if (lcnr(dst.port)) dst.original &= 0x20000001;
         const unsigned shift = 8 * (dst.port & 3);
         const u32 mask = (~0u >> (32 - 8 * bytes)) << shift;
         result = (dst.original & ~mask) | ((result << shift) & mask);
         dst.port &= ~3u;
       }
-      WriteMem(gbus(dst.port), 32, result, nullptr);
+      system.WriteMem(gbus(dst.port), 32, result, nullptr);
       if (dst.port != led_port) return;
-      const auto leds = unsigned(ReadMem(gbus(dst.port), 32, nullptr));
+      const auto leds = unsigned(system.ReadMem(gbus(dst.port), 32, nullptr));
       if (leds != u8(result)) FAILURE(System, "Ruby LED readback mismatch");
       if (trace_boot) {
-        printf("%%SYS-I-SROM: PC=%08X LEDs[%08X]=%02X next=%08X instructions=%u\n",
-               start, dst.port, leds, pc, count);
+        printf("%%SYS-I-SROM: PC=%08X LEDs[%08X]=%02X next=%08X instructions=%u cpu=%u\n",
+               start, dst.port, leds, pc, count, unsigned(module == system.secondary));
       }
     };
     u32 value;
@@ -2221,7 +2344,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       const unsigned dst = remove ? fetch() : 0;
       const bool reg = dst >= 0x50 && dst < 0x5f;
       const u32 result = remove && !reg ? effective(dst, 4, true) : 0;
-      // There is only one CPU. Check the guest interlock and validate all
+      // Check the guest interlock and validate all
       // links before writing any of the self-relative displacements.
       if ((head | entry) & 7 || (!remove && entry == head)) {
         pc = start;
@@ -2550,7 +2673,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
         if (insert) {
           const auto dst = memory_operand(addr & ~3u, 4, true);
           const u32 next = (old & ~(mask << shift)) | ((data & mask) << shift);
-          WriteMem(gbus(dst.port), 32, next, nullptr);
+          system.WriteMem(gbus(dst.port), 32, next, nullptr);
           continue;
         }
         data = (old >> shift) & mask;
@@ -2937,7 +3060,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
     case 0xb4: store(location(fetch(), true, 2), 0, 2); continue; // CLRW
     case 0xb5: set_nz(s16(source(2))); carry = false; continue; // TSTW
     case 0x58: { // ADAWI
-      // On a single CPU, interrupts are sampled only between instructions.
+      // Interrupts are sampled only between instructions.
       u32 saved[15];
       std::copy_n(r, 15, saved);
       const u32 addend = u16(source(2));
@@ -3218,7 +3341,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
           continue;
         }
       }
-      if (read_address >= node_base && read_address < node_base + 0x1000 &&
+      if (cpu_csr(read_address) &&
           module->command_parity()) {
         // Repeated errors while BIU_STAT is locked set BIU_SEO. They
         // still fault the read, but leave the first notification alone.
@@ -3233,7 +3356,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       }
       // The LILID address cycle acknowledges the local request even
       // with the module isolated from the IOP. No data is returned.
-      if ((read_address >= node_base + 0x1000 && read_address < 0xf9c00000) ||
+      if (absent_csr(read_address) ||
           (read_address >= 0xfa000a00 && read_address <= 0xfa000ac0 && module->isolated())) {
         module->latch_nxae(gbus(read_address), false);
         machine_check(start, op, read_address);
@@ -3270,7 +3393,6 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       else bits = load(memory_operand(addr & ~3u, 4, false)) >> ((addr & 3) * 8);
       const u32 mask = 1u << (reg ? bit : bit & 7);
       if (op >= 0xe2) {
-        // Only this CPU can touch B-cache during synchronous console startup.
         const bool set = op == 0xe2 || op == 0xe3 || op == 0xe6;
         const u32 result = set ? bits | mask : bits & ~mask;
         if (reg) r[spec & 15] = result;
@@ -3317,7 +3439,11 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
       FAILURE_2(NotImplemented, "Fault stacking VA=%08X at %08X", fault.va, nested.va);
     }
   }
-  FAILURE_1(NotImplemented, "SROM instruction limit at %08X", pc);
+  // Publish a store in the last instruction before handing off the bus.
+  if (broadcast != no_write) {
+    module->finish_broadcast(broadcast);
+    broadcast = no_write;
+  }
 }
 
 u64 Ruby::ram_offset(u64 address) const noexcept

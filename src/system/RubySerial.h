@@ -43,15 +43,17 @@ class RubySerial final : public CSystemComponent
   using Channel = Z85C30::Channel;
 
 public:
-  RubySerial(CConfigurator* cfg, CSystem* system)
+  RubySerial(CConfigurator* cfg, CSystem* system, bool primary = true)
     : CSystemComponent(cfg, system)
   {
     // B control, B data, A control, A data (EK-KN7AA-TM, Table 7-2).
     for (int i = 0; i < 3; ++i) {
-      system->RegisterMemory(this, i, U64(0x3f4000000) + i * 0x800000, 0x100);
+      if (primary) system->RegisterMemory(this, i, U64(0x3f4000000) + i * 0x800000, 0x100);
       register_duart(i);
     }
   }
+
+  void select(RubySerial& local) { selected = &local; }
 
   void init() override
   {
@@ -82,6 +84,7 @@ public:
 
   u64 ReadMem(int index, u64 offset, int) override
   {
+    if (selected != this) return selected->ReadMem(index, offset, 32);
     const auto channel = (offset & 0x80) ? Channel::A : Channel::B;
     if (index == 0 && channel == Channel::A)
       receive();
@@ -91,6 +94,7 @@ public:
 
   void WriteMem(int index, u64 offset, int, u64 data) override
   {
+    if (selected != this) return selected->WriteMem(index, offset, 32, data);
     const auto channel = (offset & 0x80) ? Channel::A : Channel::B;
     if (offset & 0x40)
       duart[index].write_data(channel, u8(data));
@@ -179,6 +183,7 @@ private:
     save_item(ports, &Port::underrun, "scc.underrun", i);
   }
 
+  RubySerial* selected = this;
   Z85C30 duart[3];
   std::unique_ptr<SerialListener> listener;
   unsigned char input[SerialListener::input_capacity];

@@ -193,8 +193,7 @@ void PelicanIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
     return; // W1 in the write-disable position inhibits FEPROM writes (EK-D3SYS-PM, §9.5.2).
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
-  // Sparse STQ carries byte enables in the high longword (EK-D3SYS-PM, App. A.1).
-  const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+  const u32 mask = TurboChannel::sparse_write_lanes(sparse, dsize, data);
   refresh_devices();
   write_register(index, offset, u32(data), mask);
   if (!sparse && dsize == 64)

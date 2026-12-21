@@ -186,7 +186,7 @@ public:
       bus.reset_slots(reset_duration); // Any write resets only the slots, not the host ASICs (EK-D3SYS-PM, §3.3.9).
       return;
     }
-    u32 mask = (index & Sparse) && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+    u32 mask = TurboChannel::sparse_write_lanes((index & Sparse) != 0, dsize, data);
     if (reg == SgMap) {
       // Only sparse writes change the map; dense writes select IMR instead (EK-D3SYS-PM, §§3.3.6, 5.1).
       if (index & Sparse) {

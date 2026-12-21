@@ -208,8 +208,7 @@ void HX::WriteMem(int index, u64 address, int dsize, u64 data)
   std::lock_guard<std::mutex> lock(video_mutex);
   const bool previous_irq = sfb.interrupt();
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
-  // Sparse STQ enables individual bytes of the low longword with bits 35:32 (EK-D3SYS-PM, Table 76).
-  const u32 mask = index == Sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+  const u32 mask = TurboChannel::sparse_write_lanes(index == Sparse, dsize, data);
   write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
     write_word(offset + 4, u32(data >> 32), mask);

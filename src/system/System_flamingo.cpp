@@ -139,7 +139,7 @@ public:
     const bool sparse = is_sparse(index);
     const u32 offset = u32(sparse ? address >> 1 : address);
     // Sparse STQ enables RTC D<7:0>, SCC/ISDN D<15:8> and LANCE D<15:0> (EK-D3SYS-PM, §§9.5.2.2, 9.5.2.4, 9.5.2.7–8, Table 76).
-    const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : 0xffffffffU;
+    const u32 mask = TurboChannel::sparse_write_lanes(sparse, dsize, data);
     refresh_devices();
     if (index == DenseTOY || index == SparseTOY) {
       if (mask & 0xff)

@@ -175,8 +175,7 @@ void CXTurbo::WriteMem(int index, u64 address, int dsize, u64 value)
   const bool previous_irq = interrupt();
   const bool sparse = (index & Sparse) != 0;
   const u32 offset = u32(sparse ? address >> 1 : address);
-  // Sparse STQ selects low-longword bytes with bits 35:32 (EK-D3SYS-PM, Table 76).
-  const u32 mask = sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(value >> 32)) : 0xffffffffU;
+  const u32 mask = TurboChannel::sparse_write_lanes(sparse, dsize, value);
   write_word(index, offset, u32(value), mask);
   if (!sparse && dsize == 64)
     write_word(index, offset + 4, u32(value >> 32), mask);

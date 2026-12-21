@@ -154,9 +154,7 @@ void SandpiperIOCTL::WriteMem(int index, u64 address, int dsize, u64 data)
     return; // The ROM update jumper is in the write-protected position (EK-SNDPR-TM, p. 1–12).
   const bool sparse = is_sparse(index);
   const u32 offset = static_cast<u32>(sparse ? address >> 1 : address);
-  // Sparse STQ carries byte enables in D<35:32>; 0000 writes all four bytes (EK-D3SYS-PM, App. A.1, Tables 76, 78).
-  const u32 enables = sparse && dsize == 64 ? u32(data >> 32) & 0xf : 0;
-  const u32 mask = enables ? TurboChannel::enabled_bytes(enables) : 0xffffffffU;
+  const u32 mask = TurboChannel::sparse_write_lanes(sparse, dsize, data);
   refresh_devices();
   if (index == DenseTOY || index == SparseTOY) {
     if (mask & 0xff) // The TOY port takes byte 0 (EK-D3SYS-PM, §9.5.2.7).

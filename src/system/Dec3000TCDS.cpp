@@ -134,7 +134,7 @@ void Dec3000TCDS::WriteMem(int index, u64 address, int dsize, u64 data)
 {
   const bool asserted = interrupt();
   const u32 offset = u32(index == Sparse ? address >> 1 : address);
-  const u32 mask = index == Sparse && dsize == 64 ? TurboChannel::enabled_bytes(u32(data >> 32)) : ~0U;
+  const u32 mask = TurboChannel::sparse_write_lanes(index == Sparse, dsize, data);
   write_word(offset, u32(data), mask);
   if (index == Dense && dsize == 64)
     write_word(offset + 4, u32(data >> 32), ~0U);

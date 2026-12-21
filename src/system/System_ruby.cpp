@@ -174,6 +174,18 @@ class Ruby::KN7AA final : public CSystemComponent
     node[0x740 / 64] = 0x8008 | (u32(std::bitset<32>(ca).count() & 1) << 6);
   }
 
+  void record_cache_ecc(u64 address)
+  {
+    // LEVI checks data unloaded from a shared backup cache line. All
+    // four longwords have bad check bits. Record TDE and both the first
+    // and subsequent errors (EK-KN7AA-TM, Tables 9-4, 9-7).
+    const bool single = forced_ecc == 0x40;
+    node[0xc40 / 64] |= single ? 0x80 : 0x100;
+    node[0x40 / 64] |= single ? 0x219 : 0x207;
+    record_write(address);
+    std::fill_n(node + 0x600 / 64, 4, forced_ecc);
+  }
+
   void cache_ecc(u64 address, bool write)
   {
     // FSBE inverts one check bit per longword, FDBE all seven (Table 9-17).
@@ -183,14 +195,8 @@ class Ruby::KN7AA final : public CSystemComponent
     }
     if (!forced_ecc) return;
     if (write && (bcache[(address >> 6) & 65535] & 0x20000000)) {
-      // LEVI checks data unloaded from a shared backup cache line. All
-      // four longwords have bad check bits. Record TDE and both the first
-      // and subsequent errors (EK-KN7AA-TM, Tables 9-4, 9-7).
+      record_cache_ecc(address);
       const bool single = forced_ecc == 0x40;
-      node[0xc40 / 64] |= single ? 0x80 : 0x100;
-      node[0x40 / 64] |= single ? 0x219 : 0x207;
-      record_write(address);
-      std::fill_n(node + 0x600 / 64, 4, forced_ecc);
       if ((memory[0x2040 / 64] & 1) && address < cSystem->linear_ram_size()) {
         memory[0x40 / 64] |= node[0x40 / 64] & 0x1f;
         std::copy_n(node + 0x600 / 64, 6, memory + 0x600 / 64);
@@ -266,13 +272,29 @@ public:
     serial.init();
   }
 
-  bool bcache_hit(u32 address, bool write) const noexcept
+  bool bcache_hit(u32 address, bool write, bool console) noexcept
   {
-    // A write hit also requires a nonshared line (EK-KA7AA-TM, section 3.3).
-    const u32 entry = bcache[(address >> 6) & 65535];
+    auto& entry = bcache[(address >> 6) & 65535];
     const u32 tag = (address >> 22) << 12;
-    return (entry & 0x10fff000) == (0x10000000 | tag) && (!write || !(entry & 0x20000000));
+    if ((entry & 0x10fff000) != (0x10000000 | tag)) return false;
+    if (!write || (entry & 0x60000000) == 0x40000000) return true;
+    // A shared write goes to the LSB. During isolated console tests no
+    // other CPU asserts SHARED, so the line becomes private and dirty
+    // (EK-KA7AA-TM, Table 3-4). Valid + dirty has even parity.
+    if ((entry & 0x20000000) && (!console || !(node[0xd00 / 64] & 0x80))) return false;
+    if ((entry & 0x20000000) && (address & ~63u) == ecc_line) {
+      // LDIAG injects the error on fill. The next shared write sends
+      // the affected data back through LEVI (EK-KA7AA-TM, section 9.8).
+      if (node[0xd00 / 64] & 0x18)
+        forced_ecc = (node[0xd00 / 64] & 0x10) ? 0x7f : 0x40;
+      else if (forced_ecc && (forced_ecc != 0x40 || (node[0x80 / 64] & 1)))
+        record_cache_ecc(address);
+    }
+    entry = (entry & 0x01fff000) | 0x50000000;
+    return true;
   }
+
+  bool console_hard_error() const noexcept { return (node[0xc40 / 64] & 0x180) != 0; }
 
   u64 ram_offset(u64 address) const noexcept
   {
@@ -299,8 +321,15 @@ public:
     }
     if (address < U64(0x3f8000000) || address >= U64(0x3fa400000))
       return;
+    latch_nxae(address, write);
+    cSystem->get_cpu(0)->ev4_bus_error(address, write);
+    cSystem->get_cpu(0)->irq_h(4, true, 0);
+  }
+
+  void latch_nxae(u64 address, bool write)
+  {
     // Unconfirmed LSB CSR cycle. LBER.NXAE locks the failing command
-    // until PALcode clears the error (EK-KN7AA-TM, Tables 9-3 and 9-9).
+    // until software clears the error (EK-KN7AA-TM, Tables 9-3 and 9-9).
     if (!(node[0x40 / 64] & 0x1000)) {
       node[0x40 / 64] |= 0x1001;
       const u32 ca = u32(address >> 5) & 0x7ffffe;
@@ -308,8 +337,6 @@ public:
       node[0x740 / 64] = ((write ? 5 : 4) << 3) |
                          ((u32(std::bitset<32>(ca).count() & 1) ^ u32(write)) << 6);
     }
-    cSystem->get_cpu(0)->ev4_bus_error(address, write);
-    cSystem->get_cpu(0)->irq_h(4, true, 0);
   }
 
   // Before the normal device loop starts, TODR and the battery-backed
@@ -638,10 +665,11 @@ void Ruby::bind_board_devices()
   // image then lives in valid B-cache lines while main memory is offline.
   constexpr u32 cache_bytes = 4u << 20;
   std::vector<u32> cache(cache_bytes / sizeof(u32));
+  unsigned console_start = 0;
   auto cache_word = [&](u32 address, unsigned bytes, bool write) -> u32* {
     if (!(ipr[0xa0] & 1) || address >= cache_bytes || (address & (bytes - 1)))
       FAILURE_1(NotImplemented, "SROM B-cache access at %08X", address);
-    if (!(ipr[0xa0] & 8) && !module->bcache_hit(address, write))
+    if (!(ipr[0xa0] & 8) && !module->bcache_hit(address, write, console_start != 0))
       FAILURE_1(NotImplemented, "SROM B-cache miss at %08X", address);
     return &cache[address >> 2];
   };
@@ -654,7 +682,6 @@ void Ruby::bind_board_devices()
     const unsigned shift = 8 * (address & 3);
     word = (word & ~(0xffu << shift)) | (u32(byte) << shift);
   };
-  unsigned console_start = 0;
   bool recovery_console = false;
   auto fetch = [&]() -> u8 {
     if (console_start) return read_byte(pc++);
@@ -720,7 +747,28 @@ void Ruby::bind_board_devices()
   };
   // Decode once for read-modify-write operands, including CPU CSRs.
   struct Operand { u32* word; u32 port; };
+  // One pending longword is enough for the console's write-queue test.
+  // Forward the new data to matching physical addresses. In force-hit mode
+  // a different physical tag can still read the previous B-cache data
+  // until an IPR, I/O or conflicting access drains the queue (section 3.3).
+  constexpr u32 no_write = ~0u;
+  u32 queued_address = no_write, previous_word = 0;
   auto memory_operand = [&](u32 address, unsigned bytes, bool write) -> Operand {
+    if (console_start && (ipr[0xa0] & 9) == 9 && address < 0xf0000000 &&
+        bytes == 4 && !(address & 3)) {
+      const u32 index = address & (cache_bytes - 1);
+      auto* word = cache_word(index, 4, write);
+      if (write) {
+        queued_address = address;
+        previous_word = *word;
+      } else if ((address >> 5) == (queued_address >> 5)) {
+        queued_address = no_write;
+      } else if (index == (queued_address & (cache_bytes - 1))) {
+        return {&previous_word, 0};
+      }
+      return {word, 0};
+    }
+    queued_address = no_write;
     if (address < cache_bytes) {
       if (bytes == 4 && (!console_start || !(address & 3)))
         return {cache_word(address, 4, write), 0};
@@ -738,6 +786,15 @@ void Ruby::bind_board_devices()
         FAILURE_1(Configuration, "Ruby SROM read at %08X requires rom.grom", address);
       return {nullptr, address};
     }
+    // Slot 7 holds the MS7AA and slot 8 holds the IOP.
+    if (address >= 0xf9c00000 && address <= 0xf9c04200 && !(address & 63))
+      return {nullptr, address};
+    if ((!write && address == 0xfa000080) || address == 0xfa000b00 ||
+        address == 0xfa0020c0 || address == 0xfa002080)
+      return {nullptr, address};
+    // LDEV identifies each of the nine LSB slots.
+    if (!write && address >= node_base && address <= 0xfa000000 && !(address & 0x3fffff))
+      return {nullptr, address};
     if (address >= node_base && address < node_base + 0x1000 && !(address & 63))
       return {nullptr, address};
     switch (address) {
@@ -778,7 +835,11 @@ void Ruby::bind_board_devices()
     if (spec >= 0x50 && spec < 0x5f) return r[spec & 15];
     FAILURE_2(NotImplemented, "SROM modify operand %02X at %08X", spec, pc - 1);
   };
-  auto quad = [&](unsigned spec, bool write) -> u32* {
+  // The console injects check-bit errors into one quadword at a time using
+  // DIAG_CTL.SW_ECC and BEDECC (Tables 2-52, 2-56 and 2-59).
+  u32 ecc_address = no_write, ecc_syndrome = 0;
+  bool soft_error = false, fill_fault = false;
+  auto quad = [&](unsigned spec, bool write, bool clear = false) -> u32* {
     if (spec >= 0x50 && spec < 0x5e) return &r[spec & 15];
     if (spec >= 0x60 && spec != 0x8f && spec != 0xff) {
       const u32 address = effective(spec, 8, write);
@@ -786,6 +847,23 @@ void Ruby::bind_board_devices()
       // Console data structures can align a quadword on a longword boundary.
       auto* first = cache_word(address, 4, write);
       cache_word(address + 4, 4, write);
+      if (write && address == ecc_address) ecc_address = no_write;
+      if (clear && (ipr[0xa1] & 0x08000000)) {
+        // A zero longword has check bits 0x0c in both halves.
+        ecc_syndrome = (ipr[0xae] & 0x3fff) ^ (0x0c | (0x0c << 7));
+        if (std::bitset<16>(ecc_syndrome).count() > 2)
+          FAILURE(NotImplemented, "Console ECC syndrome");
+        ecc_address = ecc_syndrome ? address : no_write;
+      }
+      if (!write && address == ecc_address && !(ipr[0xa4] & 0x100)) {
+        // Both fills post a soft error. A double-bit error also
+        // aborts the load with a synchronous machine check.
+        fill_fault = (ecc_syndrome & (ecc_syndrome - 1)) != 0;
+        ipr[0xa4] |= fill_fault ? 0x4100 : 0x300;
+        ipr[0xa8] = ecc_syndrome;
+        ipr[0xaa] = address & ~31u;
+        soft_error = true;
+      }
       return first;
     }
     FAILURE_2(NotImplemented, "SROM quadword operand %02X at %08X", spec, pc - 1);
@@ -801,7 +879,7 @@ void Ruby::bind_board_devices()
     iccs = 0x18, nicr = 0x19, icr = 0x1a, todr = 0x1b,
     tbia = 0x39, pme = 0x3d, sid = 0x3e, pcscr = 0x7c, ecr = 0x7d,
     chalt = 0xb0, vmar = 0xd0, vtag = 0xd1, vdata = 0xd2, pamode = 0xe7,
-    tbsts = 0xed, pcsts = 0xf4,
+    bpcr = 0xd4, tbsts = 0xed, pcsts = 0xf4,
     savpsl = 0x2b, pcctl = 0xf8, pctag = 0x01800000
   };
   ipr[pamode] = 1; // Ruby uses 32-bit physical addresses.
@@ -814,35 +892,62 @@ void Ruby::bind_board_devices()
   // PCTAG has a separate IPR for each 32-byte P-cache block (Table 2-44).
   u32 pc_tags[256]{};
   unsigned tag_writes = 0;
+  u8 history[512];
+  memset(history, 4, sizeof(history)); // Neutral history is 0100.
+  unsigned history_index = 0;
   auto processor_register = [&](bool write) -> u32 {
+    queued_address = no_write;
     const u32 index = source();
     if (index >= pctag && index < pctag + sizeof(pcache) && !(index & 31))
       return index;
     switch (index) {
+    case 0xa8: case 0xaa: // FILL_SYND, FILL_ADDR
     case savpsl: case sid:
       if (!write) return index;
       break;
+    case 0x7a: // LMBOX
+    case 0xae: // BEDECC
     case 0xb2: // SIO drains outstanding I/O writes. All accesses here are synchronous.
     case tbia:
       if (write) return index;
       break;
+    case 0x26: // MCESR
     case iccs: case nicr: case icr: case todr:
     case 0x08: case 0x09: case 0x0a: case 0x0b: // P0BR, P0LR, P1BR, P1LR
     case 0x11: case 0x13: // SCBB, ASTLVL
     case ksp: case isp: case pcbb: case chalt: case pme: case cpuid: case ipl:
     case pcscr: case pamode: case ecr: case 0xa0: case 0xa1: case 0xa4:
-    case vmar: case vtag: case vdata: case 0xd3: case tbsts: case pcsts: case pcctl:
+    case vmar: case vtag: case vdata: case 0xd3: case bpcr: case tbsts: case pcsts: case pcctl:
       return index;
     }
     FAILURE_1(NotImplemented, "SROM processor register %08X", index);
   };
   // The interval counter reloads on carry. A second overflow before
   // acknowledgement sets ERR (EK-KA7AA-TM, Tables 2-47 through 2-49).
+  bool interval_request = false;
   auto tick_interval = [&]() {
     if (++ipr[icr]) return;
     ipr[icr] = ipr[nicr];
     if (ipr[iccs] & 0x80) ipr[iccs] |= 0x80000000;
+    else interval_request = (ipr[iccs] & 0x40) != 0;
     ipr[iccs] |= 0x80;
+  };
+  // NVAX+ performance monitor (CPU functional specification, section 16.2).
+  // The console times an interval using the Ebox cycle/instruction pair.
+  u16 counters[2]{};
+  unsigned cycle_phase = 0;
+  auto drain_counters = [&]() {
+    const u32 descriptor = *cache_word(ipr[0x11] + 0x58, 4, false);
+    if ((descriptor & 7) != 3)
+      FAILURE_1(NotImplemented, "Console performance descriptor %08X", descriptor);
+    const u32 base = (descriptor & ~7u) + ipr[cpuid] * 16;
+    for (unsigned i = 0; i < 2; ++i) {
+      auto* dst = cache_word(base + 8 * i, 8, true);
+      const u32 old = dst[0];
+      dst[0] += counters[i];
+      if (dst[0] < old) ++dst[1];
+      counters[i] = 0;
+    }
   };
   bool interrupt_stack = true;
   auto write_ipr = [&](u32 index, u32 value) {
@@ -863,8 +968,19 @@ void Ruby::bind_board_devices()
     // fields, but the write-only control-store strobes have no microcode here.
     case pcscr: ipr[pcscr] = value & 0x1f800000; break;
     case pamode: ipr[pamode] = value & 1; break;
-    case pme: ipr[ecr] = (ipr[ecr] & ~0x10000u) | ((value & 1) << 16); break;
+    case ecr:
+      if (value & 0x80000000) counters[0] = counters[1] = 0;
+      ipr[ecr] = value & 0x7fffffff;
+      break;
+    case pme:
+      if ((ipr[ecr] & 0x10000) && !(value & 1)) drain_counters();
+      ipr[ecr] = (ipr[ecr] & ~0x10000u) | ((value & 1) << 16);
+      break;
     case iccs:
+      // Enabling IE with a latched INTR posts a request. Interrupt entry
+      // acknowledges the request, but only software can clear INTR.
+      if (!(value & 0x40) || (value & 0x80)) interval_request = false;
+      else if ((ipr[iccs] & 0xc0) == 0x80) interval_request = true;
       ipr[iccs] = (ipr[iccs] & ~value & 0x80000080) | (value & 0x41);
       if (value & 0x10) ipr[icr] = ipr[nicr]; // XFR
       else if ((value & 0x21) == 0x20) tick_interval(); // SGL while stopped
@@ -872,6 +988,12 @@ void Ruby::bind_board_devices()
     case ipl: ipr[ipl] = value & 0x1f; break;
     case 0xb2: break;
     case tbia: break; // Reset runs unmapped, with no cached translations.
+    case bpcr: // Diagnostic access to the branch history table (Tables 2-22, 2-23).
+      ipr[bpcr] = value & 0xffff0000;
+      if (value & 0x40) memset(history, 4, sizeof(history));
+      if (value & 0x100) history[history_index++ & 511] = value & 15;
+      if (value & 0x80) history_index = 0;
+      break;
     case vmar: ipr[vmar] = value & 0x7fc; break;
     case vtag: tags[word >> 3] = value; break;
     case vdata:
@@ -895,6 +1017,7 @@ void Ruby::bind_board_devices()
     switch (index) {
     case ksp: case isp: return index == (interrupt_stack ? isp : ksp) ? r[14] : ipr[index];
     case pme: return (ipr[ecr] >> 16) & 1;
+    case bpcr: return ipr[bpcr] | history[history_index++ & 511];
     case vmar: return ipr[vmar] & ~4u; // longword select is write-only
     case vtag: return tags[word >> 3] | 0x600;
     case vdata:
@@ -945,20 +1068,50 @@ void Ruby::bind_board_devices()
     negative = zero = overflow = carry = false;
     pc = vector & ~3u;
   };
-  // Approximate one microsecond per console instruction. TODR (Table 2-50)
-  // and the watch advance at 100 Hz. V10 can poll for over 100 seconds.
+  auto machine_check = [&](u32 start, unsigned op, u32 address) {
+    pc = start;
+    enter_vector(4, ipr[ipl]);
+    push(op << 16); // VR clear, source autoincrement can have taken place
+    push(0);        // Q
+    push(address);
+    push(0);        // SAVEPC
+    push(0);        // INT.SYS
+    push((ipr[0x13] << 29) | (6 << 16) | ipr[cpuid]);
+    push(0x18);
+  };
+  // The KA7AA console calibrates its millisecond delay at 13,000 SOBGTRs.
+  // Use that rate for cached instructions. ICR counts microseconds, while
+  // TODR and the watch advance together every 10 ms (Tables 2-49, 2-50).
+  constexpr unsigned instructions_per_us = 13;
   unsigned clock_phase = 0;
   unsigned limit = 60000000;
   for (unsigned count = 1; count <= limit; ++count) {
     if (console_start) {
-      if (ipr[iccs] & 1) tick_interval();
-      if (++clock_phase == 10000) {
-        ++ipr[todr];
+      if (++clock_phase % instructions_per_us == 0 && (ipr[iccs] & 1))
+        tick_interval();
+      if (clock_phase == 10000 * instructions_per_us) {
+        if (ipr[todr]) ++ipr[todr]; // Writing zero stops TODR (Table 2-50).
         module->tick_console();
         clock_phase = 0;
       }
-      if ((ipr[iccs] & 0xc0) == 0xc0 && ipr[ipl] < 0x16)
+      if ((ipr[ecr] & 0x3f0000) == 0x130000) {
+        // KA7AA has an 11 ns CPU cycle. Preserve fractional cycles.
+        constexpr unsigned divisor = 11 * instructions_per_us;
+        cycle_phase += 1000;
+        counters[0] += u16(cycle_phase / divisor);
+        cycle_phase %= divisor;
+        ++counters[1];
+        if ((counters[0] & 0x8000) && ipr[ipl] < 0x1b) drain_counters();
+      }
+      if (ipr[ipl] < 0x1d && module->console_hard_error()) {
+        enter_vector(0x60, 0x1d);
+      } else if (soft_error && ipr[ipl] < 0x1a) {
+        soft_error = false;
+        enter_vector(0x54, 0x1a);
+      } else if (interval_request && ipr[ipl] < 0x16) {
+        interval_request = false;
         enter_vector(0xc0, 0x16);
+      }
     }
     // Both the watch RAM shortcut and the full diagnostics rejoin here.
     if (trace_boot && !console_start && pc == 0xa6e) {
@@ -1172,7 +1325,7 @@ void Ruby::bind_board_devices()
       pc = r[spec & 15];
       if (console_start) continue;
       console_start = count;
-      limit = count + 120000000;
+      limit = count + 120000000 * instructions_per_us;
       recovery_console = r[8] == 1;
       module->begin_console();
       if (trace_boot) {
@@ -1237,18 +1390,26 @@ void Ruby::bind_board_devices()
       if (width > 32 || (reg && width && (u32(pos) >= 32 || width > 32 - u32(pos))))
         FAILURE(NotImplemented, "Console bit field");
       const u32 base = reg ? 0 : effective(spec, 1, insert);
-      for (unsigned i = 0; i < width; ++i) {
-        const u32 bit = u32(pos) + i;
-        const u32 mask = 1u << (reg ? bit : bit & 7);
-        const u32 addr = base + (s32(bit) >> 3);
-        const u32 old = reg ? r[spec & 15] : read_byte(addr);
-        if (!insert) {
-          if (old & mask) data |= 1u << i;
-          continue;
+      // Read a device register just once, including for a multibit field.
+      if (!insert && base >= cache_bytes && width) {
+        const u32 addr = base + (pos >> 3);
+        const unsigned shift = (addr & 3) * 8 + (pos & 7);
+        if (width + shift > 32) FAILURE(NotImplemented, "Console split I/O field");
+        data = (load(memory_operand(addr & ~3u, 4, false)) >> shift) & (~0u >> (32 - width));
+      } else {
+        for (unsigned i = 0; i < width; ++i) {
+          const u32 bit = u32(pos) + i;
+          const u32 mask = 1u << (reg ? bit : bit & 7);
+          const u32 addr = base + (s32(bit) >> 3);
+          const u32 old = reg ? r[spec & 15] : read_byte(addr);
+          if (!insert) {
+            if (old & mask) data |= 1u << i;
+            continue;
+          }
+          const u32 next = (data & (1u << i)) ? old | mask : old & ~mask;
+          if (reg) r[spec & 15] = next;
+          else write_byte(addr, u8(next));
         }
-        const u32 next = (data & (1u << i)) ? old | mask : old & ~mask;
-        if (reg) r[spec & 15] = next;
-        else write_byte(addr, u8(next));
       }
       if (insert) continue;
       value = op == 0xee && width ? u32(s32(data << (32 - width)) >> (32 - width)) : data;
@@ -1288,11 +1449,73 @@ void Ruby::bind_board_devices()
       carry = subtract ? second < first : u32(result) < second;
       continue;
     }
-    case 0xc8: case 0xca: { // BISL2, BICL2
+    case 0xc8: case 0xca: case 0xcc: { // BISL2, BICL2, XORL2
       const u32 operand = source();
       const auto dst = location(fetch(), true);
       const u32 target = load(dst);
-      store(dst, op == 0xc8 ? target | operand : target & ~operand);
+      store(dst, op == 0xc8 ? target | operand : op == 0xca ? target & ~operand : target ^ operand);
+      continue;
+    }
+    case 0x56: case 0x6e: case 0x66: case 0x6a: { // CVTFD, CVTLD, DIVD2, CVTDL
+      // D-floating has a 56-bit significand. Keep all its bits during the
+      // console's clock calculation, using VAX word order at the operands.
+      constexpr u64 hidden = U64(1) << 55;
+      auto read_d = [](const u32* pair) {
+        const u64 bits = pair[0] | (u64(pair[1]) << 32);
+        return SWAP_VAXG(bits);
+      };
+      u64 bits = 0;
+      u32* dst;
+      if (op == 0x56) {
+        const u64 input = source();
+        bits = SWAP_VAXG(input); // F has the same exponent and 32 fewer fraction bits.
+        dst = quad(fetch(), true);
+      } else if (op == 0x6e) {
+        const s32 input = s32(source());
+        if (input) {
+          u64 magnitude = input < 0 ? u64(-s64(input)) : u64(input);
+          unsigned exp = 129 + 55;
+          while (magnitude < hidden) { magnitude <<= 1; --exp; }
+          bits = (u64(input < 0) << 63) | (u64(exp) << 55) | (magnitude - hidden);
+        }
+        dst = quad(fetch(), true);
+      } else {
+        const u64 src = read_d(quad(fetch(), false));
+        const int exp = u8(src >> 55);
+        const u64 fraction = hidden | (src & (hidden - 1));
+        if (op == 0x6a) {
+          if (exp > 160) FAILURE(NotImplemented, "Console CVTDL overflow");
+          const u64 magnitude = exp < 129 ? 0 : fraction >> (184 - exp);
+          const s64 result = src >> 63 ? -s64(magnitude) : s64(magnitude);
+          store(location(fetch(), true), u32(result));
+          overflow = result != s32(result);
+          carry = false;
+          continue;
+        }
+        if (!exp) FAILURE(NotImplemented, "Console DIVD2 zero divisor");
+        dst = quad(fetch(), true);
+        const u64 dividend = read_d(dst);
+        if (u8(dividend >> 55)) {
+          int power = u8(dividend >> 55) - exp + 129;
+          u64 rem = hidden | (dividend & (hidden - 1));
+          if (rem < fraction) { rem <<= 1; --power; }
+          u64 quotient = 0;
+          for (unsigned i = 0; i < 56; ++i) {
+            quotient = (quotient << 1) | u64(rem >= fraction);
+            if (rem >= fraction) rem -= fraction;
+            rem <<= 1;
+          }
+          if (rem >= fraction) ++quotient;
+          if (power <= 0 || power > 255) FAILURE(NotImplemented, "Console DIVD2 exponent");
+          bits = ((dividend ^ src) & (U64(1) << 63)) |
+                 ((u64(power) << 55) + (quotient - hidden));
+        }
+      }
+      const u64 raw = SWAP_VAXG(bits);
+      dst[0] = u32(raw);
+      dst[1] = u32(raw >> 32);
+      set_nz(s64(bits));
+      carry = false;
       continue;
     }
     case 0x78: { // ASHL
@@ -1338,11 +1561,16 @@ void Ruby::bind_board_devices()
           bits = spec;
         } else {
           const auto* src = quad(spec, false);
+          if (fill_fault) {
+            fill_fault = false;
+            machine_check(start, op, ecc_address);
+            continue;
+          }
           bits = u64(src[0]) | (u64(src[1]) << 32);
         }
         bits = shift(bits, amount);
       }
-      auto* dst = quad(fetch(), true);
+      auto* dst = quad(fetch(), true, op == 0x7c);
       dst[0] = u32(bits);
       dst[1] = u32(bits >> 32);
       set_nz(s64(bits));
@@ -1379,6 +1607,14 @@ void Ruby::bind_board_devices()
     }
     case 0x95: set_nz(s8(source(1))); carry = false; continue; // TSTB
     case 0xb4: store(location(fetch(), true, 2), 0, 2); continue; // CLRW
+    case 0xb5: set_nz(s16(source(2))); carry = false; continue; // TSTW
+    case 0xb6: { // INCW
+      const auto dst = location(fetch(), true, 2);
+      const u16 result = u16(load(dst, 2) + 1);
+      store(dst, result, 2);
+      overflow = result == 0x8000;
+      continue;
+    }
     case 0x99: { // CVTBW
       value = u16(s8(source(1)));
       store(location(fetch(), true, 2), value, 2);
@@ -1436,10 +1672,11 @@ void Ruby::bind_board_devices()
       overflow = input == 0x80000000;
       continue;
     }
-    case 0xc6: { // DIVL2
+    case 0xc6: case 0xc7: { // DIVL2, DIVL3
       const s32 divisor = s32(source());
+      s32 dividend = op == 0xc7 ? s32(source()) : 0;
       const auto dst = location(fetch(), true);
-      const s32 dividend = s32(load(dst));
+      if (op == 0xc6) dividend = s32(load(dst));
       if (!divisor) FAILURE(NotImplemented, "Console DIVL by zero");
       const s64 result = s64(dividend) / divisor;
       store(dst, u32(result));
@@ -1505,7 +1742,16 @@ void Ruby::bind_board_devices()
       continue;
     }
     case 0xd4: value = 0; break; // CLRL
-    case 0xd0: value = source(); break; // MOVL
+    case 0xd0: // MOVL
+      value = source();
+      // A synchronous read of an empty LSB slot raises a machine check
+      // before the destination is touched (EK-KA7AA-TM 9-48, Table 9-4).
+      if (read_address >= 0xf8400000 && read_address < 0xf9c00000) {
+        module->latch_nxae(gbus(read_address), false);
+        machine_check(start, op, read_address);
+        continue;
+      }
+      break;
     case 0xd2: value = ~source(); break; // MCOML
     case 0xe0: case 0xe1: case 0xe2: case 0xe3:
     case 0xe4: case 0xe5: case 0xe6: case 0xe7: { // Bit branches, including BBSSI/BBCCI

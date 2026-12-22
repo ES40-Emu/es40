@@ -52,7 +52,6 @@ class Ruby::KN7AA final : public CSystemComponent
   std::string eeprom_path;
   bool eeprom_dirty = false;
   bool restoring = false;
-  bool ctrl_p_halt = false;
   DS1287A watch{0x06}; // The KN7AA console uses binary, 24-hour time.
   std::chrono::steady_clock::time_point sample = std::chrono::steady_clock::now();
   u8 leds = 0xff, pmask = 0xff, misc = 0xff;
@@ -67,6 +66,8 @@ class Ruby::KN7AA final : public CSystemComponent
 
   std::chrono::steady_clock::time_point next_flush{};
   bool reset_clock = false;
+  // Save the Ctrl/P latch with IRQ0-3.
+  static constexpr u8 ctrl_p_irq = 1 << 5;
   u8 irq_levels = 0;
   u8 pending[4]{};
   bool ipi = false;
@@ -107,7 +108,7 @@ class Ruby::KN7AA final : public CSystemComponent
     for (int i = 0; i < 4; ++i)
       if ((levels ^ irq_levels) & (1 << i))
         cSystem->get_cpu(slot)->irq_h(i, (levels & (1 << i)) != 0, 0);
-    irq_levels = levels;
+    irq_levels = (irq_levels & ctrl_p_irq) | levels;
   }
 
   // FBCP corrupts the outgoing command. FBDP corrupts the data returned
@@ -843,27 +844,40 @@ public:
     }
   }
 
-  // Only the primary module owns the configured EEPROM and watch files.
-  void check_state() override
+  // Ctrl/P and LCNR.NHALT share IRQ5 (KN7AA, Table 4-6).
+  void update_halt()
   {
-    if (slot) return;
+    if (int(slot) >= cSystem->get_cpu_num()) return;
+    const bool halt = (node[0x80 / 64] & 0x20000000) || ((irq_levels & ctrl_p_irq) && (pmask & 8));
+    cSystem->get_cpu(slot)->irq_h(5, (pmask & 1) && halt, 0);
+  }
+
+  // The primary owns the console and battery files.
+  bool poll_console()
+  {
+    if (slot) return false;
     const auto now = std::chrono::steady_clock::now();
     if (now >= next_flush) {
       next_flush = now + std::chrono::seconds(1);
       flush_storage();
     }
+    return serial.poll_console([this] {
+      // UART0A with HALT_EN and PHALT_EN.
+      if ((pmask & 0xf) != 9 || (irq_levels & ctrl_p_irq)) return false;
+      irq_levels |= ctrl_p_irq;
+      update_halt();
+      return true;
+    });
   }
+
+  void check_state() override { poll_console(); }
 
   // Before the normal device loop starts, TODR and the battery-backed
   // clock must advance together, including while the console polls LSB_BAD.
   bool tick_console()
   {
     watch.advance(10000000); // one 100 Hz tick, in nanoseconds
-    check_state();
-    // PMask selects UART0A with both HALT_EN and PHALT_EN set (Table 5-5).
-    if (!serial.poll_console() || (pmask & 0xf) != 9 || ctrl_p_halt) return false;
-    ctrl_p_halt = true;
-    return true;
+    return poll_console();
   }
 
   void service(std::chrono::steady_clock::time_point now)
@@ -990,7 +1004,6 @@ public:
   void ResetPCI() override
   {
     leds = pmask = misc = 0xff;
-    ctrl_p_halt = false;
     irq_levels = 0;
     ipi = false;
     memset(pending, 0, sizeof(pending));
@@ -1064,7 +1077,7 @@ public:
       case 0x80: return pmask;
       case 0xc0: service(cSystem->device_access_time()); return interrupt_summary();
       case 0x100: // Gbus$Halt (Table 5-7)
-        return (ctrl_p_halt ? 0x40 : 0) | 0x38 | ((node[0x80 / 64] >> 28) & 2);
+        return ((irq_levels & ctrl_p_irq) ? 0x40 : 0) | 0x38 | ((node[0x80 / 64] >> 28) & 2);
       case 0x180: return misc;
       }
       break;
@@ -1151,13 +1164,19 @@ public:
     case Control:
       switch (address) {
       case 0x40: leds = u8(value); break;
-      case 0x80: pmask = u8(value); break;
+      case 0x80:
+        pmask = u8(value);
+        update_halt();
+        break;
       case 0xc0:
         if (value & 0x40) ipi = false;
         update_irqs();
         break;
       case 0x100:
-        if (value & 0x40) ctrl_p_halt = false;
+        if (value & 0x40) {
+          irq_levels &= ~ctrl_p_irq;
+          update_halt();
+        }
         break;
       case 0x140:
         // Any write to Gbus$LSBRST resets the entire LSB (KN7AA, p. 7-16).
@@ -1183,7 +1202,10 @@ public:
         if (cSystem->get_cpu_num() && !node[0xc40 / 64] && !node[0x40 / 64])
           cSystem->get_cpu(slot)->irq_h(4, false, 0);
         break;
-      case 0x80: node[reg] = (node[reg] & ~value & 0x90000000) | (value & 0x20000001); break;
+      case 0x80:
+        node[reg] = (node[reg] & ~value & 0x90000000) | (value & 0x20000001);
+        update_halt();
+        break;
       case 0xc80:
         if ((value & 0x80000000) && int(slot) < cSystem->get_cpu_num())
           cSystem->cpu_clear_lock(slot);

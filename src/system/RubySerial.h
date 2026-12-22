@@ -110,9 +110,8 @@ public:
     return (duart[0].interrupt() ? 1 : 0) | (duart[1].interrupt() ? 2 : 0);
   }
 
-  void check_state() override { poll_console(); }
-
-  bool poll_console()
+  template<class OnCtrlP>
+  bool poll_console(OnCtrlP on_ctrl_p)
   {
     if (!listener || std::chrono::steady_clock::now() < next_poll)
       return false;
@@ -131,7 +130,8 @@ public:
       ctrl_p = std::memchr(input, 0x10, size) != nullptr;
     }
     receive();
-    return ctrl_p;
+    // Latch Ctrl/P before the CPU reads UART0A.
+    return ctrl_p && on_ctrl_p();
   }
 
   void ResetPCI() override

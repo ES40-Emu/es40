@@ -336,6 +336,7 @@ struct QmpClient {
                 if (!mapped) invalid("Unsupported key");
                 event.key = code | (down ? 0 : BX_KEY_RELEASED);
             } else {
+                if (!input_device->mouse_name()) invalid("QMP mouse input is unavailable on this system");
                 event.type = QueuedInput::InputEvent::Type::Mouse;
                 if (type == "rel") {
                     fields(data, {"axis", "value"});

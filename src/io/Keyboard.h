@@ -155,8 +155,6 @@ private:
   std::array<InputEvent, INPUT_CAPACITY> input_queue{};
   std::array<size_t, INPUT_CAPACITY> input_batch_tags{};
   std::array<size_t, INPUT_CAPACITY> input_sources{};
-  std::array<InputStatus, INPUT_CAPACITY> input_history{};
-  u64 last_input_batch = 0;
   size_t input_head = 0;
   size_t input_count = 0;
   std::array<bool, BX_KEY_NBKEYS> local_keys{};

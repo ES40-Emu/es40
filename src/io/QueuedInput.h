@@ -31,6 +31,7 @@
 #define ES40_QUEUED_INPUT_H
 
 #include "datatypes.h"
+#include <array>
 #include <cstddef>
 
 class QueuedInput
@@ -63,6 +64,53 @@ public:
   virtual void release_input(size_t source) = 0;
   virtual unsigned input_buttons(size_t source = 0) = 0;
   virtual const char* mouse_name() const = 0;
+
+protected:
+  size_t begin_batch(size_t count, u64& id)
+  {
+    if (last_input_batch == (u64)-1)
+      return 0;
+    size_t slot = INPUT_CAPACITY;
+    for (size_t index = 0; index < INPUT_CAPACITY; ++index) {
+      const auto& batch = input_history[index];
+      if (!batch.id) {
+        slot = index;
+        break;
+      }
+      if (!batch.pending && (slot == INPUT_CAPACITY || batch.id < input_history[slot].id))
+        slot = index;
+    }
+    if (slot == INPUT_CAPACITY)
+      return 0;
+    id = ++last_input_batch;
+    input_history[slot] = {id, count, 0, 0};
+    return slot + 1;
+  }
+
+  bool lookup_batch(u64 id, InputStatus& status) const
+  {
+    for (const auto& batch : input_history)
+      if (id && batch.id == id) {
+        status = batch;
+        return true;
+      }
+    return false;
+  }
+
+  void finish_batch_event(size_t tag, bool cancelled)
+  {
+    if (!tag) return;
+    auto& batch = input_history[tag - 1];
+    --batch.pending;
+    if (cancelled)
+      ++batch.cancelled;
+    else
+      ++batch.delivered;
+  }
+
+private:
+  std::array<InputStatus, INPUT_CAPACITY> input_history{};
+  u64 last_input_batch = 0;
 };
 
 #endif

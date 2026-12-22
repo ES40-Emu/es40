@@ -267,29 +267,9 @@ CKeyboard::InputResult CKeyboard::queue_input(const InputEvent* events, size_t c
 			return InputResult::Unavailable;
 	if (count > INPUT_CAPACITY - input_count)
 		return InputResult::Full;
-	size_t tag = 0;
-	if (batch_id)
-	{
-		if (last_input_batch == (u64)-1)
-			return InputResult::Full;
-		size_t slot = INPUT_CAPACITY;
-		for (size_t i = 0; i < INPUT_CAPACITY; ++i)
-		{
-			if (!input_history[i].id)
-			{
-				slot = i;
-				break;
-			}
-			if (!input_history[i].pending && (slot == INPUT_CAPACITY
-				|| input_history[i].id < input_history[slot].id))
-				slot = i;
-		}
-		if (slot == INPUT_CAPACITY)
-			return InputResult::Full;
-		input_history[slot] = { ++last_input_batch, count, 0, 0 };
-		*batch_id = last_input_batch;
-		tag = slot + 1;
-	}
+	const size_t tag = batch_id ? begin_batch(count, *batch_id) : 0;
+	if (batch_id && !tag)
+		return InputResult::Full;
 	for (size_t i = 0; i < count; ++i)
 	{
 		const size_t index = (input_head + input_count++) % INPUT_CAPACITY;
@@ -303,26 +283,12 @@ CKeyboard::InputResult CKeyboard::queue_input(const InputEvent* events, size_t c
 bool CKeyboard::input_status(u64 id, InputStatus& status)
 {
 	CFastMutex::ScopedLock guard(kbdLock);
-	for (const InputStatus& batch : input_history)
-		if (id && batch.id == id)
-		{
-			status = batch;
-			return true;
-		}
-	return false;
+	return lookup_batch(id, status);
 }
 
 void CKeyboard::finish_input_event(size_t index, bool cancelled)
 {
-	const size_t tag = input_batch_tags[index];
-	if (!tag)
-		return;
-	InputStatus& batch = input_history[tag - 1];
-	--batch.pending;
-	if (cancelled)
-		++batch.cancelled;
-	else
-		++batch.delivered;
+	finish_batch_event(input_batch_tags[index], cancelled);
 	input_batch_tags[index] = 0;
 }
 

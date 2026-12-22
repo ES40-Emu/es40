@@ -177,6 +177,7 @@ void LK401::power_up_reply()
 void LK401::reset()
 {
   std::lock_guard<std::mutex> lock(input_mutex);
+  discard_queued_input();
   input.clear();
   device = {};
   defaults();
@@ -198,8 +199,78 @@ void LK401::gen_scancode(u32 key)
   std::lock_guard<std::mutex> lock(input_mutex);
   if (host_down[base] != down) {
     host_down[base] = down;
-    input.push_back(key);
+    if (external_down[base].none())
+      input.push_back(key);
   }
+}
+
+void LK401::set_input_enabled(bool enabled)
+{
+  std::lock_guard<std::mutex> lock(input_mutex);
+  input_enabled = enabled;
+  if (!enabled)
+    for (size_t source = 0; source < INPUT_SOURCES; ++source)
+      release_input_locked(source);
+}
+
+LK401::InputResult LK401::queue_input(const InputEvent* events, size_t count, u64* batch_id,
+                                     const unsigned*, size_t source)
+{
+  if (source >= INPUT_SOURCES || (count && !events)) return InputResult::Invalid;
+  if (count > INPUT_CAPACITY) return InputResult::Full;
+  for (size_t index = 0; index < count; ++index) {
+    const auto& event = events[index];
+    const u32 key = event.key & ~BX_KEY_RELEASED;
+    if (event.type != InputEvent::Type::Key || key >= BX_KEY_NBKEYS || !matrix_code(key, true))
+      return InputResult::Invalid;
+  }
+
+  std::lock_guard<std::mutex> lock(input_mutex);
+  if (!input_enabled) return InputResult::Unavailable;
+  if (count > INPUT_CAPACITY - queued_keys.size()) return InputResult::Full;
+  const size_t tag = batch_id ? begin_batch(count, *batch_id) : 0;
+  if (batch_id && !tag) return InputResult::Full;
+  for (size_t index = 0; index < count; ++index)
+    queued_keys.push_back({events[index].key, source, tag});
+  return InputResult::Accepted;
+}
+
+bool LK401::input_status(u64 id, InputStatus& status)
+{
+  std::lock_guard<std::mutex> lock(input_mutex);
+  return lookup_batch(id, status);
+}
+
+void LK401::release_input(size_t source)
+{
+  if (source >= INPUT_SOURCES) return;
+  std::lock_guard<std::mutex> lock(input_mutex);
+  release_input_locked(source);
+}
+
+void LK401::release_input_locked(size_t source)
+{
+  queued_keys.erase(std::remove_if(queued_keys.begin(), queued_keys.end(), [&](const QueuedKey& event) {
+    if (event.source != source) return false;
+    finish_batch_event(event.tag, true);
+    return true;
+  }), queued_keys.end());
+  for (u32 key = 0; key < BX_KEY_NBKEYS; ++key) {
+    auto& held = external_down[key];
+    if (!held[source]) continue;
+    held.reset(source);
+    if (held.none() && !host_down[key])
+      input.push_back(key | BX_KEY_RELEASED);
+  }
+}
+
+void LK401::discard_queued_input()
+{
+  for (const auto& event : queued_keys)
+    finish_batch_event(event.tag, true);
+  queued_keys.clear();
+  for (auto& held : external_down)
+    held.reset();
 }
 
 void LK401::collect_input()
@@ -235,12 +306,28 @@ void LK401::collect_input()
       --device.deferred_count;
     }
   }
+  while (!queued_keys.empty() && can_scan() && !device.locked && !device.testing && !device.stuck) {
+    const auto event = queued_keys.front();
+    queued_keys.pop_front();
+    const u32 base = event.key & ~BX_KEY_RELEASED;
+    const bool down = !(event.key & BX_KEY_RELEASED);
+    auto& held = external_down[base];
+    const bool unsupported = down && !matrix_code(base, device.extended != 0);
+    if (!unsupported) {
+      const bool was_down = held.any();
+      held.set(event.source, down);
+      if (!host_down[base] && was_down != held.any())
+        key_event(event.key);
+    }
+    finish_batch_event(event.tag, unsupported);
+  }
 }
 
 void LK401::rebase_clock(u64 now_ns)
 {
   last_ns = now_ns;
   std::lock_guard<std::mutex> lock(input_mutex);
+  discard_queued_input();
   input.clear();
   bool held[128]{};
   for (unsigned i = 0; i < device.held_count; ++i)

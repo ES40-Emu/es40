@@ -450,7 +450,7 @@ MouseInput* CSystem::mouse_input()
 
 QueuedInput* CSystem::queued_input()
 {
-	return theKeyboard;
+	return dynamic_cast<QueuedInput*>(keyboard_input());
 }
 
 /**

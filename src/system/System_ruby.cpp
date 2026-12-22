@@ -34,6 +34,7 @@
 #include "chipset/DS1287A.h"
 #include "CPU/AlphaCPU.h"
 #include "emu/coretmpl.h"
+#include <algorithm>
 #include <bitset>
 #include <filesystem>
 #include <fstream>

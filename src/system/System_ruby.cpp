@@ -3681,7 +3681,8 @@ int Ruby::service_device_deadlines(std::chrono::steady_clock::time_point now, in
 {
   std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
   for (auto* board : modules) board->service(now);
-  return budget;
+  // Limit JIT chains because PF latches only one tick.
+  return (std::min)(budget, 2048);
 }
 
 static unsigned checked_memory_bits(u64 bits)

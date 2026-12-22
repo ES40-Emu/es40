@@ -1661,6 +1661,7 @@ void CSystem::pio_write(u64 a, int dsize, u64 data, CSystemComponent* source)
 {
 	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
 	SDeviceAccessScope time_scope(this);
+	select_bus_master(source);
 	SDecodeClaims claims;
 	collect_decode_claims(a, dsize, true, claims, source);
 	if (claims.count > 1)
@@ -1678,6 +1679,7 @@ u64 CSystem::pio_read(u64 a, int dsize, CSystemComponent* source)
 {
 	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
 	SDeviceAccessScope time_scope(this);
+	select_bus_master(source);
 	SDecodeClaims claims;
 	collect_decode_claims(a, dsize, false, claims, source);
 	if (claims.count == 1)

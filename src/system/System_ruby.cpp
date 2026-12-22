@@ -132,9 +132,9 @@ class Ruby::KN7AA final : public CSystemComponent
       }
       receiver |= (receiver & 0x20) ? 0x41 : 0x21;
       if (cSystem->get_cpu_num())
-        cSystem->get_cpu(0)->ev4_bus_error(U64(0x3f8000000) + address, false);
+        cSystem->get_cpu(slot)->ev4_bus_error(U64(0x3f8000000) + slot * 0x400000 + address, false);
     }
-    if (cSystem->get_cpu_num()) cSystem->get_cpu(0)->irq_h(4, true, 0);
+    if (cSystem->get_cpu_num()) cSystem->get_cpu(slot)->irq_h(4, true, 0);
   }
 
   // LTAGA and LTAGW select the location and data. LTagRW strobes the RAMs
@@ -241,13 +241,13 @@ class Ruby::KN7AA final : public CSystemComponent
       record_cache_ecc(address);
       const bool single = forced_ecc == 0x40;
       if (!single || (node[0x80 / 64] & 1))
-        cSystem->get_cpu(0)->irq_h(4, true, 0);
+        cSystem->get_cpu(slot)->irq_h(4, true, 0);
       return;
     }
     // An EV4 refill consumes the bad data. A private store replaces it
     // without sending the old data across the LSB.
     if (!write)
-      cSystem->get_cpu(0)->ev4_fill_error(address, forced_ecc | (forced_ecc << 7),
+      cSystem->get_cpu(slot)->ev4_fill_error(address, forced_ecc | (forced_ecc << 7),
                                           (std::bitset<7>(forced_ecc).count() & 1) != 0);
     forced_ecc = 0;
     ecc_line = ~U64(0);
@@ -276,22 +276,22 @@ class Ruby::KN7AA final : public CSystemComponent
         node[0x40 / 64] |= 7;
         std::fill_n(memory + 0x600 / 64, 4, 0x7f);
         std::fill_n(node + 0x600 / 64, 4, 0x7f);
-        if (cSystem->get_cpu_num()) cSystem->get_cpu(0)->irq_h(4, true, 0);
+        if (cSystem->get_cpu_num()) cSystem->get_cpu(slot)->irq_h(4, true, 0);
       }
       return;
     }
     if (map_match(address) && (write || map_error != 0x40)) {
       record_map_error(address);
-      cSystem->get_cpu(0)->irq_h(4, true, 0);
-      if (!write) cSystem->get_cpu(0)->ev4_bus_error(address, false);
+      cSystem->get_cpu(slot)->irq_h(4, true, 0);
+      if (!write) cSystem->get_cpu(slot)->ev4_bus_error(address, false);
       return;
     }
     if ((address & 0x3fffc0) == parity_line) {
       node[0xc40 / 64] |= tag_errors << 4;
       node[0x40 / 64] |= 1;
       node[0x700 / 64] = u32(address >> 5) & 0x1ffffffe;
-      cSystem->get_cpu(0)->irq_h(4, true, 0);
-      cSystem->get_cpu(0)->ev4_bus_error(address, write, tag_errors);
+      cSystem->get_cpu(slot)->irq_h(4, true, 0);
+      cSystem->get_cpu(slot)->ev4_bus_error(address, write, tag_errors);
       parity_line = ~U64(0);
       return;
     }
@@ -738,7 +738,7 @@ public:
 
   void bus_access(u64 address, bool write, CSystemComponent* source)
   {
-    if (!source || !cSystem->get_cpu_num() || source != cSystem->get_cpu(0)) return;
+    if (!source || int(slot) >= cSystem->get_cpu_num() || source != cSystem->get_cpu(slot)) return;
     if (diagnostic_line(address)) {
       diagnostic_access(address, write);
       return;
@@ -746,8 +746,8 @@ public:
     if (address < U64(0x3f8000000) || address >= U64(0x3fa400000))
       return;
     latch_nxae(address, write);
-    cSystem->get_cpu(0)->ev4_bus_error(address, write);
-    cSystem->get_cpu(0)->irq_h(4, true, 0);
+    cSystem->get_cpu(slot)->ev4_bus_error(address, write);
+    cSystem->get_cpu(slot)->irq_h(4, true, 0);
   }
 
   void latch_nxae(u64 address, bool write)
@@ -1007,8 +1007,8 @@ public:
         iop[0x2100 / 64] &= ~0xc00000;
         iop[0x40 / 64] |= error;
         memory[0x40 / 64] |= error;
-        node[0x40 / 64] |= error;
-        if (cSystem->get_cpu_num()) cSystem->get_cpu(0)->irq_h(4, true, 0);
+        local->node[0x40 / 64] |= error;
+        if (cSystem->get_cpu_num()) cSystem->get_cpu(local->slot)->irq_h(4, true, 0);
       }
       if (iop[0x2100 / 64] & 0x1000) {
         // IPCDR.FRC_DAT_PE corrupts returned data. The transmitter
@@ -1017,8 +1017,8 @@ public:
           iop[0x40 / 64] |= 0x100;
         } else {
           iop[0x40 / 64] |= 0x281;
-          node[0x40 / 64] |= 0x81;
-          if (cSystem->get_cpu_num()) cSystem->get_cpu(0)->irq_h(4, true, 0);
+          local->node[0x40 / 64] |= 0x81;
+          if (cSystem->get_cpu_num()) cSystem->get_cpu(local->slot)->irq_h(4, true, 0);
         }
       }
       if (address >= 0xa00 && address <= 0xac0) {
@@ -1084,7 +1084,7 @@ public:
       case 0x40: case 0xc40:
         node[reg] &= ~value;
         if (cSystem->get_cpu_num() && !node[0xc40 / 64] && !node[0x40 / 64])
-          cSystem->get_cpu(0)->irq_h(4, false, 0);
+          cSystem->get_cpu(slot)->irq_h(4, false, 0);
         break;
       case 0x80: node[reg] = (node[reg] & ~value & 0x90000000) | (value & 0x20000001); break;
       case 0xc80:
@@ -1162,6 +1162,19 @@ void Ruby::attach_board_devices(CConfigurator* cfg)
     auto* local = new RubySerial(cpu, this, false);
     modules.push_back(new KN7AA(cpu, this, *local, modules.front()));
   }
+}
+
+Ruby::KN7AA* Ruby::requester(const CSystemComponent* source) const noexcept
+{
+  for (int i = 1; source && i < get_cpu_num(); ++i)
+    if (get_cpu(i) == source) return modules[i];
+  return modules.front();
+}
+
+void Ruby::select_bus_master(CSystemComponent* source)
+{
+  // The private Gbus follows the issuing processor, not the LSB target.
+  if (get_cpu_num() > 1) modules.front()->select(requester(source));
 }
 
 void Ruby::bind_board_devices()
@@ -3501,7 +3514,8 @@ u64 Ruby::ram_offset(u64 address) const noexcept
 
 u64 Ruby::read_unmapped(u64 address, int size, CSystemComponent* source)
 {
-  modules.front()->bus_access(address, false, source);
+  auto* cpu = requester(source);
+  cpu->bus_access(address, false, source);
   if (address < linear_ram_size())
     return dram_read(ram_data(), address, size);
   return CSystem::read_unmapped(address, size, source);
@@ -3509,7 +3523,8 @@ u64 Ruby::read_unmapped(u64 address, int size, CSystemComponent* source)
 
 void Ruby::write_unmapped(u64 address, int size, u64 data, CSystemComponent* source)
 {
-  modules.front()->bus_access(address, true, source);
+  auto* cpu = requester(source);
+  cpu->bus_access(address, true, source);
   if (address < linear_ram_size())
     cpu_write_ram(address, size, data);
 }

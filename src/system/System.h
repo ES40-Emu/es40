@@ -315,7 +315,7 @@ public:
 
   virtual void  ResetMem(unsigned int membits);
 
-  CAlphaCPU* get_cpu(int cpunum) { return acCPUs[cpunum]; };
+  CAlphaCPU* get_cpu(int cpunum) const { return acCPUs[cpunum]; };
   int           get_cpu_num() const { return iNumCPUs; };
 
   // We determine the PALcode (native or optimized C++ replacements) during config ingestion
@@ -444,6 +444,7 @@ protected:
     void write(u64 address, int dsize, u64 data) const;
   };
   virtual void bind_board_devices() {}
+  virtual void select_bus_master(CSystemComponent*) {}
   virtual void flush_boot_rom() {}
   virtual void reset_chipset() {}
   virtual void finish_board_restore() {}

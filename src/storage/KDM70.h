@@ -50,6 +50,7 @@ public:
     save_item(pd, "pd");
     save_item(comm, "comm");
     save_item(step1, "step1");
+    save_item(page_size, "page_size");
     save_item(cmd_index, "cmd_index");
     save_item(rsp_index, "rsp_index");
     save_item(online, "online");
@@ -66,6 +67,7 @@ private:
   void command(const Dma& dma, const u32* cmd, u32* rsp);
   bool poll(const Dma& dma);
   u32 sa = 0, pd = 0, comm = 0, step1 = 0, cmd_index = 0, rsp_index = 0;
+  u32 page_size;
   bool online[units]{}, protected_unit[units]{}, interrupt = false;
 };
 

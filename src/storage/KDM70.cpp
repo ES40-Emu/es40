@@ -36,7 +36,7 @@ constexpr u32 software = 30, hardware = 0x11; // V3.0, T2022/T2023 revision 1.
 constexpr u32 xdev = (software << 24) | (hardware << 16) | 0x0c22;
 constexpr u32 port_model = 27;
 constexpr u32 owned = 0x80000000, flag = 0x40000000;
-constexpr u32 block_size = 512, max_transfer = 0x10000;
+constexpr u32 block_size = 512;
 
 enum MscpCommand : u32
 {
@@ -53,16 +53,16 @@ enum MscpStatus : u32
 };
 
 // MSCP supports a physical byte address or a mapped buffer. In mapped
-// mode the second buffer longword points at a list of 512-byte VAX PTEs.
+// mode the second buffer longword points at a list of 32-bit PTEs.
 u32 transfer(CDisk& disk, const CKDM70::Dma& dma, u32 opcode, u32 lbn,
-             u32 address, u32 map, u32 count, u32& transferred)
+             u32 address, u32 map, u32 page_size, u32 count, u32& transferred)
 {
   const bool write = opcode != read_blocks;
   const bool mapped = opcode != erase_blocks && (address & 0x80000000);
   if (mapped && (map & 3)) return bad_map;
   // The offset is relative to the mapped buffer, not just its first page.
   // VMS paging I/O can start several entries into a shared PTE list.
-  u64 pte_address = u64(map) + ((address & 0x7fffffffu) / block_size) * 4;
+  u64 pte_address = u64(map) + ((address & 0x7fffffffu) / page_size) * 4;
   if (!count) return success;
   if (!disk.seek_byte(off_t_large(lbn) * block_size))
     return drive_error;
@@ -85,10 +85,12 @@ u32 transfer(CDisk& disk, const CKDM70::Dma& dma, u32 opcode, u32 lbn,
       if (!dma.read(u32(pte_address), pte) || !(pte & 0x80000000))
         return bad_map;
       pte_address += 4;
-      const u32 offset = address & (block_size - 1);
-      address = ((pte & 0x7fffff) << 9) | offset;
-      if (bytes > block_size - offset)
-        bytes = block_size - offset;
+      const u32 offset = address & (page_size - 1);
+      const u64 base = u64(pte & 0x7fffff) * page_size;
+      if (base > 0xffffffffu) return bad_map;
+      address = u32(base) | offset;
+      if (bytes > page_size - offset)
+        bytes = page_size - offset;
     }
     const u32 end = pos + bytes;
     while (pos < end)
@@ -128,6 +130,8 @@ u32 transfer(CDisk& disk, const CKDM70::Dma& dma, u32 opcode, u32 lbn,
 // number follows it and the message length excludes the port header.
 void CKDM70::command(const Dma& dma, const u32* cmd, u32* rsp)
 {
+  // Allow up to 128 mapped pages per request, with a 1 MiB buffer cap.
+  const u32 max_transfer = 128 * (page_size < 8192 ? page_size : 8192);
   const u32 opcode = cmd[3] & 0xff;
   u32 unit = cmd[2] & 0xffff;
   if (opcode == get_status && (cmd[3] & 0x10000)) {
@@ -228,7 +232,7 @@ void CKDM70::command(const Dma& dma, const u32* cmd, u32* rsp)
       rsp[4] = cmd[4];
     else
       status = transfer(*disk, dma, opcode, cmd[8],
-                        cmd[5], cmd[6], cmd[4], rsp[4]);
+                        cmd[5], cmd[6], page_size, cmd[4], rsp[4]);
     break;
 
   default:
@@ -241,7 +245,8 @@ void CKDM70::command(const Dma& dma, const u32* cmd, u32* rsp)
 void CKDM70::reset()
 {
   interrupt = false;
-  sa = 0x0800;
+  sa = 0x0808; // STEP 1, extended interrupt vector via the port descriptor.
+  page_size = block_size;
   comm = step1 = cmd_index = rsp_index = pd = 0;
   for (auto& state : online) state = false;
   for (auto& state : protected_unit) state = false;
@@ -309,8 +314,19 @@ bool CKDM70::write(u32 offset, u32 data, const Dma& dma)
     sa = 0x4000 | (port_model << 4) | ((xdev >> 24) & 15);
     break;
   case 0x4000:
-    if (data & 1) // GO
+    if (data & 1) { // GO
+      // Extended initialization supplies the mapped page size in units
+      // of 512 bytes, encoded as a power of two before the response ring.
+      if (data & 0x400) {
+        u32 params;
+        if (!dma.read(comm - 8, params)) {
+          sa = 0x8006;
+          break;
+        }
+        page_size = block_size << ((params >> 20) & 15);
+      }
       sa = 0;
+    }
     break;
   }
   // With IE set, the host waits for an interrupt at steps 2, 3 and 4.

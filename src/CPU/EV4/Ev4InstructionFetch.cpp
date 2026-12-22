@@ -196,9 +196,19 @@ int Ev4InstructionFetch::fetch(CAlphaCPU& cpu, u32* instruction)
   if (!cache_hit(cpu, physical)) {
     u32 words[line_words];
     const u64 backing = cpu.bus_address(base); // One Bcache probe per I-cache fill (21064 HRM 6.4.5).
-    for (unsigned i = 0; i < line_words; ++i) {
-      const u32 word = static_cast<u32>(cpu.cSystem->ReadMem(backing + 4 * i, 32, &cpu));
-      words[i] = endian_32(word);
+    // Map the aligned line once. On Ruby each shared RAM probe takes the
+    // LSB lock and updates the same P-map entry for all eight words.
+    const auto [offset, local] = cpu.cSystem->map_ram(backing, &cpu, CSystem::RamAccess::Read);
+    if (local) {
+      memcpy(words, local + backing, sizeof(words));
+    } else if (offset == backing && offset < cpu.dram_size) {
+      memcpy(words, cpu.dram_ptr + offset, sizeof(words));
+    } else {
+      // Keep individual bus reads for aliases, diagnostic lines and I/O.
+      for (unsigned i = 0; i < line_words; ++i) {
+        const u32 word = static_cast<u32>(cpu.cSystem->ReadMem(backing + 4 * i, 32, &cpu));
+        words[i] = endian_32(word);
+      }
     }
 #ifdef ES40_JIT
     if (line.valid)

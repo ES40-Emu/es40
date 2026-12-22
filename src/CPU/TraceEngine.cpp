@@ -216,15 +216,11 @@ inline u64 real_address(u64 address, CAlphaCPU* c, bool bIBOX)
  * Constructor.
  **/
 CTraceEngine::CTraceEngine(CSystem* sys)
+    : asCPUs(sys->get_cpu_num(), STraceCPU{-1})
 {
-	int i;
 	iNumFunctions = 0;
 	iNumPRBRs = 0;
 	cSystem = sys;
-	for (i = 0; i < 4; i++)
-	{
-		asCPUs[i].last_prbr = -1;
-	}
 
 	current_trace_file = stdout;
 	bBreakPoint = false;

@@ -35,6 +35,8 @@ class Ruby final : public CSystem
 {
 public:
   explicit Ruby(CConfigurator* cfg);
+  int cpu_slots() const noexcept override { return 6; }
+  bool cpu_starts_at_reset(int) const noexcept override { return true; }
   void attach_board_devices(CConfigurator* cfg) override;
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;
   u64 default_cpu_hz() const noexcept override { return 182000000; }

@@ -644,7 +644,7 @@ void CSystem::ram_mapping_changed()
  **/
 int CSystem::RegisterCPU(class CAlphaCPU* cpu)
 {
-	if (iNumCPUs >= 4)
+	if (iNumCPUs >= cpu_slots() || iNumCPUs >= kMaxCPUs)
 		return -1;
 	acCPUs[iNumCPUs] = cpu;
 	iNumCPUs++;

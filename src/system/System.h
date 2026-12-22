@@ -275,6 +275,9 @@ public:
     u64 base, u64 length);
   int           RegisterComponent(CSystemComponent* component);
   void          UnregisterComponent(CSystemComponent* component);
+  static constexpr int kMaxCPUs = 6;
+  virtual int cpu_slots() const noexcept { return 4; }
+  virtual bool cpu_starts_at_reset(int cpu) const noexcept { return cpu == 0; }
   int           RegisterCPU(class CAlphaCPU* cpu);
   void          register_isa_bus(unsigned bus, CISABus& owner);
   void          register_turbochannel(TurboChannel& bus);
@@ -485,7 +488,7 @@ private:
     bool valid = false;
   };
   static_assert(sizeof(LLReservation) == 64, "per-CPU LL reservation stride");
-  LLReservation m_ll_reservations[4];
+  LLReservation m_ll_reservations[kMaxCPUs];
   void clear_ll_reservations(); // CPUs must be stopped
 
   // RAM stores and LL/SC share the same 64-byte-line buckets. A generation
@@ -499,7 +502,7 @@ private:
     std::atomic<bool> active{false};
     unsigned depth = 0; // CPU thread only; counts nested execution scopes
   };
-  LLJitCpu m_ll_jit_cpu[4];
+  LLJitCpu m_ll_jit_cpu[kMaxCPUs];
   std::atomic<bool> m_ll_jit_freeze{false};
   std::mutex m_ll_watch_setup;
   // Written by the owning CPU while its m_idle_watchers bit is clear. A reader
@@ -509,7 +512,7 @@ private:
     std::atomic<u32> bucket[kIdleWatchLines];
     std::atomic<u64> sequence[kIdleWatchLines];
   };
-  IdleWatch m_idle_watch[4];
+  IdleWatch m_idle_watch[kMaxCPUs];
   std::atomic<u32> m_idle_watchers{0};   // bit per CPU with an armed watch
   void idle_watch_wake(int cpuid);
   void allocate_ll_watch(); // called only when the RAM allocation changes
@@ -759,7 +762,7 @@ private:
   unsigned pio_trace_next = 0;
   void print_pio_trace() const;
 
-  class CAlphaCPU* acCPUs[4];
+  class CAlphaCPU* acCPUs[kMaxCPUs];
 
   CConfigurator* myCfg;
 

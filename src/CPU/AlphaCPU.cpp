@@ -1209,7 +1209,7 @@ void CAlphaCPU::init()
 	}
 #endif
 
-	state.wait_for_start = (state.iProcNum == 0) ? false : true;
+	state.wait_for_start = !cSystem->cpu_starts_at_reset(state.iProcNum);
 	icache_enabled = true;
 	flush_icache();
 
@@ -1330,7 +1330,7 @@ void CAlphaCPU::ResetForSystemReset()
 	tick_last_icount = 0;
 	tick_seen_seq = 0;
 
-	state.wait_for_start = (state.iProcNum == 0) ? false : true;
+	state.wait_for_start = !cSystem->cpu_starts_at_reset(state.iProcNum);
 	icache_enabled = true;
 	flush_icache();
 

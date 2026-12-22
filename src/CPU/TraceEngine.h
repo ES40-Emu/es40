@@ -97,6 +97,7 @@
 
 #if defined(IDB)
 #include "datatypes.h"
+#include <vector>
 
   /// Structure used to define named functions within memory.
 struct STraceFunction
@@ -155,7 +156,7 @@ protected:
   int                   iNumFunctions;
   int                   iNumPRBRs;
   struct STraceFunction asFunctions[25000];
-  struct STraceCPU      asCPUs[4];
+  std::vector<STraceCPU> asCPUs;
   struct STracePRBR     asPRBRs[1000];
   int                   get_prbr(CAlphaCPU* cpu);
   void                  write_arglist(CAlphaCPU* c, FILE* f, const char* a);

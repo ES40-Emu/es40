@@ -30,7 +30,6 @@
 #include "system/System.h"
 #include <charconv>
 #include <chrono>
-#include <filesystem>
 
 int SerialListener::menu_byte(CSystem& system, bool wait_for_choice)
 {
@@ -187,14 +186,13 @@ bool SerialListener::media_menu(CSystem& system)
 			return true;
 		if (answer == "0")
 			return false;
-		std::filesystem::path image(answer);
-		std::error_code error;
-		if (!image.is_absolute() || !std::filesystem::is_regular_file(image, error))
+		const auto image = disk_file_media_path(answer);
+		if (image.empty())
 		{
 			write_cstr("Enter the absolute path of an existing image file.\r\n");
 			return false;
 		}
-		queued = drive->request_image_change(image.make_preferred().string().c_str());
+		queued = drive->request_image_change(image.c_str());
 	}
 	else if (answer == "2")
 		queued = drive->request_eject();

@@ -254,16 +254,27 @@ std::vector<std::shared_ptr<CDiskFileMediaMailbox> > disk_file_removable_media()
     return removable_disks;
 }
 
-CDiskFileMediaMailbox::CDiskFileMediaMailbox(const std::string& label,
-    bool floppy, bool initial_read_only) :
-    device_label(label), floppy_device(floppy),
+std::string disk_file_media_path(const std::string& path)
+{
+    if (path.find('\0') != std::string::npos)
+        return {};
+    std::filesystem::path image(path);
+    std::error_code error;
+    if (!image.is_absolute() || !std::filesystem::is_regular_file(image, error))
+        return {};
+    return image.make_preferred().string();
+}
+
+CDiskFileMediaMailbox::CDiskFileMediaMailbox(const std::string& name,
+    const std::string& label, bool floppy, bool initial_read_only) :
+    device_name(name), device_label(label), floppy_device(floppy),
     read_only(initial_read_only), guest_locked(false), active(true),
     actions_pending(false)
 {
 }
 
 bool CDiskFileMediaMailbox::request_image_change(
-    const char* path, bool force_locked) noexcept
+    const char* path, bool force_locked, const DiskFileMediaCompletion& completion) noexcept
 {
     try
     {
@@ -274,7 +285,7 @@ bool CDiskFileMediaMailbox::request_image_change(
             return false;
         pending_actions.push_back(
             { EDiskFileMediaAction::ChangeImage, path, 0, false,
-              force_locked });
+              force_locked, completion });
         actions_pending.store(true, std::memory_order_release);
         return true;
     }
@@ -306,7 +317,8 @@ bool CDiskFileMediaMailbox::request_blank_floppy(
     }
 }
 
-bool CDiskFileMediaMailbox::request_eject(bool force_locked) noexcept
+bool CDiskFileMediaMailbox::request_eject(bool force_locked,
+    const DiskFileMediaCompletion& completion) noexcept
 {
     try
     {
@@ -315,7 +327,7 @@ bool CDiskFileMediaMailbox::request_eject(bool force_locked) noexcept
             return false;
         pending_actions.push_back(
             { EDiskFileMediaAction::Eject, std::string(), 0, false,
-              force_locked });
+              force_locked, completion });
         actions_pending.store(true, std::memory_order_release);
         return true;
     }
@@ -393,27 +405,27 @@ void CDiskFileMediaMailbox::update_mounted_image(
 {
     try
     {
-        std::string image;
-        if (!path.empty())
-        {
-            const std::string::size_type separator =
-                path.find_last_of("/\\]:");
-            image = separator == std::string::npos ?
-                path : path.substr(separator + 1);
-        }
-
         std::lock_guard<std::mutex> lock(mutex);
-        mounted_image.swap(image);
+        mounted_image = path;
     }
     catch (...)
     {
     }
 }
 
-std::string CDiskFileMediaMailbox::mounted_image_name() const
+std::string CDiskFileMediaMailbox::mounted_image_path() const
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return mounted_image.empty() ? "<none>" : mounted_image;
+    return mounted_image;
+}
+
+std::string CDiskFileMediaMailbox::mounted_image_name() const
+{
+    const auto path = mounted_image_path();
+    if (path.empty())
+        return "<none>";
+    const auto separator = path.find_last_of("/\\]:");
+    return separator == std::string::npos ? path : path.substr(separator + 1);
 }
 
 void CDiskFileMediaMailbox::deactivate() noexcept
@@ -489,6 +501,7 @@ CDiskFile::CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
         const char* kind = floppy_device ? "Floppy" : "CD-ROM";
         const char* device = devid_string ? devid_string : "unnamed device";
         media_mailbox = std::make_shared<CDiskFileMediaMailbox>(
+            std::string(myCfg->get_myParent()->get_myName()) + "." + myCfg->get_myName(),
             std::string(kind) + ": " + device, floppy_device, read_only);
         media_mailbox->update_mounted_image(filename);
         register_removable_disk(media_mailbox);
@@ -1286,6 +1299,8 @@ void CDiskFile::service_pending_media_actions()
         {
             printf("%s: Media change refused because the guest locked the CD-ROM.\n",
                 devid_string);
+            if (it->completion)
+                it->completion->set_value(false);
             continue;
         }
         if (cdrom() && state.scsi.locked && it->force_locked)
@@ -1311,6 +1326,8 @@ void CDiskFile::service_pending_media_actions()
         }
         if (changed && !ejecting)
             media_mailbox->update_mounted_image(filename);
+        if (it->completion)
+            it->completion->set_value(changed);
 
         const char* kind = floppy_device ? "Floppy" : "CD-ROM";
         if (ejecting)

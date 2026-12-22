@@ -38,6 +38,7 @@
 #include "QmpInput.h"
 #include "io/QueuedInput.h"
 #include "QmpKeymap.h"
+#include "storage/DiskFile.h"
 #include "system/System.h"
 
 #ifdef min
@@ -272,6 +273,8 @@ struct QmpClient {
     const size_t source;
     bool negotiated = false;
     std::optional<std::chrono::steady_clock::time_point> quit_deadline;
+    std::future<bool> media_result;
+    std::string media_id;
     std::string pending, frame, nesting, output;
     char quote = 0;
     bool escape = false;
@@ -292,6 +295,8 @@ struct QmpClient {
         }
 #endif
         pending.clear(); frame.clear(); nesting.clear(); output.clear();
+        media_result = {};
+        media_id.clear();
         quote = 0; escape = false; negotiated = false;
     }
 
@@ -403,6 +408,66 @@ struct QmpClient {
             + ",\"__es40-cancelled\":" + std::to_string(status.cancelled) + "}";
     }
 
+    static std::string query_block(const Json& args)
+    {
+        fields(args, {});
+        picojson::array drives;
+        for (const auto& drive : disk_file_removable_media()) {
+            picojson::object info{
+                {"device", Json(drive->name())}, {"qdev", Json(drive->name())},
+                {"type", Json("unknown")}, {"removable", Json(true)},
+                {"locked", Json(drive->media_locked())},
+                {"__es40-kind", Json(drive->is_floppy() ? "floppy" : "cdrom")}
+            };
+            const auto path = drive->mounted_image_path();
+            if (!path.empty())
+                info["inserted"] = Json(picojson::object{
+                    {"file", Json(path)}, {"ro", Json(drive->displayed_read_only())}
+                });
+            drives.emplace_back(std::move(info));
+        }
+        return Json(std::move(drives)).serialize();
+    }
+
+    void change_media(const Json& args, bool eject, const std::string& id)
+    {
+        if (eject)
+            fields(args, {"id", "device", "force"});
+        else
+            fields(args, {"id", "device", "filename", "format", "read-only-mode", "force"});
+        if (args.contains("id") == args.contains("device"))
+            invalid("Specify exactly one of id or device");
+        const auto& name = string_value(args.get(args.contains("id") ? "id" : "device"));
+        if (args.contains("force") && json_boolean(args.get("force")))
+            invalid("Forced media changes are not supported");
+        if (args.contains("format") && string_value(args.get("format")) != "raw")
+            invalid("Only raw format or automatic image detection is supported");
+        if (args.contains("read-only-mode") && string_value(args.get("read-only-mode")) != "retain")
+            invalid("Only retain is supported for read-only-mode");
+
+        for (const auto& drive : disk_file_removable_media()) {
+            if (drive->name() != name) continue;
+            if (drive->media_locked()) invalid("The guest has locked this drive");
+            if (drive->has_pending_actions()) invalid("A media change is pending");
+            if (system.get_run_state() != CSystem::RunState::Running)
+                invalid("Resume emulation before changing media");
+            auto completion = std::make_shared<std::promise<bool>>();
+            if (eject) {
+                if (!drive->request_eject(false, completion))
+                    invalid("Cannot queue media eject");
+            } else {
+                const auto image = disk_file_media_path(string_value(args.get("filename")));
+                if (image.empty()) invalid("Expected an absolute path to an existing image file");
+                if (!drive->request_image_change(image.c_str(), false, completion))
+                    invalid("Cannot queue media change");
+            }
+            media_id = id;
+            media_result = completion->get_future();
+            return;
+        }
+        throw QmpError{"DeviceNotFound", "No such removable drive"};
+    }
+
     void request(const std::string& raw)
     {
         std::string id;
@@ -455,6 +520,10 @@ struct QmpClient {
                     : running ? "running" : "paused";
                 reply(std::string("\"return\":{\"running\":") + (running ? "true" : "false")
                     + ",\"status\":\"" + status + "\"}", id);
+            } else if (command == "query-block") {
+                reply("\"return\":" + query_block(args), id);
+            } else if (command == "blockdev-change-medium" || command == "eject") {
+                change_media(args, command == "eject", id);
             } else if (command == "query-mice") {
                 fields(args, {});
                 const char* name = input_device ? input_device->mouse_name() : nullptr;
@@ -467,7 +536,8 @@ struct QmpClient {
                 fields(args, {});
                 picojson::array commands;
                 for (const char* name : {"qmp_capabilities", "query-version", "query-status",
-                     "query-commands", "query-mice", "system_reset", "quit"})
+                     "query-commands", "query-mice", "system_reset", "quit", "query-block",
+                     "blockdev-change-medium", "eject"})
                     commands.emplace_back(picojson::object{{"name", Json(name)}});
                 if (input_device)
                     for (const char* name : {"input-send-event", "__es40-input-send-event", "__es40-query-input"})
@@ -542,6 +612,17 @@ struct QmpClient {
     {
         flush();
         if (client == no_socket || quit_deadline || system.IsShutdownRequested()) return;
+        if (media_result.valid() && media_result.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            try {
+                if (media_result.get()) reply("\"return\":{}", media_id);
+                else error("GenericError", "Drive rejected the media change", media_id);
+            } catch (const std::future_error&) {
+                error("GenericError", "Media change cancelled", media_id);
+            }
+            media_id.clear();
+            flush();
+            if (client == no_socket) return;
+        }
         if (pending.size() < 4096 && output.size() < output_limit / 2) {
             char buffer[4096];
             const int n = (int)recv(client, buffer, sizeof buffer, 0);
@@ -550,7 +631,7 @@ struct QmpClient {
         }
         size_t consumed = 0;
         unsigned messages = 0;
-        while (!quit_deadline && consumed < pending.size() && messages < 32
+        while (!quit_deadline && !media_result.valid() && consumed < pending.size() && messages < 32
             && client != no_socket && output.size() < output_limit / 2) {
             const char c = pending[consumed++];
             if (consume(c)) ++messages;

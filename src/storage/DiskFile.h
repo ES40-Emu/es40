@@ -63,6 +63,7 @@
 #include "DiskFileBinCue.h"
 #include <atomic>
 #include <deque>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -76,6 +77,8 @@ enum class EDiskFileMediaAction
   SetReadOnly
 };
 
+using DiskFileMediaCompletion = std::shared_ptr<std::promise<bool>>;
+
 struct SDiskFileMediaAction
 {
   EDiskFileMediaAction type;
@@ -83,6 +86,7 @@ struct SDiskFileMediaAction
   size_t image_size;
   bool read_only;
   bool force_locked;
+  DiskFileMediaCompletion completion = {};
 };
 
 /**
@@ -91,13 +95,15 @@ struct SDiskFileMediaAction
 class CDiskFileMediaMailbox
 {
 public:
-  CDiskFileMediaMailbox(const std::string& label, bool floppy,
-                        bool initial_read_only);
+  CDiskFileMediaMailbox(const std::string& name, const std::string& label,
+                        bool floppy, bool initial_read_only);
 
   bool request_image_change(const char* path,
-                            bool force_locked = false) noexcept;
+                            bool force_locked = false,
+                            const DiskFileMediaCompletion& completion = {}) noexcept;
   bool request_blank_floppy(const char* path, size_t image_size) noexcept;
-  bool request_eject(bool force_locked = false) noexcept;
+  bool request_eject(bool force_locked = false,
+                     const DiskFileMediaCompletion& completion = {}) noexcept;
   bool request_read_only_toggle() noexcept;
   bool take_pending_actions(std::deque<SDiskFileMediaAction>& actions) noexcept;
   bool has_pending_actions() const noexcept
@@ -108,7 +114,9 @@ public:
   void reconcile_read_only(bool actual_value) noexcept;
   void update_mounted_image(const std::string& path) noexcept;
 
+  const std::string& name() const { return device_name; }
   const std::string& label() const { return device_label; }
+  std::string mounted_image_path() const;
   std::string mounted_image_name() const;
   bool is_floppy() const { return floppy_device; }
   bool displayed_read_only() const
@@ -125,6 +133,7 @@ public:
   }
 
 private:
+  std::string device_name;
   std::string device_label;
   bool floppy_device;
   std::atomic<bool> read_only;
@@ -138,6 +147,7 @@ private:
 
 // Thread-safe snapshot; shared mailboxes remain safe after their drives close.
 std::vector<std::shared_ptr<CDiskFileMediaMailbox> > disk_file_removable_media();
+std::string disk_file_media_path(const std::string& path);
 
 /**
  * \brief Emulated disk that uses an image file.

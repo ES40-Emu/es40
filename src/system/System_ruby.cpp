@@ -839,17 +839,23 @@ public:
     }
   }
 
-  // Before the normal device loop starts, TODR and the battery-backed
-  // clock must advance together, including while the console polls LSB_BAD.
-  bool tick_console()
+  // Only the primary module owns the configured EEPROM and watch files.
+  void check_state() override
   {
-    watch.advance(10000000); // one 100 Hz tick, in nanoseconds
-    // This loop also runs the OS, before the normal storage flush hooks.
+    if (slot) return;
     const auto now = std::chrono::steady_clock::now();
     if (now >= next_flush) {
       next_flush = now + std::chrono::seconds(1);
       flush_storage();
     }
+  }
+
+  // Before the normal device loop starts, TODR and the battery-backed
+  // clock must advance together, including while the console polls LSB_BAD.
+  bool tick_console()
+  {
+    watch.advance(10000000); // one 100 Hz tick, in nanoseconds
+    check_state();
     // PMask selects UART0A with both HALT_EN and PHALT_EN set (Table 5-5).
     if (!serial.poll_console() || (pmask & 0xf) != 9 || ctrl_p_halt) return false;
     ctrl_p_halt = true;

@@ -45,6 +45,7 @@ class Ruby::KN7AA final : public CSystemComponent
   RubySerial& serial;
   const std::vector<KN7AA*>& modules;
   KN7AA* local = this;
+  CAlphaCPU* issuer = nullptr;
   const unsigned slot;
   std::vector<u8> flash;
   u8 eeprom[8192];
@@ -313,11 +314,14 @@ public:
 
   unsigned node_id() const noexcept { return slot; }
 
-  void select(KN7AA* cpu)
+  void select(KN7AA* cpu, CSystemComponent* source = nullptr)
   {
     // The executing CPU selects the private Gbus. LSB addresses always
     // select the node encoded in the address, independent of the caller.
     local = cpu;
+    // Debugger and DMA reads have no CPU issuer.
+    auto* owner = int(cpu->slot) < cSystem->get_cpu_num() ? cSystem->get_cpu(cpu->slot) : nullptr;
+    cpu->issuer = source == owner ? owner : nullptr;
     serial.select(cpu->serial);
   }
 
@@ -1036,6 +1040,12 @@ public:
     case Eeprom: return eeprom[reg];
     case Watch: {
       service(cSystem->device_access_time());
+      // Reading register C clears PF.
+      if (reg == 12 && issuer) {
+        const auto irq = watch.periodic_irq();
+        if (irq.hz)
+          issuer->ev4_clock_interrupt(2, sample - std::chrono::nanoseconds(irq.age_ns), irq.hz);
+      }
       const u8 value = watch.read(unsigned(reg));
       update_irqs();
       return value;
@@ -1267,7 +1277,7 @@ Ruby::KN7AA* Ruby::requester(const CSystemComponent* source) const noexcept
 void Ruby::select_bus_master(CSystemComponent* source)
 {
   // The private Gbus follows the issuing processor, not the LSB target.
-  if (get_cpu_num() > 1) modules.front()->select(requester(source));
+  if (get_cpu_num()) modules.front()->select(requester(source), source);
 }
 
 void Ruby::bind_board_devices()

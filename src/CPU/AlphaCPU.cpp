@@ -413,6 +413,7 @@ void CAlphaCPU::run()
 		next_timer_fire = start_time;
 		tick_last_fire = start_time;
 		cc_last_sync = start_time;
+		cc_irq_mask = 0;
 		cc_large = 0;
 		if (m_pal_temp_write.next_issue == state.instruction_count + 1)
 			m_pal_temp_write.next_issue = 1;
@@ -1003,6 +1004,7 @@ void CAlphaCPU::set_cycle_counter(u32 counter, bool enabled)
                               against the old counter value */
 	cc_borrow = 0;
 	cc_wall_remainder = 0;
+	cc_irq_mask = 0;
 }
 
 AlphaPALAccessContext CAlphaCPU::pal_access_context() const
@@ -1116,6 +1118,7 @@ void CAlphaCPU::init()
 	cc_last_read = 0;   // rpcc_read floor state tracks state.cc -- reset together
 	cc_borrow = 0;
 	cc_wall_remainder = 0;
+	cc_irq_mask = 0;
 
 	cpu_hz = myCfg->get_num_value("speed", true, cSystem->default_cpu_hz());
 	idle_nap_enabled = myCfg->get_bool_value("idle_nap", false);
@@ -1318,6 +1321,7 @@ void CAlphaCPU::ResetForSystemReset()
 	cc_last_read = 0;   // rpcc_read floor state tracks state.cc -- reset together
 	cc_borrow = 0;
 	cc_wall_remainder = 0;
+	cc_irq_mask = 0;
 	state.iProcNum = savedProcNum;
 
 	cpu_hz = myCfg->get_num_value("speed", true, cSystem->default_cpu_hz());
@@ -4525,6 +4529,7 @@ int CAlphaCPU::RestoreState(FILE* f)
 	cc_last_read = state.cc;
 	cc_borrow = 0;
 	cc_wall_remainder = 0;
+	cc_irq_mask = 0;
 	cc_last_sync = std::chrono::steady_clock::now();
 
 	return 0;

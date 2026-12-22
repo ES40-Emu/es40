@@ -323,6 +323,7 @@ public:
   u64           get_hwpcb(void);
   u64           get_pc();
   u64           get_pal_base();
+  void          ev4_clock_interrupt(unsigned irq, std::chrono::steady_clock::time_point edge, unsigned hz);
   void          ev4_bus_error(u64 address, bool write, unsigned tag_errors = 0);
   void          ev4_fill_error(u64 address, u16 syndrome, bool corrected);
 
@@ -631,6 +632,10 @@ private:
     }
   }
 
+  // Transient EV4 clock IRQ timing.
+  unsigned cc_irq_mask = 0;
+  u64 cc_irq_cycles = 0, cc_irq_instructions = 0, cc_irq_period = 0;
+
   // RPCC read with a forward-progress guarantee. Real EV6 RPCC advances every cycle
   static constexpr u64 kRpccCollisionStep = 1;
   u64 cc_last_read = 0;
@@ -642,6 +647,16 @@ private:
     {
       cc_borrow += cc_last_read + kRpccCollisionStep - state.cc;
       state.cc = cc_last_read + kRpccCollisionStep;
+    }
+    // Estimate one cycle per instruction to exclude host waits.
+    if (cc_irq_mask && state.instruction_count - cc_irq_instructions < cc_irq_period)
+    {
+      const u64 sampled = cc_irq_cycles + (state.instruction_count - cc_irq_instructions);
+      if (sampled < state.cc)
+      {
+        cc_last_read = sampled > cc_last_read ? sampled : cc_last_read + kRpccCollisionStep;
+        return alpha_cycle_counter_value(cc_last_read, state.cc_offset);
+      }
     }
     cc_last_read = state.cc;
     const auto read = m_profile.cycle_counter.read;

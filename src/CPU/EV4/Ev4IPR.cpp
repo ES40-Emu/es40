@@ -110,6 +110,22 @@ void CAlphaCPU::ev4_write_itb_pte(u64 value)
   itb_mapping_changed();
 }
 
+// Timestamp the IRQ edge in CPU cycles.
+void CAlphaCPU::ev4_clock_interrupt(unsigned irq, std::chrono::steady_clock::time_point edge, unsigned hz)
+{
+  cc_irq_mask = 0;
+  if (!(state.pc & 1) || !cycle_counter_enabled() || !hz) return;
+  sync_cc_wallclock();
+  const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(cc_last_sync - edge).count();
+  if (ns < 0 || ns >= 1000000000) return;
+  const u64 late = u64(ns) * cpu_hz / 1000000000;
+  if (late > state.cc) return;
+  cc_irq_cycles = state.cc - late;
+  cc_irq_instructions = state.instruction_count;
+  cc_irq_period = cpu_hz / hz;
+  cc_irq_mask = 1u << irq;
+}
+
 // HIRR and HIER share the layout of bits 32:4 (21064 HRM 5.2.14, 5.2.17).
 static u64 ev4_interrupt_fields(unsigned ast, unsigned software, unsigned irq,
                                 unsigned serial, unsigned counters, unsigned correctable)
@@ -170,8 +186,7 @@ u64 ev4_read_ipr(CAlphaCPU& cpu, u32 instruction)
     biu.fill_unlocked = true;
     return biu.fill_address & ((biu.status & (1u << 11)) ? U64(0x3ffffffe0) : U64(0x3fffffffc));
   case 0x50: // HW_MFPR CC returns offset[63:32] and counter[31:0] (21064 HRM Fig. 5-24).
-    cpu.sync_cc_wallclock();
-    return alpha_read_cycle_counter(cpu);
+    return cpu.rpcc_read();
   case 0x53: // FILL_SYNDROME: BIU_CTL.ECC selects two syndromes or two parity bits (21064 HRM 5.3.15, 5.3.21).
     return biu.fill_syndrome & ((cpu.m_ev4_bcache.control & 2) ? 0x3fff : 0x81);
   case 0x54: { // 21064 HRM 5.3.22: read the LSB, then shift; PALcode spaces reads by a null cycle.
@@ -243,9 +258,10 @@ void ev4_write_ipr(CAlphaCPU& cpu, u32 instruction, u64 value, AlphaIPRWriteCont
       }
     }
     if (selector.banks & 0x20) { // IBX also selects HIER or SIER (21064 HRM 4.8.1, Table 4-7).
-      if (selector.index == 16)
+      if (selector.index == 16) {
         ev4_write_hier(value, state.eien, state.pcen, state.slen, state.cren);
-      else
+        if (state.eien & cpu.cc_irq_mask) cpu.cc_irq_mask = 0;
+      } else
         ev4_write_sier(value, state.sien, state.asten);
       cpu.kick_int_if_pending();
     }

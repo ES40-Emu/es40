@@ -58,7 +58,6 @@ protected:
   std::atomic<bool> StopThread{false};
   bool raw_mode = false;
   bool skip_telnet_setup = false;
-  bool break_menu_enabled = false;
   int listenPort = 0;
 
 private:
@@ -92,6 +91,7 @@ private:
   unsigned char iac_carry[8]{};
   int iac_carry_len = 0;
   bool in_subneg = false;
+  bool break_menu_enabled = false;
   std::atomic<bool> break_pending{false};
   unsigned char menu_buffer[input_capacity];
   int menu_pos = 0;

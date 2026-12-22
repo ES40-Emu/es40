@@ -323,7 +323,6 @@ void CSerial::init()
 	}
 
 	skip_telnet_setup = port_number == 1; // Only serial1 is the kgdb-default port, not SCC1-B.
-	break_menu_enabled = true;
 	open(terminal_config, devid_string, !onboard);
 
 #if defined(IDB) && defined(LS_MASTER)

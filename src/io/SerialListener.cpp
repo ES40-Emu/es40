@@ -46,6 +46,7 @@ void SerialListener::open(CConfigurator* config, const char* name, bool wait_def
 	listener_config = config;
 	label = name;
 	raw_mode = config->get_bool_value("raw_mode");
+	break_menu_enabled = !raw_mode && config->get_bool_value("break_menu", true);
 	const bool wait_for_connection = config->get_bool_value("wait_for_connection", wait_default);
 	listenPort = (int)config->get_num_value("port", false, 8000 + port_number);
 
@@ -54,9 +55,6 @@ void SerialListener::open(CConfigurator* config, const char* name, bool wait_def
 	if (!serial_parse_listen_addresses(config->get_text_value("listen_address", ""),
 		configured_addresses, address_error))
 		FAILURE(Configuration, std::string(label) + ": listen_address: " + address_error);
-	const bool loopback_only = std::all_of(configured_addresses.begin(), configured_addresses.end(),
-		[](const std::string& host) { return host == "::1" || host.compare(0, 4, "127.") == 0; });
-	break_menu_enabled = config->get_bool_value("break_menu", break_menu_enabled || loopback_only);
 
 	addrinfo* address = NULL;
 	try

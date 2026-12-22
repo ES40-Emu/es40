@@ -693,8 +693,9 @@ private:
     note_ev4_dcache_access(hit);
     if (hit) return value;
     const u64 bus = bus_address(phys);
-    const u64 backing = cSystem->ram_offset(bus);
+    const auto [backing, local] = cSystem->map_ram(bus, this, CSystem::RamAccess::Read);
     if (m_ev4_dcache.active()) m_ev4_dcache.fill(phys, bypass ? UINT64_MAX : backing, dram_size);
+    if (local) return dram_read(local, bus, size);
     return backing < dram_size ? read_ram(backing) : cSystem->ReadMem(bus, size, this);
   }
   void write_physical(u64 phys, int size, u64 value)
@@ -704,10 +705,12 @@ private:
       return;
     }
     const u64 bus = bus_address(phys, true);
-    const u64 backing = cSystem->ram_offset(bus);
+    const auto [backing, local] = cSystem->map_ram(bus, this, CSystem::RamAccess::Write);
     const bool bypass = m_ev4_dcache.active() && cSystem->bypasses_cpu_cache(phys);
     note_ev4_dcache_access(!bypass && m_ev4_dcache.store(phys, backing, size, value));
-    if (backing < dram_size)
+    if (local)
+      dram_write(local, bus, size, value);
+    else if (backing < dram_size)
       cSystem->cpu_write_ram(backing, size, value);
     else
       cSystem->WriteMem(bus, size, value, this);

@@ -224,8 +224,18 @@ public:
   unsigned int  get_memory_bits() const;
   char* ram_data() const noexcept { return static_cast<char*>(memory); }
   virtual u64 ram_offset(u64 address) const noexcept { return address; }
+  // Only offsets into shared DRAM may be retained in the CPU's fast paths.
+  struct RamMapping {
+    u64 offset;
+    char* local = nullptr;
+  };
+  enum class RamAccess { Read, Write, Probe };
+  virtual RamMapping map_ram(u64 address, const CSystemComponent*, RamAccess) {
+    return {ram_offset(address)};
+  }
   virtual bool bypasses_cpu_cache(u64) const noexcept { return false; }
   virtual u64 linear_ram_size() const noexcept { return U64(1) << iNumMemoryBits; }
+  virtual u64 direct_ram_size() const noexcept { return linear_ram_size(); }
   virtual u64 default_cpu_hz() const noexcept { return 500000000; }
   enum class Ev4SromFormat { Invalid, LsbFirstStream, MsbFirstDump, ParallelPromD0 };
   virtual Ev4SromFormat ev4_srom_format(u64 bytes, size_t stream_bytes) const noexcept {

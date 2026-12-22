@@ -1288,7 +1288,7 @@ void CAlphaCPU::update_ev4_cache_limit()
 {
 	// After disabling the Dcache, the next data access must still clear DC_HIT.
 	const u64 limit = ((m_ev4_bcache.control & 1) || m_ev4_dcache.active() ||
-	                   (state.dc_stat & Ev4Dcache::dc_hit)) ? 0 : cSystem->linear_ram_size();
+	                   (state.dc_stat & Ev4Dcache::dc_hit)) ? 0 : cSystem->direct_ram_size();
 	if (direct_ram_size != limit)
 	{
 		direct_ram_size = limit;

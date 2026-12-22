@@ -1164,7 +1164,12 @@ void CSystem::CLLRAMGuard::invalidate()
 u64 CSystem::cpu_read_locked(int cpuid, u64 phys, int size_bits, CSystemComponent* source)
 {
 	phys &= physical_address_mask;
-	const u64 offset = ram_offset(phys);
+	const auto [offset, local] = map_ram(phys, source, RamAccess::Read);
+	if (local) {
+		const u64 value = dram_read(local, phys, (phys & 7) ? size_bits : 64);
+		cpu_lock(cpuid, phys, value);
+		return size_bits == 32 ? static_cast<u32>(value) : value;
+	}
 	if (offset >> iNumMemoryBits)
 	{
 		// Device access must not run while holding a RAM bucket.
@@ -1247,7 +1252,13 @@ u64 CSystem::cpu_stx_c(int cpuid, u64 phys, int size_bits, u64 value,
 	if (!cpu_take_lock(cpuid, phys, &expected, &same_address))
 		return 0;
 
-	const u64 offset = ram_offset(phys);
+	// A failed conditional store must not broadcast a cache write.
+	const auto [offset, local] = map_ram(phys, source, RamAccess::Probe);
+	if (local) {
+		if (same_address) return dram_cas(local, phys, expected, value, size_bits);
+		dram_write(local, phys, size_bits, value);
+		return 1;
+	}
 	if (offset >> iNumMemoryBits)
 	{
 		WriteMem(phys, size_bits, value, source);   // I/O-space conditional store
@@ -1713,7 +1724,7 @@ void CSystem::WriteMem(u64 address, int dsize, u64 data, CSystemComponent* sourc
 #endif //defined(ALIGN_MEM_ACCESS)
 	a = address & physical_address_mask;
 
-	const u64 offset = ram_offset(a);
+	const auto [offset, local] = map_ram(a, source, RamAccess::Write);
 	const unsigned bytes = dsize / 8;
 	if (split_ram_access(*this, a, (address + bytes - 1) & physical_address_mask, offset))
 	{
@@ -1723,7 +1734,10 @@ void CSystem::WriteMem(u64 address, int dsize, u64 data, CSystemComponent* sourc
 	}
 	if (offset >> iNumMemoryBits) // non-memory: chipset PIO decode
 	{
-		pio_write(a, dsize, data, source);
+		if (local)
+			dram_write(local, a, dsize, data);
+		else
+			pio_write(a, dsize, data, source);
 		return;
 	}
 
@@ -1766,7 +1780,7 @@ u64 CSystem::ReadMem(u64 address, int dsize, CSystemComponent* source)
 	u8* p;
 
 	a = address & physical_address_mask;
-	const u64 offset = ram_offset(a);
+	const auto [offset, local] = map_ram(a, source, RamAccess::Read);
 	const unsigned bytes = dsize / 8;
 	if (split_ram_access(*this, a, (address + bytes - 1) & physical_address_mask, offset))
 	{
@@ -1776,7 +1790,7 @@ u64 CSystem::ReadMem(u64 address, int dsize, CSystemComponent* source)
 		return value;
 	}
 	if (offset >> iNumMemoryBits) // non-memory: chipset PIO decode
-		return pio_read(a, dsize, source);
+		return local ? dram_read(local, a, dsize) : pio_read(a, dsize, source);
 
 	p = (u8*)memory + offset;
 

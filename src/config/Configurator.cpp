@@ -1118,9 +1118,10 @@ void CConfigurator::initialize()
 		}
 		if (!cpus || cpus > 6 || ports > 1)
 			FAILURE(Configuration, "Ruby requires one to six CPUs and at most one onboard.scc0.a");
+		auto* first = find_direct_child("cpu0");
 		for (unsigned i = 0; i < cpus; ++i) {
 			auto* cpu = find_direct_child(("cpu" + std::to_string(i)).c_str());
-			if (!cpu || (cpus > 1 && config_class(cpu->myValue).id != c_ev6v))
+			if (!cpu || config_class(cpu->myValue).id != config_class(first->myValue).id)
 				FAILURE(Configuration, "Ruby requires matching CPUs numbered consecutively from cpu0");
 		}
 		const char* srom = get_text_value("rom.srom");

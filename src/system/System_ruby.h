@@ -44,6 +44,9 @@ public:
                                size_t stream_bytes) const noexcept override;
   void ResetMem(unsigned int membits) override;
   u64 ram_offset(u64 address) const noexcept override;
+  u64 direct_ram_size() const noexcept override { return get_cpu_num() > 1 ? 0 : linear_ram_size(); }
+  RamMapping map_ram(u64 address, const CSystemComponent* source, RamAccess access) override;
+  u64 cpu_stx_c(int cpuid, u64 phys, int size, u64 value, CSystemComponent* source) override;
   bool lock_addresses_match(int, u64 locked, u64 address) const override
   {
     // LLOCK compares PA<33:6> for memory-space accesses (EK-KN7AA-TM, p. 9-26).

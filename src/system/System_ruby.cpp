@@ -59,6 +59,8 @@ class Ruby::KN7AA final : public CSystemComponent
   decltype(memory_bank)& memory;
   CKDM70* kdm = nullptr;
   u32 lamb[0x60 / 4]{};
+  std::bitset<65536> boot_lines;
+  std::mutex cache_mutex;
   u32 primary_lines[256]{};
   u32 pmap[256]{}, bmap[65536]{}, bcache[65536]{};
 
@@ -153,6 +155,7 @@ class Ruby::KN7AA final : public CSystemComponent
     if (select & 0x400) access(bcache[(addr >> 1) & 65535], 0x73fff000);
     if (write && (select & 0x400)) {
       const u64 index = (addr & 0x1fffe) << 5;
+      boot_lines[index >> 6] = (data & 0x70fff000) == 0x50000000;
       // Even parity covers the tag address and the three status bits
       // independently (EK-KN7AA-TM, Table 9-19).
       const bool tag = std::bitset<32>(data & 0x01fff000).count() & 1;
@@ -187,12 +190,17 @@ class Ruby::KN7AA final : public CSystemComponent
            !((address ^ map_line) & (map_error == 0x40 ? 0x3fffc0 : 0xfc0));
   }
 
+  bool cache_diagnostic(u64 address) const noexcept
+  {
+    return (address & ~U64(63)) == ecc_line || (address & 0x3fffc0) == parity_line ||
+           map_match(address);
+  }
+
   bool diagnostic_line(u64 address) const noexcept
   {
     return address < U64(0x3f0000000) &&
-           ((address & ~U64(63)) == ecc_line || (address & ~U64(63)) == dram_parity_line ||
-            (memory[0x21c0 / 64] & 0x300) || (address & 0x3fffc0) == parity_line ||
-            map_match(address));
+           (cache_diagnostic(address) || (address & ~U64(63)) == dram_parity_line ||
+            (memory[0x21c0 / 64] & 0x300));
   }
 
   void record_map_error(u64 address)
@@ -257,7 +265,7 @@ class Ruby::KN7AA final : public CSystemComponent
   {
     // MDRA.FCPE/FRPE write bad address parity. The following memory
     // read reports APER and UCER (MS7AA Technical Manual, Tables 7-15, 7-17).
-    if (write && (memory[0x21c0 / 64] & 0x300)) {
+    if (write && (!slot || !private_line(address)) && (memory[0x21c0 / 64] & 0x300)) {
       dram_parity_line = address & ~U64(63);
       dram_syndrome = (memory[0x21c0 / 64] & 0x200) ? 0xfe : 0xfd;
       return;
@@ -313,11 +321,12 @@ public:
     serial.select(cpu->serial);
   }
 
-  void seed_secondary()
+  void seed_secondary(bool run_console)
   {
+    if (!run_console) cache.resize(0x400000 / sizeof(u32));
     std::copy_n(modules.front()->eeprom, sizeof(eeprom), eeprom);
     watch.state = modules.front()->watch.state;
-    reset_clock = true;
+    reset_clock = run_console;
   }
 
   void load_nvram(CConfigurator* cfg, bool run_console)
@@ -734,6 +743,38 @@ public:
     return (node[0xc40 / 64] & 0x1cf) || (node[0x40 / 64] & (cae | cnfe | 0xa4));
   }
 
+  // The boot CPU uses the existing RAM backing. Other nodes run from
+  // private B-cache at the same low addresses. After LDIAG isolation
+  // ends, only valid, dirty, exclusive lines with tag zero stay private.
+  bool private_line(u64 address) const noexcept
+  {
+    return address < 0x400000 && (isolated() || boot_lines[address >> 6]);
+  }
+
+  bool cache_hit(u64 address)
+  {
+    // Tags are programmed on the issuing CPU's private Gbus. Only LDIAG
+    // can change this mapping through a remote LSB register write.
+    if (address >= 0x400000) return false;
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    return private_line(address) && !cache_diagnostic(address);
+  }
+
+  // Shared DRAM already contains the data. Maintain the LEVI tag and
+  // P-map state visible through the diagnostic port on each bus cycle.
+  void snoop_ram(u32 address, bool write)
+  {
+    auto& entry = bcache[(address >> 6) & 65535];
+    const u32 tag = (address >> 22) << 12;
+    if ((entry & 0x10fff000) != (0x10000000 | tag)) fill_tag(address);
+    if (!write)
+      primary_lines[(address >> 5) & 255] = address & ~31u;
+    else if (entry & 0x20000000)
+      broadcast_tag(address & ~63u, false);
+    else
+      entry = (entry & 0x01fff000) | 0x50000000;
+  }
+
   u64 ram_offset(u64 address) const noexcept
   {
     if (diagnostic_line(address)) return ~U64(0);
@@ -938,6 +979,7 @@ public:
     memset(pmap, 0, sizeof(pmap));
     memset(bmap, 0, sizeof(bmap));
     memset(bcache, 0, sizeof(bcache));
+    boot_lines.reset();
     node[0x80 / 64] = 0x80000000;
     node[0xd00 / 64] = 0x80;
     memory[0] = 0x4000;
@@ -1105,7 +1147,8 @@ public:
         if ((value & 0x80000000) && int(slot) < cSystem->get_cpu_num())
           cSystem->cpu_clear_lock(slot);
         break;
-      case 0xd00:
+      case 0xd00: {
+        std::lock_guard<std::mutex> lock(cache_mutex);
         node[reg] = value & 0x7ff;
         if (value & 0x18) {
           // The address is split between the cache index and the physical
@@ -1114,6 +1157,7 @@ public:
                      ((node[0xd40 / 64] & 0x1fffe) << 5);
         }
         break;
+      }
       case 0xd40: node[reg] = value & 0x7ffff; break;
       case 0xd80: node[reg] = value & 0x7fffffff; break;
       default: node[reg] = value;
@@ -1198,8 +1242,8 @@ void Ruby::bind_board_devices()
   const bool run_console = cpu && cpu->get_class_id() == c_ev6v;
   // Load battery state only on power-up, never on a Gbus reset.
   modules.front()->load_nvram(config(), run_console);
+  for (size_t i = 1; i < modules.size(); ++i) modules[i]->seed_secondary(run_console);
   if (!run_console) return;
-  for (size_t i = 1; i < modules.size(); ++i) modules[i]->seed_secondary();
   if (auto* slot = config()->find_direct_child("xmi0.4"))
     modules.front()->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
 
@@ -3523,13 +3567,44 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
 
 u64 Ruby::ram_offset(u64 address) const noexcept
 {
-  return modules.empty() ? address : modules.front()->ram_offset(address);
+  if (modules.empty()) return address;
+  if (get_cpu_num() <= 1) return modules.front()->ram_offset(address);
+  // Source-independent cache probes only need the physical RAM range.
+  if (address < linear_ram_size() || address >= U64(0x3f0000000)) return address;
+  std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
+  return modules.front()->ram_offset(address);
+}
+
+CSystem::RamMapping Ruby::map_ram(u64 address, const CSystemComponent* source, RamAccess access)
+{
+  if (get_cpu_num() <= 1 || !source) return {ram_offset(address)};
+  if (address >= U64(0x3f0000000)) return {address};
+  auto* cpu = requester(source);
+  if (cpu->cache_hit(address))
+    return cpu->node_id() ? RamMapping{~U64(0), reinterpret_cast<char*>(cpu->cache.data())}
+                          : RamMapping{address};
+  std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
+  const u64 offset = cpu->ram_offset(address);
+  if (offset >= linear_ram_size()) return {offset};
+  if (!cpu->isolated() && access != RamAccess::Probe) {
+    cpu->snoop_ram(u32(address), access == RamAccess::Write);
+  }
+  return {offset};
+}
+
+u64 Ruby::cpu_stx_c(int cpuid, u64 phys, int size, u64 value, CSystemComponent* source)
+{
+  const u64 stored = CSystem::cpu_stx_c(cpuid, phys, size, value, source);
+  if (stored && get_cpu_num() > 1) map_ram(phys, source, RamAccess::Write);
+  return stored;
 }
 
 u64 Ruby::read_unmapped(u64 address, int size, CSystemComponent* source)
 {
   auto* cpu = requester(source);
   cpu->bus_access(address, false, source);
+  if (cpu->node_id() && cpu->private_line(address))
+    return dram_read(reinterpret_cast<char*>(cpu->cache.data()), address, size);
   if (address < linear_ram_size())
     return dram_read(ram_data(), address, size);
   return CSystem::read_unmapped(address, size, source);
@@ -3539,6 +3614,10 @@ void Ruby::write_unmapped(u64 address, int size, u64 data, CSystemComponent* sou
 {
   auto* cpu = requester(source);
   cpu->bus_access(address, true, source);
+  if (cpu->node_id() && cpu->private_line(address)) {
+    dram_write(reinterpret_cast<char*>(cpu->cache.data()), address, size, data);
+    return;
+  }
   if (address < linear_ram_size())
     cpu_write_ram(address, size, data);
 }

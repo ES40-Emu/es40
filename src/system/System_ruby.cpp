@@ -666,12 +666,13 @@ public:
     return true;
   }
 
-  void console_mailbox(u32* line, const CKDM70::Dma& dma)
+  bool console_mailbox(u32* line, const CKDM70::Dma& dma)
   {
     auto& lber = iop[0x40 / 64];
     if (!line) {
       lber |= 0x1001; // NXAE on the IOP's fetch, after accepting LMBPR.
-      return;
+      if (cSystem->get_cpu_num()) cSystem->get_cpu(local->slot)->irq_h(4, true, 0);
+      return false;
     }
     // IPCDR.FRC_CMD_PE corrupts the mailbox fetch command. All LSB
     // nodes see CPE (then CPE2), but only the transmitter records TDE.
@@ -680,9 +681,10 @@ public:
       auto parity = [](u32& status) { status |= (status & 0x20) ? 0x41 : 0x21; };
       parity(lber);
       parity(memory[0x40 / 64]);
-      parity(node[0x40 / 64]);
+      parity(local->node[0x40 / 64]);
       lber |= 0x200;
-      return;
+      if (cSystem->get_cpu_num()) cSystem->get_cpu(local->slot)->irq_h(4, true, 0);
+      return false;
     }
     if (!(diag & 0xc00)) {
       u32 data = line[4];
@@ -692,7 +694,7 @@ public:
       line[9] = 0;
       line[10] = ok ? 1 : 3; // DON, ERR for an unpopulated slot.
       line[11] = 0;
-      return;
+      return true;
     }
     // In hose loopback the first four longwords replace the normal
     // completion status, including DON (IOP spec, section 9.6.1).
@@ -720,9 +722,29 @@ public:
         update_irqs();
       }
       nse |= error;
-      return;
+      return false;
     }
     std::copy_n(line, 4, line + 8);
+    return true;
+  }
+
+  void post_mailbox(u64 address)
+  {
+    // LMBPR holds PA<37:6>. Keep the full pointer until the bounds check
+    // so an absent memory bank cannot alias low RAM (IOP Table 6-14).
+    const CKDM70::Dma dma{[this](u32 pa, u32& word, bool write) {
+      if ((pa & 3) || pa >= cSystem->linear_ram_size() || !console_ram(pa)) return false;
+      if (write) cSystem->cpu_write_ram(pa, 32, word);
+      else word = u32(dram_read(cSystem->ram_data(), pa, 32));
+      return true;
+    }};
+    u32 mailbox[16];
+    const bool valid = !(address & 63) && address < cSystem->linear_ram_size() && console_ram(address);
+    if (valid) memcpy(mailbox, cSystem->ram_data() + address, sizeof(mailbox));
+    if (!console_mailbox(valid ? mailbox : nullptr, dma)) return;
+    // Publish the response before the longword containing DON.
+    for (unsigned i : {8u, 9u, 11u, 10u})
+      cSystem->cpu_write_ram(address + i * 4, 32, mailbox[i]);
   }
 
   unsigned console_irq() const noexcept
@@ -1179,9 +1201,13 @@ public:
       }
       break;
     case Iop:
-      if (address == 0x40)
+      if (address == 0xc00)
+        post_mailbox(data);
+      else if (address == 0x40) {
         iop[reg] &= ~value;
-      else if (address == 0x80)
+        if (cSystem->get_cpu_num() && !iop[reg] && !local->node[0x40 / 64] && !local->node[0xc40 / 64])
+          cSystem->get_cpu(local->slot)->irq_h(4, false, 0);
+      } else if (address == 0x80)
         iop[reg] = value & 0x80000001;
       else if (address == 0x2000)
         iop[reg] = (value & 0x80000000) | (iop[reg] & ~value & 0x1fffff);
@@ -1242,9 +1268,9 @@ void Ruby::bind_board_devices()
   // Load battery state only on power-up, never on a Gbus reset.
   modules.front()->load_nvram(config(), run_console);
   for (size_t i = 1; i < modules.size(); ++i) modules[i]->seed_secondary(run_console);
-  if (!run_console) return;
   if (auto* slot = config()->find_direct_child("xmi0.4"))
     modules.front()->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
+  if (!run_console) return;
 
   const char* path = config()->get_text_value("rom.srom");
   std::ifstream rom(path, std::ios::binary);
@@ -3373,10 +3399,9 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
         if (line) std::copy_n(line, 16, mailbox);
         // The IOP and XMI hose are shared. DMA uses the issuing CPU's
         // coherent memory view, regardless of which CPU owns the device.
-        system.modules.front()->console_mailbox(line ? mailbox : nullptr, dma);
-        if (line)
+        if (system.modules.front()->console_mailbox(line ? mailbox : nullptr, dma))
           std::copy_n(mailbox + 8, 4, cache_word(address, 4, true) + 8);
-        else
+        else if (!line)
           hard_error = true;
         continue;
       }
@@ -3596,6 +3621,14 @@ CSystem::RamMapping Ruby::map_ram(u64 address, const CSystemComponent* source, R
 
 u64 Ruby::cpu_stx_c(int cpuid, u64 phys, int size, u64 value, CSystemComponent* source)
 {
+  // At LMBPR, STQ_C reports whether the IOP accepted the request. No
+  // load-locked is required. Synchronous service leaves the queue free.
+  phys &= U64(0x3ffffffff);
+  if (phys == U64(0x3fa000c00) && size == 64) {
+    cpu_clear_lock(cpuid);
+    WriteMem(phys, size, value, source);
+    return 1;
+  }
   const u64 stored = CSystem::cpu_stx_c(cpuid, phys, size, value, source);
   if (stored && get_cpu_num() > 1) map_ram(phys, source, RamAccess::Write);
   return stored;

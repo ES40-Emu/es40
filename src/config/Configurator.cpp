@@ -1158,9 +1158,8 @@ void CConfigurator::initialize()
 	}
 	if (myClassId == c_kdm70)
 	{
-		auto* cpu = pParent->find_direct_child("cpu0");
-		if (pParent->get_class_id() != c_ruby || !cpu || config_class(cpu->myValue).id != c_ev6v)
-			FAILURE(Configuration, "KDM70 requires a compatible Ruby CPU configuration");
+		if (pParent->get_class_id() != c_ruby)
+			FAILURE(Configuration, "KDM70 requires Ruby");
 		for (int i = 0; i < iNumChildren; ++i) {
 			const char* name = pChildren[i]->myName;
 			if (!(config_class(pChildren[i]->myValue).flags & IS_DISK) ||

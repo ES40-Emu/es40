@@ -56,6 +56,8 @@ public:
   void advance(u64 elapsed_ns);
   bool interrupt() const;
   u64 next_irq_ns() const;
+  struct PeriodicIRQ { unsigned hz; u64 age_ns; };
+  PeriodicIRQ periodic_irq() const;
   bool valid_state() const;
   void load_battery(const std::string& path);
   bool take_battery_image(BatteryImage& image);

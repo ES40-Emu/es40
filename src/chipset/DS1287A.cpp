@@ -132,6 +132,17 @@ u64 DS1287A::next_irq_ns() const
   return timeout;
 }
 
+DS1287A::PeriodicIRQ DS1287A::periodic_irq() const
+{
+  if (state.reset_held || !running() || !(state.regs[reg_b] & state.regs[reg_c] & pf))
+    return {};
+  const unsigned hz = mc146818::periodic_hz(state.regs[reg_a]);
+  if (!hz) return {};
+  // PF is a latch. Multiple elapsed periods coalesce into one interrupt.
+  // Use the same divider and rounding as next_irq_ns(), including at rollover.
+  return {hz, (u64(state.phase_ns) * hz % second_ns) / hz};
+}
+
 u8 DS1287A::read(unsigned reg)
 {
   if (state.reset_held || reg >= sizeof(state.regs))

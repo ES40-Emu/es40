@@ -35,6 +35,7 @@
 #include "chipset/TurboChannel.h"
 #include "emu/SystemComponent.h"
 #include "io/LK401.h"
+#include "io/QueuedInput.h"
 #include "io/SerialListener.h"
 #include "io/VSXXXMouse.h"
 #include "network/Am7990.h"
@@ -42,6 +43,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -49,7 +51,7 @@
 
 class CNetworkBackend;
 
-class Dec3000IOCTL : public CSystemComponent
+class Dec3000IOCTL : public CSystemComponent, public QueuedInput
 {
 public:
   static constexpr u32 lance_reset_n = 1U << 8; // SSR<8> releases the LANCE from hard reset (EK-D3SYS-PM, §7.3.11).
@@ -68,6 +70,12 @@ public:
   void init() override;
   KeyboardInput* keyboard_input() { return &keyboard; }
   MouseInput* mouse_input() { return &mouse; }
+  InputResult queue_input(const InputEvent* events, size_t count, u64* batch_id = nullptr,
+    const unsigned* expected_buttons = nullptr, size_t source = 0) override;
+  bool input_status(u64 id, InputStatus& status) override;
+  void release_input(size_t source) override;
+  unsigned input_buttons(size_t source = 0) override;
+  const char* mouse_name() const override { return "DEC VSXXX mouse"; }
   void ResetPCI() override;
   void prepare_snapshot() override;
   int service_clock(std::chrono::steady_clock::time_point now, int budget);
@@ -158,6 +166,13 @@ private:
   u32 scc_dma_slot[2]{};
   VSXXXMouse mouse;
   LK401 keyboard;
+  struct QueuedEvent {
+    InputEvent event;
+    size_t source, tag;
+  };
+  std::deque<QueuedEvent> input_queue;
+  void cancel_input(InputEvent::Type type, size_t source = INPUT_SOURCES);
+  void service_input();
   u64 serial_clock_ns = 0;
   std::thread device_thread;
   std::exception_ptr listener_error;

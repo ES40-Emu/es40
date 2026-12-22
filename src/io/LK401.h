@@ -34,7 +34,7 @@
 #include <deque>
 #include <mutex>
 
-class LK401 : public KeyboardInput, public QueuedInput
+class LK401 : public KeyboardInput
 {
 public:
   // Ten bit times per character at 4800 baud (LK401 PS §§3.5.4–5).
@@ -53,31 +53,20 @@ public:
   };
 
   void reset();
-  void command(u8 byte);
+  bool command(u8 byte);
   bool next_byte(u8& byte, u64 now_ns);
   void rebase_clock(u64 now_ns);
   void prepare_snapshot() { collect_input(); }
   bool valid_state() const;
   State& state() { return device; }
   void gen_scancode(u32 key) override;
-  void set_input_enabled(bool enabled);
-  InputResult queue_input(const InputEvent* events, size_t count, u64* batch_id = nullptr,
-    const unsigned* expected_buttons = nullptr, size_t source = 0) override;
-  bool input_status(u64 id, InputStatus& status) override;
-  void release_input(size_t source) override;
-  unsigned input_buttons(size_t = 0) override { return 0; }
-  const char* mouse_name() const override { return nullptr; }
+  static bool valid_key(u32 key);
+  bool can_inject() const;
+  bool inject_key(u32 key, size_t source);
+  void release_input(size_t source);
 
 private:
-  struct QueuedKey
-  {
-    u32 key;
-    size_t source;
-    size_t tag;
-  };
-
-  void release_input_locked(size_t source);
-  void discard_queued_input();
+  bool can_scan() const;
   void collect_input();
   void defaults();
   void power_up_reply();
@@ -92,9 +81,7 @@ private:
   std::mutex input_mutex;
   std::deque<u32> input;
   bool host_down[128]{};
-  bool input_enabled = false;
-  std::deque<QueuedKey> queued_keys;
-  std::bitset<INPUT_SOURCES> external_down[128];
+  std::bitset<QueuedInput::INPUT_SOURCES> external_down[128];
 };
 
 #endif

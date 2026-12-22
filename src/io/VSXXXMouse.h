@@ -31,6 +31,7 @@
 #include <cstdint>
 #include "datatypes.h"
 #include "MouseInput.h"
+#include "QueuedInput.h"
 #include <mutex>
 
 class VSXXXMouse : public MouseInput
@@ -57,8 +58,14 @@ public:
 
   void mouse_motion(int dx, int dy, int dz, unsigned buttons) override;
   void set_mouse_capture(bool captured) override;
+  bool streaming() const { return device.streaming != 0; }
+  bool reporting() const { return device.length == 3 && device.position < device.length; }
+  unsigned input_buttons(size_t source) const { return external_buttons[source]; }
+  bool inject_motion(QueuedInput::InputEvent& event, size_t source);
+  void release_input(size_t source);
 
 private:
+  u8 combined_buttons() const;
   void collect_motion();
   void start_self_test();
   void position_report();
@@ -69,6 +76,7 @@ private:
   bool captured = false, buttons_changed = false;
   s32 pending_x = 0, pending_y = 0;
   u8 host_buttons = 0;
+  u8 external_buttons[QueuedInput::INPUT_SOURCES]{};
 };
 
 #endif

@@ -201,10 +201,12 @@ void Dec3000IOCTL::register_serial()
       if (channel == Z85C30::Channel::B) {
         if (ports[number].listener)
           ports[number].listener->write(reinterpret_cast<const char*>(&value), 1); // Communications and printer ports (EK-D3SYS-PM, Table 34).
-      } else if (number == 0)
+      } else if (number == 0) {
         mouse.command(value);
-      else
-        keyboard.command(value);
+        if (!mouse.streaming())
+          cancel_input(InputEvent::Type::Mouse);
+      } else if (keyboard.command(value))
+        cancel_input(InputEvent::Type::Key);
     });
   }
   save_item(scc_dma_slot, "scc.dma_slot");
@@ -662,12 +664,97 @@ void Dec3000IOCTL::run_devices()
   }
 }
 
+Dec3000IOCTL::InputResult Dec3000IOCTL::queue_input(const InputEvent* events, size_t count,
+    u64* batch_id, const unsigned* expected_buttons, size_t source)
+{
+  if (source >= INPUT_SOURCES || (count && !events)) return InputResult::Invalid;
+  if (count > INPUT_CAPACITY) return InputResult::Full;
+  bool has_mouse = false;
+  for (size_t index = 0; index < count; ++index) {
+    const auto& event = events[index];
+    if (event.type == InputEvent::Type::Key) {
+      if (!LK401::valid_key(event.key)) return InputResult::Invalid;
+    } else if (event.type == InputEvent::Type::Mouse) {
+      if (event.buttons > 7 || event.dz || event.dx < -32767 || event.dx > 32767 ||
+          event.dy < -32767 || event.dy > 32767) return InputResult::Invalid;
+      has_mouse = true;
+    } else return InputResult::Invalid;
+  }
+
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  if (device_sample == std::chrono::steady_clock::time_point{}) return InputResult::Unavailable;
+  if (has_mouse && (!mouse.streaming() || (expected_buttons && *expected_buttons != input_buttons(source))))
+    return InputResult::Unavailable;
+  if (count > INPUT_CAPACITY - input_queue.size()) return InputResult::Full;
+  const size_t tag = batch_id ? begin_batch(count, *batch_id) : 0;
+  if (batch_id && !tag) return InputResult::Full;
+  for (size_t index = 0; index < count; ++index)
+    input_queue.push_back({events[index], source, tag});
+  device_wakeup.notify();
+  return InputResult::Accepted;
+}
+
+bool Dec3000IOCTL::input_status(u64 id, InputStatus& status)
+{
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  return lookup_batch(id, status);
+}
+
+unsigned Dec3000IOCTL::input_buttons(size_t source)
+{
+  if (source >= INPUT_SOURCES) return 0;
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  for (auto it = input_queue.rbegin(); it != input_queue.rend(); ++it)
+    if (it->source == source && it->event.type == InputEvent::Type::Mouse)
+      return it->event.buttons;
+  return mouse.input_buttons(source);
+}
+
+void Dec3000IOCTL::cancel_input(InputEvent::Type type, size_t source)
+{
+  input_queue.erase(std::remove_if(input_queue.begin(), input_queue.end(), [&](const QueuedEvent& item) {
+    if (item.event.type != type || (source != INPUT_SOURCES && item.source != source)) return false;
+    finish_batch_event(item.tag, true);
+    return true;
+  }), input_queue.end());
+  if (type == InputEvent::Type::Mouse) {
+    if (source == INPUT_SOURCES) {
+      for (size_t client = 0; client < INPUT_SOURCES; ++client)
+        mouse.release_input(client);
+    } else mouse.release_input(source);
+  }
+}
+
+void Dec3000IOCTL::release_input(size_t source)
+{
+  if (source >= INPUT_SOURCES) return;
+  std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
+  cancel_input(InputEvent::Type::Key, source);
+  cancel_input(InputEvent::Type::Mouse, source);
+  keyboard.release_input(source);
+}
+
+void Dec3000IOCTL::service_input()
+{
+  while (!input_queue.empty() && !mouse.reporting()) {
+    auto& item = input_queue.front();
+    bool cancelled = false;
+    if (item.event.type == InputEvent::Type::Key) {
+      if (!keyboard.can_inject()) return;
+      cancelled = !keyboard.inject_key(item.event.key, item.source);
+    } else if (keyboard.state().count || !mouse.inject_motion(item.event, item.source)) {
+      return;
+    }
+    finish_batch_event(item.tag, cancelled);
+    input_queue.pop_front();
+  }
+}
+
 void Dec3000IOCTL::start_threads()
 {
   std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   if (!device_thread.joinable()) {
     device_sample = cSystem->device_access_time();
-    keyboard.set_input_enabled(true);
     device_thread = std::thread(&Dec3000IOCTL::run_devices, this);
   }
 }
@@ -677,7 +764,8 @@ void Dec3000IOCTL::stop_threads()
   {
     std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
     if (device_sample != std::chrono::steady_clock::time_point{}) {
-      keyboard.set_input_enabled(false);
+      for (size_t source = 0; source < INPUT_SOURCES; ++source)
+        release_input(source);
       refresh_devices();
       tc_slot.irq_changed();
       device_sample = {};
@@ -764,6 +852,7 @@ void Dec3000IOCTL::refresh_devices()
     scc[0].receive(Z85C30::Channel::A, byte);
   while (keyboard.next_byte(byte, serial_clock_ns))
     scc[1].receive(Z85C30::Channel::A, byte);
+  service_input();
 }
 
 s64 Dec3000IOCTL::clock_deadline_ns() const
@@ -842,6 +931,8 @@ void Dec3000IOCTL::ResetPCI()
   rtc.set_reset(true);
   for (auto& controller : scc)
     controller.reset();
+  cancel_input(InputEvent::Type::Key);
+  cancel_input(InputEvent::Type::Mouse);
   mouse.reset();
   mouse.rebase_clock(serial_clock_ns);
   keyboard.reset();
@@ -874,6 +965,8 @@ void Dec3000IOCTL::finalize_restore() noexcept
 {
   lance.sync_irq();
   rtc.mark_battery_dirty();
+  cancel_input(InputEvent::Type::Key);
+  cancel_input(InputEvent::Type::Mouse);
   mouse.rebase_clock(serial_clock_ns);
   keyboard.rebase_clock(serial_clock_ns);
   update_clock_irq(true);

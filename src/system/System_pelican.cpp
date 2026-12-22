@@ -248,6 +248,11 @@ MouseInput* Pelican::mouse_input()
   return io_control ? io_control->mouse_input() : nullptr;
 }
 
+QueuedInput* Pelican::queued_input()
+{
+  return io_control;
+}
+
 KeyboardInput* Pelican::keyboard_input()
 {
   return io_control ? io_control->keyboard_input() : nullptr;

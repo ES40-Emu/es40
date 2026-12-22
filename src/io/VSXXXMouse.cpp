@@ -55,10 +55,40 @@ void VSXXXMouse::mouse_motion(int dx, int dy, int, unsigned buttons)
   if (!captured) return;
   pending_x = add_motion(pending_x, dx);
   pending_y = add_motion(pending_y, dy);
-  // Left, middle and right occupy bits 2, 1 and 0 (VCB02 TM Fig. C-4).
-  const u8 current = u8(((buttons & 1) << 2) | ((buttons & 4) >> 1) | ((buttons & 2) >> 1));
+  const u8 current = u8(buttons & 7);
   buttons_changed |= host_buttons != current;
   host_buttons = current;
+}
+
+u8 VSXXXMouse::combined_buttons() const
+{
+  unsigned buttons = host_buttons;
+  for (u8 held : external_buttons)
+    buttons |= held;
+  // Left, middle and right occupy bits 2, 1 and 0 (VCB02 TM Fig. C-4).
+  return u8(((buttons & 1) << 2) | ((buttons & 6) >> 1));
+}
+
+bool VSXXXMouse::inject_motion(QueuedInput::InputEvent& event, size_t source)
+{
+  if (!streaming() || reporting() || device.stream_wait_ns || device.dx || device.dy || device.buttons_changed)
+    return false;
+  std::lock_guard<std::mutex> lock(input_mutex);
+  external_buttons[source] = u8(event.buttons);
+  device.buttons = combined_buttons();
+  device.dx = std::clamp(event.dx, -127, 127);
+  device.dy = std::clamp(event.dy, -127, 127);
+  event.dx -= device.dx;
+  event.dy -= device.dy;
+  position_report();
+  return !event.dx && !event.dy;
+}
+
+void VSXXXMouse::release_input(size_t source)
+{
+  std::lock_guard<std::mutex> lock(input_mutex);
+  external_buttons[source] = 0;
+  buttons_changed |= combined_buttons() != device.buttons;
 }
 
 void VSXXXMouse::collect_motion()
@@ -69,7 +99,7 @@ void VSXXXMouse::collect_motion()
   pending_x = pending_y = 0;
   if (buttons_changed)
   {
-    device.buttons = host_buttons;
+    device.buttons = combined_buttons();
     device.buttons_changed = 1;
     buttons_changed = false;
   }
@@ -109,6 +139,8 @@ void VSXXXMouse::position_report()
   device.dx = device.dy = 0;
   device.buttons_changed = 0;
   device.wire_wait_ns = frame_ns;
+  // Incremental reports are limited to 55 per second (VCB02 TM C.6.3).
+  if (device.streaming) device.stream_wait_ns = stream_interval_ns;
 }
 
 void VSXXXMouse::command(u8 byte)
@@ -137,8 +169,6 @@ bool VSXXXMouse::next_byte(u8& byte, u64 now_ns)
     if (!device.streaming || device.stream_wait_ns) return false;
     if (!device.dx && !device.dy && !device.buttons_changed) return false;
     position_report();
-    // Incremental reports are limited to 55 per second (VCB02 TM C.6.3).
-    device.stream_wait_ns = stream_interval_ns;
   }
   else
   {
@@ -157,7 +187,9 @@ void VSXXXMouse::rebase_clock(u64 now_ns)
   std::lock_guard<std::mutex> lock(input_mutex);
   last_ns = now_ns;
   pending_x = pending_y = 0;
-  buttons_changed = host_buttons != device.buttons;
+  for (auto& held : external_buttons)
+    held = 0;
+  buttons_changed = combined_buttons() != device.buttons;
 }
 
 bool VSXXXMouse::valid_state() const

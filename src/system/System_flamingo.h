@@ -45,6 +45,7 @@ public:
   ~Flamingo() override;
   KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
+  QueuedInput* queued_input() override;
   void attach_board_devices(CConfigurator* cfg) override;
   CDiskController& scsi_controller();
   void bind_board_devices() override;

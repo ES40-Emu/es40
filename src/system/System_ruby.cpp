@@ -421,27 +421,34 @@ public:
         console_writeback(old, line);
     }
     const u32 base = address & ~63u;
-    // A dirty owner takes precedence over clean readers and retains
-    // writeback responsibility as more nodes share the line (Table 3-4).
-    const u32* data = nullptr;
-    for (auto* peer : modules) {
-      if (!shares_line(peer, address)) continue;
-      auto& other = peer->bcache[(address >> 6) & 65535];
-      const bool dirty = (other & 0x40000000) != 0;
-      if (!data || dirty) data = peer->cache.data() + ((base & 0x3fffc0) >> 2);
-      entry = (other & 0x01fff000) | 0x30000000;
-      other = entry | (dirty ? 0x42000000 : 0);
-    }
-    if (data) {
-      std::copy_n(data, 16, line);
+    if (auto* owner = fill_tag(address)) {
+      std::copy_n(owner->cache.data() + ((base & 0x3fffc0) >> 2), 16, line);
       return true;
     }
     if (base == dram_parity_line) diagnostic_access(base, false);
     for (unsigned i = 0; i < 16; ++i)
       line[i] = u32(cSystem->ReadMem(base + 4 * i, 32, nullptr));
+    return true;
+  }
+
+  KN7AA* fill_tag(u32 address)
+  {
+    auto& entry = bcache[(address >> 6) & 65535];
+    // A dirty owner takes precedence over clean readers and retains
+    // writeback responsibility as more nodes share the line (Table 3-4).
+    KN7AA* owner = nullptr;
+    for (auto* peer : modules) {
+      if (!shares_line(peer, address)) continue;
+      auto& other = peer->bcache[(address >> 6) & 65535];
+      const bool dirty = (other & 0x40000000) != 0;
+      if (!owner || dirty) owner = peer;
+      entry = (other & 0x01fff000) | 0x30000000;
+      other = entry | (dirty ? 0x42000000 : 0);
+    }
+    if (owner) return owner;
     const u32 tag = (address >> 22) << 12;
     entry = 0x12000000 | tag | ((std::bitset<32>(tag).count() & 1) ? 0x01000000 : 0);
-    return true;
+    return nullptr;
   }
 
   bool bcache_hit(u32 address, bool write, std::vector<u32>* broadcasts)
@@ -482,6 +489,13 @@ public:
     if ((entry & 0x70fff000) != (0x50000000 | tag)) return; // Evicted or already sent.
     console_writeback(base, cache.data() + index);
     if (modules.size() == 1 || isolated()) return;
+    broadcast_tag(base, true);
+  }
+
+  void broadcast_tag(u32 base, bool copy_data)
+  {
+    const unsigned index = (base & 0x3fffc0) >> 2;
+    auto& entry = bcache[index >> 4];
     bool shared = false;
     for (auto* peer : modules) {
       if (!shares_line(peer, base)) continue;
@@ -495,7 +509,7 @@ public:
         other = 0;
         continue;
       }
-      std::copy_n(cache.data() + index, 16, peer->cache.data() + index);
+      if (copy_data) std::copy_n(cache.data() + index, 16, peer->cache.data() + index);
       other = (entry & 0x01fff000) | 0x30000000;
       shared = true;
     }

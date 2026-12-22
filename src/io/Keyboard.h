@@ -61,6 +61,7 @@
 #include "gui/gui.h"
 #include "KeyboardInput.h"
 #include "MouseInput.h"
+#include "QueuedInput.h"
 #include <array>
 #include <atomic>
 
@@ -77,7 +78,7 @@ class CAliM1543C;
   /**
    * \brief Emulated keyboard controller, keyboard and mouse.
    **/
-class CKeyboard : public CSystemComponent, public CRunnable, public MouseInput, public KeyboardInput
+class CKeyboard : public CSystemComponent, public CRunnable, public MouseInput, public KeyboardInput, public QueuedInput
 {
 public:
   CKeyboard(CConfigurator* cfg, CSystem* c);
@@ -102,39 +103,21 @@ public:
   void          mouse_motion(int delta_x, int delta_y, int delta_z, unsigned button_state) override;
   void          set_mouse_capture(bool val) override;
 
-  struct InputEvent
-  {
-    enum class Type { Key, Mouse };
-    Type type = Type::Key;
-    u32 key = 0;
-    int dx = 0, dy = 0, dz = 0;
-    unsigned buttons = 0; // Left=1, right=2, middle=4.
-  };
-
-  enum class InputResult { Accepted, Full, Invalid, Unavailable };
-  static constexpr size_t INPUT_CAPACITY = 256;
-  static constexpr size_t INPUT_SOURCES = 4;
-
-  struct InputStatus
-  {
-    u64 id = 0;
-    size_t pending = 0, delivered = 0, cancelled = 0;
-  };
-
   // Keys use BX_KEY_* flags; mouse Y/wheel are positive upward, with deltas in [-32767, 32767].
   // Accepted means queued; guest disable/reset, stop and restore discard pending input.
   InputResult queue_input(const InputEvent* events, size_t count, u64* batch_id = nullptr,
-    const unsigned* expected_buttons = nullptr, size_t source = 0);
-  bool input_status(u64 id, InputStatus& status);
+    const unsigned* expected_buttons = nullptr, size_t source = 0) override;
+  bool input_status(u64 id, InputStatus& status) override;
   // Discard pending events without releasing already delivered keys or buttons.
   void discard_input();
   // Cancel queued input and release delivered holds, preserving all other sources.
-  void release_input(size_t source);
+  void release_input(size_t source) override;
   void release_input();
   bool input_releasing(size_t source);
   bool input_releasing();
   bool input_wheel_enabled();
-  unsigned input_buttons(size_t source = 0);
+  unsigned input_buttons(size_t source = 0) override;
+  const char* mouse_name() const override { return "ES40 PS/2 mouse"; }
 
   virtual void  init();
   virtual void  start_threads();

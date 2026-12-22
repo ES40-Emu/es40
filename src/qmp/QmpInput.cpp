@@ -36,7 +36,7 @@
 #endif
 
 #include "QmpInput.h"
-#include "io/Keyboard.h"
+#include "io/QueuedInput.h"
 #include "QmpKeymap.h"
 #include "system/System.h"
 
@@ -268,7 +268,7 @@ bool nonblocking(Socket s)
 namespace {
 struct QmpClient {
     CSystem& system;
-    CKeyboard& keyboard;
+    QueuedInput* input_device;
     const size_t source;
     bool negotiated = false;
     std::optional<std::chrono::steady_clock::time_point> quit_deadline;
@@ -279,8 +279,8 @@ struct QmpClient {
     Socket client = no_socket;
 #endif
 
-    QmpClient(CSystem& system, CKeyboard& keyboard, size_t source)
-        : system(system), keyboard(keyboard), source(source) {}
+    QmpClient(CSystem& system, QueuedInput* input_device, size_t source)
+        : system(system), input_device(input_device), source(source) {}
 
     void disconnect()
     {
@@ -288,7 +288,7 @@ struct QmpClient {
         if (client != no_socket) {
             close_socket(client);
             client = no_socket;
-            keyboard.release_input(source);
+            if (input_device) input_device->release_input(source);
         }
 #endif
         pending.clear(); frame.clear(); nesting.clear(); output.clear();
@@ -309,19 +309,20 @@ struct QmpClient {
 
     std::string input(const Json& args, bool tracked = false)
     {
+        if (!input_device) invalid("QMP input is unavailable on this system");
         fields(args, {"events"});
         const Json& events = args.get("events");
         if (!events.is<picojson::array>()) invalid("Expected an events array");
-        if (events.get<picojson::array>().size() > CKeyboard::INPUT_CAPACITY)
+        if (events.get<picojson::array>().size() > QueuedInput::INPUT_CAPACITY)
             invalid("Too many input events");
-        std::vector<CKeyboard::InputEvent> batch;
-        const unsigned initial_buttons = keyboard.input_buttons(source);
+        std::vector<QueuedInput::InputEvent> batch;
+        const unsigned initial_buttons = input_device->input_buttons(source);
         unsigned buttons = initial_buttons;
         for (const Json& item : events.get<picojson::array>()) {
             fields(item, {"type", "data"});
             const std::string& type = string_value(item.get("type"));
             const Json& data = item.get("data");
-            CKeyboard::InputEvent event;
+            QueuedInput::InputEvent event;
             if (type == "key") {
                 fields(data, {"down", "key"});
                 const bool down = json_boolean(data.get("down"));
@@ -335,7 +336,7 @@ struct QmpClient {
                 if (!mapped) invalid("Unsupported key");
                 event.key = code | (down ? 0 : BX_KEY_RELEASED);
             } else {
-                event.type = CKeyboard::InputEvent::Type::Mouse;
+                event.type = QueuedInput::InputEvent::Type::Mouse;
                 if (type == "rel") {
                     fields(data, {"axis", "value"});
                     const std::string& axis = string_value(data.get("axis"));
@@ -360,7 +361,7 @@ struct QmpClient {
                 } else invalid("Unsupported input event type");
                 event.buttons = buttons;
             }
-            if (event.type == CKeyboard::InputEvent::Type::Mouse && !batch.empty()) {
+            if (event.type == QueuedInput::InputEvent::Type::Mouse && !batch.empty()) {
                 auto& previous = batch.back();
                 if (previous.type == event.type && previous.buttons == event.buttons
                     && std::abs(previous.dx + event.dx) <= 32767
@@ -373,13 +374,13 @@ struct QmpClient {
             batch.push_back(event);
         }
         u64 batch_id = 0;
-        switch (keyboard.queue_input(batch.data(), batch.size(), tracked ? &batch_id : nullptr,
+        switch (input_device->queue_input(batch.data(), batch.size(), tracked ? &batch_id : nullptr,
             &initial_buttons, source)) {
-        case CKeyboard::InputResult::Accepted:
+        case QueuedInput::InputResult::Accepted:
             return tracked ? "{\"__es40-batch\":\"" + std::to_string(batch_id) + "\"}" : "{}";
-        case CKeyboard::InputResult::Full:
+        case QueuedInput::InputResult::Full:
             invalid(tracked ? "Input queue or completion history is full" : "Input queue is full"); break;
-        case CKeyboard::InputResult::Unavailable: invalid("Input device or connection cleanup is not ready"); break;
+        case QueuedInput::InputResult::Unavailable: invalid("Input device or connection cleanup is not ready"); break;
         default: invalid("Unsupported input"); break;
         }
         return "{}";
@@ -387,9 +388,10 @@ struct QmpClient {
 
     std::string input_status(const Json& args)
     {
+        if (!input_device) invalid("QMP input is unavailable on this system");
         fields(args, {"__es40-batch"});
-        CKeyboard::InputStatus status;
-        if (!keyboard.input_status(input_batch_id(args.get("__es40-batch")), status))
+        QueuedInput::InputStatus status;
+        if (!input_device->input_status(input_batch_id(args.get("__es40-batch")), status))
             invalid("Unknown or expired input batch ID");
         const char* state = status.pending ? "pending" : status.cancelled ? "cancelled" : "delivered";
         return "{\"__es40-batch\":\"" + std::to_string(status.id)
@@ -454,10 +456,22 @@ struct QmpClient {
                     + ",\"status\":\"" + status + "\"}", id);
             } else if (command == "query-mice") {
                 fields(args, {});
-                reply(R"("return":[{"name":"ES40 PS/2 mouse","index":0,"current":true,"absolute":false}])", id);
+                const char* name = input_device ? input_device->mouse_name() : nullptr;
+                if (name)
+                    reply(R"("return":[{"name":)" + Json(name).serialize()
+                        + R"(,"index":0,"current":true,"absolute":false}])", id);
+                else
+                    reply(R"("return":[])", id);
             } else if (command == "query-commands") {
                 fields(args, {});
-                reply(R"("return":[{"name":"qmp_capabilities"},{"name":"query-version"},{"name":"query-status"},{"name":"query-commands"},{"name":"query-mice"},{"name":"system_reset"},{"name":"quit"},{"name":"input-send-event"},{"name":"__es40-input-send-event"},{"name":"__es40-query-input"}])", id);
+                picojson::array commands;
+                for (const char* name : {"qmp_capabilities", "query-version", "query-status",
+                     "query-commands", "query-mice", "system_reset", "quit"})
+                    commands.emplace_back(picojson::object{{"name", Json(name)}});
+                if (input_device)
+                    for (const char* name : {"input-send-event", "__es40-input-send-event", "__es40-query-input"})
+                        commands.emplace_back(picojson::object{{"name", Json(name)}});
+                reply("\"return\":" + Json(std::move(commands)).serialize(), id);
             } else error("CommandNotFound", "Command is not supported", id);
         } catch (const QmpError& e) {
             error(e.type, e.text, id);
@@ -553,7 +567,7 @@ struct QmpInput::Impl : CRunnable {
     std::atomic<bool> stop_requested{true};
     bool started = false;
     unsigned port = 0;
-    std::array<std::unique_ptr<QmpClient>, CKeyboard::INPUT_SOURCES> clients;
+    std::array<std::unique_ptr<QmpClient>, QueuedInput::INPUT_SOURCES> clients;
     size_t next_client = 0;
 #ifdef ES40_QMP_SOCKETS
     Socket listener = no_socket;
@@ -562,7 +576,7 @@ struct QmpInput::Impl : CRunnable {
     bool winsock = false;
 #endif
 
-    Impl(QmpInput& owner, CSystem& system, CKeyboard& keyboard, const char* setting)
+    Impl(QmpInput& owner, CSystem& system, const char* setting)
         : owner(owner)
     {
         if (!setting || !*setting) FAILURE(Configuration, "Invalid qmp.port");
@@ -571,8 +585,9 @@ struct QmpInput::Impl : CRunnable {
             port = port * 10 + (*p - '0');
         }
         if (port > 65535) FAILURE(Configuration, "qmp.port must be 0..65535");
+        auto* input_device = system.queued_input();
         for (size_t i = 0; i < clients.size(); ++i)
-            clients[i] = std::make_unique<QmpClient>(system, keyboard, i);
+            clients[i] = std::make_unique<QmpClient>(system, input_device, i);
     }
 
     void run() override
@@ -584,8 +599,8 @@ struct QmpInput::Impl : CRunnable {
     }
 };
 
-QmpInput::QmpInput(CSystem& system, CKeyboard& keyboard, const char* port)
-    : impl(new Impl(*this, system, keyboard, port)) {}
+QmpInput::QmpInput(CSystem& system, const char* port)
+    : impl(new Impl(*this, system, port)) {}
 QmpInput::~QmpInput() { stop(); }
 
 void QmpInput::start()

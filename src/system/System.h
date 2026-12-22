@@ -165,6 +165,7 @@ class TurboChannel;
 class QmpInput;
 class KeyboardInput;
 class MouseInput;
+class QueuedInput;
 class vga_device;
 
 #if defined(PROFILE)
@@ -331,6 +332,7 @@ public:
   virtual       ~CSystem();
   virtual KeyboardInput* keyboard_input();
   virtual MouseInput* mouse_input();
+  virtual QueuedInput* queued_input();
   unsigned int  iNumMemoryBits;
 
   void          panic(char* message, int flags);

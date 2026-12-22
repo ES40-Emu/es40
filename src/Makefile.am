@@ -221,6 +221,7 @@ noinst_HEADERS += storage/Disk.h \
        io/Keyboard.h \
        io/KeyboardInput.h \
        io/MouseInput.h \
+       io/QueuedInput.h \
        io/LK401.h \
        io/VSXXXMouse.h \
        qmp/QmpInput.h \

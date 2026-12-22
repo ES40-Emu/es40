@@ -448,6 +448,11 @@ MouseInput* CSystem::mouse_input()
 	return theKeyboard;
 }
 
+QueuedInput* CSystem::queued_input()
+{
+	return theKeyboard;
+}
+
 /**
  * Destructor. Calls the destructors for registered devices, and
  * frees used memory.
@@ -1867,10 +1872,9 @@ void CSystem::init()
 			FAILURE_2(Configuration, "Display output %s/%u does not match its GUI binding",
 				binding.component->devid_string, binding.output->id());
 	}
-	for (auto* component : acComponents)
-		if (auto* keyboard = dynamic_cast<CKeyboard*>(component))
-			qmp_input = std::make_unique<QmpInput>(*this, *keyboard,
-				myCfg->get_text_value("qmp.port", "0"));
+	const char* qmp_port = myCfg->get_text_value("qmp.port", "0");
+	if (strcmp(qmp_port, "0"))
+		qmp_input = std::make_unique<QmpInput>(*this, qmp_port);
 }
 
 #if defined(IDB)

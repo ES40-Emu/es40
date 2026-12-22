@@ -24,13 +24,12 @@
 
 #include <memory>
 
-class CKeyboard;
 class CSystem;
 
 class QmpInput
 {
 public:
-    QmpInput(CSystem& system, CKeyboard& keyboard, const char* port);
+    QmpInput(CSystem& system, const char* port);
     ~QmpInput();
     void start();
     void stop();

@@ -649,7 +649,7 @@ bool SerialListener::initialize_connection(int64_t connection)
 {
 	tx_head = tx_size = 0;
 	tx_failed = false;
-	if (port_number != 1 && !raw_mode) // skip for kgdb-default port and any raw-mode port
+	if (!skip_telnet_setup && !raw_mode)
 	{
 		// Use explicit lengths: TELOPT_BINARY is zero.
 		const unsigned char options[] = {

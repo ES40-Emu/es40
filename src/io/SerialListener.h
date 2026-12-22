@@ -54,6 +54,7 @@ protected:
   const int port_number;
   std::atomic<bool> StopThread{false};
   bool raw_mode = false;
+  bool skip_telnet_setup = false;
   bool flush_output();
   void close_connection();
   int64_t connectSocket = INVALID_SOCKET;

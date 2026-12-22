@@ -1301,6 +1301,7 @@ void CAlphaCPU::ResetForSystemReset()
 	const int savedProcNum = state.iProcNum;
 	const u64 retained_ibox = state.ibox_ctl & m_profile.reset.retained_ibox_bits;
 	const u8 retained_xmit = state.ev4_sl_xmit; // Chip reset does not initialize TMT (21064 HRM Fig. 6-4).
+	m_ev4_biu = {};
 	m_ev4_bcache = {};
 	m_ev4_dcache = {};
 

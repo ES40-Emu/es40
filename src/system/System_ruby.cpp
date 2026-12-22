@@ -1143,7 +1143,11 @@ public:
       case 0x100:
         if (value & 0x40) ctrl_p_halt = false;
         break;
-      case 0x140: lsb_reset = true; break;
+      case 0x140:
+        // Any write to Gbus$LSBRST resets the entire LSB (KN7AA, p. 7-16).
+        if (cSystem->get_cpu_num()) cSystem->RequestSystemReset();
+        else lsb_reset = true;
+        break;
       case 0x180: misc = u8(value | 0xf8); break;
       }
       break;

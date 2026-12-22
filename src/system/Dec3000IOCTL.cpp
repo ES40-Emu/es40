@@ -120,9 +120,9 @@ void Dec3000IOCTL::write_lance(u32 offset, u32 value, u32 mask)
     lance.write_rap(u16(value));
     return;
   }
-  const bool was_on = lance.transmitter_on();
+  const bool was_polling = next_lance_poll_ns() != 0;
   lance.write_rdp(u16(value));
-  if (!was_on && lance.transmitter_on()) {
+  if (!was_polling && next_lance_poll_ns()) {
     lance_poll_phase_ns = 0;
     device_wakeup.notify();
   }
@@ -250,6 +250,8 @@ void Dec3000IOCTL::init()
   ethernet_backend.reset(create_network_backend("onboard.net0(lance)", ethernet));
   if (!ethernet_backend || !ethernet_backend->init("onboard.net0(lance)", ethernet))
     FAILURE(Configuration, "Could not initialize the onboard LANCE network backend");
+  // Let the Am7990 apply the guest's physical and logical address filters.
+  ethernet_backend->set_filter(nullptr, 0, true, false, false, false);
 }
 
 std::string Dec3000IOCTL::station_rom_identity() const
@@ -698,7 +700,8 @@ void Dec3000IOCTL::check_state()
 
 u32 Dec3000IOCTL::next_lance_poll_ns() const
 {
-  return lance.transmitter_on() ? Am7990::poll_interval_ns - lance_poll_phase_ns : 0;
+  const bool active = lance.transmitter_on() || (ethernet_backend && lance.receiver_on());
+  return active ? Am7990::poll_interval_ns - lance_poll_phase_ns : 0;
 }
 
 void Dec3000IOCTL::advance_lance(u64 elapsed_ns)
@@ -712,6 +715,14 @@ void Dec3000IOCTL::advance_lance(u64 elapsed_ns)
   }
   lance_poll_phase_ns = u32((elapsed_ns - remaining) % Am7990::poll_interval_ns);
   lance.poll();
+  if (ethernet_backend) {
+    for (unsigned count = 0; count < 64; ++count) {
+      const u8* frame;
+      int length;
+      if (ethernet_backend->receive(&frame, &length) != 1) break;
+      if (length > 0) lance.receive(frame, size_t(length));
+    }
+  }
   tc_slot.irq_changed();
 }
 

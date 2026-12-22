@@ -237,7 +237,7 @@ bool Am7990::accepts(const u8* frame) const
 
 void Am7990::receive(const u8* frame, std::size_t length)
 {
-  if (!(state.csr[0] & RxOn) || ((state.mode & (Loop | InternalLoop)) == (Loop | InternalLoop))) return;
+  if (!receiver_on() || ((state.mode & (Loop | InternalLoop)) == (Loop | InternalLoop))) return;
   if (length < 6 || length > MaxFrame - 4 || !accepts(frame)) return;
   std::array<u8, MaxFrame> wire{};
   std::copy_n(frame, length, wire.data());
@@ -248,7 +248,7 @@ void Am7990::receive(const u8* frame, std::size_t length)
 
 void Am7990::receive_wire(const u8* frame, std::size_t length, u16 errors)
 {
-  if (!(state.csr[0] & RxOn) || !state.rx.count || length < 6 || !accepts(frame)) return;
+  if (!receiver_on() || !state.rx.count || length < 6 || !accepts(frame)) return;
   std::size_t offset = 0;
   Descriptor descriptor{};
   if (!get_descriptor(state.rx, descriptor)) return;
@@ -281,6 +281,11 @@ void Am7990::receive_wire(const u8* frame, std::size_t length, u16 errors)
   }
   state.csr[0] |= RxInterrupt;
   sync_irq();
+}
+
+bool Am7990::receiver_on() const
+{
+  return (state.csr[0] & RxOn) != 0;
 }
 
 bool Am7990::transmitter_on() const

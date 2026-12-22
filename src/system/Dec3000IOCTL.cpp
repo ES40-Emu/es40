@@ -617,12 +617,11 @@ void Dec3000IOCTL::run_devices()
         for (auto& port : ports) {
           if (!port.listener)
             continue;
-          bool received_break = false;
           if (!port.listener->service_connection())
             port.pos = port.size = 0;
           else if (port.pos == port.size) {
             port.pos = 0;
-            port.size = port.listener->read_input(port.input, received_break);
+            port.size = port.listener->read_input(port.input);
           }
         }
       } catch (...) {
@@ -695,6 +694,9 @@ void Dec3000IOCTL::check_state()
     if (listener_error)
       std::rethrow_exception(listener_error);
   }
+  for (auto& port : ports)
+    if (port.listener)
+      port.listener->check_break(*cSystem);
   flush_storage();
 }
 

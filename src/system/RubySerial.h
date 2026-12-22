@@ -104,6 +104,12 @@ public:
 
   bool listening() const noexcept { return listener != nullptr; }
 
+  void check_state() override
+  {
+    if (listener)
+      listener->check_break(*cSystem);
+  }
+
   u8 interrupts() const
   {
     // Only DUART0 and DUART1 appear in Gbus$Intr (EK-KN7AA-TM, Table 7-6).
@@ -122,9 +128,8 @@ public:
     if (!connected)
       pos = size = 0;
     else if (pos == size) {
-      bool got_break = false;
       pos = 0;
-      size = listener->read_input(input, got_break);
+      size = listener->read_input(input);
       // UART2A monitors a copy of the line. UART0A still receives the
       // character even when the CPU takes a halt (CPU manual, 5.1.5.1).
       ctrl_p = std::memchr(input, 0x10, size) != nullptr;

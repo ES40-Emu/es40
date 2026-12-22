@@ -122,7 +122,7 @@ class CSerial : public CSystemComponent, public CRunnable, private SerialListene
 {
 public:
   using SerialListener::write;
-  void          write_cstr(const char* s);
+  using SerialListener::write_cstr;
   virtual void  WriteMem(int index, u64 address, int dsize, u64 data);
   virtual u64   ReadMem(int index, u64 address, int dsize);
   CSerial(CConfigurator* cfg, CSystem* c, u16 number);
@@ -178,10 +178,8 @@ private:
   // Keep the mutex outside SSrl_state to preserve the snapshot format.
   std::recursive_mutex m_register_mutex;
 
-  void          serial_menu();
   void          drain_staging();
   CThread* myThread = nullptr;
-  std::atomic<bool> breakHit{false};
 
   char           stageBuf[STAGE_SIZE];  // Cooked data waiting for baud-rate delivery
   int            stageLen = 0;              // Number of valid bytes in stageBuf

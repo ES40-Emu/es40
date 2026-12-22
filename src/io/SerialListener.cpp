@@ -54,6 +54,9 @@ void SerialListener::open(CConfigurator* config, const char* name, bool wait_def
 	if (!serial_parse_listen_addresses(config->get_text_value("listen_address", ""),
 		configured_addresses, address_error))
 		FAILURE(Configuration, std::string(label) + ": listen_address: " + address_error);
+	const bool loopback_only = std::all_of(configured_addresses.begin(), configured_addresses.end(),
+		[](const std::string& host) { return host == "::1" || host.compare(0, 4, "127.") == 0; });
+	break_menu_enabled = config->get_bool_value("break_menu", break_menu_enabled || loopback_only);
 
 	addrinfo* address = NULL;
 	try
@@ -277,8 +280,15 @@ void SerialListener::write(const char* s, int dsize)
 	flush_output_locked(connectSocket);
 }
 
+void SerialListener::write_cstr(const char* text)
+{
+	write(text, (int)strlen(text));
+}
+
 bool SerialListener::service_connection()
 {
+	if (break_pending)
+		return true;
 	if (!flush_output())
 	{
 		printf("%%SRL-W-DISCONNECT: Serial output failed or queue full on %s.\n", port_name.c_str());
@@ -294,7 +304,23 @@ bool SerialListener::service_connection()
 	return true;
 }
 
-int SerialListener::read_input(unsigned char (&data)[input_capacity], bool& got_break)
+int SerialListener::read_input(unsigned char (&data)[input_capacity])
+{
+	if (break_pending)
+		return 0;
+	int offset = -1;
+	const int size = read_socket(data, &offset);
+	if (offset < 0)
+		return size;
+
+	menu_pos = 0;
+	menu_size = size - offset;
+	memcpy(menu_buffer, data + offset, menu_size);
+	break_pending = true;
+	return offset;
+}
+
+int SerialListener::read_socket(unsigned char (&data)[input_capacity], int* break_offset)
 {
 	unsigned char raw[input_capacity];
 	unsigned char* recv_buf = raw + iac_carry_len;
@@ -422,7 +448,8 @@ int SerialListener::read_input(unsigned char (&data)[input_capacity], bool& got_
 			}
 			else if (cmd == BREAK)
 			{
-				got_break = true;
+				if (break_menu_enabled && break_offset && *break_offset < 0)
+					*break_offset = int(c - data);
 				b += 2;
 				continue;
 			}

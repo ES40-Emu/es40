@@ -413,6 +413,7 @@ es40_SOURCES = chipset/AliM1543C.cpp \
        storage/SCSIDevice.cpp \
        io/Serial.cpp \
        io/SerialListener.cpp \
+       io/SerialMenu.cpp \
        io/Uart.cpp \
        io/SerialListenAddress.h \
        StdAfx.cpp \

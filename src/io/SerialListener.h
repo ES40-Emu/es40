@@ -36,6 +36,7 @@
 #include <vector>
 
 class CConfigurator;
+class CSystem;
 
 class SerialListener
 {
@@ -46,8 +47,10 @@ public:
   void open(CConfigurator* config, const char* label, bool wait_default);
   bool service_connection();
   static constexpr int input_capacity = 1024 + 8;
-  int read_input(unsigned char (&data)[input_capacity], bool& got_break);
+  int read_input(unsigned char (&data)[input_capacity]);
+  void check_break(CSystem& system);
   void write(const char* data, int size);
+  void write_cstr(const char* text);
   void WaitForConnection();
 
 protected:
@@ -55,14 +58,20 @@ protected:
   std::atomic<bool> StopThread{false};
   bool raw_mode = false;
   bool skip_telnet_setup = false;
+  bool break_menu_enabled = false;
+  int listenPort = 0;
+
+private:
   bool flush_output();
   void close_connection();
   int64_t connectSocket = INVALID_SOCKET;
   size_t tx_size = 0;
-  int listenPort = 0;
   static bool serial_io_retryable();
-
-private:
+  int read_socket(unsigned char (&data)[input_capacity], int* break_offset = nullptr);
+  int menu_byte(CSystem& system, bool wait_for_choice = false);
+  void menu_prompt();
+  bool menu_answer(CSystem& system, std::string& text, bool single_key);
+  bool media_menu(CSystem& system);
   void close_sockets();
   void start_connection_action();
   bool accept_connection(int timeout_us);
@@ -83,6 +92,10 @@ private:
   unsigned char iac_carry[8]{};
   int iac_carry_len = 0;
   bool in_subneg = false;
+  std::atomic<bool> break_pending{false};
+  unsigned char menu_buffer[input_capacity];
+  int menu_pos = 0;
+  int menu_size = 0;
 #if defined(_WIN32)
   bool winsock_started = false;
 #endif

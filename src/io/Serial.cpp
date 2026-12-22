@@ -234,8 +234,6 @@
 
 int iCounter = 0;
 
-#define FIFO_SIZE 1024
-
 //#define DEBUG_SERIAL 1
 
 /**
@@ -325,6 +323,7 @@ void CSerial::init()
 	}
 
 	skip_telnet_setup = port_number == 1; // Only serial1 is the kgdb-default port, not SCC1-B.
+	break_menu_enabled = true;
 	open(terminal_config, devid_string, !onboard);
 
 #if defined(IDB) && defined(LS_MASTER)
@@ -516,11 +515,6 @@ void CSerial::finalize_restore() noexcept
 	}
 }
 
-void CSerial::write_cstr(const char* s)
-{
-	write(s, (int)strlen(s));
-}
-
 /**
  * receive  — Push data into the FIFO.  Returns number of bytes consumed.
  *            Stops when FIFO is full.
@@ -654,159 +648,10 @@ void CSerial::check_state()
 {
 	if (disabled || (null_attach && !uart.is_vl16c450()))
 		return;
-	if (breakHit)
-		serial_menu();
+	check_break(*cSystem);
 
 	if (myThread && !myThread->isRunning())
 		FAILURE(Thread, "Serial thread has died");
-}
-
-void CSerial::serial_menu()
-{
-	fd_set          readset;
-	fd_set          writeset;
-	unsigned char   buffer[FIFO_SIZE + 1];
-	int             size;
-	struct timeval  tv;
-	bool            exitLoop = false;
-	bool            waitForChoice = false;
-
-	cSystem->stop_threads();
-	auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-
-	write_cstr("\r\n<BREAK> received. What do you want to do?\r\n");
-	write_cstr("     0. Continue\r\n");
-#if defined(IDB)
-	write_cstr("     1. End run\r\n");
-#else
-	write_cstr("     1. Exit emulator gracefully\r\n");
-	write_cstr("     2. Abort emulator (no changes saved)\r\n");
-	write_cstr("     3. Save state to autosave.axp and continue\r\n");
-	write_cstr("     4. Load state from autosave.axp and continue\r\n");
-	write_cstr("     5. Save state to autosave.axp and exit\r\n");
-#endif
-	while (!exitLoop)
-	{
-		// The worker is stopped; the menu must drain its own output.
-		if (connectSocket == INVALID_SOCKET || !flush_output())
-		{
-			close_connection();
-			printf("%%SRL-W-DISCONNECT: Serial menu connection unavailable. Continuing emulation.\n");
-			break;
-		}
-		const auto remaining = std::chrono::duration_cast<std::chrono::microseconds>(
-			deadline - std::chrono::steady_clock::now()).count();
-		if (!waitForChoice && remaining <= 0)
-		{
-			write_cstr("%SRL-I-TIMEOUT: no timely answer received. Continuing emulation.\r\n");
-			break;
-		}
-		FD_ZERO(&readset);
-		FD_ZERO(&writeset);
-		FD_SET(connectSocket, &readset);
-		if (tx_size != 0)
-			FD_SET(connectSocket, &writeset);
-		tv.tv_sec = waitForChoice ? 0 : (long)(remaining / 1000000);
-		tv.tv_usec = waitForChoice ? 0 : (long)(remaining % 1000000);
-#if defined(_WIN32)
-		int ready = select(0, &readset, &writeset, NULL,
-#else
-		int ready = select((int)connectSocket + 1, &readset, &writeset, NULL,
-#endif
-			waitForChoice ? NULL : &tv);
-		if (ready < 0)
-		{
-			if (serial_io_retryable())
-				continue;
-			close_connection();
-			printf("%%SRL-W-DISCONNECT: Serial menu connection failed. Continuing emulation.\n");
-			break;
-		}
-		if (ready == 0 || !FD_ISSET(connectSocket, &readset))
-			continue;
-
-#if defined(_WIN32) || defined(__VMS)
-		size = recv(connectSocket, (char*)buffer, FIFO_SIZE, 0);
-#else
-		size = read(connectSocket, &buffer, FIFO_SIZE);
-#endif
-		if (size < 0 && serial_io_retryable())
-			continue;
-		if (size <= 0)
-		{
-			close_connection();
-			printf("%%SRL-W-DISCONNECT: Serial menu connection closed or failed. Continuing emulation.\n");
-			break;
-		}
-		deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-		switch (buffer[0])
-		{
-		case '0':
-			write_cstr("%SRL-I-CONTINUE: continuing emulation.\r\n");
-			exitLoop = true;
-			break;
-
-		case '1':
-			write_cstr("%SRL-I-EXIT: exiting emulation gracefully.\r\n");
-			FAILURE(Graceful, "Graceful exit");
-			break;
-
-		case '2':
-			write_cstr("%SRL-I-ABORT: aborting emulation.\r\n");
-			FAILURE(Abort, "Aborting");
-			break;
-
-		case '3':
-			write_cstr("%SRL-I-SAVESTATE: Saving state to autosave.axp.\r\n");
-			try
-			{
-				cSystem->SaveState("autosave.axp");
-			}
-			catch (const CException& e)
-			{
-				// Saving does not replace live guest state, so a failed write can safely resume. 
-				write_cstr("%SRL-E-SAVESTATE: Could not save state: ");
-				write_cstr(e.displayText().c_str());
-				write_cstr("\r\n");
-			}
-			write_cstr("%SRL-I-CONTINUE: continuing emulation.\r\n");
-			exitLoop = true;
-			break;
-
-		case '4':
-			write_cstr("%SRL-I-LOADSTATE: Loading state from autosave.axp.\r\n");
-			if (!cSystem->RestoreState("autosave.axp"))
-				write_cstr("%SRL-W-LOADSTATE: Restore skipped; current state is unchanged.\r\n");
-			write_cstr("%SRL-I-CONTINUE: continuing emulation.\r\n");
-			exitLoop = true;
-			break;
-
-		case '5':
-			write_cstr("%SRL-I-SAVESTATE: Saving state to autosave.axp.\r\n");
-			try
-			{
-				cSystem->SaveState("autosave.axp");
-			}
-			catch (const CException& e)
-			{
-				write_cstr("%SRL-E-SAVESTATE: Could not save state: ");
-				write_cstr(e.displayText().c_str());
-				write_cstr("\r\n%SRL-I-STOPPED: Emulation remains stopped. Choose 5 to retry, 0 to continue, or 1 to exit.\r\n");
-				waitForChoice = true;
-				break;
-			}
-			write_cstr("%SRL-I-EXIT: State saved; exiting emulation gracefully.\r\n");
-			FAILURE(Graceful, "Graceful exit");
-			break;
-
-		default:
-			write_cstr("%SRL-W-INVALID: Not a valid answer.\r\n");
-			break;
-		}
-	}
-
-	breakHit = false;
-	cSystem->start_threads();
 }
 
 // ---------------------------------------------------------------------------
@@ -833,10 +678,7 @@ void CSerial::execute()
 			}
 		}
 		unsigned char input[input_capacity];
-		bool got_break = false;
-		const int size = read_input(input, got_break);
-		if (got_break)
-			breakHit = true;
+		const int size = read_input(input);
 		if (size && uart.is_vl16c450())
 			stage_uart_input((const char*)input, size);
 		else if (size && raw_mode)

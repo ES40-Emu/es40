@@ -617,10 +617,9 @@ public:
       const u32 ram = address & 0x1ffffffc;
       constexpr unsigned lengths[] = {8, 1, 2, 4};
       for (unsigned i = 0; i < lengths[(diag >> 26) & 3]; ++i) {
-        auto* word = dma(ram + 4 * i, write);
-        if (!word) return bus_error(0xa000);
-        if (write) *word = data;
-        else if (!i) lamb[0x50 / 4] = data = *word;
+        u32 word = data;
+        if (!dma.access(ram + 4 * i, word, write)) return bus_error(0xa000);
+        if (!write && !i) lamb[0x50 / 4] = data = word;
       }
       return true;
     }
@@ -1403,10 +1402,13 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
     return &cache[(address & (cache_bytes - 1)) >> 2];
   };
 
-  const CKDM70::Dma dma = [&](u32 address, bool write) -> u32* {
-    if ((address & 3) || !module->console_ram(address)) return nullptr;
-    return cache_word(address, 4, write);
-  };
+  const CKDM70::Dma dma{[&](u32 address, u32& word, bool write) {
+    if ((address & 3) || !module->console_ram(address)) return false;
+    auto* target = cache_word(address, 4, write);
+    if (write) *target = word;
+    else word = *target;
+    return true;
+  }};
 
   struct MemoryFault { u32 vector, va, flags, pte; };
   auto invalidate = [&](bool all) {
@@ -3367,13 +3369,13 @@ void Ruby::Processor::execute(const u8 (&pcache)[8192], unsigned budget)
         if (address & 63) FAILURE_1(NotImplemented, "Unaligned mailbox %08X", address);
         // DMA may evict the mailbox from B-cache during an XMI transfer.
         u32 mailbox[16];
-        auto* line = dma(address, false);
+        auto* line = module->console_ram(address) ? cache_word(address, 4, false) : nullptr;
         if (line) std::copy_n(line, 16, mailbox);
         // The IOP and XMI hose are shared. DMA uses the issuing CPU's
         // coherent memory view, regardless of which CPU owns the device.
         system.modules.front()->console_mailbox(line ? mailbox : nullptr, dma);
         if (line)
-          std::copy_n(mailbox + 8, 4, dma(address, true) + 8);
+          std::copy_n(mailbox + 8, 4, cache_word(address, 4, true) + 8);
         else
           hard_error = true;
         continue;

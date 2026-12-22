@@ -35,7 +35,12 @@
 class CKDM70 final : public CDiskController, public CSystemComponent
 {
 public:
-  using Dma = std::function<u32*(u32 address, bool write)>;
+  // The bus master must publish stores through the host memory system.
+  struct Dma {
+    std::function<bool(u32 address, u32& value, bool write)> access;
+    bool read(u32 address, u32& value) const { return access(address, value, false); }
+    bool write(u32 address, u32 value) const { return access(address, value, true); }
+  };
 
   CKDM70(CConfigurator* cfg, CSystem* system)
     : CDiskController(1, units), CSystemComponent(cfg, system)

@@ -81,32 +81,37 @@ u32 transfer(CDisk& disk, const CKDM70::Dma& dma, u32 opcode, u32 lbn,
     if (mapped)
     {
       if (pte_address > 0xfffffffcu) return bad_map;
-      const u32* pte = dma(u32(pte_address), false);
-      if (!pte || !(*pte & 0x80000000))
+      u32 pte;
+      if (!dma.read(u32(pte_address), pte) || !(pte & 0x80000000))
         return bad_map;
       pte_address += 4;
       const u32 offset = address & (block_size - 1);
-      address = ((*pte & 0x7fffff) << 9) | offset;
+      address = ((pte & 0x7fffff) << 9) | offset;
       if (bytes > block_size - offset)
         bytes = block_size - offset;
     }
     const u32 end = pos + bytes;
     while (pos < end)
     {
-      u32* word = dma(address & ~3u, !write);
-      if (!word)
+      const u32 pa = address & ~3u;
+      u32 word = 0;
+      // Preserve the other bytes on partial transfers into host memory.
+      if ((write || address != pa || end - pos < 4) && !dma.read(pa, word))
         return host_nxm;
       do
       {
         const u32 shift = (address & 3) * 8;
         if (write)
-          buffer[pos] = u8(*word >> shift);
+          buffer[pos] = u8(word >> shift);
         else
-          *word = (*word & ~(0xffu << shift)) | (u32(buffer[pos]) << shift);
+          word = (word & ~(0xffu << shift)) | (u32(buffer[pos]) << shift);
         ++address;
         ++pos;
       } while ((address & 3) && pos < end);
-      if (!write) transferred = pos;
+      if (!write) {
+        if (!dma.write(pa, word)) return host_nxm;
+        transferred = pos;
+      }
     }
   }
   if (write) {
@@ -324,22 +329,19 @@ bool CKDM70::poll(const Dma& dma)
   {
     const u32 ca = comm + (responses + cmd_index) * 4;
     const u32 ra = comm + rsp_index * 4;
-    u32* word = dma(ca, false);
-    if (!word)
+    u32 cd, rd;
+    if (!dma.read(ca, cd))
     {
       sa = 0x8006; // Queue read error.
       break;
     }
-    const u32 cd = *word;
     if (!(cd & owned))
       break;
-    word = dma(ra, false);
-    if (!word)
+    if (!dma.read(ra, rd))
     {
       sa = 0x8006;
       break;
     }
-    const u32 rd = *word;
     if (!(rd & owned))
       break;
 
@@ -349,40 +351,33 @@ bool CKDM70::poll(const Dma& dma)
     u32 cmd[9] = {}, rsp[13] = {};
     for (u32 i = 0; i < 9; ++i)
     {
-      word = dma(cp + i * 4, false);
-      if (!word)
+      if (!dma.read(cp + i * 4, cmd[i]))
       {
         sa = 0x8001; // Packet read error.
         return true;
       }
-      cmd[i] = *word;
       if (i * 4 >= (cmd[0] & 0xffff))
         break;
     }
     command(dma, cmd, rsp);
     for (u32 i = 0; i <= (rsp[0] & 0xffff) / 4; ++i)
     {
-      word = dma(rp + i * 4, true);
-      if (!word)
+      if (!dma.write(rp + i * 4, rsp[i]))
       {
         sa = 0x8002; // Packet write error.
         return true;
       }
-      *word = rsp[i];
     }
 
     // Publish the response before returning descriptor ownership to the host.
     auto complete = [&](u32 addr, u32 desc, u32 transition) {
-      u32* entry = dma(addr, true);
-      if (!entry)
+      if (!dma.write(addr, (desc & ~owned) | flag))
         return false;
-      *entry = (desc & ~owned) | flag;
       if (desc & flag)
       {
-        u32* flags = dma(comm - 4, true);
-        if (!flags)
+        u32 flags;
+        if (!dma.read(comm - 4, flags) || !dma.write(comm - 4, flags | transition))
           return false;
-        *flags |= transition;
         if (step1 & 0x80) interrupt = true;
       }
       return true;

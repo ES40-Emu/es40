@@ -163,6 +163,10 @@ private:
   };
   std::array<SerialPort, 2> ports;
   std::array<Z85C30, 2> scc;
+  std::atomic<u64> cpu_instructions{0};
+  std::array<std::array<u64, 2>, 2> tx_ready_instruction{};
+  void schedule_tx(unsigned number, Z85C30::Channel channel, u64 instruction);
+  u64 tx_elapsed_ns(unsigned number, Z85C30::Channel channel, u64 elapsed) const;
   u32 scc_dma_slot[2]{};
   VSXXXMouse mouse;
   LK401 keyboard;

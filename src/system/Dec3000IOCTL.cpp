@@ -344,14 +344,39 @@ void Dec3000IOCTL::write_scc(int index, u32 offset, u32 value, u32 mask)
     return;
   const auto channel = (offset & 8) ? Z85C30::Channel::A : Z85C30::Channel::B;
   const u8 byte = static_cast<u8>(value >> 8);
-  auto& controller = scc[scc_number(index)];
+  const unsigned number = scc_number(index);
+  auto& controller = scc[number];
   const bool idle = !controller.next_tx_ns(channel);
   if (offset & 4)
     controller.write_data(channel, byte);
   else
     controller.write_control(channel, byte);
-  if (idle && controller.next_tx_ns(channel))
+  if (idle && controller.next_tx_ns(channel)) {
+    schedule_tx(number, channel, cSystem->get_cpu(0)->get_icount());
     device_wakeup.notify();
+  }
+}
+
+void Dec3000IOCTL::schedule_tx(unsigned number, Z85C30::Channel channel, u64 instruction)
+{
+  // Estimate one EV4 cycle per instruction for the first Tx bit so host stalls cannot race TxIP (UM010901, §4.2.1.1).
+  const auto& controller = scc[number];
+  const u64 bit_ns = controller.next_tx_ns(channel) ? controller.tx_interrupt_bit_ns(channel) : 0;
+  const u64 cycles = (bit_ns * cSystem->get_cpu(0)->get_speed() + 999999999) / 1000000000;
+  tx_ready_instruction[number][static_cast<unsigned>(channel)] = cycles ? instruction + cycles : 0;
+}
+
+u64 Dec3000IOCTL::tx_elapsed_ns(unsigned number, Z85C30::Channel channel, u64 elapsed) const
+{
+  const u64 ready = tx_ready_instruction[number][static_cast<unsigned>(channel)];
+  if (!ready)
+    return elapsed;
+  const u64 retired = cpu_instructions.load(std::memory_order_relaxed);
+  if (retired >= ready)
+    return elapsed;
+  const u64 remaining = scc[number].next_tx_ns(channel);
+  const u64 minimum = (ready - retired) * 1000000000 / cSystem->get_cpu(0)->get_speed();
+  return remaining > minimum ? (std::min)(elapsed, remaining - minimum) : 0;
 }
 
 static int isdn_dma_pointer_index(u64 offset)
@@ -415,9 +440,11 @@ void Dec3000IOCTL::write_csr(u32 offset, u32 value, u32 mask)
       lance.reset();
     if ((previous ^ support) & rtc_reset_n)
       rtc.set_reset(!(support & rtc_reset_n));
-    if ((previous & ~support) & scc_reset_n)
+    if ((previous & ~support) & scc_reset_n) {
+      tx_ready_instruction = {};
       for (auto& controller : scc)
         controller.reset();
+    }
     if ((previous & ~support) & isdn_reset_n)
       isdn.reset();
   } else if (offset == 0x110) {
@@ -833,8 +860,9 @@ void Dec3000IOCTL::refresh_devices()
   if (elapsed) {
     for (unsigned number = 0; number < scc.size(); ++number) {
       for (const auto channel : scc_channels) {
-        if (!scc[number].advance_tx(channel, elapsed))
+        if (!scc[number].advance_tx(channel, tx_elapsed_ns(number, channel, elapsed)))
           continue;
+        schedule_tx(number, channel, cpu_instructions.load(std::memory_order_relaxed));
         if (channel == Z85C30::Channel::B)
           service_scc_dma(number);
         tc_slot.irq_changed();
@@ -877,6 +905,7 @@ void Dec3000IOCTL::update_clock_irq(bool force)
 
 int Dec3000IOCTL::service_clock(std::chrono::steady_clock::time_point now, int budget)
 {
+  cpu_instructions.store(cSystem->get_cpu(0)->get_icount(), std::memory_order_relaxed);
   const s64 due = deadline_ns.load(std::memory_order_relaxed);
   if (!due)
     return budget;
@@ -914,6 +943,7 @@ void Dec3000IOCTL::flush_storage()
 
 void Dec3000IOCTL::ResetPCI()
 {
+  tx_ready_instruction = {};
   support = interrupt_mask = dma_interrupts = 0;
   lance_dma_pointer = lance_io_slot = 0;
   lance_poll_phase_ns = 0;
@@ -963,6 +993,7 @@ int Dec3000IOCTL::RestoreState(FILE* file)
 
 void Dec3000IOCTL::finalize_restore() noexcept
 {
+  tx_ready_instruction = {};
   lance.sync_irq();
   rtc.mark_battery_dirty();
   cancel_input(InputEvent::Type::Key);

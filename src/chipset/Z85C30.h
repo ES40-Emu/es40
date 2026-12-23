@@ -67,6 +67,11 @@ public:
   void set_transmit(Transmit callback);
   void set_tx_clock(Channel channel, u32 pclk_hz);
   u64 next_tx_ns(Channel channel) const { return port(channel).tx_remaining_ns; }
+  u64 tx_interrupt_bit_ns(Channel channel) const
+  {
+    // WR1 D1 enables TxIP on the buffer-to-shifter transfer (UM010901, §2.4.8.1).
+    return (port(channel).wr[1] & 2) ? tx_delay_ns(channel, true) : 0;
+  }
   bool advance_tx(Channel channel, u64 elapsed_ns);
   State& state() { return chip; }
   bool valid_state() const;

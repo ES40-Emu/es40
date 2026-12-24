@@ -200,8 +200,11 @@ CDisk::CDisk(CConfigurator* cfg, CSystem* sys, CDiskController* ctrl,
 	state.scsi.sense.available = false;
 	state.scsi.locked = false;
 	state.scsi.media_changed = SCSI_MEDIA_STATE_STABLE;
+	using Kind = CDiskFaultControl::Kind;
+	const auto kind = controller->get_class_id() == c_floppy ? Kind::floppy :
+		(is_cdrom ? Kind::cdrom : Kind::disk);
 	fault_control = std::make_shared<CDiskFaultControl>(devid_string,
-		myCfg->get_bool_value("offline", false));
+		myCfg->get_bool_value("offline", false), kind);
 	register_disk_fault_control(fault_control);
 
 	myCtrl->register_disk(this, myBus, myDev);

@@ -38,6 +38,28 @@ constexpr UINT win32_manager_waiting = WM_APP + 0x246;
 constexpr UINT win32_manager_output_count = WM_APP + 0x247;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 
+// Separate from panel text. A zero deadline means absent, 1 means attached
+// and idle, and a future GetTickCount64 value holds a pulse across UI polls.
+struct win32_manager_activity
+{
+    enum device { disk, cdrom, floppy, count };
+    enum state { absent, idle, active };
+    using reading = std::array<state, count>;
+    alignas(8) LONG64 until[count];
+
+    reading read()
+    {
+        reading result{};
+        const LONG64 now = GetTickCount64();
+        for (int i = 0; i < count; ++i)
+        {
+            const LONG64 deadline = InterlockedCompareExchange64(&until[i], 0, 0);
+            if (deadline) result[i] = deadline > now ? active : idle;
+        }
+        return result;
+    }
+};
+
 // One zero-filled mapping per launch. The child may replace an unread panel
 // message, but neither process waits for the other or sees a partial update.
 struct win32_manager_panel
@@ -63,6 +85,7 @@ struct win32_manager_panel
     enum { empty, ready, busy };
     LONG state;
     reading current;
+    win32_manager_activity activity;
 
     bool publish(const reading& value)
     {

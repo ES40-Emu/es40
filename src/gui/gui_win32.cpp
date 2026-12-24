@@ -76,6 +76,7 @@
 #include "config/Configurator.h"
 #include "io/KeyboardInput.h"
 #include "io/MouseInput.h"
+#include "storage/DiskFault.h"
 #include "system/System.h"
 #include "system/DPR.h"
 #include "system/System_flamingo.h"
@@ -515,6 +516,7 @@ private:
 	HANDLE manager_process = nullptr;
 	HANDLE manager_stop = nullptr;
 	win32_manager_panel::view manager_panel;
+	std::atomic<bool> activity[win32_manager_activity::count]{};
 	int reported_port = -1;
 	DWORD manager_pid = 0;
 	HWND raw_mouse_target = nullptr;
@@ -1093,6 +1095,18 @@ void win32_application::initialize()
 	if (!dispatcher)
 		FAILURE(Win32, "Unable to create display dispatcher");
 	system = theSystem;
+	if (manager_panel && system)
+	{
+		using Kind = CDiskFaultControl::Kind;
+		using Device = win32_manager_activity;
+		for (const auto& drive : disk_fault_controls())
+		{
+			const auto index = drive->kind == Kind::floppy ? Device::floppy :
+				(drive->kind == Kind::cdrom ? Device::cdrom : Device::disk);
+			drive->observe_activity(activity[index]);
+			InterlockedExchange64(&manager_panel->activity.until[index], 1);
+		}
+	}
 	keyboard = system ? system->keyboard_input() : nullptr;
 	mouse = system ? system->mouse_input() : nullptr;
 	if (mouse) mouse->set_mouse_capture(false);
@@ -1576,12 +1590,19 @@ void win32_application::pump()
 				const auto text = theDPR->read_ocp(latest, changes);
 				if (manager_panel->publish({kind::es40, 0, text})) panel_cursor = latest;
 			}
-			else if (manager_panel && system && !theDPR && GetTickCount64() >= next_sample)
+			if (manager_panel && system && GetTickCount64() >= next_sample)
 			{
-				next_sample = GetTickCount64() + 50;
-				const auto reading = win32_diagnostics(*system);
-				if (reading.type != kind::none && !(reading == previous) && manager_panel->publish(reading))
-					previous = reading;
+				const auto now = GetTickCount64();
+				next_sample = now + 50;
+				for (int i = 0; i < win32_manager_activity::count; ++i)
+					if (activity[i].exchange(false, std::memory_order_relaxed))
+						InterlockedExchange64(&manager_panel->activity.until[i], now + 500);
+				if (!theDPR)
+				{
+					const auto reading = win32_diagnostics(*system);
+					if (reading.type != kind::none && !(reading == previous) && manager_panel->publish(reading))
+						previous = reading;
+				}
 			}
 		}
 		catch (...) { record_callback_error(); }

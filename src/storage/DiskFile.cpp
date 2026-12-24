@@ -1519,7 +1519,7 @@ size_t CDiskFile::read_bytes(void* dest, size_t bytes)
             current_lba       = (long)(logical_byte_pos / 2048);
         }
 
-        return total_read;
+        return transferred(total_read);
     }
 
     if (!handle)
@@ -1529,13 +1529,13 @@ size_t CDiskFile::read_bytes(void* dest, size_t bytes)
     {
         qcow2_read(handle, qcow2.get(), static_cast<u64>(state.byte_pos), dest, bytes);
         state.byte_pos += static_cast<off_t_large>(bytes);
-        return bytes;
+        return transferred(bytes);
     }
 
     // --- original plain-file path (unchanged) ---
     size_t r = fread(dest, 1, bytes, handle);
     state.byte_pos = ftell_large(handle);
-    return r;
+    return transferred(r);
 }
 
 /**
@@ -1565,12 +1565,12 @@ size_t CDiskFile::write_bytes(void* src, size_t bytes)
     {
         qcow2_write(static_cast<u64>(state.byte_pos), src, bytes);
         state.byte_pos += static_cast<off_t_large>(bytes);
-        return bytes;
+        return transferred(bytes);
     }
 
     size_t r = fwrite(src, 1, bytes, handle);
     state.byte_pos = ftell_large(handle);
-    return r;
+    return transferred(r);
 }
 
 std::string CDiskFile::file_identity(FILE* image) const

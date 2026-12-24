@@ -63,6 +63,7 @@ public:
     DWORD exit_code() const;
     HWND display() const;
     win32_manager_panel::reading panel_reading() const;
+    win32_manager_activity::reading activity() const;
 private:
     struct state;
     std::unique_ptr<state> impl;

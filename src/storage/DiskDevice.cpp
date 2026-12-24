@@ -242,12 +242,12 @@ size_t CDiskDevice::read_bytes(void* dest, size_t bytes)
 
 	memcpy(dest, buffer + byte_off, bytes);
 	state.byte_pos += bytes;
-	return bytes;
+	return r == byte_len ? transferred(bytes) : bytes;
 #else
 	size_t  r;
 	r = fread(dest, 1, bytes, handle);
 	state.byte_pos = ftell_large(handle);
-	return r;
+	return transferred(r);
 #endif
 }
 
@@ -335,12 +335,12 @@ size_t CDiskDevice::write_bytes(void* src, size_t bytes)
 	}
 
 	state.byte_pos += bytes;
-	return bytes;
+	return transferred(bytes);
 #else
 	size_t  r;
 	r = fwrite(src, 1, bytes, handle);
 	state.byte_pos = ftell_large(handle);
-	return r;
+	return transferred(r);
 #endif
 }
 

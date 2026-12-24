@@ -174,6 +174,12 @@ public:
 protected:
   virtual void media_lock_changed(bool locked) {}
 
+  size_t transferred(size_t bytes) const noexcept
+  {
+    if (bytes) fault_control->record_activity();
+    return bytes;
+  }
+
   CConfigurator* myCfg;
   CDiskController* myCtrl;
   int               myBus;

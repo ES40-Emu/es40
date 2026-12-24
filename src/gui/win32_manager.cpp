@@ -583,6 +583,7 @@ class win32_manager_window
     vector<HWND> buttons;
     wstring last_output, last_details;
     win32_manager_panel::reading last_panel{};
+    win32_manager_activity::reading last_activity{};
     manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
@@ -1045,6 +1046,32 @@ class win32_manager_window
         update_details();
     }
 
+    void update_activity(bool resize = false)
+    {
+        using Activity = win32_manager_activity;
+        const auto* item = selected();
+        const auto value = item && !closing ? item->session.activity() : Activity::reading{};
+        if (!resize && value == last_activity) return;
+        last_activity = value;
+
+        wstring text;
+        const auto indicator = [&](Activity::device device, const wchar_t* name)
+        {
+            if (value[device] == Activity::absent) return;
+            if (!text.empty()) text += L"   ";
+            text += value[device] == Activity::active ? L"\u25cf " : L"\u25cb ";
+            text += name;
+        };
+        indicator(Activity::disk, L"Disk");
+        indicator(Activity::cdrom, L"CD");
+        indicator(Activity::floppy, L"Floppy");
+        RECT bounds = {};
+        GetClientRect(status, &bounds);
+        int parts[] = { text.empty() ? -1 : max(1, (int)bounds.right - px(204)), -1 };
+        SendMessageW(status, SB_SETPARTS, text.empty() ? 1 : 2, (LPARAM)parts);
+        if (!text.empty()) SendMessageW(status, SB_SETTEXTW, 1, (LPARAM)text.c_str());
+    }
+
     void refresh_status()
     {
         wstring text = L"Create a machine or add an existing configuration.";
@@ -1057,6 +1084,7 @@ class win32_manager_window
             if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
         if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
+        update_activity();
         SendMessageW(status, SB_SETTEXTW, 0, (LPARAM)text.c_str());
     }
 
@@ -1376,7 +1404,9 @@ class win32_manager_window
         {
         case WM_SIZE:
             if (wparam == SIZE_MINIMIZED) release_input();
-            layout(); return 0;
+            layout();
+            if (status) update_activity(true);
+            return 0;
         case WM_ENTERSIZEMOVE: release_input(); return 0;
         case WM_ENTERMENULOOP: release_input(); return 0;
         case WM_INITMENUPOPUP: refresh(); return 0;
@@ -1505,7 +1535,7 @@ class win32_manager_window
                 }
             }
             if (changed) refresh();
-            else update_panel();
+            else { update_panel(); update_activity(); }
             update_output();
             if (closing && !running()) DestroyWindow(hwnd);
             return 0;

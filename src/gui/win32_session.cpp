@@ -181,6 +181,11 @@ DWORD win32_session::exit_code() const { return impl->exit_code; }
 HWND win32_session::display() const { return impl->display; }
 win32_manager_panel::reading win32_session::panel_reading() const { return impl->reading; }
 
+win32_manager_activity::reading win32_session::activity() const
+{
+    return impl->panel ? impl->panel->activity.read() : win32_manager_activity::reading{};
+}
+
 void win32_session::start(const filesystem::path& executable, const filesystem::path& configuration,
     const filesystem::path& log, HWND host)
 {

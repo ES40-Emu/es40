@@ -230,7 +230,7 @@ size_t CDiskRam::read_bytes(void* dest, size_t bytes)
 
 	memcpy(dest, &(((char*)ramdisk)[state.byte_pos]), bytes);
 	state.byte_pos += (unsigned long)bytes;
-	return bytes;
+	return transferred(bytes);
 }
 
 size_t CDiskRam::write_bytes(void* src, size_t bytes)
@@ -246,5 +246,5 @@ size_t CDiskRam::write_bytes(void* src, size_t bytes)
 
 	memcpy(&(((char*)ramdisk)[state.byte_pos]), src, bytes);
 	state.byte_pos += (unsigned long)bytes;
-	return bytes;
+	return transferred(bytes);
 }

@@ -33,8 +33,18 @@
 class CDiskFaultControl
 {
 public:
-    CDiskFaultControl(const std::string& label, bool initial_offline)
-        : device_label(label), offline(initial_offline), active(true) {}
+    enum class Kind { disk, cdrom, floppy };
+
+    CDiskFaultControl(const std::string& label, bool initial_offline, Kind kind)
+        : kind(kind), device_label(label), offline(initial_offline), active(true) {}
+
+    // Set once before starting guest workers. The host owns the flag until they join.
+    const Kind kind;
+    void observe_activity(std::atomic<bool>& flag) noexcept { activity = &flag; }
+    void record_activity() const noexcept
+    {
+        if (activity) activity->store(true, std::memory_order_relaxed);
+    }
 
     const std::string& label() const { return device_label; }
     bool is_offline() const noexcept { return offline.load(std::memory_order_acquire); }
@@ -51,6 +61,7 @@ private:
     const std::string device_label;
     std::atomic<bool> offline;
     std::atomic<bool> active;
+    std::atomic<bool>* activity = nullptr;
 };
 
 struct SDiskFaultRegistry

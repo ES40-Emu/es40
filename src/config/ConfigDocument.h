@@ -26,13 +26,22 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 class CConfigurator;
+
+// Keep the configured spelling and order, including unregistered devices.
+struct ConfigDeviceInfo
+{
+    std::string name, class_name;
+    unsigned occurrence = 1; // Among siblings with the same name.
+    std::vector<ConfigDeviceInfo> children;
+};
 
 // Read-only details from the declared devices, before hardware initialization.
 struct ConfigMachineInfo
 {
-    std::string system_class;
+    ConfigDeviceInfo system;
     const char *model = nullptr;
     unsigned cpu_count = 0;
 };

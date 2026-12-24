@@ -307,8 +307,23 @@ static wstring manager_read_log(const filesystem::path& path)
 
 struct manager_config_preview
 {
-    wstring details, text;
+    wstring details, paths, text;
 };
+
+static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, wstring& text)
+{
+    if (!path.empty()) path += L" / ";
+    path += manager_text(device.name);
+    if (device.occurrence > 1) path += L" [" + to_wstring(device.occurrence) + L"]";
+
+    // Repeating a long controller path can make this much larger than the file.
+    const wstring line = path + L" = " + manager_text(device.class_name) + L"\r\n";
+    if (text.size() + line.size() > 128 * 1024) return false;
+    text += line;
+    for (const auto& child : device.children)
+        if (!manager_device_paths(child, path, text)) return false;
+    return true;
+}
 
 static manager_config_preview manager_configuration_preview(const filesystem::path& path)
 {
@@ -323,17 +338,18 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     string bytes(parse_limit + 1, '\0');
     DWORD read = 0;
     if (file.value == INVALID_HANDLE_VALUE || !ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
-        return { {}, L"Unable to read the configuration file." };
+        return { {}, {}, L"Unable to read the configuration file." };
     bytes.resize(read);
-    wstring details;
+    wstring details, paths;
     try
     {
         if (read > parse_limit) throw runtime_error("Configuration exceeds 1 MiB");
         if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
         const auto info = inspect_machine_config(bytes);
         const wstring model = info.model ? manager_text(info.model) :
-            L"Unknown (" + manager_text(info.system_class) + L")";
+            L"Unknown (" + manager_text(info.system.class_name) + L")";
         details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
+        if (!manager_device_paths(info.system, {}, paths)) paths += L"[Device paths truncated]\r\n";
     }
     catch (const runtime_error& error)
     {
@@ -349,7 +365,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         text += decoded[i] ? decoded[i] : L'\ufffd';
     }
     if (read > preview_limit) text += L"\r\n[Configuration preview truncated]";
-    return { move(details), move(text) };
+    return { move(details), move(paths), move(text) };
 }
 
 class win32_manager_window;
@@ -618,6 +634,7 @@ class win32_manager_window
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
+            if (!config_preview.paths.empty()) text += L"\r\nConfigured device paths:\r\n" + config_preview.paths;
             text += L"\r\nConfiguration preview (use Settings to edit):\r\n\r\n" + config_preview.text;
         }
         if (text == last_details) return;

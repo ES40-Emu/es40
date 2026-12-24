@@ -213,6 +213,23 @@ public:
     }
 };
 
+static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
+{
+    ConfigDeviceInfo device;
+    device.name = entry.name.value;
+    device.class_name = entry.value.value;
+    for (const auto& child : entry.entries)
+    {
+        if (!child.block) continue;
+        auto next = configured_device(child);
+        for (const auto& sibling : device.children)
+            if (!strcasecmp(sibling.name.c_str(), next.name.c_str()))
+                ++next.occurrence;
+        device.children.push_back(std::move(next));
+    }
+    return device;
+}
+
 ConfigMachineInfo inspect_machine_config(const std::string& source)
 {
     const auto root = ConfigDocumentParser(source).parse();
@@ -225,12 +242,12 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
         if (!model && strcasecmp(entry.name.value.c_str(), "sys0")) continue;
         if (system) throw std::runtime_error("Multiple system blocks in configuration");
         system = &entry;
-        info.system_class = entry.value.value;
         info.model = model;
     }
     if (!system) throw std::runtime_error("No system block in configuration");
-    for (const auto& child : system->entries)
-        if (child.block && CConfigurator::is_cpu_class(child.value.value.c_str()))
+    info.system = configured_device(*system);
+    for (const auto& child : info.system.children)
+        if (CConfigurator::is_cpu_class(child.class_name.c_str()))
             ++info.cpu_count;
     return info;
 }

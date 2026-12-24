@@ -473,6 +473,7 @@ public:
 	bx_win32_gui_c* window_owner(HWND window) const;
 	bx_keymap_c* keymap() const { return shared_keymap.get(); }
 	HWND manager_host() const { return managed_host; }
+	size_t output_count() const { return outputs.size(); }
 
 	// Accessed only on the application thread, including callbacks.
 	std::map<HWND, bx_win32_gui_c*> windows;
@@ -2028,11 +2029,14 @@ void bx_win32_gui_c::initialize_window()
 		FAILURE(Win32, "Unable to create display window");
 	resize_window_to_guest();
 	update_title();
-	ShowWindow(window, embedded_host ? SW_SHOWNA : SW_SHOW);
+	// Managed guests without graphics still need the command window for Stop and Media.
+	const size_t outputs = application.output_count();
+	if (!embedded_host || outputs) ShowWindow(window, embedded_host ? SW_SHOWNA : SW_SHOW);
 	if (embedded_host)
 	{
 		PostMessage(embedded_host, win32_manager_display_ready, (WPARAM)window, GetCurrentProcessId());
-		PostMessage(embedded_host, win32_manager_display_size, width, height);
+		PostMessage(embedded_host, win32_manager_output_count, outputs, (LPARAM)window);
+		if (outputs) PostMessage(embedded_host, win32_manager_display_size, width, height);
 	}
 }
 
@@ -2080,7 +2084,8 @@ void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 	update_driven_size();
 	resize_window_to_guest();
 	update_mouse_geometry();
-	if (embedded_host) PostMessage(embedded_host, win32_manager_display_size, width, height);
+	if (embedded_host && application.output_count())
+		PostMessage(embedded_host, win32_manager_display_size, width, height);
 }
 
 int bx_win32_gui_c::window_scale() const
@@ -2587,7 +2592,8 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			break;
 		case win32_manager_media:
 			application.release_media_input();
-			application.media.toggle(hwnd);
+			// The selector restores focus to its owner. Keep it off a hidden command window.
+			application.media.toggle(embedded_host && !application.output_count() ? embedded_host : hwnd);
 			break;
 		case win32_manager_fullscreen: toggle_fullscreen(); break;
 		case win32_manager_reset_size: reset_window_size(); break;

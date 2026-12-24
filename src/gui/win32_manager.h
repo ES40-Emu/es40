@@ -32,6 +32,8 @@ constexpr UINT win32_manager_display_size = WM_APP + 0x242;
 constexpr UINT win32_manager_request = WM_APP + 0x244;
 // wParam is the serial port or -1 when the wait ends. lParam is the child PID.
 constexpr UINT win32_manager_waiting = WM_APP + 0x246;
+// Posted after display_ready. wParam counts bound outputs, lParam is the command window.
+constexpr UINT win32_manager_output_count = WM_APP + 0x247;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 
 enum win32_manager_action : WPARAM

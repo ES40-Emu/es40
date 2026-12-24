@@ -458,6 +458,7 @@ struct win32_manager_machine
     wstring failure;
     unsigned width = 0, height = 0;
     int waiting_port = -1;
+    int output_count = -1; // Unknown until the running child reports its bindings.
     bool restart = false, completed = false;
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
@@ -508,15 +509,19 @@ class win32_manager_window
     void release_input()
     { for (const auto& item : machines) item->session.send(win32_manager_release); }
 
-    bool console_ready() const
+    bool command_ready(win32_manager_action action) const
     {
         const auto* item = selected();
-        return item && item->session.running() && item->session.display() && !item->session.stopping() && !closing;
+        if (!item || !item->session.running() || !item->session.display() || item->session.stopping() || closing)
+            return false;
+        if (action == win32_manager_media || action == win32_manager_ctrl_alt_delete) return true;
+        if (action == win32_manager_show_displays) return item->output_count > 1;
+        return item->output_count > 0;
     }
 
     void console_command(win32_manager_action action)
     {
-        if (!console_ready()) return;
+        if (!command_ready(action)) return;
         auto* item = selected();
         if (action == win32_manager_capture || action == win32_manager_media ||
             action == win32_manager_fullscreen || action == win32_manager_reset_size) select_page(0);
@@ -753,8 +758,9 @@ class win32_manager_window
             text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state() +
                 config_preview.details +
                 L"\r\nConfiguration: " + item->configuration.wstring() +
-                L"\r\nWorking folder: " + item->configuration.parent_path().wstring() +
-                L"\r\n\r\nGraphics: Native Win32\r\nDisplay #0: Embedded console\r\nAdditional displays: Separate windows\r\n";
+                L"\r\nWorking folder: " + item->configuration.parent_path().wstring() + L"\r\n";
+            if (item->output_count >= 0)
+                text += L"\r\nGraphics outputs: " + to_wstring(item->output_count) + L"\r\n";
             if (item->session.running()) text += L"\r\nProcess ID: " + to_wstring(item->session.process_id()) + L"\r\n";
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
@@ -789,9 +795,11 @@ class win32_manager_window
         enabled(manager_folder, item != nullptr);
         error_code log_error;
         enabled(manager_open_log, item && !item->log.empty() && filesystem::is_regular_file(item->log, log_error));
-        const bool ready = console_ready();
-        for (int id : {manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
-            manager_fullscreen, manager_fit, manager_displays}) enabled(id, ready);
+        enabled(manager_media, command_ready(win32_manager_media));
+        enabled(manager_ctrl_alt_delete, command_ready(win32_manager_ctrl_alt_delete));
+        enabled(manager_displays, command_ready(win32_manager_show_displays));
+        const bool graphics = command_ready(win32_manager_capture);
+        for (int id : {manager_capture, manager_release, manager_fullscreen, manager_fit}) enabled(id, graphics);
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
@@ -813,9 +821,10 @@ class win32_manager_window
         if (const auto* item = selected())
         {
             text = item->display_name() + L"  |  " + item->state();
-            if (item->session.running() && item->width && item->height)
+            if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
+            if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (console_ready()) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
+            if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
         if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
         SendMessageW(status, SB_SETTEXTW, 0, (LPARAM)text.c_str());
@@ -1043,6 +1052,7 @@ class win32_manager_window
         item.restart = false;
         item.completed = false;
         item.waiting_port = -1;
+        item.output_count = -1;
         item.width = item.height = 0;
         item.failure.clear(); item.log.clear();
         try
@@ -1191,7 +1201,7 @@ class win32_manager_window
                 release_input();
                 MessageBoxW(window, L"ES40 Workstation\nNative Windows management for the ES40-Emu DEC Alpha Virtualization Platform.\n\n"
                     L"Create or add a machine, edit its hardware in Settings, then select Start. "
-                    L"Display #0 stays in Console; additional displays open separately.\n\n"
+                    L"When present, display #0 stays in Console. Additional displays open separately.\n\n"
                     L"Use the Machine menu to capture or release input, and View for full screen. "
                     L"Console hotkeys follow the machine configuration.\n\n"
                     L"Shut down the guest OS before Stop. Stop ends emulation and flushes storage.",
@@ -1238,6 +1248,7 @@ class win32_manager_window
                 {
                     item->completed = true;
                     item->waiting_port = -1;
+                    item->output_count = -1;
                     item->width = item->height = 0;
                     const bool restart = item->restart;
                     item->restart = false;
@@ -1321,8 +1332,21 @@ class win32_manager_window
                     self->refresh();
                 }
                 return 0;
+            case win32_manager_output_count:
+            {
+                const HWND display = item->session.display();
+                DWORD pid = 0;
+                if (display && display == (HWND)lparam && item->output_count < 0 && wparam <= INT_MAX &&
+                    !item->session.stopping() && GetWindowThreadProcessId(display, &pid) &&
+                    pid == item->session.process_id() && GetParent(display) == hwnd)
+                {
+                    item->output_count = (int)wparam;
+                    self->refresh();
+                }
+                return 0;
+            }
             case win32_manager_display_size:
-                if (item->session.running() && item->session.display())
+                if (item->output_count > 0 && item->session.display())
                 { item->width = (unsigned)wparam; item->height = (unsigned)lparam; self->refresh_status(); }
                 return 0;
             case win32_manager_request:
@@ -1331,7 +1355,7 @@ class win32_manager_window
                 const HWND display = item->session.display();
                 DWORD pid = 0;
                 if (wparam == win32_manager_focus_shell && item == self->selected() &&
-                    self->page == 0 && self->console_ready() && display == (HWND)lparam &&
+                    self->page == 0 && self->command_ready(win32_manager_release) && display == (HWND)lparam &&
                     GetWindowThreadProcessId(display, &pid) && pid == item->session.process_id() &&
                     GetParent(display) == hwnd && GetForegroundWindow() == self->window && GetFocus() == display)
                     SetFocus(self->library);
@@ -1339,7 +1363,7 @@ class win32_manager_window
             }
             case WM_SIZE: self->fit_display(*item); return 0;
             case WM_SETFOCUS:
-                if (item->session.display() && GetParent(item->session.display()) == hwnd)
+                if (item->output_count > 0 && item->session.display() && GetParent(item->session.display()) == hwnd)
                     SetFocus(item->session.display());
                 return 0;
             case WM_ERASEBKGND: return 1;
@@ -1360,8 +1384,10 @@ class win32_manager_window
                     if (item->waiting_port) text += L" on port " + to_wstring(item->waiting_port);
                     text += L".\nConnect a terminal to continue, or select Stop.";
                 }
+                else if (item->output_count == 0)
+                    text = L"This machine is running without a graphics output.";
                 else if (item->session.running())
-                    text = L"Starting machine...\nThe primary display will appear here.";
+                    text = L"Starting machine...";
                 else
                     text = item->failure.empty() ? L"This machine is powered off.\nSelect Start to open its console." :
                         L"The machine could not continue.\nOpen Session log for details.";
@@ -1470,7 +1496,7 @@ public:
         SendMessageW(output, EM_SETLIMITTEXT, 256 * 1024, 0);
         SendMessageW(output, WM_SETFONT, (WPARAM)log_font, TRUE);
         empty = control(L"STATIC", L"Welcome to ES40 Workstation\r\n\r\nCreate a machine or add an existing configuration.\r\n\r\n"
-            L"Each machine has its own console, settings, and session log.\r\nDisplay #0 stays here; additional displays open separately.", SS_CENTER);
+            L"Each machine has its own console, settings, and session log.\r\nWhen present, display #0 stays here. Additional displays open separately.", SS_CENTER);
         status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP);
         create_menus();
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");

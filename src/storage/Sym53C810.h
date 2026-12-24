@@ -139,7 +139,7 @@ private:
   void  diag_log(char kind, u8 reg, u8 val, u32 a = 0, u32 b = 0);
   void  diag_dump(const char* why);
 
-  CThread* myThread;
+  CThread* myThread = nullptr;
   CSemaphore mySemaphore;
   CMutex* myRegLock;
   bool            StopThread;

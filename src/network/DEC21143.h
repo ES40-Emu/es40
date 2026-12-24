@@ -164,7 +164,7 @@ public:
 private:
   static int  nic_num;
 
-  CThread* myThread;
+  CThread* myThread = nullptr;
 #if !defined(_WIN32)
   std::thread rx_wake_thread;
   void rx_wake_loop();

@@ -394,7 +394,7 @@ private:
   uint32_t lfb_trace_base_prev = 0;
   uint32_t lfb_trace_size_prev = 0;
 
-  CThread* myThread;
+  CThread* myThread = nullptr;
   bool  StopThread;
 
   /// The state structure contains all elements that need to be saved to the statefile.

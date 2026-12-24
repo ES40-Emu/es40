@@ -448,7 +448,10 @@ int CDEC21143::nic_num = 0;
  **/
 CDEC21143::CDEC21143(CConfigurator* confg, CSystem* c, int pcibus, int pcidev) : CPCIDevice(confg, c, pcibus, pcidev), mySemaphore(0, 1)
 {
+	// A failed start can delete the card before init() runs.
 	net_backend = nullptr;
+	rx_queue = nullptr;
+	state.tx.cur_buf = nullptr;
 }
 
 /**

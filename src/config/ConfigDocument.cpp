@@ -66,6 +66,7 @@ static bool bare(const std::string& value)
         { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                  (c >= '0' && c <= '9') || c == '_' || c == '.'; });
 }
+#ifdef CONFIGURATION_ONLY
 static std::string encode_value(const std::string& value)
 {
     std::string result = "\"";
@@ -101,6 +102,8 @@ static std::string replacement(const ConfigDocumentToken& old, const std::string
 {
     return source[old.begin] != '"' && bare(value) ? value : encode_value(value);
 }
+#endif // CONFIGURATION_ONLY
+
 class ConfigDocumentParser
 {
     const std::string& source;
@@ -141,7 +144,8 @@ class ConfigDocumentParser
             {
                 size_t end = source.find("*/", pos + 2);
                 if (end == std::string::npos) fail(pos);
-                if (source.find_first_of("\r\n", pos) < end) line_has_content = false;
+                if (std::any_of(source.begin() + pos, source.begin() + end,
+                    [](char ch) { return ch == '\r' || ch == '\n'; })) line_has_content = false;
                 pos = end + 2; continue;
             }
             break;
@@ -209,6 +213,29 @@ public:
     }
 };
 
+ConfigMachineInfo inspect_machine_config(const std::string& source)
+{
+    const auto root = ConfigDocumentParser(source).parse();
+    const ConfigDocumentEntry *system = nullptr;
+    ConfigMachineInfo info;
+    for (const auto& entry : root.entries)
+    {
+        if (!entry.block) continue;
+        const char *model = CConfigurator::system_model(entry.value.value.c_str());
+        if (!model && strcasecmp(entry.name.value.c_str(), "sys0")) continue;
+        if (system) throw std::runtime_error("Multiple system blocks in configuration");
+        system = &entry;
+        info.system_class = entry.value.value;
+        info.model = model;
+    }
+    if (!system) throw std::runtime_error("No system block in configuration");
+    for (const auto& child : system->entries)
+        if (child.block && CConfigurator::is_cpu_class(child.value.value.c_str()))
+            ++info.cpu_count;
+    return info;
+}
+
+#ifdef CONFIGURATION_ONLY
 static void populate(const ConfigDocumentEntry& entry, CConfigurator *config)
 {
     for (const auto& child : entry.entries)
@@ -533,3 +560,4 @@ void save_config_file(const ConfigFileSnapshot& expected, const std::string& tex
     if (directory >= 0) { fsync(directory); close(directory); }
 #endif
 }
+#endif // CONFIGURATION_ONLY

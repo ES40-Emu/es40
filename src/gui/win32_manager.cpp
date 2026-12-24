@@ -24,6 +24,7 @@
 #endif
 #include "win32_session.h"
 #include "win32_library.h"
+#include "config/ConfigDocument.h"
 #include "system/FlashImage.h"
 #include <commctrl.h>
 #include <commdlg.h>
@@ -304,7 +305,12 @@ static wstring manager_read_log(const filesystem::path& path)
     return text;
 }
 
-static wstring manager_configuration_preview(const filesystem::path& path)
+struct manager_config_preview
+{
+    wstring details, text;
+};
+
+static manager_config_preview manager_configuration_preview(const filesystem::path& path)
 {
     struct file_guard
     {
@@ -312,23 +318,38 @@ static wstring manager_configuration_preview(const filesystem::path& path)
         ~file_guard() { if (value != INVALID_HANDLE_VALUE) CloseHandle(value); }
     } file{CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)};
-    if (file.value == INVALID_HANDLE_VALUE) return L"Unable to read the configuration file.";
-    const DWORD limit = 128 * 1024;
-    string bytes(limit + 1, '\0');
+    // Use the same read for both views. Never count CPUs in a truncated file.
+    const DWORD preview_limit = 128 * 1024, parse_limit = 1024 * 1024;
+    string bytes(parse_limit + 1, '\0');
     DWORD read = 0;
-    if (!ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
-        return L"Unable to read the configuration file.";
-    const int length = (int)min(read, limit);
+    if (file.value == INVALID_HANDLE_VALUE || !ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
+        return { {}, L"Unable to read the configuration file." };
+    bytes.resize(read);
+    wstring details;
+    try
+    {
+        if (read > parse_limit) throw runtime_error("Configuration exceeds 1 MiB");
+        if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
+        const auto info = inspect_machine_config(bytes);
+        const wstring model = info.model ? manager_text(info.model) :
+            L"Unknown (" + manager_text(info.system_class) + L")";
+        details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
+    }
+    catch (const runtime_error& error)
+    {
+        details = L"\r\nMachine details unavailable. " + manager_text(error.what()) + L".";
+    }
+    const int length = (int)min(read, preview_limit);
     const int count = MultiByteToWideChar(CP_ACP, 0, bytes.data(), length, nullptr, 0);
     wstring decoded(count, L'\0'), text;
     if (count) MultiByteToWideChar(CP_ACP, 0, bytes.data(), length, decoded.data(), count);
     for (size_t i = 0; i < decoded.size(); ++i)
     {
         if (decoded[i] == L'\n' && (!i || decoded[i - 1] != L'\r')) text += L'\r';
-        text += decoded[i];
+        text += decoded[i] ? decoded[i] : L'\ufffd';
     }
-    if (read > limit) text += L"\r\n[Configuration preview truncated]";
-    return text;
+    if (read > preview_limit) text += L"\r\n[Configuration preview truncated]";
+    return { move(details), move(text) };
 }
 
 class win32_manager_window;
@@ -375,7 +396,8 @@ class win32_manager_window
     filesystem::path executable, store;
     vector<unique_ptr<win32_manager_machine>> machines;
     vector<HWND> buttons;
-    wstring last_output, last_details, config_preview;
+    wstring last_output, last_details;
+    manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
     bool closing = false, changing_selection = false, preview_dirty = true;
@@ -588,6 +610,7 @@ class win32_manager_window
                 preview_dirty = false;
             }
             text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state() +
+                config_preview.details +
                 L"\r\nConfiguration: " + item->configuration.wstring() +
                 L"\r\nWorking folder: " + item->configuration.parent_path().wstring() +
                 L"\r\n\r\nGraphics: Native Win32\r\nDisplay #0: Embedded console\r\nAdditional displays: Separate windows\r\n";
@@ -595,7 +618,7 @@ class win32_manager_window
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
-            text += L"\r\nConfiguration preview (use Settings to edit):\r\n\r\n" + config_preview;
+            text += L"\r\nConfiguration preview (use Settings to edit):\r\n\r\n" + config_preview.text;
         }
         if (text == last_details) return;
         last_details = text;

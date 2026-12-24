@@ -156,6 +156,8 @@ class CConfigurator
 {
 public:
   const char* get_gui_name() const;
+  static const char* system_model(const char* value);
+  static bool is_cpu_class(const char* value);
   std::string get_device_path() const
   {
     std::string path = pParent ? pParent->get_device_path() : std::string();

@@ -754,13 +754,14 @@ u64 CConfigurator::get_num_value(const char* n, bool decimal, u64 def)
 #define N_P       2048  // no parent
 #define ON_ISA    4096  // also made as an ISA card; it is one when named isa<bus>.<slot>
 #define IS_TC     8192
-typedef struct
+struct classinfo
 {
 	const char* name;
 	classid id;
 	int     flags;
 	const char* const* known_values;  // values the class reads; others warn
-} classinfo;
+	const char* model = nullptr;      // display name for system classes
+};
 
 // Configuration values each device class actually reads. Anything else found
 // in a device's config section is ignored by the code, so initialize() warns
@@ -844,12 +845,12 @@ static const char* const kv_mpu401[] = { "io_port", "midi_out", 0 };
 static const char* const kv_wss[] = { "io_port", 0 };
 
 classinfo classes[] = {
-  {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper},
-  {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
-  {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
-  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_kn15},
-  {"flamingo", c_flamingo, N_P | IS_CS, kv_kn15},
-  {"ruby", c_ruby, N_P | IS_CS, kv_ruby},
+  {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper, "AlphaServer ES40 (Clipper)"},
+  {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen, "DECpc AXP 150 (Jensen)"},
+  {"pelican", c_pelican, N_P | IS_CS, kv_pelican, "DEC 3000 Model 300 (Pelican)"},
+  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_kn15, "DEC 3000 Model 400/400S (Sandpiper)"},
+  {"flamingo", c_flamingo, N_P | IS_CS, kv_kn15, "DEC 3000 Model 500/500S (Flamingo)"},
+  {"ruby", c_ruby, N_P | IS_CS, kv_ruby, "DEC 7000/10000 AXP (Ruby)"},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev6v", c_ev6v, ON_CS, kv_alpha_cpu},
@@ -895,6 +896,18 @@ static const classinfo& config_class(const char* name)
 	int i = 0;
 	while (classes[i].name && (!name || strcasecmp(name, classes[i].name))) ++i;
 	return classes[i];
+}
+
+const char* CConfigurator::system_model(const char* value)
+{
+	// Match the legacy system name without rewriting the configuration.
+	return config_class(value && !strcasecmp(value, "tsunami") ? "clipper" : value).model;
+}
+
+bool CConfigurator::is_cpu_class(const char* value)
+{
+	const classid id = config_class(value).id;
+	return id == c_ev4 || id == c_ev6v || id == c_ev68cb;
 }
 
 // A class that is also made as an ISA card is one when its name is an ISA slot.

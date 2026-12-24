@@ -29,6 +29,17 @@
 
 class CConfigurator;
 
+// Read-only details from the declared devices, before hardware initialization.
+struct ConfigMachineInfo
+{
+    std::string system_class;
+    const char *model = nullptr;
+    unsigned cpu_count = 0;
+};
+ConfigMachineInfo inspect_machine_config(const std::string& source);
+
+#ifdef CONFIGURATION_ONLY
+
 // Keeps source spans independently of CConfigurator's normalized device model.
 class ConfigDocument
 {
@@ -54,3 +65,4 @@ struct ConfigFileSnapshot
 };
 ConfigFileSnapshot read_config_file(const std::filesystem::path&, bool allow_missing = false);
 void save_config_file(const ConfigFileSnapshot&, const std::string& text);
+#endif // CONFIGURATION_ONLY

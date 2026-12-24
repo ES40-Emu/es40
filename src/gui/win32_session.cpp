@@ -111,7 +111,7 @@ win32_configuration_lock::~win32_configuration_lock()
     if (handle) CloseHandle(handle);
 }
 
-static std::vector<wchar_t> session_environment(HWND host, HANDLE stop_request)
+static std::vector<wchar_t> session_environment(HWND host, HANDLE stop_request, HANDLE panel)
 {
     struct nocase
     {
@@ -133,6 +133,7 @@ static std::vector<wchar_t> session_environment(HWND host, HANDLE stop_request)
     values[L"ES40_MANAGER_HOST"] = std::to_wstring(reinterpret_cast<uintptr_t>(host));
     values[L"ES40_MANAGER_PID"] = std::to_wstring(GetCurrentProcessId());
     values[L"ES40_MANAGER_STOP"] = std::to_wstring(reinterpret_cast<uintptr_t>(stop_request));
+    values[L"ES40_MANAGER_PANEL"] = std::to_wstring(reinterpret_cast<uintptr_t>(panel));
     values[L"ES40_GUI"] = L"win32";
     values.erase(L"ES40_RESTORE"); // Restore requests belong to individual sessions.
     std::vector<wchar_t> result;
@@ -150,6 +151,8 @@ struct win32_session::state
 {
     std::unique_ptr<win32_configuration_lock> config_lock;
     win32_session_handle process, job, stop_request;
+    win32_manager_panel::view panel;
+    std::wstring panel_text;
     HWND host = nullptr, display = nullptr;
     DWORD pid = 0, exit_code = 0;
     bool stopping = false;
@@ -160,6 +163,8 @@ struct win32_session::state
         job.reset();
         process.reset();
         stop_request.reset();
+        panel.reset();
+        panel_text.clear();
         config_lock.reset();
         host = display = nullptr;
         pid = 0;
@@ -174,6 +179,7 @@ bool win32_session::stopping() const { return impl->stopping; }
 DWORD win32_session::process_id() const { return impl->pid; }
 DWORD win32_session::exit_code() const { return impl->exit_code; }
 HWND win32_session::display() const { return impl->display; }
+const std::wstring& win32_session::panel_text() const { return impl->panel_text; }
 
 void win32_session::start(const filesystem::path& executable, const filesystem::path& configuration,
     const filesystem::path& log, HWND host)
@@ -206,6 +212,11 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     // Stop can precede both the first serial wait and the display window.
     win32_session_handle stop_request(CreateEventW(&security, TRUE, FALSE, nullptr));
     if (!stop_request) session_error("Unable to create the machine stop event");
+    win32_session_handle panel_file(CreateFileMappingW(INVALID_HANDLE_VALUE, &security, PAGE_READWRITE,
+        0, sizeof(win32_manager_panel), nullptr));
+    if (!panel_file) session_error("Unable to create the operator panel");
+    auto panel = win32_manager_panel::map(panel_file.value);
+    if (!panel) session_error("Unable to map the operator panel");
     win32_session_handle job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -227,12 +238,12 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
         LPPROC_THREAD_ATTRIBUTE_LIST list;
         ~attribute_guard() { DeleteProcThreadAttributeList(list); }
     } attribute_cleanup{startup.lpAttributeList};
-    HANDLE handles[] = { input.value, log_file.value, child_lock.value, stop_request.value };
+    HANDLE handles[] = { input.value, log_file.value, child_lock.value, stop_request.value, panel_file.value };
     if (!UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
         handles, sizeof(handles), nullptr, nullptr))
         session_error("Unable to isolate child process handles");
     std::wstring command = session_quote(program.wstring()) + L" --run " + session_quote(config.wstring());
-    std::vector<wchar_t> environment = session_environment(host, stop_request.value);
+    std::vector<wchar_t> environment = session_environment(host, stop_request.value, panel_file.value);
     struct child_guard
     {
         PROCESS_INFORMATION info = {};
@@ -259,6 +270,7 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     impl->config_lock = std::move(config_lock);
     impl->job.reset(job.release());
     impl->stop_request.reset(stop_request.release());
+    impl->panel = std::move(panel);
     impl->process.reset(child.info.hProcess);
     child.info.hProcess = nullptr;
     impl->pid = child.info.dwProcessId;
@@ -312,6 +324,8 @@ bool win32_session::poll()
     if (status == WAIT_TIMEOUT)
     {
         if (impl->stopping) send(win32_manager_shutdown);
+        win32_manager_panel::cells text;
+        if (impl->panel->read(text)) impl->panel_text.assign(text.begin(), text.end());
         return false;
     }
     if (!GetExitCodeProcess(impl->process.value, &impl->exit_code))

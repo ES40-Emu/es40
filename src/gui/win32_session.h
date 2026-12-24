@@ -24,6 +24,7 @@
 #include "win32_manager.h"
 #include <filesystem>
 #include <memory>
+#include <string>
 
 class win32_configuration_lock
 {
@@ -61,6 +62,7 @@ public:
     DWORD process_id() const;
     DWORD exit_code() const;
     HWND display() const;
+    const std::wstring& panel_text() const;
 private:
     struct state;
     std::unique_ptr<state> impl;

@@ -76,6 +76,7 @@
 #include "io/KeyboardInput.h"
 #include "io/MouseInput.h"
 #include "system/System.h"
+#include "system/DPR.h"
 #include "keymap.h"
 #include "gui.h"
 #include "win32_hotkey.h"
@@ -507,6 +508,7 @@ private:
 	HWND managed_host = nullptr;
 	HANDLE manager_process = nullptr;
 	HANDLE manager_stop = nullptr;
+	win32_manager_panel::view manager_panel;
 	int reported_port = -1;
 	DWORD manager_pid = 0;
 	HWND raw_mouse_target = nullptr;
@@ -1122,18 +1124,28 @@ void win32_application::connect_manager()
 		manager_process = OpenProcess(SYNCHRONIZE, FALSE, manager_pid);
 		if (!manager_process || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT)
 			FAILURE(Win32, "Machine manager process is no longer available");
-		if (const char* value = getenv("ES40_MANAGER_STOP"))
+		// A terminal launched by a serial action must not inherit manager handles.
+		const auto inherited = [](const char* name) -> HANDLE
 		{
+			const char* value = getenv(name);
+			if (!value) return nullptr;
+			char* end = nullptr;
 			const unsigned long long number = _strtoui64(value, &end, 10);
 			if (!number || *end || number >= UINTPTR_MAX || *value < '0' || *value > '9')
-				FAILURE(Win32, "Invalid machine manager stop event");
-			// A terminal launched by a serial action must not inherit this event.
-			HANDLE event = reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(number));
+				FAILURE_1(Win32, "Invalid machine manager handle: %s", name);
+			HANDLE handle = reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(number));
 			DWORD flags = 0;
-			if (!GetHandleInformation(event, &flags) || !(flags & HANDLE_FLAG_INHERIT) ||
-				!SetHandleInformation(event, HANDLE_FLAG_INHERIT, 0))
-				FAILURE(Win32, "Unable to use the machine manager stop event");
-			manager_stop = event;
+			if (!GetHandleInformation(handle, &flags) || !(flags & HANDLE_FLAG_INHERIT) ||
+				!SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0))
+				FAILURE_1(Win32, "Unable to use machine manager handle: %s", name);
+			return handle;
+		};
+		manager_stop = inherited("ES40_MANAGER_STOP");
+		if (HANDLE file = inherited("ES40_MANAGER_PANEL"))
+		{
+			manager_panel = win32_manager_panel::map(file);
+			CloseHandle(file);
+			if (!manager_panel) FAILURE(Win32, "Unable to map the operator panel");
 		}
 	}
 }
@@ -1502,6 +1514,8 @@ void win32_application::dispatch_captured_keys()
 
 void win32_application::pump()
 {
+	u64 panel_cursor = 0;
+	std::vector<CDPR::OcpChange> changes;
 	while (running.load(std::memory_order_acquire))
 	{
 		if (managed_host)
@@ -1517,7 +1531,17 @@ void win32_application::pump()
 			if (msg.message == WM_QUIT) request_shutdown();
 			else { TranslateMessage(&msg); DispatchMessage(&msg); }
 		}
-		try { dispatch_captured_keys(); }
+		try
+		{
+			dispatch_captured_keys();
+			// detach_input() clears system on this thread before the DPR is destroyed.
+			if (manager_panel && system && theDPR && theDPR->ocp_sequence() != panel_cursor)
+			{
+				u64 latest = panel_cursor;
+				const auto text = theDPR->read_ocp(latest, changes);
+				if (manager_panel->publish(text)) panel_cursor = latest;
+			}
+		}
 		catch (...) { record_callback_error(); }
 		MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
 	}
@@ -2874,6 +2898,7 @@ void win32_application::exit_displays()
 	for (const auto& display : displays) display->exit_impl();
 	set_raw_mouse_target(nullptr);
 	if (dispatcher) { DestroyWindow(dispatcher); dispatcher = nullptr; }
+	manager_panel.reset();
 	if (manager_stop) { CloseHandle(manager_stop); manager_stop = nullptr; }
 	if (manager_process) { CloseHandle(manager_process); manager_process = nullptr; }
 	managed_host = nullptr;

@@ -486,13 +486,15 @@ class win32_manager_window
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr;
+    HWND panel_label = nullptr, panel = nullptr;
+    HFONT panel_font = nullptr;
     HFONT font = nullptr, heading_font = nullptr, log_font = nullptr;
     HBRUSH background = nullptr;
     COLORREF background_color = RGB(245, 247, 250), text_color = RGB(35, 48, 66);
     filesystem::path executable, store;
     vector<unique_ptr<win32_manager_machine>> machines;
     vector<HWND> buttons;
-    wstring last_output, last_details;
+    wstring last_output, last_details, last_panel;
     manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
@@ -618,7 +620,8 @@ class win32_manager_window
         font = create(14, FW_NORMAL, L"Segoe UI");
         heading_font = create(22, FW_SEMIBOLD, L"Segoe UI");
         log_font = create(14, FW_NORMAL, L"Consolas");
-        if (!font || !heading_font || !log_font) throw runtime_error("Unable to create the manager fonts.");
+        panel_font = create(20, FW_NORMAL, L"Consolas");
+        if (!font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
     }
 
     HWND control(const wchar_t* type, const wchar_t* text, DWORD style, int id = 0, DWORD extended = 0)
@@ -650,8 +653,12 @@ class win32_manager_window
         GetWindowRect(status, &footer);
         const int footer_height = footer.bottom - footer.top;
         const int margin = px(16), sidebar = px(256);
-        MoveWindow(heading, margin, px(14), max(1, width - 2 * margin), px(30), TRUE);
-        MoveWindow(subtitle, margin, px(48), max(1, width - 2 * margin), px(24), TRUE);
+        const int panel_width = px(208), panel_x = width - margin - panel_width;
+        const int title_width = max(1, (last_panel.empty() ? width : panel_x) - 2 * margin);
+        MoveWindow(heading, margin, px(14), title_width, px(30), TRUE);
+        MoveWindow(subtitle, margin, px(48), title_width, px(24), TRUE);
+        MoveWindow(panel_label, panel_x, px(12), panel_width, px(20), TRUE);
+        MoveWindow(panel, panel_x, px(34), panel_width, px(34), TRUE);
         int x = margin, y = px(82);
         for (HWND button : buttons)
         {
@@ -773,6 +780,22 @@ class win32_manager_window
         SetWindowTextW(details, text.c_str());
     }
 
+    void update_panel()
+    {
+        const auto* item = selected();
+        const wstring text = item ? item->session.panel_text() : wstring();
+        if (text == last_panel) return;
+        const bool visibility_changed = text.empty() != last_panel.empty();
+        last_panel = text;
+        SetWindowTextW(panel, text.c_str());
+        if (visibility_changed)
+        {
+            layout();
+            ShowWindow(panel_label, text.empty() ? SW_HIDE : SW_SHOWNA);
+            ShowWindow(panel, text.empty() ? SW_HIDE : SW_SHOWNA);
+        }
+    }
+
     void refresh()
     {
         if (!window) return;
@@ -803,6 +826,7 @@ class win32_manager_window
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
+        update_panel();
         for (size_t i = 0; i < machines.size(); ++i)
         {
             LVITEMW row = {};
@@ -1153,7 +1177,7 @@ class win32_manager_window
         case WM_SETTINGCHANGE:
         case WM_SYSCOLORCHANGE: update_colors(); break;
         case WM_CTLCOLORSTATIC:
-            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == empty)
+            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label || (HWND)lparam == empty)
             { SetBkColor((HDC)wparam, background_color); SetTextColor((HDC)wparam, text_color); return (LRESULT)background; }
             if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output)
             { SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW)); SetTextColor((HDC)wparam, GetSysColor(COLOR_WINDOWTEXT)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
@@ -1270,6 +1294,7 @@ class win32_manager_window
                 }
             }
             if (changed) refresh();
+            else update_panel();
             update_output();
             if (closing && !running()) DestroyWindow(hwnd);
             return 0;
@@ -1412,6 +1437,7 @@ public:
         machines.clear();
         if (font) DeleteObject(font);
         if (heading_font) DeleteObject(heading_font);
+        if (panel_font) DeleteObject(panel_font);
         if (log_font) DeleteObject(log_font);
         if (background) DeleteObject(background);
     }
@@ -1458,6 +1484,11 @@ public:
         heading = control(L"STATIC", L"ES40 Workstation", SS_LEFT);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
         subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX);
+        panel_label = control(L"STATIC", L"ES40 operator panel", SS_CENTER);
+        panel = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX | SS_SUNKEN);
+        SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
+        ShowWindow(panel_label, SW_HIDE);
+        ShowWindow(panel, SW_HIDE);
         const pair<int, const wchar_t*> actions[] = {
             {manager_new, L"&New..."}, {manager_add, L"&Add..."}, {manager_settings, L"S&ettings..."},
             {manager_start, L"&Start"}, {manager_stop, L"S&top"}, {manager_restart, L"Restart"},

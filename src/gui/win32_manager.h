@@ -24,6 +24,8 @@
 // The Windows 8.1 SDK uses IUnknown before declaring it under C++20.
 struct IUnknown;
 #include <windows.h>
+#include <array>
+#include <memory>
 
 // Accept only HWNDs from managed children.
 constexpr UINT win32_manager_display_ready = WM_APP + 0x240;
@@ -35,6 +37,40 @@ constexpr UINT win32_manager_waiting = WM_APP + 0x246;
 // Posted after display_ready. wParam counts bound outputs, lParam is the command window.
 constexpr UINT win32_manager_output_count = WM_APP + 0x247;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
+
+// One zero-filled mapping per launch. The child may replace an unread panel
+// message, but neither process waits for the other or sees a partial update.
+struct win32_manager_panel
+{
+    using cells = std::array<char, 16>;
+    enum { empty, ready, busy };
+    LONG state;
+    cells text;
+
+    bool publish(const cells& value)
+    {
+        if (InterlockedExchange(&state, busy) == busy) return false;
+        text = value;
+        InterlockedExchange(&state, ready);
+        return true;
+    }
+
+    bool read(cells& value)
+    {
+        if (InterlockedCompareExchange(&state, busy, ready) != ready) return false;
+        value = text;
+        InterlockedExchange(&state, empty);
+        return true;
+    }
+
+    struct unmap { void operator()(void* p) const { UnmapViewOfFile(p); } };
+    using view = std::unique_ptr<win32_manager_panel, unmap>;
+    static view map(HANDLE file)
+    {
+        return view(static_cast<win32_manager_panel*>(MapViewOfFile(file, FILE_MAP_WRITE, 0, 0,
+            sizeof(win32_manager_panel))));
+    }
+};
 
 enum win32_manager_action : WPARAM
 {

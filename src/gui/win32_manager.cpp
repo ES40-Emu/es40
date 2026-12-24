@@ -31,7 +31,9 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <algorithm>
+#include <charconv>
 #include <climits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -51,7 +53,7 @@ enum win32_manager_control
     manager_settings, manager_new, manager_copy, manager_restart, manager_force_stop,
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
-    manager_tabs, manager_folder, manager_open_log, manager_about
+    manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -305,23 +307,91 @@ static wstring manager_read_log(const filesystem::path& path)
     return text;
 }
 
+static constexpr DWORD manager_preview_limit = 128 * 1024;
+
+struct manager_hardware_item
+{
+    size_t parent; // One-based index, zero for the system root.
+    wstring label, inspector;
+};
+
 struct manager_config_preview
 {
     wstring details, paths, text;
+    vector<manager_hardware_item> hardware;
 };
 
-static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, wstring& text)
+// Only group complete slot names. Dots in names such as onboard.scc1.b are literal.
+static wstring manager_bus_name(const string& name)
 {
+    const char* end = name.data() + name.size();
+    unsigned bus, slot;
+    if (!_strnicmp(name.c_str(), "tc", 2))
+    {
+        const auto number = from_chars(name.data() + 2, end, slot);
+        if (number.ec == errc() && number.ptr == end) return L"TURBOchannel";
+    }
+    if (name.size() < 6) return {};
+    const auto first = from_chars(name.data() + 3, end, bus);
+    if (first.ec != errc() || first.ptr == end || *first.ptr != '.') return {};
+    const auto second = from_chars(first.ptr + 1, end, slot);
+    if (second.ec != errc() || second.ptr != end) return {};
+    if (!_strnicmp(name.c_str(), "pci", 3)) return L"PCI bus " + to_wstring(bus);
+    if (!_strnicmp(name.c_str(), "isa", 3)) return L"ISA bus " + to_wstring(bus);
+    if (!_strnicmp(name.c_str(), "xmi", 3)) return L"XMI bus " + to_wstring(bus);
+    return {};
+}
+
+static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, size_t parent,
+    manager_config_preview& preview)
+{
+    wstring name = manager_text(device.name);
+    if (device.occurrence > 1) name += L" [" + to_wstring(device.occurrence) + L"]";
     if (!path.empty()) path += L" / ";
-    path += manager_text(device.name);
-    if (device.occurrence > 1) path += L" [" + to_wstring(device.occurrence) + L"]";
+    path += name;
 
     // Repeating a long controller path can make this much larger than the file.
-    const wstring line = path + L" = " + manager_text(device.class_name) + L"\r\n";
-    if (text.size() + line.size() > 128 * 1024) return false;
-    text += line;
+    const wstring type = manager_text(device.class_name);
+    const wstring line = path + L" = " + type + L"\r\n";
+    if (preview.paths.size() + line.size() > manager_preview_limit) return false;
+    preview.paths += line;
+
+    wstring inspector = L"Configured path: " + path + L"\r\nClass: " + type +
+        L"\r\nChild devices: " + to_wstring(device.children.size());
+    if (!device.values.empty()) inspector += L"\r\n";
+    for (const auto& value : device.values)
+    {
+        const wstring setting = L"\r\n" + manager_text(value.first) + L" = " + manager_text(value.second);
+        if (inspector.size() + setting.size() > manager_preview_limit)
+        {
+            inspector += L"\r\n[Settings truncated]";
+            break;
+        }
+        inspector += setting;
+    }
+    auto& rows = preview.hardware;
+    rows.push_back({ parent, name + L"  (" + type + L")", move(inspector) });
+    const size_t current = rows.size();
+    map<wstring, size_t> buses;
     for (const auto& child : device.children)
-        if (!manager_device_paths(child, path, text)) return false;
+    {
+        // Bus groups help navigation but never enter the configured path.
+        size_t target = current;
+        const wstring bus = parent ? wstring() : manager_bus_name(child.name);
+        if (!bus.empty())
+        {
+            auto& group = buses[bus];
+            if (!group)
+            {
+                rows.push_back({ current, bus, L"Configured slots on " + bus + L"\r\n" });
+                group = rows.size();
+            }
+            target = group;
+        }
+        const size_t index = rows.size();
+        if (!manager_device_paths(child, path, target, preview)) return false;
+        if (target != current) rows[target - 1].inspector += L"\r\n" + rows[index].label;
+    }
     return true;
 }
 
@@ -334,13 +404,16 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     } file{CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)};
     // Use the same read for both views. Never count CPUs in a truncated file.
-    const DWORD preview_limit = 128 * 1024, parse_limit = 1024 * 1024;
+    manager_config_preview preview;
+    const DWORD parse_limit = 1024 * 1024;
     string bytes(parse_limit + 1, '\0');
     DWORD read = 0;
     if (file.value == INVALID_HANDLE_VALUE || !ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
-        return { {}, {}, L"Unable to read the configuration file." };
+    {
+        preview.text = L"Unable to read the configuration file.";
+        return preview;
+    }
     bytes.resize(read);
-    wstring details, paths;
     try
     {
         if (read > parse_limit) throw runtime_error("Configuration exceeds 1 MiB");
@@ -348,24 +421,29 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         const auto info = inspect_machine_config(bytes);
         const wstring model = info.model ? manager_text(info.model) :
             L"Unknown (" + manager_text(info.system.class_name) + L")";
-        details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
-        if (!manager_device_paths(info.system, {}, paths)) paths += L"[Device paths truncated]\r\n";
+        preview.details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
+        if (!manager_device_paths(info.system, {}, 0, preview))
+        {
+            preview.paths += L"[Device paths truncated]\r\n";
+            preview.hardware.clear();
+        }
     }
     catch (const runtime_error& error)
     {
-        details = L"\r\nMachine details unavailable. " + manager_text(error.what()) + L".";
+        preview.details = L"\r\nMachine details unavailable. " + manager_text(error.what()) + L".";
     }
-    const int length = (int)min(read, preview_limit);
+    const int length = (int)min(read, manager_preview_limit);
     const int count = MultiByteToWideChar(CP_ACP, 0, bytes.data(), length, nullptr, 0);
-    wstring decoded(count, L'\0'), text;
+    wstring decoded(count, L'\0');
+    auto& text = preview.text;
     if (count) MultiByteToWideChar(CP_ACP, 0, bytes.data(), length, decoded.data(), count);
     for (size_t i = 0; i < decoded.size(); ++i)
     {
         if (decoded[i] == L'\n' && (!i || decoded[i - 1] != L'\r')) text += L'\r';
         text += decoded[i] ? decoded[i] : L'\ufffd';
     }
-    if (read > preview_limit) text += L"\r\n[Configuration preview truncated]";
-    return { move(details), move(paths), move(text) };
+    if (read > manager_preview_limit) text += L"\r\n[Configuration preview truncated]";
+    return preview;
 }
 
 class win32_manager_window;
@@ -406,6 +484,7 @@ class win32_manager_window
 {
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
+    HWND hardware = nullptr, inspector = nullptr;
     HFONT font = nullptr, heading_font = nullptr, log_font = nullptr;
     HBRUSH background = nullptr;
     COLORREF background_color = RGB(245, 247, 250), text_color = RGB(35, 48, 66);
@@ -594,7 +673,20 @@ class win32_manager_window
             ShowWindow(item->host, item.get() == selected() && page == 0 ? SW_SHOWNA : SW_HIDE);
             fit_display(*item);
         }
-        MoveWindow(details, content.left, content.top, page_width, page_height, TRUE);
+        const bool show_hardware = selected() && page == 1 && !preview_dirty && !config_preview.hardware.empty();
+        const int gap = show_hardware ? px(6) : 0;
+        const int tree_width = show_hardware ? min(px(360), page_width * 2 / 5) : 0;
+        const int inspector_height = show_hardware ? min(px(190), page_height * 3 / 8) : 0;
+        const int right_x = content.left + tree_width + gap, right_width = max(1, page_width - tree_width - gap);
+        if (show_hardware)
+        {
+            MoveWindow(hardware, content.left, content.top, tree_width, page_height, TRUE);
+            MoveWindow(inspector, right_x, content.top, right_width, inspector_height, TRUE);
+        }
+        ShowWindow(hardware, show_hardware ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(inspector, show_hardware ? SW_SHOWNA : SW_HIDE);
+        MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
+            max(1, page_height - inspector_height - gap), TRUE);
         MoveWindow(output, content.left, content.top, page_width, page_height, TRUE);
         ShowWindow(details, selected() && page == 1 ? SW_SHOWNA : SW_HIDE);
         ShowWindow(output, selected() && page == 2 ? SW_SHOWNA : SW_HIDE);
@@ -614,17 +706,50 @@ class win32_manager_window
         layout(); update_details(); update_output();
     }
 
+    void rebuild_hardware()
+    {
+        TreeView_DeleteAllItems(hardware);
+        SetWindowTextW(inspector, L"");
+        const auto* item = selected();
+        config_preview = item ? manager_configuration_preview(item->configuration) : manager_config_preview{};
+
+        // Tree item data holds an index, never a pointer into the parser or a machine.
+        vector<HTREEITEM> handles{ TVI_ROOT };
+        for (const auto& row : config_preview.hardware)
+        {
+            TVINSERTSTRUCTW insert = {};
+            insert.hParent = handles[row.parent];
+            insert.hInsertAfter = TVI_LAST;
+            insert.item.mask = TVIF_TEXT | TVIF_PARAM;
+            insert.item.pszText = const_cast<LPWSTR>(row.label.c_str());
+            insert.item.lParam = (LPARAM)handles.size();
+            auto node = (HTREEITEM)SendMessageW(hardware, TVM_INSERTITEMW, 0, (LPARAM)&insert);
+            if (!node) break;
+            handles.push_back(node);
+        }
+        if (handles.size() != config_preview.hardware.size() + 1)
+        {
+            TreeView_DeleteAllItems(hardware);
+            config_preview.hardware.clear();
+            config_preview.details += L"\r\nHardware tree unavailable.";
+        }
+        preview_dirty = false;
+        if (!config_preview.hardware.empty())
+        {
+            for (size_t i = 0; i < config_preview.hardware.size(); ++i)
+                if (config_preview.hardware[i].parent <= 1) TreeView_Expand(hardware, handles[i + 1], TVE_EXPAND);
+            TreeView_SelectItem(hardware, handles[1]);
+        }
+        layout();
+    }
+
     void update_details()
     {
         if (page != 1) return;
+        if (preview_dirty) rebuild_hardware();
         wstring text;
         if (const auto* item = selected())
         {
-            if (preview_dirty)
-            {
-                config_preview = manager_configuration_preview(item->configuration);
-                preview_dirty = false;
-            }
             text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state() +
                 config_preview.details +
                 L"\r\nConfiguration: " + item->configuration.wstring() +
@@ -1020,7 +1145,7 @@ class win32_manager_window
         case WM_CTLCOLORSTATIC:
             if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == empty)
             { SetBkColor((HDC)wparam, background_color); SetTextColor((HDC)wparam, text_color); return (LRESULT)background; }
-            if ((HWND)lparam == details || (HWND)lparam == output)
+            if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output)
             { SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW)); SetTextColor((HDC)wparam, GetSysColor(COLOR_WINDOWTEXT)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
             break;
         case WM_ERASEBKGND:
@@ -1080,6 +1205,13 @@ class win32_manager_window
             const auto* notice = reinterpret_cast<NMHDR*>(lparam);
             if (notice->idFrom == manager_tabs && notice->code == TCN_SELCHANGE)
             { select_page(TabCtrl_GetCurSel(tabs)); return 0; }
+            if (notice->idFrom == manager_hardware && notice->code == TVN_SELCHANGEDW)
+            {
+                const size_t index = (size_t)reinterpret_cast<NMTREEVIEWW*>(lparam)->itemNew.lParam;
+                if (!preview_dirty && index && index <= config_preview.hardware.size())
+                    SetWindowTextW(inspector, config_preview.hardware[index - 1].inspector.c_str());
+                return 0;
+            }
             if (notice->idFrom != manager_library || changing_selection) break;
             if (notice->code == LVN_ITEMCHANGED)
             {
@@ -1276,7 +1408,8 @@ public:
         if (!arguments.values || (!initial_config && (argc < 2 || argc > 3 || wcscmp(arguments.values[1], L"--manager"))))
             throw runtime_error("Usage: es40.exe --manager [configuration.cfg]");
         initialize_fonts(); update_colors();
-        INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES | ICC_BAR_CLASSES };
+        INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES |
+            ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES };
         if (!InitCommonControlsEx(&controls)) throw runtime_error("Unable to initialize the manager controls.");
         for (const auto& definition : { pair<const wchar_t*, WNDPROC>(manager_class, procedure),
             {win32_manager_host_class, host_procedure} })
@@ -1323,7 +1456,14 @@ public:
             if (SendMessageW(tabs, TCM_INSERTITEMW, TabCtrl_GetItemCount(tabs), (LPARAM)&tab) < 0)
                 throw runtime_error("Unable to create the manager tabs.");
         }
-        details = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL);
+        hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
+            TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware, WS_EX_CLIENTEDGE);
+        SendMessageW(hardware, TVM_SETUNICODEFORMAT, TRUE, 0);
+        const DWORD read_only = WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
+        inspector = control(L"EDIT", L"", read_only);
+        details = control(L"EDIT", L"", read_only);
+        for (HWND field : { inspector, details })
+            SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
         output = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL);
         SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);
@@ -1369,6 +1509,13 @@ public:
                  message.wParam == L'h' || message.wParam == L'H'))
             {
                 SendMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, message.wParam);
+                continue;
+            }
+            // Multiline edits claim Tab even when read-only. Keep dialog navigation working.
+            if (message.message == WM_KEYDOWN && message.wParam == VK_TAB && GetKeyState(VK_CONTROL) >= 0 &&
+                (message.hwnd == inspector || message.hwnd == details || message.hwnd == output))
+            {
+                if (HWND next = GetNextDlgTabItem(window, message.hwnd, GetKeyState(VK_SHIFT) < 0)) SetFocus(next);
                 continue;
             }
             if (focus_pid != GetCurrentProcessId() || !IsDialogMessageW(window, &message))

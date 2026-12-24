@@ -220,7 +220,11 @@ static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
     device.class_name = entry.value.value;
     for (const auto& child : entry.entries)
     {
-        if (!child.block) continue;
+        if (!child.block)
+        {
+            device.values.emplace_back(child.name.value, child.value.value);
+            continue;
+        }
         auto next = configured_device(child);
         for (const auto& sibling : device.children)
             if (!strcasecmp(sibling.name.c_str(), next.name.c_str()))

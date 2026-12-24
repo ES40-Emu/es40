@@ -315,8 +315,77 @@ struct manager_hardware_item
     wstring label, inspector;
 };
 
+enum class manager_icon { generic, clipper, jensen, pelican, sandpiper, flamingo, ruby, running, count };
+
+static manager_icon manager_enclosure(const ConfigMachineInfo& info)
+{
+    if (!info.model) return manager_icon::generic;
+    const char* name = info.system.class_name.c_str();
+    if (!_stricmp(name, "clipper") || !_stricmp(name, "tsunami")) return manager_icon::clipper;
+    if (!_stricmp(name, "jensen")) return manager_icon::jensen;
+    if (!_stricmp(name, "pelican")) return manager_icon::pelican;
+    if (!_stricmp(name, "sandpiper")) return manager_icon::sandpiper;
+    if (!_stricmp(name, "flamingo")) return manager_icon::flamingo;
+    if (!_stricmp(name, "ruby")) return manager_icon::ruby;
+    return manager_icon::generic;
+}
+
+// Front elevations on a 24-unit grid. The state column has its own image.
+static void manager_draw_icon(HDC dc, manager_icon icon)
+{
+    const HBRUSH ink = GetSysColorBrush(COLOR_WINDOWTEXT);
+    const auto bar = [&](int x, int y, int w, int h)
+    {
+        RECT r = { x, y, x + w, y + h };
+        FillRect(dc, &r, ink);
+    };
+    const auto box = [&](int x, int y, int w, int h)
+    {
+        RECT r = { x, y, x + w, y + h };
+        FrameRect(dc, &r, ink);
+    };
+    switch (icon)
+    {
+    case manager_icon::clipper:
+        box(4, 3, 16, 17); bar(6, 4, 1, 15); bar(17, 4, 1, 15);
+        bar(8, 5, 5, 2);
+        for (int y = 9; y <= 17; y += 2) bar(8, y, 8, 1);
+        bar(6, 20, 3, 1); bar(15, 20, 3, 1);
+        break;
+    case manager_icon::jensen:
+        box(8, 2, 8, 19);
+        for (int y = 4; y <= 8; y += 2) bar(10, y, 4, 1);
+        bar(9, 12, 6, 1); bar(9, 15, 6, 1); bar(6, 21, 12, 1);
+        break;
+    case manager_icon::pelican:
+        box(2, 9, 20, 6); bar(4, 11, 7, 1);
+        for (int x = 15; x <= 19; x += 2) bar(x, 11, 1, 2);
+        break;
+    case manager_icon::sandpiper:
+        box(1, 8, 22, 8); bar(12, 9, 1, 6); bar(13, 12, 9, 1);
+        bar(3, 16, 3, 1); bar(18, 16, 3, 1);
+        break;
+    case manager_icon::flamingo:
+        box(6, 4, 12, 16); bar(8, 2, 8, 2);
+        bar(9, 6, 1, 8); bar(12, 6, 1, 8); bar(4, 20, 16, 2);
+        break;
+    case manager_icon::ruby:
+        box(3, 2, 18, 19); bar(4, 5, 16, 1);
+        for (int y = 11; y <= 18; y += 2) bar(5, y, 14, 1);
+        bar(4, 21, 3, 1); bar(17, 21, 3, 1);
+        break;
+    case manager_icon::running:
+        for (int i = 0; i < 6; ++i) bar(9, 6 + i, 2 + 2 * i, 12 - 2 * i);
+        break;
+    default:
+        box(5, 5, 14, 11); bar(11, 16, 2, 2); bar(8, 18, 8, 1);
+        break;
+    }
+}
+
 struct manager_config_preview
 {
+    manager_icon enclosure = manager_icon::generic;
     wstring details, paths, text;
     vector<manager_hardware_item> hardware;
 };
@@ -395,7 +464,7 @@ static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, s
     return true;
 }
 
-static manager_config_preview manager_configuration_preview(const filesystem::path& path)
+static manager_config_preview manager_configuration_preview(const filesystem::path& path, bool enclosure_only = false)
 {
     struct file_guard
     {
@@ -408,7 +477,8 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     const DWORD parse_limit = 1024 * 1024;
     string bytes(parse_limit + 1, '\0');
     DWORD read = 0;
-    if (file.value == INVALID_HANDLE_VALUE || !ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
+    if (file.value == INVALID_HANDLE_VALUE || GetFileType(file.value) != FILE_TYPE_DISK ||
+        !ReadFile(file.value, bytes.data(), (DWORD)bytes.size(), &read, nullptr))
     {
         preview.text = L"Unable to read the configuration file.";
         return preview;
@@ -419,6 +489,8 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         if (read > parse_limit) throw runtime_error("Configuration exceeds 1 MiB");
         if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
         const auto info = inspect_machine_config(bytes);
+        preview.enclosure = manager_enclosure(info);
+        if (enclosure_only) return preview;
         const wstring model = info.model ? manager_text(info.model) :
             L"Unknown (" + manager_text(info.system.class_name) + L")";
         preview.details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
@@ -430,6 +502,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     }
     catch (const runtime_error& error)
     {
+        if (enclosure_only) return preview;
         preview.details = L"\r\nMachine details unavailable. " + manager_text(error.what()) + L".";
     }
     const int length = (int)min(read, manager_preview_limit);
@@ -452,6 +525,7 @@ struct win32_manager_machine
 {
     win32_manager_window* owner = nullptr;
     filesystem::path configuration, log;
+    manager_icon enclosure = manager_icon::generic;
     HWND host = nullptr;
     win32_session session;
     win32_settings_session settings;
@@ -470,13 +544,24 @@ struct win32_manager_machine
         return configuration.filename().wstring();
     }
 
-    const wchar_t* state() const
+    void reload_enclosure()
     {
+        if (!session.running()) enclosure = manager_configuration_preview(configuration, true).enclosure;
+    }
+
+    const wchar_t* state(int* image = nullptr) const
+    {
+        if (image) *image = I_IMAGENONE;
         if (settings.running()) return L"Editing settings";
         if (restart) return L"Restarting";
         if (session.stopping()) return L"Stopping";
         if (waiting_port >= 0) return L"Waiting";
-        if (session.running()) return session.display() ? L"Running" : L"Starting";
+        if (session.running())
+        {
+            if (!session.display()) return L"Starting";
+            if (image) *image = (int)manager_icon::running;
+            return L"Running";
+        }
         return failure.empty() ? L"Powered off" : L"Error";
     }
 };
@@ -591,6 +676,43 @@ class win32_manager_window
         menu.value = nullptr;
     }
 
+    void update_library_icons()
+    {
+        if (!library) return;
+        const int size = px(24), count = (int)manager_icon::count;
+        HDC screen = GetDC(library);
+        if (!screen) return;
+        HDC dc = CreateCompatibleDC(screen);
+        HBITMAP strip = CreateCompatibleBitmap(screen, size * count, size);
+        ReleaseDC(library, screen);
+        if (!dc || !strip || !SelectObject(dc, strip))
+        {
+            if (dc) DeleteDC(dc);
+            if (strip) DeleteObject(strip);
+            return;
+        }
+        RECT bounds = { 0, 0, size * count, size };
+        FillRect(dc, &bounds, GetSysColorBrush(COLOR_WINDOW));
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetWindowExtEx(dc, 24, 24, nullptr);
+        SetViewportExtEx(dc, size, size, nullptr);
+        for (int i = 0; i < count; ++i)
+        {
+            SetViewportOrgEx(dc, i * size, 0, nullptr);
+            manager_draw_icon(dc, (manager_icon)i);
+        }
+        DeleteDC(dc);
+        HIMAGELIST icons = ImageList_Create(size, size, ILC_COLOR24 | ILC_MASK, count, 0);
+        if (icons)
+        {
+            // The list owns the installed images. Only release the list we replace.
+            if (ImageList_AddMasked(icons, strip, GetSysColor(COLOR_WINDOW)) >= 0)
+                icons = ListView_SetImageList(library, icons, LVSIL_SMALL);
+            if (icons) ImageList_Destroy(icons);
+        }
+        DeleteObject(strip);
+    }
+
     void update_colors()
     {
         HIGHCONTRASTW contrast = { sizeof(contrast) };
@@ -602,6 +724,7 @@ class win32_manager_window
         if (!brush) throw runtime_error("Unable to create the manager background.");
         if (background) DeleteObject(background);
         background = brush;
+        update_library_icons();
         if (window) RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     }
 
@@ -653,7 +776,7 @@ class win32_manager_window
         RECT footer = {};
         GetWindowRect(status, &footer);
         const int footer_height = footer.bottom - footer.top;
-        const int margin = px(16), sidebar = px(256);
+        const int margin = px(16), sidebar = px(330);
         const int panel_width = px(208), panel_x = width - margin - panel_width;
         const int title_width = max(1, (last_panel.type == win32_manager_panel::kind::none ? width : panel_x) - 2 * margin);
         MoveWindow(heading, margin, px(14), title_width, px(30), TRUE);
@@ -729,8 +852,13 @@ class win32_manager_window
     {
         TreeView_DeleteAllItems(hardware);
         SetWindowTextW(inspector, L"");
-        const auto* item = selected();
+        auto* item = selected();
         config_preview = item ? manager_configuration_preview(item->configuration) : manager_config_preview{};
+        if (item && !item->session.running() && item->enclosure != config_preview.enclosure)
+        {
+            item->enclosure = config_preview.enclosure;
+            update_library_row(selection);
+        }
 
         // Tree item data holds an index, never a pointer into the parser or a machine.
         vector<HTREEITEM> handles{ TVI_ROOT };
@@ -864,6 +992,17 @@ class win32_manager_window
         }
     }
 
+    void update_library_row(size_t i)
+    {
+        LVITEMW row = {};
+        row.mask = LVIF_IMAGE; row.iItem = (int)i;
+        row.iImage = (int)machines[i]->enclosure;
+        SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
+        row.mask |= LVIF_TEXT; row.iSubItem = 1;
+        row.pszText = const_cast<LPWSTR>(machines[i]->state(&row.iImage));
+        SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
+    }
+
     void refresh()
     {
         if (!window) return;
@@ -897,10 +1036,7 @@ class win32_manager_window
         update_panel();
         for (size_t i = 0; i < machines.size(); ++i)
         {
-            LVITEMW row = {};
-            row.iItem = (int)i; row.iSubItem = 1;
-            row.pszText = const_cast<LPWSTR>(machines[i]->state());
-            SendMessageW(library, LVM_SETITEMTEXTW, i, (LPARAM)&row);
+            update_library_row(i);
             InvalidateRect(machines[i]->host, nullptr, TRUE);
         }
         refresh_status();
@@ -1011,11 +1147,13 @@ class win32_manager_window
         {
             if (!win32_library_same_configuration(machines[i]->configuration, configuration)) continue;
             if (save) win32_library_update(store, configuration, true);
+            machines[i]->reload_enclosure();
             select((int)i);
             return;
         }
         auto item = make_unique<win32_manager_machine>();
         item->owner = this; item->configuration = configuration;
+        item->reload_enclosure();
         item->host = CreateWindowExW(0, win32_manager_host_class, L"", WS_CHILD | WS_TABSTOP |
             WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), item.get());
         if (!item->host) throw runtime_error("Unable to create the console host.");
@@ -1141,6 +1279,7 @@ class win32_manager_window
     void start(win32_manager_machine& item)
     {
         if (item.session.running() || item.settings.running() || closing) return;
+        item.reload_enclosure();
         item.restart = false;
         item.completed = false;
         item.waiting_port = -1;
@@ -1243,6 +1382,7 @@ class win32_manager_window
             if (((wparam & 0xfff0) == SC_SCREENSAVE || (wparam & 0xfff0) == SC_MONITORPOWER) && running()) return 0;
             break;
         case WM_SETTINGCHANGE:
+        case WM_THEMECHANGED:
         case WM_SYSCOLORCHANGE: update_colors(); break;
         case WM_CTLCOLORSTATIC:
             if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label || (HWND)lparam == empty)
@@ -1355,6 +1495,7 @@ class win32_manager_window
                 }
                 if (item->settings.poll())
                 {
+                    item->reload_enclosure();
                     if (item.get() == selected()) preview_dirty = true;
                     if (item->settings.exit_code())
                         item->failure = L"Settings editor exited with code " + to_wstring(item->settings.exit_code()) + L".";
@@ -1566,12 +1707,13 @@ public:
             buttons.push_back(control(L"BUTTON", action.second, WS_TABSTOP | BS_PUSHBUTTON, action.first));
         library = control(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS, manager_library, WS_EX_CLIENTEDGE);
-        ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+        ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_SUBITEMIMAGES);
+        update_library_icons();
         LVCOLUMNW column = {};
-        column.mask = LVCF_TEXT | LVCF_WIDTH; column.cx = px(145);
+        column.mask = LVCF_TEXT | LVCF_WIDTH; column.cx = px(172);
         column.pszText = const_cast<LPWSTR>(L"Virtual machine");
         SendMessageW(library, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
-        column.cx = px(95); column.pszText = const_cast<LPWSTR>(L"State");
+        column.cx = px(136); column.pszText = const_cast<LPWSTR>(L"State");
         SendMessageW(library, LVM_INSERTCOLUMNW, 1, (LPARAM)&column);
         tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, manager_tabs);
         for (const auto* title : { L"Console", L"Machine details", L"Session log" })

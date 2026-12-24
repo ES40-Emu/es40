@@ -342,6 +342,7 @@ struct win32_manager_machine
     win32_settings_session settings;
     wstring failure;
     unsigned width = 0, height = 0;
+    int waiting_port = -1;
     bool restart = false, completed = false;
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
@@ -358,6 +359,7 @@ struct win32_manager_machine
         if (settings.running()) return L"Editing settings";
         if (restart) return L"Restarting";
         if (session.stopping()) return L"Stopping";
+        if (waiting_port >= 0) return L"Waiting";
         if (session.running()) return session.display() ? L"Running" : L"Starting";
         return failure.empty() ? L"Powered off" : L"Error";
     }
@@ -875,6 +877,7 @@ class win32_manager_window
         if (item.session.running() || item.settings.running() || closing) return;
         item.restart = false;
         item.completed = false;
+        item.waiting_port = -1;
         item.width = item.height = 0;
         item.failure.clear(); item.log.clear();
         try
@@ -1062,6 +1065,7 @@ class win32_manager_window
                 if (item->session.poll())
                 {
                     item->completed = true;
+                    item->waiting_port = -1;
                     item->width = item->height = 0;
                     const bool restart = item->restart;
                     item->restart = false;
@@ -1131,7 +1135,19 @@ class win32_manager_window
             {
             case win32_manager_display_ready:
                 if (item->session.attach_display((HWND)wparam, (DWORD)lparam))
-                { self->fit_display(*item); self->refresh(); }
+                {
+                    item->waiting_port = -1;
+                    self->fit_display(*item);
+                    self->refresh();
+                }
+                return 0;
+            case win32_manager_waiting:
+                if (item->session.running() && !item->session.stopping() && !item->session.display() &&
+                    (DWORD)lparam == item->session.process_id() && (wparam == (WPARAM)-1 || wparam <= 65535))
+                {
+                    item->waiting_port = (int)wparam;
+                    self->refresh();
+                }
                 return 0;
             case win32_manager_display_size:
                 if (item->session.running() && item->session.display())
@@ -1163,13 +1179,24 @@ class win32_manager_window
                 FillRect(dc, &bounds, (HBRUSH)GetStockObject(BLACK_BRUSH));
                 SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(185, 195, 208));
                 HGDIOBJ old = SelectObject(dc, self->font);
-                const wchar_t* text = item->session.running() ? L"Starting machine...\nThe primary display will appear here." :
-                    item->failure.empty() ? L"This machine is powered off.\nSelect Start to open its console." :
-                    L"The machine could not continue.\nOpen Session log for details.";
+                wstring text;
+                if (item->session.stopping())
+                    text = item->restart ? L"Restarting machine..." : L"Stopping machine...";
+                else if (item->waiting_port >= 0)
+                {
+                    text = L"Waiting for a terminal";
+                    if (item->waiting_port) text += L" on port " + to_wstring(item->waiting_port);
+                    text += L".\nConnect a terminal to continue, or select Stop.";
+                }
+                else if (item->session.running())
+                    text = L"Starting machine...\nThe primary display will appear here.";
+                else
+                    text = item->failure.empty() ? L"This machine is powered off.\nSelect Start to open its console." :
+                        L"The machine could not continue.\nOpen Session log for details.";
                 RECT text_bounds = bounds;
-                DrawTextW(dc, text, -1, &text_bounds, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
+                DrawTextW(dc, text.c_str(), -1, &text_bounds, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
                 bounds.top = max(0L, (bounds.bottom - text_bounds.bottom) / 2);
-                DrawTextW(dc, text, -1, &bounds, DT_CENTER | DT_WORDBREAK);
+                DrawTextW(dc, text.c_str(), -1, &bounds, DT_CENTER | DT_WORDBREAK);
                 SelectObject(dc, old); EndPaint(hwnd, &paint); return 0;
             }
             case WM_NCDESTROY: item->host = nullptr; break;

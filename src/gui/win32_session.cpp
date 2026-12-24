@@ -111,7 +111,7 @@ win32_configuration_lock::~win32_configuration_lock()
     if (handle) CloseHandle(handle);
 }
 
-static std::vector<wchar_t> session_environment(HWND host)
+static std::vector<wchar_t> session_environment(HWND host, HANDLE stop_request)
 {
     struct nocase
     {
@@ -132,6 +132,7 @@ static std::vector<wchar_t> session_environment(HWND host)
     }
     values[L"ES40_MANAGER_HOST"] = std::to_wstring(reinterpret_cast<uintptr_t>(host));
     values[L"ES40_MANAGER_PID"] = std::to_wstring(GetCurrentProcessId());
+    values[L"ES40_MANAGER_STOP"] = std::to_wstring(reinterpret_cast<uintptr_t>(stop_request));
     values[L"ES40_GUI"] = L"win32";
     values.erase(L"ES40_RESTORE"); // Restore requests belong to individual sessions.
     std::vector<wchar_t> result;
@@ -148,7 +149,7 @@ static std::vector<wchar_t> session_environment(HWND host)
 struct win32_session::state
 {
     std::unique_ptr<win32_configuration_lock> config_lock;
-    win32_session_handle process, job;
+    win32_session_handle process, job, stop_request;
     HWND host = nullptr, display = nullptr;
     DWORD pid = 0, exit_code = 0;
     bool stopping = false;
@@ -158,6 +159,7 @@ struct win32_session::state
     {
         job.reset();
         process.reset();
+        stop_request.reset();
         config_lock.reset();
         host = display = nullptr;
         pid = 0;
@@ -201,6 +203,9 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     if (!DuplicateHandle(GetCurrentProcess(), config_lock->handle, GetCurrentProcess(),
         &child_lock.value, 0, TRUE, DUPLICATE_SAME_ACCESS))
         session_error("Unable to inherit the configuration lock");
+    // Stop can precede both the first serial wait and the display window.
+    win32_session_handle stop_request(CreateEventW(&security, TRUE, FALSE, nullptr));
+    if (!stop_request) session_error("Unable to create the machine stop event");
     win32_session_handle job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -222,12 +227,12 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
         LPPROC_THREAD_ATTRIBUTE_LIST list;
         ~attribute_guard() { DeleteProcThreadAttributeList(list); }
     } attribute_cleanup{startup.lpAttributeList};
-    HANDLE handles[] = { input.value, log_file.value, child_lock.value };
+    HANDLE handles[] = { input.value, log_file.value, child_lock.value, stop_request.value };
     if (!UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
         handles, sizeof(handles), nullptr, nullptr))
         session_error("Unable to isolate child process handles");
     std::wstring command = session_quote(program.wstring()) + L" --run " + session_quote(config.wstring());
-    std::vector<wchar_t> environment = session_environment(host);
+    std::vector<wchar_t> environment = session_environment(host, stop_request.value);
     struct child_guard
     {
         PROCESS_INFORMATION info = {};
@@ -245,12 +250,15 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
         CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
         environment.data(), directory.c_str(), &startup.StartupInfo, &child.info))
         session_error("Unable to start the virtual machine");
+    if (!SetHandleInformation(stop_request.value, HANDLE_FLAG_INHERIT, 0))
+        session_error("Unable to isolate the machine stop event");
     if (!AssignProcessToJobObject(job.value, child.info.hProcess))
         session_error("Unable to manage the virtual machine process");
     if (ResumeThread(child.info.hThread) == (DWORD)-1)
         session_error("Unable to resume the virtual machine");
     impl->config_lock = std::move(config_lock);
     impl->job.reset(job.release());
+    impl->stop_request.reset(stop_request.release());
     impl->process.reset(child.info.hProcess);
     child.info.hProcess = nullptr;
     impl->pid = child.info.dwProcessId;
@@ -282,6 +290,8 @@ bool win32_session::send(win32_manager_action action) const
 void win32_session::stop()
 {
     if (!running()) return;
+    if (!SetEvent(impl->stop_request.value) && !impl->display)
+        session_error("Unable to signal the starting machine");
     impl->stopping = true;
     send(win32_manager_release);
     send(win32_manager_shutdown);

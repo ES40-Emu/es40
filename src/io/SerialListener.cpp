@@ -28,6 +28,7 @@
 #include "SerialListener.h"
 #include "SerialListenAddress.h"
 #include "config/Configurator.h"
+#include "gui/gui.h"
 #include "network/lockstep.h"
 #include <algorithm>
 #if defined(__VMS)
@@ -145,15 +146,17 @@ void SerialListener::open(CConfigurator* config, const char* name, bool wait_def
 			address = NULL;
 			printf("%s: Listening on [%s]:%d.\n", label, host.c_str(), listenPort);
 		}
-		start_connection_action();
 		if (wait_for_connection)
 		{
 			printf("%s: Waiting for connection on port %d.\n", label, listenPort);
 			WaitForConnection();
 		}
 		else
+		{
+			start_connection_action();
 			printf("%s: Continuing without a client on port %d; disconnected output is discarded.\n",
 				label, listenPort);
+		}
 	}
 	catch (...)
 	{
@@ -479,9 +482,12 @@ void SerialListener::WaitForConnection()
 		return;
 	while (!StopThread && connectSocket == INVALID_SOCKET)
 	{
+		if (bx_gui) bx_gui->startup_wait(listenPort);
 		start_connection_action();
 		accept_connection(100000);
 	}
+	// Stop may have arrived while accept_connection was returning a client.
+	if (bx_gui) bx_gui->startup_wait(-1);
 }
 
 void SerialListener::start_connection_action()

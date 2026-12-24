@@ -433,6 +433,8 @@ public:
 	bx_win32_gui_c& create_display();
 	bx_win32_gui_c& display_for_output(const std::string&, unsigned);
 	const bx_win32_gui_c* find_display_for_output(const std::string&, unsigned) const;
+	void connect_manager();
+	void startup_wait(int port);
 	void initialize();
 	void pump();
 	void stop();
@@ -503,6 +505,8 @@ private:
 	HWND dispatcher = nullptr;
 	HWND managed_host = nullptr;
 	HANDLE manager_process = nullptr;
+	HANDLE manager_stop = nullptr;
+	int reported_port = -1;
 	DWORD manager_pid = 0;
 	HWND raw_mouse_target = nullptr;
 	unsigned mouse_capture_transition = 0;
@@ -582,6 +586,7 @@ public:
 	void main_thread_init() override { application.initialize(); }
 	void main_thread_pump() override { application.pump(); }
 	void main_thread_stop() override { application.stop(); }
+	void startup_wait(int port) override { application.startup_wait(port); }
 	void pause_guest_input() override
 		{ application.invoke([this] { application.pause_input(); }); }
 	void resume_guest_input() override
@@ -976,6 +981,8 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 	if (bx_gui || win32_app)
 		FAILURE(Configuration, "A GUI application is already installed");
 	auto app = std::make_unique<win32_application>(cfg);
+	// Serial devices can wait for a client before main_thread_init().
+	app->connect_manager();
 	auto& initial_display = app->create_display();
 	win32_app = std::move(app);
 	bx_gui = &initial_display;
@@ -1086,6 +1093,12 @@ void win32_application::initialize()
 	if (!previous_execution_state)
 		printf("%%WIN32-W-DISPLAYPOWER: Unable to prevent host display blanking.\n");
 	running.store(true, std::memory_order_release);
+	// Allow stop and media commands without a GPU.
+	if (managed_host && !displays.empty()) displays.front()->initialize_window();
+}
+
+void win32_application::connect_manager()
+{
 	const char* host_value = getenv("ES40_MANAGER_HOST");
 	if (host_value && *host_value)
 	{
@@ -1108,9 +1121,30 @@ void win32_application::initialize()
 		manager_process = OpenProcess(SYNCHRONIZE, FALSE, manager_pid);
 		if (!manager_process || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT)
 			FAILURE(Win32, "Machine manager process is no longer available");
-		// Allow stop and media commands without a GPU.
-		if (!displays.empty()) displays.front()->initialize_window();
+		if (const char* value = getenv("ES40_MANAGER_STOP"))
+		{
+			const unsigned long long number = _strtoui64(value, &end, 10);
+			if (!number || *end || number >= UINTPTR_MAX || *value < '0' || *value > '9')
+				FAILURE(Win32, "Invalid machine manager stop event");
+			// A terminal launched by a serial action must not inherit this event.
+			HANDLE event = reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(number));
+			DWORD flags = 0;
+			if (!GetHandleInformation(event, &flags) || !(flags & HANDLE_FLAG_INHERIT) ||
+				!SetHandleInformation(event, HANDLE_FLAG_INHERIT, 0))
+				FAILURE(Win32, "Unable to use the machine manager stop event");
+			manager_stop = event;
+		}
 	}
+}
+
+void win32_application::startup_wait(int port)
+{
+	if (!managed_host) return;
+	if ((manager_stop && WaitForSingleObject(manager_stop, 0) == WAIT_OBJECT_0) ||
+		WaitForSingleObject(manager_process, 0) == WAIT_OBJECT_0)
+		FAILURE(Graceful, "Startup cancelled");
+	if (port != reported_port && PostMessage(managed_host, win32_manager_waiting, port, GetCurrentProcessId()))
+		reported_port = port;
 }
 
 void win32_application::invoke(std::function<void()> fn)
@@ -2834,6 +2868,7 @@ void win32_application::exit_displays()
 	for (const auto& display : displays) display->exit_impl();
 	set_raw_mouse_target(nullptr);
 	if (dispatcher) { DestroyWindow(dispatcher); dispatcher = nullptr; }
+	if (manager_stop) { CloseHandle(manager_stop); manager_stop = nullptr; }
 	if (manager_process) { CloseHandle(manager_process); manager_process = nullptr; }
 	managed_host = nullptr;
 }

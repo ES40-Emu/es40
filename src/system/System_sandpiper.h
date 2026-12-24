@@ -45,6 +45,8 @@ public:
   KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
   QueuedInput* queued_input() override;
+  // Caller holds the device bus mutex.
+  bool read_diagnostics(u8& code) const;
   void attach_board_devices(CConfigurator* cfg) override;
   CDiskController& scsi_controller();
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;

@@ -152,7 +152,7 @@ struct win32_session::state
     std::unique_ptr<win32_configuration_lock> config_lock;
     win32_session_handle process, job, stop_request;
     win32_manager_panel::view panel;
-    std::wstring panel_text;
+    win32_manager_panel::reading reading{};
     HWND host = nullptr, display = nullptr;
     DWORD pid = 0, exit_code = 0;
     bool stopping = false;
@@ -164,7 +164,7 @@ struct win32_session::state
         process.reset();
         stop_request.reset();
         panel.reset();
-        panel_text.clear();
+        reading = {};
         config_lock.reset();
         host = display = nullptr;
         pid = 0;
@@ -179,7 +179,7 @@ bool win32_session::stopping() const { return impl->stopping; }
 DWORD win32_session::process_id() const { return impl->pid; }
 DWORD win32_session::exit_code() const { return impl->exit_code; }
 HWND win32_session::display() const { return impl->display; }
-const std::wstring& win32_session::panel_text() const { return impl->panel_text; }
+win32_manager_panel::reading win32_session::panel_reading() const { return impl->reading; }
 
 void win32_session::start(const filesystem::path& executable, const filesystem::path& configuration,
     const filesystem::path& log, HWND host)
@@ -324,8 +324,7 @@ bool win32_session::poll()
     if (status == WAIT_TIMEOUT)
     {
         if (impl->stopping) send(win32_manager_shutdown);
-        win32_manager_panel::cells text;
-        if (impl->panel->read(text)) impl->panel_text.assign(text.begin(), text.end());
+        impl->panel->read(impl->reading);
         return false;
     }
     if (!GetExitCodeProcess(impl->process.value, &impl->exit_code))

@@ -70,6 +70,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "config/Configurator.h"
@@ -77,6 +78,10 @@
 #include "io/MouseInput.h"
 #include "system/System.h"
 #include "system/DPR.h"
+#include "system/System_flamingo.h"
+#include "system/System_jensen.h"
+#include "system/System_pelican.h"
+#include "system/System_sandpiper.h"
 #include "keymap.h"
 #include "gui.h"
 #include "win32_hotkey.h"
@@ -1512,8 +1517,30 @@ void win32_application::dispatch_captured_keys()
 	}
 }
 
+static win32_manager_panel::reading win32_diagnostics(CSystem& system)
+{
+	using kind = win32_manager_panel::kind;
+	if (auto* board = dynamic_cast<Jensen*>(&system))
+		return {kind::jensen, static_cast<u8>(board->read_sysctl() & 0x0f), {}};
+
+	// A device may be waiting on this thread. Keep the last reading if the bus is busy.
+	std::unique_lock<std::recursive_mutex> lock(system.get_device_bus_mutex(), std::try_to_lock);
+	if (!lock) return {};
+	if (auto* board = dynamic_cast<Pelican*>(&system))
+		return {kind::pelican, board->diagnostic_leds(), {}};
+	u8 code;
+	if (auto* board = dynamic_cast<Sandpiper*>(&system); board && board->read_diagnostics(code))
+		return {kind::sandpiper, code, {}};
+	if (auto* board = dynamic_cast<Flamingo*>(&system); board && board->read_diagnostics(code))
+		return {kind::flamingo, code, {}};
+	return {};
+}
+
 void win32_application::pump()
 {
+	using kind = win32_manager_panel::kind;
+	win32_manager_panel::reading previous{};
+	ULONGLONG next_sample = 0;
 	u64 panel_cursor = 0;
 	std::vector<CDPR::OcpChange> changes;
 	while (running.load(std::memory_order_acquire))
@@ -1539,7 +1566,14 @@ void win32_application::pump()
 			{
 				u64 latest = panel_cursor;
 				const auto text = theDPR->read_ocp(latest, changes);
-				if (manager_panel->publish(text)) panel_cursor = latest;
+				if (manager_panel->publish({kind::es40, 0, text})) panel_cursor = latest;
+			}
+			else if (manager_panel && system && !theDPR && GetTickCount64() >= next_sample)
+			{
+				next_sample = GetTickCount64() + 50;
+				const auto reading = win32_diagnostics(*system);
+				if (reading.type != kind::none && !(reading == previous) && manager_panel->publish(reading))
+					previous = reading;
 			}
 		}
 		catch (...) { record_callback_error(); }

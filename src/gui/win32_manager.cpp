@@ -494,7 +494,8 @@ class win32_manager_window
     filesystem::path executable, store;
     vector<unique_ptr<win32_manager_machine>> machines;
     vector<HWND> buttons;
-    wstring last_output, last_details, last_panel;
+    wstring last_output, last_details;
+    win32_manager_panel::reading last_panel{};
     manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
@@ -654,7 +655,7 @@ class win32_manager_window
         const int footer_height = footer.bottom - footer.top;
         const int margin = px(16), sidebar = px(256);
         const int panel_width = px(208), panel_x = width - margin - panel_width;
-        const int title_width = max(1, (last_panel.empty() ? width : panel_x) - 2 * margin);
+        const int title_width = max(1, (last_panel.type == win32_manager_panel::kind::none ? width : panel_x) - 2 * margin);
         MoveWindow(heading, margin, px(14), title_width, px(30), TRUE);
         MoveWindow(subtitle, margin, px(48), title_width, px(24), TRUE);
         MoveWindow(panel_label, panel_x, px(12), panel_width, px(20), TRUE);
@@ -783,16 +784,45 @@ class win32_manager_window
     void update_panel()
     {
         const auto* item = selected();
-        const wstring text = item ? item->session.panel_text() : wstring();
-        if (text == last_panel) return;
-        const bool visibility_changed = text.empty() != last_panel.empty();
-        last_panel = text;
+        using kind = win32_manager_panel::kind;
+        const auto value = item ? item->session.panel_reading() : win32_manager_panel::reading{};
+        if (value == last_panel) return;
+
+        const wchar_t* label = L"";
+        int lights = 0;
+        switch (value.type)
+        {
+        case kind::none: break;
+        case kind::es40: label = L"ES40 operator panel"; break;
+        case kind::jensen: label = L"Jensen LEDs (3-0)"; lights = 4; break;
+        case kind::pelican: label = L"Pelican LEDs (7-0)"; lights = 8; break;
+        case kind::sandpiper: label = L"Sandpiper rear LEDs (7-0)"; lights = 8; break;
+        case kind::flamingo: label = L"Flamingo diagnostics"; break;
+        }
+
+        wstring text;
+        const bool visible = value.type != kind::none;
+        if (value.type == kind::es40)
+            text.assign(value.text.begin(), value.text.end());
+        else if (visible)
+        {
+            constexpr wchar_t hex[] = L"0123456789ABCDEF";
+            if (lights != 4) text += hex[value.code >> 4];
+            text += hex[value.code & 15];
+            if (lights) text += L"  ";
+            for (int bit = lights - 1; bit >= 0; --bit)
+                text += (value.code & (1 << bit)) ? L'\u25cf' : L'\u25cb';
+        }
+
+        const bool was_visible = last_panel.type != kind::none;
+        if (value.type != last_panel.type) SetWindowTextW(panel_label, label);
+        last_panel = value;
         SetWindowTextW(panel, text.c_str());
-        if (visibility_changed)
+        if (visible != was_visible)
         {
             layout();
-            ShowWindow(panel_label, text.empty() ? SW_HIDE : SW_SHOWNA);
-            ShowWindow(panel, text.empty() ? SW_HIDE : SW_SHOWNA);
+            ShowWindow(panel_label, visible ? SW_SHOWNA : SW_HIDE);
+            ShowWindow(panel, visible ? SW_SHOWNA : SW_HIDE);
         }
     }
 
@@ -1484,7 +1514,7 @@ public:
         heading = control(L"STATIC", L"ES40 Workstation", SS_LEFT);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
         subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX);
-        panel_label = control(L"STATIC", L"ES40 operator panel", SS_CENTER);
+        panel_label = control(L"STATIC", L"", SS_CENTER);
         panel = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX | SS_SUNKEN);
         SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
         ShowWindow(panel_label, SW_HIDE);

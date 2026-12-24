@@ -76,6 +76,8 @@ public:
   void release_input(size_t source) override;
   unsigned input_buttons(size_t source = 0) override;
   const char* mouse_name() const override { return "DEC VSXXX mouse"; }
+  // Sandpiper and Flamingo drive the display from SSR<7:0> (EK-D3SYS-PM, section 7.3.11).
+  u8 diagnostic_code() const { return static_cast<u8>(support); }
   void ResetPCI() override;
   void prepare_snapshot() override;
   int service_clock(std::chrono::steady_clock::time_point now, int budget);

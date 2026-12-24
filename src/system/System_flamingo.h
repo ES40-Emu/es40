@@ -46,6 +46,8 @@ public:
   KeyboardInput* keyboard_input() override;
   MouseInput* mouse_input() override;
   QueuedInput* queued_input() override;
+  // Caller holds the device bus mutex.
+  bool read_diagnostics(u8& code) const;
   void attach_board_devices(CConfigurator* cfg) override;
   CDiskController& scsi_controller();
   void bind_board_devices() override;

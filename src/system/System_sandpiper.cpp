@@ -83,6 +83,14 @@ QueuedInput* Sandpiper::queued_input()
   return io_control;
 }
 
+bool Sandpiper::read_diagnostics(u8& code) const
+{
+  if (!io_control)
+    return false;
+  code = io_control->diagnostic_code();
+  return true;
+}
+
 int Sandpiper::service_device_deadlines(std::chrono::steady_clock::time_point now, int budget)
 {
   return io_control->service_clock(now, budget);

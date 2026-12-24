@@ -29,13 +29,17 @@
 #define ES40_SYSTEM_RUBY_H
 
 #include "System.h"
+#include <array>
 #include <vector>
 
 class Ruby final : public CSystem
 {
 public:
   explicit Ruby(CConfigurator* cfg);
-  int cpu_slots() const noexcept override { return 6; }
+  static constexpr int module_slots = 6;
+  int cpu_slots() const noexcept override { return module_slots; }
+  // Caller holds the device bus mutex. Return the populated LSB slot mask.
+  u8 read_module_leds(std::array<u8, module_slots>& values) const;
   bool cpu_starts_at_reset(int) const noexcept override { return true; }
   void attach_board_devices(CConfigurator* cfg) override;
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;

@@ -485,7 +485,7 @@ class win32_manager_window
 {
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
-    HWND hardware = nullptr, inspector = nullptr;
+    HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
     HWND panel_label = nullptr, panel = nullptr;
     HFONT panel_font = nullptr;
     HFONT font = nullptr, heading_font = nullptr, log_font = nullptr;
@@ -687,17 +687,23 @@ class win32_manager_window
             fit_display(*item);
         }
         const bool show_hardware = selected() && page == 1 && !preview_dirty && !config_preview.hardware.empty();
+        const bool show_modules = show_hardware && last_panel.type == win32_manager_panel::kind::ruby;
         const int gap = show_hardware ? px(6) : 0;
         const int tree_width = show_hardware ? min(px(360), page_width * 2 / 5) : 0;
         const int inspector_height = show_hardware ? min(px(190), page_height * 3 / 8) : 0;
         const int right_x = content.left + tree_width + gap, right_width = max(1, page_width - tree_width - gap);
         if (show_hardware)
         {
-            MoveWindow(hardware, content.left, content.top, tree_width, page_height, TRUE);
+            const int module_height = show_modules ? min(px(150), page_height / 2) : 0;
+            const int tree_height = show_modules ? page_height - module_height - gap : page_height;
+            MoveWindow(hardware, content.left, content.top, tree_width, tree_height, TRUE);
+            if (show_modules)
+                MoveWindow(module_leds, content.left, content.top + tree_height + gap, tree_width, module_height, TRUE);
             MoveWindow(inspector, right_x, content.top, right_width, inspector_height, TRUE);
         }
         ShowWindow(hardware, show_hardware ? SW_SHOWNA : SW_HIDE);
         ShowWindow(inspector, show_hardware ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(module_leds, show_modules ? SW_SHOWNA : SW_HIDE);
         MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
             max(1, page_height - inspector_height - gap), TRUE);
         MoveWindow(output, content.left, content.top, page_width, page_height, TRUE);
@@ -781,6 +787,23 @@ class win32_manager_window
         SetWindowTextW(details, text.c_str());
     }
 
+    static wstring panel_hex(unsigned char code, bool single = false)
+    {
+        constexpr wchar_t hex[] = L"0123456789ABCDEF";
+        wstring text;
+        if (!single) text += hex[code >> 4];
+        text += hex[code & 15];
+        return text;
+    }
+
+    static wstring panel_lights(unsigned lit, int count)
+    {
+        wstring text;
+        for (int bit = count - 1; bit >= 0; --bit)
+            text += (lit & (1u << bit)) ? L'\u25cf' : L'\u25cb';
+        return text;
+    }
+
     void update_panel()
     {
         const auto* item = selected();
@@ -798,27 +821,42 @@ class win32_manager_window
         case kind::pelican: label = L"Pelican LEDs (7-0)"; lights = 8; break;
         case kind::sandpiper: label = L"Sandpiper rear LEDs (7-0)"; lights = 8; break;
         case kind::flamingo: label = L"Flamingo diagnostics"; break;
+        case kind::ruby: label = L"Ruby Gbus$LEDs (slots 0-5)"; break;
         }
 
         wstring text;
         const bool visible = value.type != kind::none;
         if (value.type == kind::es40)
             text.assign(value.text.begin(), value.text.end());
+        else if (value.type == kind::ruby)
+        {
+            // CPU declaration order need not match the physical LSB slots.
+            wstring rows = L"\r\n  CPU module   Hex   LEDs 7-0";
+            for (size_t slot = 0; slot < value.ruby_leds.size(); ++slot)
+            {
+                const auto code = value.ruby_leds[slot];
+                const wstring raw = value.populated(slot) ? panel_hex(code) : L"--";
+                if (slot) text += L' ';
+                text += raw;
+                rows += L"\r\n  LSB slot " + to_wstring(slot) + L"   " + raw + L"    ";
+                // Gbus$LEDs is active low (EK-KN7AA-TM, Table 7-4).
+                rows += value.populated(slot) ? panel_lights(~code, 8) : L"Empty";
+            }
+            SetWindowTextW(module_leds, rows.c_str());
+        }
         else if (visible)
         {
-            constexpr wchar_t hex[] = L"0123456789ABCDEF";
-            if (lights != 4) text += hex[value.code >> 4];
-            text += hex[value.code & 15];
-            if (lights) text += L"  ";
-            for (int bit = lights - 1; bit >= 0; --bit)
-                text += (value.code & (1 << bit)) ? L'\u25cf' : L'\u25cb';
+            text = panel_hex(value.code, lights == 4);
+            if (lights) text += L"  " + panel_lights(value.code, lights);
         }
 
         const bool was_visible = last_panel.type != kind::none;
+        const bool modules_changed = (value.type == kind::ruby) != (last_panel.type == kind::ruby);
+        if (modules_changed && last_panel.type == kind::ruby) SetWindowTextW(module_leds, L"");
         if (value.type != last_panel.type) SetWindowTextW(panel_label, label);
         last_panel = value;
         SetWindowTextW(panel, text.c_str());
-        if (visible != was_visible)
+        if (visible != was_visible || modules_changed)
         {
             layout();
             ShowWindow(panel_label, visible ? SW_SHOWNA : SW_HIDE);
@@ -1209,7 +1247,7 @@ class win32_manager_window
         case WM_CTLCOLORSTATIC:
             if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label || (HWND)lparam == empty)
             { SetBkColor((HDC)wparam, background_color); SetTextColor((HDC)wparam, text_color); return (LRESULT)background; }
-            if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output)
+            if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output || (HWND)lparam == module_leds)
             { SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW)); SetTextColor((HDC)wparam, GetSysColor(COLOR_WINDOWTEXT)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
             break;
         case WM_ERASEBKGND:
@@ -1546,6 +1584,8 @@ public:
         hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
             TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware, WS_EX_CLIENTEDGE);
         SendMessageW(hardware, TVM_SETUNICODEFORMAT, TRUE, 0);
+        module_leds = control(L"STATIC", L"", WS_BORDER | SS_LEFTNOWORDWRAP | SS_NOPREFIX);
+        SendMessageW(module_leds, WM_SETFONT, (WPARAM)log_font, TRUE);
         const DWORD read_only = WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
         inspector = control(L"EDIT", L"", read_only);
         details = control(L"EDIT", L"", read_only);

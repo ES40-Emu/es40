@@ -315,6 +315,7 @@ public:
   std::vector<u32> cache;
 
   unsigned node_id() const noexcept { return slot; }
+  u8 led_register() const noexcept { return leds; }
 
   void select(KN7AA* cpu, CSystemComponent* source = nullptr)
   {
@@ -1288,6 +1289,18 @@ void Ruby::attach_board_devices(CConfigurator* cfg)
     auto* local = new RubySerial(cpu, this, false);
     modules.push_back(new KN7AA(cpu, this, *local, modules.front()));
   }
+}
+
+u8 Ruby::read_module_leds(std::array<u8, module_slots>& values) const
+{
+  // Each CPU has a private Gbus. A bus read would follow the current requester.
+  u8 populated = 0;
+  for (const auto* module : modules) {
+    const unsigned slot = module->node_id();
+    values.at(slot) = module->led_register();
+    populated |= u8(1u << slot);
+  }
+  return populated;
 }
 
 Ruby::KN7AA* Ruby::requester(const CSystemComponent* source) const noexcept

@@ -42,16 +42,21 @@ constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 // message, but neither process waits for the other or sees a partial update.
 struct win32_manager_panel
 {
-    enum class kind : unsigned char { none, es40, jensen, pelican, sandpiper, flamingo };
+    enum class kind : unsigned char { none, es40, jensen, pelican, sandpiper, flamingo, ruby };
     struct reading
     {
         kind type;
         unsigned char code;
         std::array<char, 16> text;
+        std::array<unsigned char, 6> ruby_leds{};
+        unsigned char ruby_present = 0;
+
+        bool populated(size_t slot) const { return (ruby_present & (1u << slot)) != 0; }
 
         bool operator==(const reading& other) const
         {
-            return type == other.type && code == other.code && text == other.text;
+            return type == other.type && code == other.code && text == other.text &&
+                ruby_present == other.ruby_present && ruby_leds == other.ruby_leds;
         }
     };
 

@@ -81,6 +81,7 @@
 #include "system/System_flamingo.h"
 #include "system/System_jensen.h"
 #include "system/System_pelican.h"
+#include "system/System_ruby.h"
 #include "system/System_sandpiper.h"
 #include "keymap.h"
 #include "gui.h"
@@ -1533,6 +1534,13 @@ static win32_manager_panel::reading win32_diagnostics(CSystem& system)
 		return {kind::sandpiper, code, {}};
 	if (auto* board = dynamic_cast<Flamingo*>(&system); board && board->read_diagnostics(code))
 		return {kind::flamingo, code, {}};
+	if (auto* board = dynamic_cast<Ruby*>(&system))
+	{
+		win32_manager_panel::reading value{};
+		value.ruby_present = board->read_module_leds(value.ruby_leds);
+		if (value.ruby_present) value.type = kind::ruby;
+		return value;
+	}
 	return {};
 }
 

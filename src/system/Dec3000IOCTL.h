@@ -68,6 +68,7 @@ public:
 
   ~Dec3000IOCTL() override;
   void init() override;
+  CNetworkBackend* network_backend() noexcept override { return ethernet_backend.get(); }
   KeyboardInput* keyboard_input() { return &keyboard; }
   MouseInput* mouse_input() { return &mouse; }
   InputResult queue_input(const InputEvent* events, size_t count, u64* batch_id = nullptr,

@@ -111,7 +111,8 @@ void DE422::check_state()
     const u8* frame;
     int length;
     if (backend->receive(&frame, &length) != 1) break;
-    if (length > 0) lance.receive(frame, size_t(length));
+    if (length > 0 && lance.receive(frame, size_t(length)))
+      backend->record_activity();
   }
 }
 

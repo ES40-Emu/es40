@@ -1106,6 +1106,8 @@ void win32_application::initialize()
 			drive->observe_activity(activity[index]);
 			InterlockedExchange64(&manager_panel->activity.until[index], 1);
 		}
+		if (system->observe_network_activity(activity[Device::network]))
+			InterlockedExchange64(&manager_panel->activity.until[Device::network], 1);
 	}
 	keyboard = system ? system->keyboard_input() : nullptr;
 	mouse = system ? system->mouse_input() : nullptr;

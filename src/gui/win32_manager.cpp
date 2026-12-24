@@ -1065,9 +1065,19 @@ class win32_manager_window
         indicator(Activity::disk, L"Disk");
         indicator(Activity::cdrom, L"CD");
         indicator(Activity::floppy, L"Floppy");
+        indicator(Activity::network, L"Network");
+
+        SIZE extent = {};
+        if (HDC dc = GetDC(status))
+        {
+            const auto previous = SelectObject(dc, font);
+            GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
+            SelectObject(dc, previous);
+            ReleaseDC(status, dc);
+        }
         RECT bounds = {};
         GetClientRect(status, &bounds);
-        int parts[] = { text.empty() ? -1 : max(1, (int)bounds.right - px(204)), -1 };
+        int parts[] = { text.empty() ? -1 : max(1, (int)(bounds.right - extent.cx) - px(32)), -1 };
         SendMessageW(status, SB_SETPARTS, text.empty() ? 1 : 2, (LPARAM)parts);
         if (!text.empty()) SendMessageW(status, SB_SETTEXTW, 1, (LPARAM)text.c_str());
     }

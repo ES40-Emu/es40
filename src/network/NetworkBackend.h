@@ -41,6 +41,7 @@
 #define INCLUDED_NETWORK_BACKEND_H_
 
 #include "../StdAfx.h"
+#include <atomic>
 
 class CConfigurator;
 
@@ -48,7 +49,17 @@ class CConfigurator;
  * \brief Abstract network backend interface.
  **/
 class CNetworkBackend {
+	std::atomic<bool> *activity = nullptr;
+
 public:
+	// Bound before worker startup. Report successful host sends and frames
+	// delivered to the guest, never raw capture or internal loopback.
+	void observe_activity(std::atomic<bool>& flag) noexcept { activity = &flag; }
+	void record_activity() const noexcept
+	{
+		if (activity) activity->store(true, std::memory_order_relaxed);
+	}
+
 #if defined(HAVE_PCAP)
 	static constexpr const char *default_type = "pcap";
 #else

@@ -42,6 +42,7 @@ public:
   DE422(CConfigurator* cfg, CSystem* system, EISABus& bus, unsigned slot);
   ~DE422() override;
   void init() override;
+  CNetworkBackend* network_backend() noexcept override { return backend.get(); }
   void ResetPCI() override;
   void check_state() override;
   std::string snapshot_identity() const override;

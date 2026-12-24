@@ -143,6 +143,7 @@ public:
   virtual int   SaveState(FILE* f);
   virtual int   RestoreState(FILE* f);
   void          instant_tick();
+  CNetworkBackend* network_backend() noexcept override { return net_backend; }
 
   //    void interrupt(int number);
   virtual void  check_state();

@@ -53,7 +53,8 @@ public:
   bool receiver_on() const;
   bool transmitter_on() const;
   void poll();
-  void receive(const u8* frame, std::size_t length);
+  // True only after a complete frame reaches the guest receive ring.
+  bool receive(const u8* frame, std::size_t length);
 
   struct Ring {
     u32 address;
@@ -85,7 +86,7 @@ private:
   bool release_descriptor(Ring& ring, const Descriptor& descriptor, u16 flags, u16 result);
   bool initialize();
   bool accepts(const u8* frame) const;
-  void receive_wire(const u8* frame, std::size_t length, u16 errors);
+  bool receive_wire(const u8* frame, std::size_t length, u16 errors);
   void transmit_frame(Descriptor descriptor);
   void memory_error();
 

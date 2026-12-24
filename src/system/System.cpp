@@ -323,6 +323,7 @@
 #include "CPU/jit/jitengine.h"
 #endif
 #include "network/lockstep.h"
+#include "network/NetworkBackend.h"
 #include "SnapshotFile.h"
 #include "gui/gui.h"
 #include "io/Keyboard.h"
@@ -436,6 +437,20 @@ CSystem::CSystem(CConfigurator* cfg, u64 address_mask, unsigned memory_bits)
 
 	printf("%s(%s): $Id$\n",
 		cfg->get_myName(), cfg->get_myValue());
+}
+
+// All installed adapters share one host flag for the lifetime of the workers.
+bool CSystem::observe_network_activity(std::atomic<bool>& flag) noexcept
+{
+	bool present = false;
+	for (auto* component : components())
+	{
+		auto* backend = component ? component->network_backend() : nullptr;
+		if (!backend) continue;
+		backend->observe_activity(flag);
+		present = true;
+	}
+	return present;
 }
 
 KeyboardInput* CSystem::keyboard_input()

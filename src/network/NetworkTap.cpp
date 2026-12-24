@@ -184,6 +184,7 @@ int CNetworkTap::send(const u8 *data, int len) {
 		return -1;
 	}
 
+	if (n == len && len > 0) record_activity();
 	return 0;
 }
 

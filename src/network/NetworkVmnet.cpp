@@ -196,8 +196,10 @@ int CNetworkVmnet::send(const u8 *data, int len)
 		return -1;
 	if (len <= 0 || (uint64_t)len > max_packet_size)
 		return -1;
-	if (ipc->send_packet(data, (size_t)len) == 0)
+	if (ipc->send_packet(data, (size_t)len) == 0) {
+		record_activity();
 		return 0;
+	}
 	report_dead(strerror(errno));
 	return -1;
 }

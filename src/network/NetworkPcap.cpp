@@ -366,6 +366,7 @@ int CNetworkPcap::send(const u8 *data, int len)
 		printf("Error sending the packet: %s\n", pcap_geterr(fp));
 		return -1;
 	}
+	if (len > 0) record_activity();
 	return 0;
 }
 

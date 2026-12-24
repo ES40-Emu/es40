@@ -333,6 +333,7 @@ public:
   virtual KeyboardInput* keyboard_input();
   virtual MouseInput* mouse_input();
   virtual QueuedInput* queued_input();
+  bool observe_network_activity(std::atomic<bool>& flag) noexcept;
   unsigned int  iNumMemoryBits;
 
   void          panic(char* message, int flags);

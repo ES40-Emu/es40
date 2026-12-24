@@ -105,7 +105,10 @@ int CNetworkSlirp::send(const u8 *data, int len)
 {
 	if (!ctx)
 		return -1;
-	return es40_slirp_input(ctx, data, len) == 0 ? 0 : -1;
+	if (es40_slirp_input(ctx, data, len) != 0)
+		return -1;
+	if (len > 0) record_activity();
+	return 0;
 }
 
 int CNetworkSlirp::receive(const u8 **data, int *len)

@@ -235,52 +235,53 @@ bool Am7990::accepts(const u8* frame) const
   return (state.filter[hash >> 4] & (1U << (hash & 15))) != 0;
 }
 
-void Am7990::receive(const u8* frame, std::size_t length)
+bool Am7990::receive(const u8* frame, std::size_t length)
 {
-  if (!receiver_on() || ((state.mode & (Loop | InternalLoop)) == (Loop | InternalLoop))) return;
-  if (length < 6 || length > MaxFrame - 4 || !accepts(frame)) return;
+  if (!receiver_on() || ((state.mode & (Loop | InternalLoop)) == (Loop | InternalLoop))) return false;
+  if (length < 6 || length > MaxFrame - 4 || !accepts(frame)) return false;
   std::array<u8, MaxFrame> wire{};
   std::copy_n(frame, length, wire.data());
   length = std::max<std::size_t>(length, 60); // Host backends may omit Ethernet padding and FCS.
   append_fcs(wire.data(), length);
-  receive_wire(wire.data(), length + 4, 0);
+  return receive_wire(wire.data(), length + 4, 0);
 }
 
-void Am7990::receive_wire(const u8* frame, std::size_t length, u16 errors)
+bool Am7990::receive_wire(const u8* frame, std::size_t length, u16 errors)
 {
-  if (!receiver_on() || !state.rx.count || length < 6 || !accepts(frame)) return;
+  if (!receiver_on() || !state.rx.count || length < 6 || !accepts(frame)) return false;
   std::size_t offset = 0;
   Descriptor descriptor{};
-  if (!get_descriptor(state.rx, descriptor)) return;
+  if (!get_descriptor(state.rx, descriptor)) return false;
   if (!(descriptor.status & Owned)) {
     state.csr[0] |= Miss;
     sync_irq();
-    return;
+    return false;
   }
   while (offset < length) {
     const std::size_t count = std::min<std::size_t>(descriptor.capacity, length - offset);
     u16 flags = offset == 0 ? First : 0;
-    if (!write_bytes(descriptor.address, frame + offset, count)) return;
+    if (!write_bytes(descriptor.address, frame + offset, count)) return false;
     offset += count;
     if (offset == length) {
       flags |= Last;
       if (errors) flags |= DescriptorError | errors;
-      if (!release_descriptor(state.rx, descriptor, flags, u16(length))) return;
+      if (!release_descriptor(state.rx, descriptor, flags, u16(length))) return false;
       break;
     }
     Ring next = state.rx;
     next.current = (next.current + 1) & (next.count - 1);
     Descriptor following{};
-    if (!get_descriptor(next, following)) return;
+    if (!get_descriptor(next, following)) return false;
     if (next.current == state.rx.current || !(following.status & Owned)) {
-      if (!release_descriptor(state.rx, descriptor, flags | DescriptorError | RxBuffer | RxOverflow, 0)) return;
+      if (!release_descriptor(state.rx, descriptor, flags | DescriptorError | RxBuffer | RxOverflow, 0)) return false;
       break;
     }
-    if (!release_descriptor(state.rx, descriptor, flags, 0)) return;
+    if (!release_descriptor(state.rx, descriptor, flags, 0)) return false;
     descriptor = following;
   }
   state.csr[0] |= RxInterrupt;
   sync_irq();
+  return offset == length && !errors;
 }
 
 bool Am7990::receiver_on() const

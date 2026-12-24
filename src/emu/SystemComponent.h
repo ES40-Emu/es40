@@ -95,6 +95,7 @@
 
 class CAliM1543C;
 class CDMA;
+class CNetworkBackend;
 
   /**
    * \brief Abstract base class for devices that connect to the Typhoon chipset.
@@ -107,6 +108,7 @@ public:
   virtual int   SaveState(FILE* f);
   virtual void  prepare_snapshot() {}
   virtual void  flush_storage() {}
+  virtual CNetworkBackend* network_backend() noexcept { return nullptr; }
   // Commit persistent side effects only after every device restored successfully.
   virtual void  finalize_restore() noexcept {}
   virtual std::string snapshot_identity() const

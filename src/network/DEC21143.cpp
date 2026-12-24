@@ -1710,6 +1710,8 @@ int CDEC21143::dec21143_rx()
 		if (state.reg[CSR_BUSMODE / 8] & BUSMODE_DBO) w0 = swap_32(w0);
 		do_pci_write(state.rx.cur_addr, &w0, 4, 1);
 	}
+	if ((rdes0 & TDSTAT_Rx_LS) && (rdes0 & TDSTAT_Rx_DT) == TDSTAT_Rx_DT_SR)
+		net_backend->record_activity();
 
 	// move to next descriptor
 	if (rdes1 & TDCTL_ER)    // end-of-ring, return to base

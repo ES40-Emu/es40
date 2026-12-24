@@ -42,7 +42,7 @@ constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 // and idle, and a future GetTickCount64 value holds a pulse across UI polls.
 struct win32_manager_activity
 {
-    enum device { disk, cdrom, floppy, count };
+    enum device { disk, cdrom, floppy, network, count };
     enum state { absent, idle, active };
     using reading = std::array<state, count>;
     alignas(8) LONG64 until[count];

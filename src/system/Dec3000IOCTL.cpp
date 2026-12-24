@@ -839,7 +839,8 @@ void Dec3000IOCTL::advance_lance(u64 elapsed_ns)
       const u8* frame;
       int length;
       if (ethernet_backend->receive(&frame, &length) != 1) break;
-      if (length > 0) lance.receive(frame, size_t(length));
+      if (length > 0 && lance.receive(frame, size_t(length)))
+        ethernet_backend->record_activity();
     }
   }
   tc_slot.irq_changed();

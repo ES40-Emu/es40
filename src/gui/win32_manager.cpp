@@ -346,6 +346,13 @@ struct win32_manager_machine
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
 
+    wstring display_name() const
+    {
+        if (_wcsicmp(configuration.extension().c_str(), L".cfg") == 0)
+            return configuration.stem().wstring();
+        return configuration.filename().wstring();
+    }
+
     const wchar_t* state() const
     {
         if (settings.running()) return L"Editing settings";
@@ -578,7 +585,7 @@ class win32_manager_window
                 config_preview = manager_configuration_preview(item->configuration);
                 preview_dirty = false;
             }
-            text = L"Machine: " + item->configuration.stem().wstring() + L"\r\nState: " + item->state() +
+            text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state() +
                 L"\r\nConfiguration: " + item->configuration.wstring() +
                 L"\r\nWorking folder: " + item->configuration.parent_path().wstring() +
                 L"\r\n\r\nGraphics: Native Win32\r\nDisplay #0: Embedded console\r\nAdditional displays: Separate windows\r\n";
@@ -619,7 +626,7 @@ class win32_manager_window
         for (int id : {manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
             manager_fullscreen, manager_fit, manager_displays}) enabled(id, ready);
         DrawMenuBar(window);
-        const wstring title = item ? item->configuration.stem().wstring() + L"  /  " + item->state() : L"AlphaServer virtual machines";
+        const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
         for (size_t i = 0; i < machines.size(); ++i)
         {
@@ -638,7 +645,7 @@ class win32_manager_window
         wstring text = L"Create a machine or add an existing configuration.";
         if (const auto* item = selected())
         {
-            text = item->configuration.stem().wstring() + L"  |  " + item->state();
+            text = item->display_name() + L"  |  " + item->state();
             if (item->session.running() && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
             if (console_ready()) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
@@ -700,7 +707,7 @@ class win32_manager_window
         ListView_DeleteAllItems(library);
         for (size_t i = 0; i < machines.size(); ++i)
         {
-            const wstring name = machines[i]->configuration.stem().wstring();
+            const wstring name = machines[i]->display_name();
             LVITEMW row = {};
             row.mask = LVIF_TEXT; row.iItem = (int)i;
             row.pszText = const_cast<LPWSTR>(name.c_str());

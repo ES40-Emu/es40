@@ -39,6 +39,7 @@
 #include "io/QueuedInput.h"
 #include "QmpKeymap.h"
 #include "storage/DiskFile.h"
+#include "system/DPR.h"
 #include "system/System.h"
 
 #ifdef min
@@ -55,6 +56,7 @@
 #include <chrono>
 #include <initializer_list>
 #include <optional>
+#include <vector>
 
 namespace {
 using Json = picojson::value;
@@ -270,6 +272,9 @@ namespace {
 struct QmpClient {
     CSystem& system;
     QueuedInput* input_device;
+    const CDPR* const dpr = theDPR;
+    u64 ocp_cursor = 0;
+    std::vector<CDPR::OcpChange> ocp_changes;
     const size_t source;
     bool negotiated = false;
     std::optional<std::chrono::steady_clock::time_point> quit_deadline;
@@ -310,6 +315,27 @@ struct QmpClient {
     void error(const char* type, const char* text, const std::string& id = {})
     {
         reply(std::string("\"error\":{\"class\":\"") + type + "\",\"desc\":\"" + text + "\"}", id);
+    }
+
+    static std::string ocp_data(const CDPR::OcpText& text)
+    {
+        return Json(picojson::object{
+            {"__es40-text", Json(std::string(text.data(), text.size()))}
+        }).serialize();
+    }
+
+    // Queue pending changes before returning a snapshot, so an older event
+    // can never overwrite a newer query result at the client.
+    std::optional<CDPR::OcpText> poll_ocp()
+    {
+        const auto text = dpr->read_ocp(ocp_cursor, ocp_changes);
+        for (const auto& change : ocp_changes) {
+            reply("\"event\":\"__es40-OCP_CHANGED\",\"data\":" + ocp_data(change.text)
+                + ",\"timestamp\":{\"seconds\":" + std::to_string(change.timestamp_us / 1000000)
+                + ",\"microseconds\":" + std::to_string(change.timestamp_us % 1000000) + "}");
+            if (!negotiated) return std::nullopt; // output overflow
+        }
+        return text;
     }
 
     std::string input(const Json& args, bool tracked = false)
@@ -489,6 +515,7 @@ struct QmpClient {
                 if (args.contains("enable") && (!args.get("enable").is<picojson::array>()
                     || !args.get("enable").get<picojson::array>().empty()))
                     invalid("Unsupported capability");
+                if (dpr) ocp_cursor = dpr->ocp_sequence();
                 negotiated = true;
                 reply("\"return\":{}", id);
             } else if (!negotiated || command == "qmp_capabilities") {
@@ -509,6 +536,10 @@ struct QmpClient {
                 reply("\"return\":" + input(args, true), id);
             } else if (command == "__es40-query-input") {
                 reply("\"return\":" + input_status(args), id);
+            } else if (command == "__es40-query-ocp" && dpr) {
+                fields(args, {});
+                if (auto display = poll_ocp())
+                    reply("\"return\":" + ocp_data(*display), id);
             } else if (command == "query-version") {
                 fields(args, {});
                 reply(std::string("\"return\":") + version, id);
@@ -539,6 +570,8 @@ struct QmpClient {
                      "query-commands", "query-mice", "system_reset", "quit", "query-block",
                      "blockdev-change-medium", "eject"})
                     commands.emplace_back(picojson::object{{"name", Json(name)}});
+                if (dpr)
+                    commands.emplace_back(picojson::object{{"name", Json("__es40-query-ocp")}});
                 if (input_device)
                     for (const char* name : {"input-send-event", "__es40-input-send-event", "__es40-query-input"})
                         commands.emplace_back(picojson::object{{"name", Json(name)}});
@@ -612,6 +645,7 @@ struct QmpClient {
     {
         flush();
         if (client == no_socket || quit_deadline || system.IsShutdownRequested()) return;
+        if (negotiated && dpr && !poll_ocp()) return;
         if (media_result.valid() && media_result.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             try {
                 if (media_result.get()) reply("\"return\":{}", media_id);

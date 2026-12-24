@@ -72,6 +72,9 @@
 #define INCLUDED_DPR_H
 
 #include "emu/SystemComponent.h"
+#include <array>
+#include <mutex>
+#include <vector>
 
   /**
    * \brief Emulated dual-port RAM and management controller.
@@ -92,6 +95,17 @@ public:
   void          SaveStateF(char* fn, bool verbose = true);
   void          RestoreStateF(char* fn);
   void          FlushIfDirty();
+
+  using OcpText = std::array<char, 16>;
+  struct OcpChange
+  {
+    OcpText text;
+    s64 timestamp_us;
+  };
+  u64 ocp_sequence() const;
+  // Read the display and advance this reader's cursor in one snapshot.
+  OcpText read_ocp(u64& cursor, std::vector<OcpChange>& changes) const;
+
 protected:
   const Tsunami& tsunami;
   bool          dirty = false;
@@ -102,6 +116,13 @@ protected:
   {
     u8  ram[16 * 1024];
   } state;
+
+private:
+  // Host-side display history is independent of the persisted DPR RAM.
+  void set_ocp(OcpText text);
+  mutable std::mutex ocp_mutex;
+  std::array<OcpChange, 128> ocp_history{};
+  u64 ocp_serial = 0;
 };
 
 extern CDPR* theDPR;

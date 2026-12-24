@@ -106,6 +106,7 @@
 #include "DPR.h"
 #include "System_tsunami.h"
 #include "io/Serial.h"
+#include <chrono>
 #include <time.h>
 #include "CPU/AlphaCPU.h"
 
@@ -120,6 +121,7 @@ CDPR::CDPR(CConfigurator* cfg, Tsunami* system) : CSystemComponent(cfg, system),
 {
 	if (theDPR)
 		FAILURE(Configuration, "More than one DPR");
+	ocp_history[0].text.fill(' ');
 	system->RegisterMemory(this, 0, U64(0x0000080110000000), 0x100000);  // 16KB
 	theDPR = this;
 }
@@ -468,6 +470,46 @@ u64 CDPR::ReadMem(int index, u64 address, int dsize)
 	return data;
 }
 
+void CDPR::set_ocp(OcpText text)
+{
+	for (char& cell : text)
+		if (cell < ' ' || cell > '~')
+			cell = ' ';
+
+	std::lock_guard<std::mutex> lock(ocp_mutex);
+	if (text == ocp_history[ocp_serial % ocp_history.size()].text)
+		return;
+
+	using namespace std::chrono;
+	const auto now = duration_cast<microseconds>(system_clock::now().time_since_epoch());
+	++ocp_serial;
+	ocp_history[ocp_serial % ocp_history.size()] = { text, now.count() };
+}
+
+u64 CDPR::ocp_sequence() const
+{
+	std::lock_guard<std::mutex> lock(ocp_mutex);
+	return ocp_serial;
+}
+
+CDPR::OcpText CDPR::read_ocp(u64& cursor, std::vector<OcpChange>& changes) const
+{
+	changes.clear();
+	changes.reserve(ocp_history.size());
+	std::lock_guard<std::mutex> lock(ocp_mutex);
+	// A burst can exceed the history between polls. Resynchronize to
+	// the latest display without blocking the guest or dropping a client.
+	if (ocp_serial - cursor > ocp_history.size())
+		cursor = ocp_serial - 1;
+
+	while (cursor != ocp_serial)
+	{
+		++cursor;
+		changes.push_back(ocp_history[cursor % ocp_history.size()]);
+	}
+	return ocp_history[ocp_serial % ocp_history.size()].text;
+}
+
 void CDPR::WriteMem(int index, u64 address, int dsize, u64 data)
 {
 	int i;
@@ -611,19 +653,17 @@ void CDPR::WriteMem(int index, u64 address, int dsize, u64 data)
 			break;
 
 		case 3:
-
-			// OCP-Write
-//#if defined(DEBUG_DPR)
 		{
-			char buf[17];
-			memcpy(buf, &(state.ram[0x3500]), 16);
-			buf[16] = 0;
-			fprintf(stderr, "%%%%DPR-I-OCP: OCP message: [%s]\n", buf);
+			// SRM also uses this buffer for FRU data. Only command 3
+			// commits the 16 cells to the operator control panel.
+			OcpText text;
+			memcpy(text.data(), &state.ram[0x3500], text.size());
+			set_ocp(text);
+			fprintf(stderr, "%%%%DPR-I-OCP: OCP message: [%.*s]\n", (int)text.size(), text.data());
 			myCfg->warn_deprecated_sys0(stderr);
-		}
-//#endif
 			state.ram[0xfc] = 0;
 			break;
+		}
 
 		case 0xf0:
 			state.ram[0xfc] = 0;
@@ -794,6 +834,8 @@ int CDPR::RestoreState(FILE* f)
 		return -1;
 	}
 
+	// A saved DPR contains the staging buffer, not the last display write.
+	set_ocp({});
 	printf("dpr: %ld bytes restored.\n", ss);
 	return 0;
 }

@@ -1330,8 +1330,8 @@ void edit_gui_video(const char *title)
 
     c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
-        entry.push_back({"workstation on startup", "disable", "workstation",
-                         "enable opens ES40 Workstation before emulation starts.\n"
+        entry.push_back({"manager on startup", "disable", "workstation",
+                         "enable opens ES40 Alpha Virtualization Platform before emulation starts.\n"
                          "disable keeps the traditional Win32 window. --run bypasses this setting.\n"
                          "This applies to standard Windows emulator builds.", validation_gui_workstation});
     if (c != nullptr && !strcasecmp(c->get_myValue(), "X11"))

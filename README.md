@@ -23,10 +23,11 @@ macOS VMnet support exists as well as TAP networking support for non-windows hos
 Use "NN" builds if you do not need networking.  
 
 On Windows, `gui = win32` keeps the traditional emulator window. Add
-`workstation = enable;` inside that GUI block to open ES40 Workstation on startup,
-or use `es40.exe --manager`. Select Start to run a machine with display #0 inside
-the manager; additional displays open separately. `es40.exe --run es40.cfg`
-bypasses the startup setting. See the [Windows manager guide](doc/windows-manager.md).
+`workstation = enable;` inside that GUI block to open
+ES40 Alpha Virtualization Platform on startup, or use `es40.exe --manager`.
+Select Start to run a machine with display #0 inside the manager.
+Additional displays open separately.
+`es40.exe --run es40.cfg` bypasses the startup setting.
 
 In **New machine**, choose the SRM firmware file (`cl67srmrom.exe`) or a
 programmed 2 MiB ES40 flash image (`flash.rom`). The manager copies programmed

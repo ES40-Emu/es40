@@ -46,6 +46,8 @@
 
 using namespace std;
 
+#define ES40_MANAGER_NAME L"ES40 Alpha Virtualization Platform"
+// Keep the window class and library path compatible with earlier releases.
 static constexpr wchar_t manager_class[] = L"ES40.Workstation";
 enum win32_manager_control
 {
@@ -671,7 +673,7 @@ class win32_manager_window
         entry(view, manager_fullscreen, L"&Full screen");
         entry(view, manager_fit, L"Fit console to &window");
         entry(view, manager_displays, L"Show &additional displays");
-        entry(help, manager_about, L"&About ES40 Workstation");
+        entry(help, manager_about, L"&About " ES40_MANAGER_NAME);
         if (!SetMenu(window, menu.value)) throw runtime_error("Unable to attach the manager menu.");
         menu.value = nullptr;
     }
@@ -1094,8 +1096,8 @@ class win32_manager_window
     void report(const char* message) noexcept
     {
         release_input();
-        try { MessageBoxW(window, manager_text(message).c_str(), L"ES40 Workstation", MB_OK | MB_ICONERROR); }
-        catch (...) { MessageBoxW(window, L"An unexpected manager error occurred.", L"ES40 Workstation", MB_OK | MB_ICONERROR); }
+        try { MessageBoxW(window, manager_text(message).c_str(), ES40_MANAGER_NAME, MB_OK | MB_ICONERROR); }
+        catch (...) { MessageBoxW(window, L"An unexpected manager error occurred.", ES40_MANAGER_NAME, MB_OK | MB_ICONERROR); }
     }
 
     void rebuild_library()
@@ -1234,7 +1236,7 @@ class win32_manager_window
         const wstring base = configuration.stem().wstring();
         const wstring flash_name = base + manager_flash_suffix;
         const wstring srm = programmed ? L"" : L"  rom.srm = " + quote(firmware.wstring()) + L";\r\n";
-        const wstring text = L"// Created by ES40 Workstation. Paths resolve relative to this file.\r\n"
+        const wstring text = L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n"
             L"gui = win32 { video.linear = true; }\r\n"
             L"sys0 = clipper\r\n{\r\n  memory.bits = 29;\r\n" + srm +
             L"  rom.flash = " + quote(flash_name) + L";\r\n  rom.dpr = " + quote(base + L"-dpr.rom") +
@@ -1347,7 +1349,7 @@ class win32_manager_window
         {
             if (!item->settings.running()) continue;
             release_input();
-            MessageBoxW(window, L"Save or cancel the open machine settings before closing ES40 Workstation.",
+            MessageBoxW(window, L"Save or cancel the open machine settings before closing " ES40_MANAGER_NAME L".",
                 L"Machine settings are open", MB_OK | MB_ICONINFORMATION);
             item->settings.activate();
             return;
@@ -1357,12 +1359,12 @@ class win32_manager_window
         if (closing)
         {
             if (MessageBoxW(window, L"Machines are still stopping. Force them to exit? Unsaved guest data may be lost.",
-                L"Close ES40 Workstation", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
+                L"Close " ES40_MANAGER_NAME, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
                 for (const auto& item : machines) item->session.force_stop();
             return;
         }
-        if (MessageBoxW(window, L"Stop all running machines and close ES40 Workstation?",
-            L"Close ES40 Workstation", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+        if (MessageBoxW(window, L"Stop all running machines and close " ES40_MANAGER_NAME L"?",
+            L"Close " ES40_MANAGER_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
         closing = true;
         for (const auto& item : machines) { item->restart = false; item->session.stop(); }
         refresh();
@@ -1431,13 +1433,13 @@ class win32_manager_window
             case manager_open_log: open_machine_path(true); break;
             case manager_about:
                 release_input();
-                MessageBoxW(window, L"ES40 Workstation\nNative Windows management for the ES40-Emu DEC Alpha Virtualization Platform.\n\n"
+                MessageBoxW(window, ES40_MANAGER_NAME L"\nNative Windows manager for ES40-Emu.\n\n"
                     L"Create or add a machine, edit its hardware in Settings, then select Start. "
                     L"When present, display #0 stays in Console. Additional displays open separately.\n\n"
                     L"Use the Machine menu to capture or release input, and View for full screen. "
                     L"Console hotkeys follow the machine configuration.\n\n"
                     L"Shut down the guest OS before Stop. Stop ends emulation and flushes storage.",
-                    L"About ES40 Workstation", MB_OK | MB_ICONINFORMATION);
+                    L"About " ES40_MANAGER_NAME, MB_OK | MB_ICONINFORMATION);
                 break;
             case manager_exit: close(); break;
             }
@@ -1686,11 +1688,11 @@ public:
         }
         const RECT work = manager_work_area(nullptr);
         const int width = min((LONG)px(1240), work.right - work.left), height = min((LONG)px(820), work.bottom - work.top);
-        window = CreateWindowExW(0, manager_class, L"ES40 Workstation", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        window = CreateWindowExW(0, manager_class, ES40_MANAGER_NAME, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             work.left + (work.right - work.left - width) / 2, work.top + (work.bottom - work.top - height) / 2,
             width, height, nullptr, nullptr, GetModuleHandleW(nullptr), this);
         if (!window) throw runtime_error("Unable to create the manager window.");
-        heading = control(L"STATIC", L"ES40 Workstation", SS_LEFT);
+        heading = control(L"STATIC", ES40_MANAGER_NAME, SS_LEFT);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
         subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX);
         panel_label = control(L"STATIC", L"", SS_CENTER);
@@ -1738,7 +1740,7 @@ public:
         SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);
         SendMessageW(output, EM_SETLIMITTEXT, 256 * 1024, 0);
         SendMessageW(output, WM_SETFONT, (WPARAM)log_font, TRUE);
-        empty = control(L"STATIC", L"Welcome to ES40 Workstation\r\n\r\nCreate a machine or add an existing configuration.\r\n\r\n"
+        empty = control(L"STATIC", L"Welcome to " ES40_MANAGER_NAME L"\r\n\r\nCreate a machine or add an existing configuration.\r\n\r\n"
             L"Each machine has its own console, settings, and session log.\r\nWhen present, display #0 stays here. Additional displays open separately.", SS_CENTER);
         status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP);
         create_menus();
@@ -1800,10 +1802,10 @@ int win32_manager_main(const char* initial_config)
     try { win32_manager_window manager; return manager.run(initial_config); }
     catch (const exception& error)
     {
-        try { MessageBoxW(nullptr, manager_text(error.what()).c_str(), L"ES40 Workstation", MB_OK | MB_ICONERROR); }
-        catch (...) { MessageBoxW(nullptr, L"Unable to start ES40 Workstation.", L"ES40 Workstation", MB_OK | MB_ICONERROR); }
+        try { MessageBoxW(nullptr, manager_text(error.what()).c_str(), ES40_MANAGER_NAME, MB_OK | MB_ICONERROR); }
+        catch (...) { MessageBoxW(nullptr, L"Unable to start " ES40_MANAGER_NAME L".", ES40_MANAGER_NAME, MB_OK | MB_ICONERROR); }
     }
-    catch (...) { MessageBoxW(nullptr, L"Unable to start ES40 Workstation.", L"ES40 Workstation", MB_OK | MB_ICONERROR); }
+    catch (...) { MessageBoxW(nullptr, L"Unable to start " ES40_MANAGER_NAME L".", ES40_MANAGER_NAME, MB_OK | MB_ICONERROR); }
     return 1;
 }
 #endif

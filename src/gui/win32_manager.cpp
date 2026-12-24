@@ -1137,6 +1137,18 @@ class win32_manager_window
                 if (item->session.running() && item->session.display())
                 { item->width = (unsigned)wparam; item->height = (unsigned)lparam; self->refresh_status(); }
                 return 0;
+            case win32_manager_request:
+            {
+                // A posted request may arrive after a machine or tab switch.
+                const HWND display = item->session.display();
+                DWORD pid = 0;
+                if (wparam == win32_manager_focus_shell && item == self->selected() &&
+                    self->page == 0 && self->console_ready() && display == (HWND)lparam &&
+                    GetWindowThreadProcessId(display, &pid) && pid == item->session.process_id() &&
+                    GetParent(display) == hwnd && GetForegroundWindow() == self->window && GetFocus() == display)
+                    SetFocus(self->library);
+                return 0;
+            }
             case WM_SIZE: self->fit_display(*item); return 0;
             case WM_SETFOCUS:
                 if (item->session.display() && GetParent(item->session.display()) == hwnd)

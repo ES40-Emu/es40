@@ -38,6 +38,7 @@
 #include <io.h>
 #endif
 #include "Configurator.h"
+#include "gui/win32_hotkey.h"
 #include "io/SerialListenAddress.h"
 #include "network/NetworkBackend.h"
 #include "system/FlashImage.h"
@@ -1195,10 +1196,26 @@ void validation_gui_mousespeed(EditorField *field)
     editor_number(field, EditorField::Type::Number, 1, 0.1, 10.0);
 }
 
+static bool check_gui_mouse(FormEntry_t entry[], size_t count, FormValues_t values)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (!changed_fields[i] || strcmp(entry[i].name, "hotkey.release_input")) continue;
+        unsigned modifiers;
+        if (!parse_win32_release_chord(values[i], modifiers))
+        {
+            show_text("Invalid release shortcut",
+                      "Use two or more different modifiers, such as Ctrl+Alt, or none.");
+            return false;
+        }
+    }
+    return true;
+}
+
 // Shared GUI mouse settings.
 void edit_gui_mouse(const char *title)
 {
-    FormEntry_t entry[] = {
+    vector<FormEntry_t> entry = {
         {"mouse speed factor", "1.0", "mouse.speed",
          "Multiplier applied to host mouse motion before it is passed to the guest.\n"
          "Use a value below 1.0 to slow the guest pointer down (e.g. 0.5 for half speed),\n"
@@ -1220,11 +1237,16 @@ void edit_gui_mouse(const char *title)
         {"hotkey.mouse_capture", "Ctrl+F10", "hotkey.mouse_capture",
          "Host key combination used to toggle mouse capture.\n" HOTKEY_HELP,
          validation_hotkey}};
-    const size_t num_entries = std::size(entry);
     CConfigurator *c;
     FormValues_t preset;
 
     c = theConfig->find_direct_child("gui");
+    if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
+        entry.push_back({"hotkey.release_input", "Ctrl+Alt", "hotkey.release_input",
+                         "Press and release these keys together to release captured input.\n"
+                         "Use two or more different modifiers (Ctrl, Alt, Shift, GUI).\n"
+                         "Set to \"none\" to disable this shortcut.", nullptr});
+    const size_t num_entries = entry.size();
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     for (size_t i = 0; i < num_entries; ++i)
@@ -1248,7 +1270,7 @@ void edit_gui_mouse(const char *title)
             preset[i] = (char *)entry[i].preset;
     }
 
-    FormValues_t values = show_form(title, entry, preset, num_entries, NULL);
+    FormValues_t values = show_form(title, entry.data(), preset, num_entries, check_gui_mouse);
 
     if (values != NULL)
     {

@@ -78,6 +78,7 @@
 #include "system/System.h"
 #include "keymap.h"
 #include "gui.h"
+#include "win32_hotkey.h"
 #include "win32_media.h"
 #include "win32_manager.h"
 
@@ -193,12 +194,6 @@ static u32 win32_linear_mix(u32 first, u32 second, unsigned fraction)
 	return rb | g;
 }
 
-enum win32_hotkey_modifier : unsigned
-{
-	WIN32_HOTKEY_CTRL = 1, WIN32_HOTKEY_ALT = 2,
-	WIN32_HOTKEY_SHIFT = 4, WIN32_HOTKEY_GUI = 8
-};
-
 // Keep character, named and keypad keys distinct, without an SDL dependency.
 static constexpr unsigned win32_named_key = 0x10000;
 static constexpr unsigned win32_keypad_key = 0x20000;
@@ -249,35 +244,6 @@ struct win32_hotkey_binding
 	bool matches(unsigned host_key, unsigned host_modifiers) const
 		{ return enabled && key == host_key && modifiers == host_modifiers; }
 };
-
-static std::string trim_win32_hotkey(const std::string& text)
-{
-	size_t first = 0, last = text.size();
-	while (first < last && std::isspace((unsigned char)text[first])) ++first;
-	while (last > first && std::isspace((unsigned char)text[last - 1])) --last;
-	return text.substr(first, last - first);
-}
-
-static bool win32_hotkey_text_equals(const std::string& text, const char* name)
-{
-	if (text.size() != strlen(name)) return false;
-	for (size_t i = 0; i < text.size(); ++i)
-		if (std::tolower((unsigned char)text[i]) !=
-			std::tolower((unsigned char)name[i])) return false;
-	return true;
-}
-
-static unsigned parse_win32_hotkey_modifier(const std::string& text)
-{
-	if (win32_hotkey_text_equals(text, "Ctrl") ||
-		win32_hotkey_text_equals(text, "Control")) return WIN32_HOTKEY_CTRL;
-	if (win32_hotkey_text_equals(text, "Alt") ||
-		win32_hotkey_text_equals(text, "Option")) return WIN32_HOTKEY_ALT;
-	if (win32_hotkey_text_equals(text, "Shift")) return WIN32_HOTKEY_SHIFT;
-	for (const char* name : { "GUI", "Super", "Win", "Windows", "Cmd", "Command", "Meta" })
-		if (win32_hotkey_text_equals(text, name)) return WIN32_HOTKEY_GUI;
-	return 0;
-}
 
 static win32_hotkey_binding parse_win32_hotkey(CConfigurator* cfg,
 	const char* config_name, const char* default_value)
@@ -481,6 +447,8 @@ public:
 	void observe_key(unsigned scan, unsigned virtual_key, bool released, bool repeat, bool release_previous_press = true);
 	void send_key(unsigned scan, bool released, unsigned host_key = 0, unsigned virtual_key = 0);
 	bool consume_hotkey_key(unsigned scan, bool released, bool repeat, bool allow_repeat = false);
+	bool release_chord_event(unsigned scan, unsigned held, bool released, bool repeat);
+	void cancel_release_chord() { release_keys = 0; }
 	void suppress_hotkey_keys(unsigned scan, unsigned modifiers, bool release_modifiers = true);
 	void suppress_fullscreen_key(unsigned scan);
 	void send_ctrl_alt_delete();
@@ -510,7 +478,7 @@ public:
 	unsigned mouse_buttons = 0;
 	win32_media_selector media;
 	win32_hotkey_binding hotkey_mouse_capture, hotkey_media, hotkey_ctrl_alt_delete, hotkey_reset_window;
-	win32_hotkey_binding hotkey_scale_up, hotkey_scale_down;
+	win32_hotkey_binding hotkey_scale_up, hotkey_scale_down, hotkey_release_input;
 	int configured_scale = 1;
 	bool scale_change_enable = false;
 	bool video_linear = true;
@@ -560,6 +528,7 @@ private:
 	bool pending_keyboard_releases[512] = {};
 	bool swallowed_hotkey_keys[512] = {};
 	bool fullscreen_hotkey_pressed[512] = {};
+	unsigned release_keys = 0;
 	// Physical press history survives guest releases at focus/dialog barriers.
 	bool print_screen_down_seen = false;
 	// Keep physical Control provenance separate from guest/session releases.
@@ -1064,6 +1033,12 @@ void win32_application::initialize()
 	scale_change_enable = cfg->get_bool_value("video.scale_change_enable", false);
 	video_linear = cfg->get_bool_value("video.linear", true);
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
+	const char* release_input = cfg->get_text_value("hotkey.release_input", "Ctrl+Alt");
+	hotkey_release_input.display = trim_win32_hotkey(release_input ? release_input : "");
+	if (!parse_win32_release_chord(hotkey_release_input.display, hotkey_release_input.modifiers))
+		printf("%%WIN32-W-HOTKEY: hotkey.release_input has invalid binding \"%s\"; "
+			"use two or more different modifiers. Action disabled.\n", hotkey_release_input.display.c_str());
+	hotkey_release_input.enabled = hotkey_release_input.modifiers != 0;
 	hotkey_media = parse_win32_hotkey(cfg, "hotkey.media", "Ctrl+F11");
 	hotkey_ctrl_alt_delete = parse_win32_hotkey(cfg, "hotkey.ctrl_alt_delete", "Ctrl+Alt+End");
 	hotkey_reset_window = parse_win32_hotkey(cfg, "hotkey.reset_window", "Ctrl+Alt+Home");
@@ -1597,6 +1572,7 @@ void win32_application::reconcile_mouse_releases()
 
 void win32_application::pause_input()
 {
+	cancel_release_chord();
 	input_paused = true;
 	set_keyboard_capture(false);
 	media.close();
@@ -1767,6 +1743,50 @@ void win32_application::suppress_fullscreen_key(unsigned scan)
 	fullscreen_hotkey_pressed[scan] = true;
 }
 
+static const struct { unsigned scan; int key; unsigned modifier; } win32_modifier_keys[] = {
+	{ 0x1d, VK_LCONTROL, WIN32_HOTKEY_CTRL }, { 0x11d, VK_RCONTROL, WIN32_HOTKEY_CTRL },
+	{ 0x38, VK_LMENU, WIN32_HOTKEY_ALT }, { 0x138, VK_RMENU, WIN32_HOTKEY_ALT },
+	{ 0x2a, VK_LSHIFT, WIN32_HOTKEY_SHIFT }, { 0x36, VK_RSHIFT, WIN32_HOTKEY_SHIFT },
+	{ 0x15b, VK_LWIN, WIN32_HOTKEY_GUI }, { 0x15c, VK_RWIN, WIN32_HOTKEY_GUI }
+};
+
+// Observe the same AltGr-filtered stream as the guest. Never consume a press:
+// the combination may still turn into a guest shortcut or Ctrl+Alt+End.
+bool win32_application::release_chord_event(unsigned scan, unsigned held, bool released, bool repeat)
+{
+	if (!capture_owner || !hotkey_release_input.enabled) return false;
+	const unsigned chord = hotkey_release_input.modifiers;
+	unsigned modifier = 0;
+	for (const auto& key : win32_modifier_keys)
+		if (key.scan == scan) modifier = key.modifier;
+	if (!(modifier & chord) || (held & ~chord) || mouse_buttons || win32_host_mouse_buttons() ||
+		((GetKeyState(VK_XBUTTON1) | GetKeyState(VK_XBUTTON2)) & 0x8000))
+	{
+		cancel_release_chord();
+		return false;
+	}
+	if (released)
+	{
+		const bool complete = release_keys == chord;
+		if (!complete || !held) cancel_release_chord();
+		return complete && !held;
+	}
+	if (repeat) return false;
+	if (!release_keys)
+	{
+		// Include keys already down when the user entered the console.
+		if (held != modifier) return false;
+		for (unsigned key = VK_BACK; key < 256; ++key)
+		{
+			if (key == VK_CONTROL || key == VK_MENU || key == VK_SHIFT ||
+				key == host_virtual_key_by_scan[scan]) continue;
+			if (keyboard_key_state(key) & 0x8000) return false;
+		}
+	}
+	release_keys |= modifier;
+	return false;
+}
+
 void win32_application::suppress_hotkey_keys(unsigned scan, unsigned modifiers,
 	bool release_modifiers)
 {
@@ -1777,13 +1797,7 @@ void win32_application::suppress_hotkey_keys(unsigned scan, unsigned modifiers,
 	// release the guest modifiers before injecting the complete sequence. 
 	// Suppression belongs to the shared keyboard so repeats and releases can arrive 
 	// at a different output window.
-	const struct { unsigned scan; int key; unsigned modifier; } keys[] = {
-		{ 0x1d, VK_LCONTROL, WIN32_HOTKEY_CTRL }, { 0x11d, VK_RCONTROL, WIN32_HOTKEY_CTRL },
-		{ 0x38, VK_LMENU, WIN32_HOTKEY_ALT }, { 0x138, VK_RMENU, WIN32_HOTKEY_ALT },
-		{ 0x2a, VK_LSHIFT, WIN32_HOTKEY_SHIFT }, { 0x36, VK_RSHIFT, WIN32_HOTKEY_SHIFT },
-		{ 0x15b, VK_LWIN, WIN32_HOTKEY_GUI }, { 0x15c, VK_RWIN, WIN32_HOTKEY_GUI }
-	};
-	for (const auto& key : keys)
+	for (const auto& key : win32_modifier_keys)
 	{
 		if ((modifiers & key.modifier) &&
 			(guest_keys[key.scan] || (keyboard_key_state(key.key) & 0x8000)))
@@ -1874,6 +1888,7 @@ void win32_application::set_mouse_capture(bx_win32_gui_c* target)
 	if (target && (!target->window || target->retired ||
 		!win32_display_active(target->window))) return;
 	if (capture_owner == target) return;
+	cancel_release_chord();
 	const unsigned transition = ++mouse_capture_transition;
 	if (!mouse_absolute)
 	{
@@ -1997,7 +2012,10 @@ void bx_win32_gui_c::update_title()
 		if (binding.enabled) title += " - " + binding.display + " " + hint;
 	};
 	if (application.capture_owner == this)
+	{
+		append_hint(application.hotkey_release_input, "releases input");
 		append_hint(application.hotkey_mouse_capture, "releases mouse");
+	}
 	append_hint(application.hotkey_media, "media");
 	append_hint(application.hotkey_ctrl_alt_delete, "sends C+A+Del");
 	append_hint(application.hotkey_reset_window, "resets window");
@@ -2473,6 +2491,9 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	}
 	if (input_message)
 	{
+		// poll_input can dispatch pending modifier presses or releases.
+		const bool button_or_wheel = msg >= WM_LBUTTONDOWN && msg <= WM_MOUSEHWHEEL;
+		if (button_or_wheel) application.cancel_release_chord();
 		// Keep native alias bookkeeping through a pause; send_key() still
 		// blocks all guest changes until input resumes.
 		if (key_message)
@@ -2480,6 +2501,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 				msg == WM_KEYUP || msg == WM_SYSKEYUP, (lparam & (1L << 30)) != 0);
 		if (application.input_paused) return 0;
 		application.poll_input(key_message ? HIWORD(lparam) & 0x1ff : 512);
+		if (button_or_wheel) application.cancel_release_chord();
 		if (!application.media.active() && !application.window_owner(GetFocus())) return 0;
 	}
 	if (key_message)
@@ -2490,9 +2512,18 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		const bool scale_repeat = application.scale_change_enable &&
 			(application.hotkey_scale_up.matches(key, modifiers) ||
 			 application.hotkey_scale_down.matches(key, modifiers));
-		if (application.consume_hotkey_key(scan, msg == WM_KEYUP || msg == WM_SYSKEYUP,
-			(lparam & (1L << 30)) != 0, scale_repeat))
+		const bool released = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+		const bool repeat = (lparam & (1L << 30)) != 0;
+		const bool release = application.release_chord_event(scan, modifiers, released, repeat);
+		const bool consumed = application.consume_hotkey_key(scan, released, repeat, scale_repeat);
+		if (release)
+		{
+			application.release_input_session();
+			if (!application.capture_owner && embedded_host && !fullscreen && win32_display_active(hwnd))
+				PostMessage(embedded_host, win32_manager_request, win32_manager_focus_shell, (LPARAM)hwnd);
 			return 0;
+		}
+		if (consumed) return 0;
 		if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && application.hotkey_media.matches(key, modifiers))
 		{
 			if (!(lparam & (1L << 30)))
@@ -2560,6 +2591,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		return 0;
 	case WM_KILLFOCUS:
 		reset_absolute_mouse_position();
+		application.cancel_release_chord();
 		if (!application.window_owner((HWND)wparam)) application.release_input_session();
 		return 0;
 	case WM_ACTIVATEAPP:

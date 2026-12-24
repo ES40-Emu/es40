@@ -29,6 +29,7 @@ struct IUnknown;
 constexpr UINT win32_manager_display_ready = WM_APP + 0x240;
 constexpr UINT win32_manager_command = WM_APP + 0x241;
 constexpr UINT win32_manager_display_size = WM_APP + 0x242;
+constexpr UINT win32_manager_request = WM_APP + 0x244;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 
 enum win32_manager_action : WPARAM
@@ -41,6 +42,11 @@ enum win32_manager_action : WPARAM
     win32_manager_fullscreen = 6,
     win32_manager_reset_size = 7,
     win32_manager_show_displays = 8
+};
+
+enum win32_manager_request_kind : WPARAM
+{
+    win32_manager_focus_shell = 1 // lParam: display returning keyboard focus
 };
 
 int win32_manager_main(const char* initial_config = nullptr);

@@ -175,6 +175,32 @@ struct win32_call
 	std::exception_ptr error;
 };
 
+struct win32_viewport
+{
+	int left, top, width, height;
+	double guest_per_pixel_x, guest_per_pixel_y;
+
+	bool contains(int x, int y) const
+	{
+		return x >= left && x - left < width && y >= top && y - top < height;
+	}
+};
+
+static win32_viewport win32_fit_viewport(int client_width, int client_height,
+	unsigned guest_width, unsigned guest_height)
+{
+	if (client_width <= 0 || client_height <= 0 || !guest_width || !guest_height)
+		return {};
+
+	// Preserve GDI's truncation. Map input using the actual painted dimensions.
+	const double scale = (std::min)((double)client_width / guest_width,
+		(double)client_height / guest_height);
+	const int w = (int)(guest_width * scale), h = (int)(guest_height * scale);
+	if (!w || !h) return {};
+	return { (client_width - w) / 2, (client_height - h) / 2, w, h,
+		(double)guest_width / w, (double)guest_height / h };
+}
+
 struct win32_linear_sample
 {
 	unsigned first, second, fraction;
@@ -2321,13 +2347,11 @@ void bx_win32_gui_c::paint(HDC dc)
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-	if (!pixels.empty() && width && height)
+	const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height);
+	if (!pixels.empty() && view.width && view.height)
 	{
-		// Match SDL's letterboxing if the client area differs from the mode.
-		const double scale = (std::min)((double)rect.right / width,
-			(double)rect.bottom / height);
-		const int w = (int)(width * scale), h = (int)(height * scale);
-		const bool filter = application.video_linear && w > 0 && h > 0 &&
+		const int w = view.width, h = view.height;
+		const bool filter = application.video_linear &&
 			((unsigned)w != width || (unsigned)h != height);
 		const u32* frame = filter ? linear_frame((unsigned)w, (unsigned)h) : pixels.data();
 		const unsigned source_width = filter ? (unsigned)w : width;
@@ -2340,7 +2364,7 @@ void bx_win32_gui_c::paint(HDC dc)
 		info.bmiHeader.biBitCount = 32;
 		info.bmiHeader.biCompression = BI_RGB;
 		SetStretchBltMode(paint_dc, COLORONCOLOR);
-		StretchDIBits(paint_dc, (rect.right - w) / 2, (rect.bottom - h) / 2,
+		StretchDIBits(paint_dc, view.left, view.top,
 			w, h, 0, 0, source_width, source_height, frame, &info,
 			DIB_RGB_COLORS, SRCCOPY);
 	}
@@ -2478,19 +2502,23 @@ void bx_win32_gui_c::mouse_event(int x, int y, int z, unsigned flags, bool motio
 	flags &= ~ignored_mouse_buttons;
 	unsigned buttons = ((flags & MK_LBUTTON) ? 1 : 0) |
 		((flags & MK_RBUTTON) ? 2 : 0) | ((flags & MK_MBUTTON) ? 4 : 0);
-	int dx = 0, dy = 0;
+	double dx = 0, dy = 0;
 	if (application.mouse_absolute && motion)
 	{
-		if (mouse_position_valid)
+		RECT rect = {};
+		GetClientRect(window, &rect);
+		const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height);
+		// Crossing a black bar breaks the motion baseline. Button and wheel
+		// events still reach the guest without changing that baseline.
+		const bool inside = view.contains(x, y);
+		if (inside && mouse_position_valid)
 		{
-			dx = x - mouse_last_x;
-			dy = mouse_last_y - y;
+			dx = (x - mouse_last_x) * view.guest_per_pixel_x;
+			dy = (mouse_last_y - y) * view.guest_per_pixel_y;
 		}
-		// The first absolute motion seeds the window-local baseline. Button
-		// and wheel coordinates must never move it or generate motion.
 		mouse_last_x = x;
 		mouse_last_y = y;
-		mouse_position_valid = true;
+		mouse_position_valid = inside;
 	}
 	application.send_host_mouse(dx, dy, z, buttons);
 }

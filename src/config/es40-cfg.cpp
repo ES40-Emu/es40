@@ -708,6 +708,18 @@ int main(int argc, char* argv[])
 			os << "  video.scale_ratio = " << vid_scale_ratio_q.ask() << ";\n";
 		}
 
+		if (win32_gui)
+		{
+			MultipleChoiceQuestion renderer_q;
+			renderer_q.setQuestion("Which Win32 video renderer should this machine use?");
+			renderer_q.setExplanation("If the selected renderer fails, the display uses GDI.");
+			renderer_q.addAnswer("gdi", "gdi", "Use the default Windows renderer.");
+			renderer_q.addAnswer("hardware", "hardware", "Use Direct3D 11 on the GPU.");
+			renderer_q.addAnswer("warp", "warp", "Use Direct3D 11 in software.");
+			renderer_q.setDefault("gdi");
+			os << "  video.renderer = " << renderer_q.ask() << ";\n";
+		}
+
 		MultipleChoiceQuestion vid_linear_q;
 		vid_linear_q.setQuestion("Should the display output be nearest or bilinear?");
 		vid_linear_q.setExplanation("This affects the resized display output. Nearest looks pixel-y but harsh, while linear does not look as harsh.");

@@ -1330,10 +1330,17 @@ void edit_gui_video(const char *title)
 
     c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
+    {
+        static const vector<string> renderers = {"gdi", "hardware", "warp"};
+        entry.push_back({"video renderer", "gdi", "video.renderer",
+                         "gdi uses the default Windows renderer.\n"
+                         "hardware uses Direct3D 11 on the GPU. warp uses Direct3D 11 in software.\n"
+                         "If the selected renderer fails, the display uses GDI.", nullptr, &renderers});
         entry.push_back({"manager on startup", "disable", "workstation",
                          "enable opens ES40 Alpha Virtualization Platform before emulation starts.\n"
                          "disable keeps the traditional Win32 window. --run bypasses this setting.\n"
                          "This applies to standard Windows emulator builds.", validation_gui_workstation});
+    }
     if (c != nullptr && !strcasecmp(c->get_myValue(), "X11"))
         entry.push_back({"private colormap?", STR_YES, "private_colormap",
                          "Use a private X11 colormap.", validation_yes_no});

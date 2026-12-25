@@ -540,6 +540,7 @@ public:
 	int configured_scale = 1;
 	bool scale_change_enable = false;
 	bool video_linear = true;
+	std::string video_renderer;
 	bool mouse_absolute = false;
 	bool input_paused = false;
 	bool shutting_down = false;
@@ -621,23 +622,29 @@ private:
 	std::vector<win32_linear_sample> linear_columns;
 };
 
+static constexpr UINT_PTR win32_present_timer = 1;
+
 // The window thread owns the presenter. A submission borrows the paint DC
 // and frame only until it returns, so detach has no queued work to drain.
-class win32_gdi_presenter
+class win32_presenter
 {
 public:
-	win32_gdi_presenter() = default;
-	win32_gdi_presenter(const win32_gdi_presenter&) = delete;
-	win32_gdi_presenter& operator=(const win32_gdi_presenter&) = delete;
-	~win32_gdi_presenter() { detach(); }
+	win32_presenter() = default;
+	win32_presenter(const win32_presenter&) = delete;
+	win32_presenter& operator=(const win32_presenter&) = delete;
+	~win32_presenter() { detach(); }
 
-	void attach(HWND hwnd) { target = hwnd; }
+	void attach(HWND hwnd, const char* choice);
 	void submit(HWND, HDC, const win32_frame_snapshot&, bool linear);
 	void detach();
 private:
 	void prepare_paint_buffer(HDC, int, int);
 	void release_paint_buffer();
 	HWND target = nullptr;
+#ifdef ES40_WIN32_D3D_PROBE
+	std::unique_ptr<struct win32_d3d> accelerated;
+	bool drawing = false, hardware = false;
+#endif
 	win32_linear_filter filter;
 	HDC paint_dc = nullptr;
 	HBITMAP paint_bitmap = nullptr;
@@ -718,7 +725,7 @@ private:
 	LONG thumbnail_id = 0;
 	u64 thumbnail_revision = 0;
 	win32_linear_filter thumbnail_filter;
-	win32_gdi_presenter presenter;
+	win32_presenter presenter;
 	unsigned width = 0, height = 0;
 	int driven_width = 0, driven_height = 0;
 	bool pending_guest_resize = false;
@@ -1083,13 +1090,14 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 void libwin32_LTX_plugin_fini() {}
 
 #ifdef ES40_WIN32_D3D_PROBE
-// Borrow the probe's devices on the window thread. The diagnostic owns only
-// its temporary window and swap chain, never a guest display.
-struct win32_swap_probe
+// One device per display. The swap chain borrows it and only owns the probe HWND.
+struct win32_swap_chain
 {
 	ID3D11Device* device;
 	ID3D11DeviceContext* immediate;
 	ID2D1DeviceContext* context;
+	ID2D1Bitmap1* image = nullptr;
+	bool owns_window = false;
 	HWND window = nullptr;
 	IDXGIFactory* factory = nullptr;
 	IDXGISwapChain* chain = nullptr;
@@ -1104,15 +1112,16 @@ struct win32_swap_probe
 		immediate->Flush();
 	}
 
-	~win32_swap_probe()
+	~win32_swap_chain()
 	{
 		if (chain)
 		{
 			unbind();
 			chain->Release();
 		}
+		if (image) image->Release();
 		if (factory) factory->Release();
-		if (window) DestroyWindow(window);
+		if (owns_window && window) DestroyWindow(window);
 	}
 
 	HRESULT bind(UINT w, UINT h)
@@ -1133,6 +1142,12 @@ struct win32_swap_probe
 			// Flip chains do not report DXGI_STATUS_OCCLUDED.
 			desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
 			hr = factory->CreateSwapChain(device, &desc, &chain);
+			if (SUCCEEDED(hr) && !owns_window)
+			{
+				// Alt+Enter and managed reparenting belong to the display window.
+				stage = "MakeWindowAssociation";
+				hr = factory->MakeWindowAssociation(window, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER);
+			}
 		}
 		else
 		{
@@ -1161,7 +1176,46 @@ struct win32_swap_probe
 		return S_OK;
 	}
 
-	HRESULT draw(bool simulate_removal = false)
+	std::vector<u32> nearest, columns;
+	HRESULT upload(const win32_frame_snapshot& source, const win32_viewport& view, bool linear)
+	{
+		D2D1_SIZE_U size = { source.width, source.height };
+		const u32* pixels = source.pixels->data();
+		// GPU point samplers disagree at fractional pixel boundaries. Match
+		// COLORONCOLOR there, and keep integer magnification on the device.
+		if (!linear && (view.width % size.width || view.height % size.height))
+		{
+			const UINT w = view.width, h = view.height;
+			if (w > nearest.max_size() / h) return E_OUTOFMEMORY;
+			try { nearest.resize((size_t)w * h); columns.resize(w); }
+			catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+			for (UINT x = 0; x < w; ++x) columns[x] = (UINT)((2ULL * x + 1) * size.width / (2 * w));
+			for (UINT y = 0; y < h; ++y)
+			{
+				const u32* row = pixels + (2ULL * y + 1) * size.height / (2 * h) * size.width;
+				for (UINT x = 0; x < w; ++x) nearest[(size_t)y * w + x] = row[columns[x]];
+			}
+			pixels = nearest.data();
+			size = { w, h };
+		}
+		const UINT pitch = size.width * sizeof(u32);
+		if (image)
+		{
+			const auto old = image->GetPixelSize();
+			if (old.width == size.width && old.height == size.height)
+				return image->CopyFromMemory(nullptr, pixels, pitch);
+			image->Release();
+			image = nullptr;
+		}
+		const D2D1_BITMAP_PROPERTIES1 properties = {
+			{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE }, 96.f, 96.f,
+			D2D1_BITMAP_OPTIONS_NONE, nullptr
+		};
+		return context->CreateBitmap(size, pixels, pitch, &properties, &image);
+	}
+
+	HRESULT draw(const win32_frame_snapshot* source = nullptr, bool linear = false,
+		bool simulate_removal = false)
 	{
 		stage = "GetClientRect";
 		RECT rect;
@@ -1186,9 +1240,25 @@ struct win32_swap_probe
 			if (hr != S_OK) return hr;
 			occluded = false;
 		}
+		const auto view = source && !source->blank() ?
+			win32_fit_viewport(w, h, source->width, source->height) : win32_viewport{};
+		if (view.width)
+		{
+			stage = "frame upload";
+			const HRESULT hr = upload(*source, view, linear);
+			if (FAILED(hr)) return hr;
+		}
 		const D2D1_COLOR_F color = { 0.08f, 0.24f, 0.38f, 1.f };
+		const D2D1_COLOR_F black = { 0, 0, 0, 1 };
 		context->BeginDraw();
-		context->Clear(&color);
+		context->Clear(source ? &black : &color);
+		if (view.width)
+		{
+			const D2D1_RECT_F dest = { (float)view.left, (float)view.top,
+				(float)(view.left + view.width), (float)(view.top + view.height) };
+			context->DrawBitmap(image, &dest, 1.f, linear ? D2D1_INTERPOLATION_MODE_LINEAR :
+				D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nullptr, nullptr);
+		}
 		stage = "EndDraw";
 		HRESULT hr = context->EndDraw();
 		if (FAILED(hr)) return hr;
@@ -1198,17 +1268,16 @@ struct win32_swap_probe
 		return hr;
 	}
 
-	HRESULT run(IDXGIAdapter* adapter, bool simulate_removal)
+	HRESULT run(bool simulate_removal)
 	{
-		HRESULT hr = adapter->GetParent(IID_PPV_ARGS(&factory));
-		if (FAILED(hr)) return hr;
+		owns_window = true;
 		stage = "probe window";
 		window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC",
 			L"ES40 swap-chain probe", WS_POPUP, 0, 0, 160, 100, nullptr, nullptr,
 			GetModuleHandleW(nullptr), nullptr);
 		if (!window) return HRESULT_FROM_WIN32(GetLastError());
 		ShowWindow(window, SW_SHOWNOACTIVATE);
-		hr = draw();
+		HRESULT hr = draw();
 		if (FAILED(hr)) return hr;
 		if (!chain) return hr;
 		const UINT initial_width = width, initial_height = height;
@@ -1231,16 +1300,17 @@ struct win32_swap_probe
 		ShowWindow(window, SW_SHOWNOACTIVATE);
 		stage = "probe restore";
 		if (IsIconic(window)) return E_FAIL;
-		return draw(simulate_removal);
+		return draw(nullptr, false, simulate_removal);
 	}
 };
+
+static void win32_probe_device(bool hardware, bool swap, bool fail, bool removed);
 #endif
 
-// Opt-in startup diagnostic. The guest presenter stays on GDI.
-static void win32_probe_renderer()
+// The optional diagnostic is independent of the guest renderer.
+static void win32_probe_renderer(const char* request)
 {
-	const char* request = getenv("ES40_WIN32_PROBE");
-	if (!request || !*request) return;
+	if (!request || !*request || !_stricmp(request, "none")) return;
 	const bool swap_hardware = !_stricmp(request, "swap-hardware");
 	const bool removed = !_stricmp(request, "swap-removed");
 	const bool swap = swap_hardware || removed || !_stricmp(request, "swap-warp");
@@ -1248,18 +1318,21 @@ static void win32_probe_renderer()
 	const bool fail = !_stricmp(request, "fail");
 	if (!hardware && !fail && !swap && _stricmp(request, "warp"))
 	{
-		printf("%%WIN32-W-PROBE: ES40_WIN32_PROBE expects hardware, warp, fail, "
-			"swap-hardware, swap-warp or swap-removed. Renderer=GDI.\n");
+		printf("%%WIN32-W-PROBE: video.probe expects none, hardware, warp, fail, "
+			"swap-hardware, swap-warp or swap-removed.\n");
 		return;
 	}
 #ifdef ES40_WIN32_D3D_PROBE
-	const char* driver = hardware ? "hardware" : "WARP";
-	const auto failed = [driver](const char* stage, HRESULT hr)
-	{
-		printf("%%WIN32-W-PROBE: %s request failed at %s (0x%08lX). Renderer=GDI.\n",
-			driver, stage, (unsigned long)hr);
-	};
-	struct probe_guard
+	win32_probe_device(hardware, swap, fail, removed);
+#else
+	printf("%%WIN32-W-PROBE: D3D11 and Direct2D probe unavailable in this build.\n");
+#endif
+}
+
+#ifdef ES40_WIN32_D3D_PROBE
+struct win32_d3d
+{
+	struct device_guard
 	{
 		HMODULE d3d = nullptr, d2d = nullptr;
 		ID3D11Device* device = nullptr;
@@ -1269,7 +1342,7 @@ static void win32_probe_renderer()
 		ID2D1DeviceContext* context = nullptr;
 		IDXGIAdapter* adapter = nullptr;
 		IDXGIAdapter1* adapter1 = nullptr;
-		~probe_guard()
+		~device_guard()
 		{
 			// Release every interface before unloading either implementation.
 			if (adapter1) adapter1->Release();
@@ -1282,7 +1355,23 @@ static void win32_probe_renderer()
 			if (d2d) FreeLibrary(d2d);
 			if (d3d) FreeLibrary(d3d);
 		}
-	} probe;
+	} devices;
+
+	// Destroy the chain before releasing its devices and unloading their DLLs.
+	win32_swap_chain output{};
+	D3D_FEATURE_LEVEL level = {};
+	const char* adapter_type = "unknown";
+	HRESULT create(bool hardware, bool swap, bool fail);
+};
+
+HRESULT win32_d3d::create(bool hardware, bool swap, bool fail)
+{
+	auto& probe = devices;
+	const auto failed = [this](const char* stage, HRESULT hr)
+	{
+		output.stage = stage;
+		return hr;
+	};
 
 	// Older Windows installations may lack the DLLs, exports or safe search flag.
 	probe.d3d = LoadLibraryExW(L"d3d11.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -1297,7 +1386,6 @@ static void win32_probe_renderer()
 		GetProcAddress(probe.d2d, "D2D1CreateDevice"));
 	if (!create_d2d) return failed("finding D2D1CreateDevice", HRESULT_FROM_WIN32(GetLastError()));
 
-	D3D_FEATURE_LEVEL level;
 	HRESULT hr = create_d3d(nullptr, hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP,
 		nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
 		&probe.device, &level, &probe.immediate);
@@ -1311,6 +1399,7 @@ static void win32_probe_renderer()
 	hr = probe.drawing->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &probe.context);
 	if (FAILED(hr)) return failed("CreateDeviceContext", hr);
 
+	probe.context->SetUnitMode(D2D1_UNIT_MODE_PIXELS);
 	// A hardware request can still return a software adapter.
 	const char* adapter = hardware ? "unknown" : "software";
 	DXGI_ADAPTER_DESC1 desc = {};
@@ -1320,32 +1409,52 @@ static void win32_probe_renderer()
 		SUCCEEDED(probe.adapter->QueryInterface(IID_PPV_ARGS(&probe.adapter1))) &&
 		SUCCEEDED(probe.adapter1->GetDesc1(&desc)))
 		adapter = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? "software" : "hardware";
+	adapter_type = adapter;
+	if (!swap) return S_OK;
+	output.device = probe.device;
+	output.immediate = probe.immediate;
+	output.context = probe.context;
+	hr = probe.adapter->GetParent(IID_PPV_ARGS(&output.factory));
+	return FAILED(hr) ? failed("DXGI factory", hr) : hr;
+}
+
+static void win32_probe_device(bool hardware, bool swap, bool fail, bool removed)
+{
+	const char* driver = hardware ? "hardware" : "WARP";
+	const auto failed = [driver](const char* stage, HRESULT hr)
+	{
+		printf("%%WIN32-W-PROBE: %s request failed at %s (0x%08lX).\n",
+			driver, stage, (unsigned long)hr);
+	};
+	win32_d3d renderer;
+	HRESULT hr = renderer.create(hardware, swap, fail);
+	auto& test = renderer.output;
+	if (FAILED(hr)) return failed(test.stage, hr);
+	const char* adapter = renderer.adapter_type;
+	const auto level = renderer.level;
 	if (swap)
 	{
-		win32_swap_probe test{ probe.device, probe.immediate, probe.context };
-		hr = test.run(probe.adapter, removed);
+		hr = test.run(removed);
 		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
 		{
-			const HRESULT reason = probe.device->GetDeviceRemovedReason();
+			const HRESULT reason = test.device->GetDeviceRemovedReason();
 			return failed(test.stage, FAILED(reason) ? reason : hr);
 		}
 		if (FAILED(hr)) return failed(test.stage, hr);
 		if (hr == DXGI_STATUS_OCCLUDED)
 		{
-			printf("%%WIN32-W-PROBE: %s swap chain still occluded. Renderer=GDI.\n", driver);
+			printf("%%WIN32-W-PROBE: %s swap chain still occluded.\n", driver);
 			return;
 		}
-		printf("%%WIN32-I-PROBE: %s request, %s adapter, swap chain resized and restored. "
-			"Renderer=GDI.\n", driver, adapter);
+		printf("%%WIN32-I-PROBE: %s request, %s adapter, swap chain resized and restored.\n",
+			driver, adapter);
 		return;
 	}
 	printf("%%WIN32-I-PROBE: %s request succeeded, %s adapter, D3D11 feature level %u.%u, "
-		"Direct2D context created. Renderer=GDI.\n", driver, adapter,
+		"Direct2D context created.\n", driver, adapter,
 		(unsigned)level >> 12, ((unsigned)level >> 8) & 15);
-#else
-	printf("%%WIN32-W-PROBE: D3D11 and Direct2D probe unavailable in this build. Renderer=GDI.\n");
-#endif
 }
+#endif
 
 static void register_win32_class(const char* name, WNDPROC proc)
 {
@@ -1363,7 +1472,7 @@ void win32_application::initialize()
 	if (GetCurrentThreadId() != owner_thread || shutting_down)
 		FAILURE(Win32, "Invalid display application initialization");
 	if (dispatcher) return;
-	win32_probe_renderer();
+	win32_probe_renderer(cfg->get_text_value("video.probe"));
 	keyboard_use_mapping = cfg->get_bool_value("keyboard.use_mapping", false);
 	if (keyboard_use_mapping)
 	{
@@ -1394,6 +1503,7 @@ void win32_application::initialize()
 	configured_scale = scale >= 1 && scale <= 10 ? (int)scale : 1;
 	scale_change_enable = cfg->get_bool_value("video.scale_change_enable", false);
 	video_linear = cfg->get_bool_value("video.linear", true);
+	video_renderer = cfg->get_text_value("video.renderer", "gdi");
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
 	const char* release_input = cfg->get_text_value("hotkey.release_input", "Ctrl+Alt");
 	hotkey_release_input.display = trim_win32_hotkey(release_input ? release_input : "");
@@ -2733,13 +2843,67 @@ const u32* win32_linear_filter::scale(const win32_frame_snapshot& source,
 	return filtered_pixels.data();
 }
 
-void win32_gdi_presenter::submit(HWND hwnd, HDC dc,
+void win32_presenter::attach(HWND hwnd, const char* choice)
+{
+	target = hwnd;
+	if (!choice || !*choice || !_stricmp(choice, "gdi"))
+	{
+		printf("%%WIN32-I-RENDER: %p Renderer=GDI.\n", hwnd);
+		return;
+	}
+#ifdef ES40_WIN32_D3D_PROBE
+	hardware = !_stricmp(choice, "hardware");
+	if (!hardware && _stricmp(choice, "warp"))
+		printf("%%WIN32-W-RENDER: video.renderer expects hardware, warp or gdi. Renderer=GDI.\n");
+	else
+	{
+		accelerated.reset(new (std::nothrow) win32_d3d);
+		if (accelerated) accelerated->output.window = hwnd;
+		else printf("%%WIN32-W-RENDER: Device allocation failed. Renderer=GDI.\n");
+	}
+#else
+	printf("%%WIN32-W-RENDER: D3D11 unavailable in this build. Renderer=GDI.\n");
+#endif
+}
+
+void win32_presenter::submit(HWND hwnd, HDC dc,
 	const win32_frame_snapshot& source, bool linear)
 {
 	// BeginPaint can dispatch messages, including teardown of this window.
 	if (!dc || !target || hwnd != target) return;
 	RECT rect;
 	if (!GetClientRect(hwnd, &rect) || IsRectEmpty(&rect)) return;
+#ifdef ES40_WIN32_D3D_PROBE
+	// DXGI can dispatch messages. A nested detach must not free the active device.
+	if (drawing) { InvalidateRect(hwnd, nullptr, FALSE); return; }
+	if (accelerated)
+	{
+		drawing = true;
+		auto gpu = std::move(accelerated);
+		auto& output = gpu->output;
+		const bool starting = !output.factory;
+		HRESULT hr = starting ? gpu->create(hardware, true, false) : S_OK;
+		if (SUCCEEDED(hr) && target == hwnd) hr = output.draw(&source, linear);
+		drawing = false;
+		if (target != hwnd) return;
+		// A static desktop may send no more frames after occlusion.
+		if (hr == DXGI_STATUS_OCCLUDED && !SetTimer(hwnd, win32_present_timer, 250, nullptr))
+		{
+			output.stage = "occlusion timer";
+			hr = E_FAIL;
+		}
+		if (hr != DXGI_STATUS_OCCLUDED) KillTimer(hwnd, win32_present_timer);
+		if (SUCCEEDED(hr))
+		{
+			if (starting) printf("%%WIN32-I-RENDER: %p Renderer=D3D11 (%s).\n", hwnd,
+				hardware ? gpu->adapter_type : "WARP");
+			accelerated = std::move(gpu);
+			return;
+		}
+		printf("%%WIN32-W-RENDER: %p %s failed (0x%08lX). Renderer=GDI.\n",
+			hwnd, output.stage, (unsigned long)hr);
+	}
+#endif
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
@@ -2766,14 +2930,18 @@ void win32_gdi_presenter::submit(HWND hwnd, HDC dc,
 	BitBlt(dc, 0, 0, rect.right, rect.bottom, paint_dc, 0, 0, SRCCOPY);
 }
 
-void win32_gdi_presenter::detach()
+void win32_presenter::detach()
 {
+	if (target) KillTimer(target, win32_present_timer);
 	target = nullptr;
+#ifdef ES40_WIN32_D3D_PROBE
+	accelerated.reset();
+#endif
 	release_paint_buffer();
 	filter = {};
 }
 
-void win32_gdi_presenter::prepare_paint_buffer(HDC reference, int x, int y)
+void win32_presenter::prepare_paint_buffer(HDC reference, int x, int y)
 {
 	if (paint_dc && paint_width == x && paint_height == y) return;
 	HDC buffer_dc = CreateCompatibleDC(reference);
@@ -2795,7 +2963,7 @@ void win32_gdi_presenter::prepare_paint_buffer(HDC reference, int x, int y)
 	paint_height = y;
 }
 
-void win32_gdi_presenter::release_paint_buffer()
+void win32_presenter::release_paint_buffer()
 {
 	if (paint_dc && paint_original_bitmap)
 		SelectObject(paint_dc, paint_original_bitmap);
@@ -3201,6 +3369,12 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			return TRUE;
 		}
 		break;
+	case WM_TIMER:
+		if (wparam != win32_present_timer) break;
+		KillTimer(hwnd, win32_present_timer);
+		if (!retired && IsWindowVisible(hwnd) && !IsIconic(hwnd))
+			InvalidateRect(hwnd, nullptr, FALSE);
+		return 0;
 	case WM_PAINT:
 	{
 		PAINTSTRUCT ps;
@@ -3337,7 +3511,7 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 		{
 			owner->window = hwnd;
 			owner->application.windows.emplace(hwnd, owner);
-			owner->presenter.attach(hwnd);
+			owner->presenter.attach(hwnd, owner->application.video_renderer.c_str());
 			return DefWindowProc(hwnd, msg, wparam, lparam);
 		}
 		// The manager can destroy a child window before the display exits.

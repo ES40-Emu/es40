@@ -26,10 +26,20 @@
 #include <memory>
 #include <string>
 
+struct win32_saved_session
+{
+    win32_saved_session() = default;
+    explicit win32_saved_session(const std::filesystem::path& configuration);
+    explicit operator bool() const { return error != ERROR_FILE_NOT_FOUND; }
+    std::string message() const;
+    void require_clear() const;
+    DWORD error = ERROR_FILE_NOT_FOUND;
+};
+
 class win32_configuration_lock
 {
 public:
-    explicit win32_configuration_lock(const std::filesystem::path& configuration);
+    explicit win32_configuration_lock(const std::filesystem::path& configuration, bool check_inherited = false);
     ~win32_configuration_lock();
     win32_configuration_lock(const win32_configuration_lock&) = delete;
     win32_configuration_lock& operator=(const win32_configuration_lock&) = delete;

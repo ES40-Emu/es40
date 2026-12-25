@@ -258,6 +258,8 @@ static void manager_stage_file(manager_pending_file& temporary, const filesystem
 static void manager_write_configuration(const filesystem::path& configuration, const string& bytes,
     bool check_companions, const string& flash_image = {})
 {
+    win32_configuration_lock lock(configuration);
+    win32_saved_session(configuration).require_clear();
     if (check_companions) manager_require_new_paths(configuration);
     else manager_require_unused_path(configuration);
     manager_pending_file temporary, flash;
@@ -270,6 +272,7 @@ static void manager_write_configuration(const filesystem::path& configuration, c
     }
 
     // Recheck paths before publishing the configuration.
+    win32_saved_session(configuration).require_clear();
     if (check_companions) manager_require_new_paths(configuration);
     else manager_require_unused_path(configuration);
     if (flash.created)
@@ -641,6 +644,7 @@ struct win32_manager_machine
     HWND host = nullptr;
     win32_session session;
     win32_settings_session settings;
+    win32_saved_session saved;
     wstring failure;
     unsigned width = 0, height = 0;
     int waiting_port = -1;
@@ -667,6 +671,7 @@ struct win32_manager_machine
 
     void reload_enclosure()
     {
+        saved = win32_saved_session(configuration);
         if (!session.running()) enclosure = manager_configuration_preview(configuration, true).enclosure;
     }
 
@@ -683,6 +688,7 @@ struct win32_manager_machine
             if (image) *image = (int)manager_icon::running;
             return L"Running";
         }
+        if (saved) return saved.error ? L"Check failed" : L"Saved session";
         return failure.empty() ? L"Powered off" : L"Error";
     }
 };
@@ -1167,6 +1173,7 @@ class win32_manager_window
                 text += L"\r\nGraphics outputs: " + to_wstring(item->output_count) + L"\r\n";
             if (item->session.running()) text += L"\r\nProcess ID: " + to_wstring(item->session.process_id()) + L"\r\n";
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
+            if (item->saved) text += L"\r\n" + manager_text(item->saved.message()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
             if (!config_preview.paths.empty()) text += L"\r\nConfigured device paths:\r\n" + config_preview.paths;
@@ -1268,7 +1275,9 @@ class win32_manager_window
     void refresh()
     {
         if (!window) return;
-        const auto* item = selected();
+        auto* item = selected();
+        if (item) item->saved = win32_saved_session(item->configuration);
+        const bool available = item && !item->saved && !closing;
         const HMENU menu = GetMenu(window);
         const auto enabled = [&](int id, bool value)
         {
@@ -1277,12 +1286,12 @@ class win32_manager_window
         };
         enabled(manager_new, !closing);
         enabled(manager_add, !closing);
-        enabled(manager_copy, item && !item->session.running() && !item->settings.running() && !closing);
+        enabled(manager_copy, available && !item->session.running() && !item->settings.running());
         enabled(manager_remove, item && !item->session.running() && !item->settings.running() && !closing);
-        enabled(manager_start, item && !item->session.running() && !item->settings.running() && !closing);
-        enabled(manager_settings, item && !item->session.running() && !closing);
+        enabled(manager_start, available && !item->session.running() && !item->settings.running());
+        enabled(manager_settings, available && !item->session.running());
         enabled(manager_stop, item && item->session.running() && (!item->session.stopping() || item->restart));
-        enabled(manager_restart, item && item->session.running() && !item->session.stopping() && !closing);
+        enabled(manager_restart, available && item->session.running() && !item->session.stopping());
         enabled(manager_force_stop, item && item->session.running());
         enabled(manager_folder, item != nullptr);
         error_code log_error;
@@ -1562,6 +1571,7 @@ class win32_manager_window
         release_input();
         const filesystem::path source = item->configuration;
         win32_configuration_lock lock(source);
+        win32_saved_session(source).require_clear();
         const auto configuration = manager_choose_file(window, L"Copy configuration (disk images are not copied)",
             manager_config_filter, true, L"Copy.cfg");
         if (configuration.empty() || closing || !IsWindow(window)) return;
@@ -1574,6 +1584,7 @@ class win32_manager_window
             L"Review storage and state paths in Settings before running both machines.\n\nCopy the configuration?",
             L"Copy configuration", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
         if (closing || !IsWindow(window)) return;
+        win32_saved_session(source).require_clear();
         manager_write_configuration(configuration, manager_read_configuration(source), false);
         add_created_configuration(configuration, L"Copy configuration");
     }
@@ -1582,6 +1593,7 @@ class win32_manager_window
     {
         if (item.session.running() || item.settings.running() || closing) return;
         item.reload_enclosure();
+        item.saved.require_clear();
         item.restart = false;
         item.completed = false;
         item.waiting_port = -1;
@@ -1611,6 +1623,7 @@ class win32_manager_window
     {
         auto* item = selected();
         if (!item || !item->session.running() || (restart && (item->session.stopping() || closing))) return;
+        if (restart) win32_saved_session(item->configuration).require_clear();
         item->restart = restart;
         item->session.stop();
         refresh();
@@ -1687,6 +1700,9 @@ class win32_manager_window
             if (status) update_activity(true);
             return 0;
         case WM_ENTERSIZEMOVE: release_input(); return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(wparam) != WA_INACTIVE && selected()) refresh();
+            break;
         case WM_ENTERMENULOOP: release_input(); return 0;
         case WM_INITMENUPOPUP: refresh(); return 0;
         case WM_SYSCOMMAND:
@@ -1792,6 +1808,7 @@ class win32_manager_window
             {
                 if (item->session.poll())
                 {
+                    item->saved = win32_saved_session(item->configuration);
                     item->screen_status = nullptr;
                     item->completed = true;
                     item->waiting_port = -1;
@@ -1801,7 +1818,7 @@ class win32_manager_window
                     item->restart = false;
                     if (item->session.exit_code())
                         item->failure = L"Emulator exited with code " + to_wstring(item->session.exit_code()) + L".";
-                    if (restart && !closing)
+                    if (restart && !closing && !item->saved)
                     {
                         try { start(*item); }
                         catch (const exception& error) { item->failure = manager_text(error.what()); }
@@ -1953,6 +1970,8 @@ class win32_manager_window
                     text = L"This machine is running without a graphics output.";
                 else if (item->session.running())
                     text = L"Starting machine...";
+                else if (item->saved)
+                    text = manager_text(item->saved.message());
                 else
                     text = item->failure.empty() ? L"This machine is powered off.\nSelect Start to open its console." :
                         L"The machine could not continue.\nOpen Session log for details.";

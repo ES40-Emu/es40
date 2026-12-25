@@ -107,6 +107,7 @@ struct win32_manager_panel
     wchar_t screen_key[40];
     LONG screen_request;
     win32_manager_thumbnail thumbnail;
+    HANDLE configuration_lock;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

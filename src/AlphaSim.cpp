@@ -206,7 +206,7 @@
 #include "network/lockstep.h"
 #include "gui/gui.h"
 #if defined(_WIN32)
-#include "gui/win32_manager.h"
+#include "gui/win32_session.h"
 #endif
 
 #include <thread>
@@ -371,6 +371,9 @@ int main(int argc, char* argv[])
 
 	const char* filename = 0;
 	FILE* f;
+#if defined(_WIN32)
+	std::unique_ptr<win32_configuration_lock> config_lock;
+#endif
 
 #ifdef HAS_BACKTRACE
 	signal(SIGSEGV, &segv_handler);
@@ -403,11 +406,20 @@ int main(int argc, char* argv[])
 					break;
 				}
 			}
-			if (!filename) {
-				FAILURE(FileNotFound, "configuration file");
-			}
 		}
+		if (!filename)
+			FAILURE(FileNotFound, "configuration file");
 
+#if defined(_WIN32)
+		try
+		{
+			config_lock = std::make_unique<win32_configuration_lock>(filename, direct_run);
+		}
+		catch (const std::exception& error)
+		{
+			FAILURE(Configuration, error.what());
+		}
+#endif
 		// Open chosen file (print the path on failure)
 		f = fopen(filename, "rb");
 		if (!f) {
@@ -482,7 +494,7 @@ int main(int argc, char* argv[])
 		}
 		ch1[ll1] = '\0';
 
-#if defined(_WIN32) && !defined(IDB)
+#if defined(_WIN32)
 		// Inspect startup options before creating devices.
 		CConfigurator* c = new CConfigurator(0, 0, 0, ch1, ll1, false);
 #else
@@ -491,11 +503,19 @@ int main(int argc, char* argv[])
 		fclose(f);
 		free(ch1);
 
-#if defined(_WIN32) && !defined(IDB)
+#if defined(_WIN32)
+#if !defined(IDB)
 		if (!direct_run && c->win32_workstation_enabled())
 		{
 			delete c;
+			config_lock.reset();
 			return win32_manager_main(filename);
+		}
+#endif
+		if (const win32_saved_session saved{filename})
+		{
+			delete c;
+			FAILURE(Configuration, saved.message());
 		}
 		c->initialize();
 #endif

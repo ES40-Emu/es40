@@ -45,7 +45,7 @@
 #include <unistd.h>
 #endif
 
-#if defined(_WIN32) && !defined(IDB)
+#if defined(_WIN32)
 // Keep the same file exclusively open from validation through startup. Closing
 // on any error leaves it in place. Never reopen or delete a path after restore.
 class CResumeFile
@@ -93,6 +93,9 @@ public:
   void consume()
   {
     HANDLE handle = (HANDLE)_get_osfhandle(_fileno(file_.get()));
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(handle, &info) || info.nNumberOfLinks != 1)
+      FAILURE(Runtime, "Cannot verify saved session before deletion: " + path_);
     FILE_DISPOSITION_INFO disposition{ TRUE };
     if (!SetFileInformationByHandle(handle, FileDispositionInfo, &disposition, sizeof(disposition)))
     {

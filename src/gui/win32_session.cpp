@@ -103,7 +103,11 @@ win32_saved_session::win32_saved_session(const filesystem::path& configuration)
     error_code ec;
     const auto canonical = filesystem::weakly_canonical(configuration, ec);
     if (ec) error = ec.value();
-    else if (canonical != configuration) error = probe(canonical);
+    else if (canonical != configuration)
+    {
+        error = probe(canonical);
+        alias = !error;
+    }
 }
 
 string win32_saved_session::message() const
@@ -111,13 +115,20 @@ string win32_saved_session::message() const
     if (!*this) return {};
     if (error) return "Cannot check the .suspend file (Windows error " + to_string(error) +
         "). Check permissions and close any program holding the file.";
-    return "This machine has a saved session. Keep the .suspend file, configuration and disks together. "
-        "Use a compatible build to resume before starting or editing this machine.";
+    if (alias) return "Open the original configuration to resume or discard its saved session.";
+    return "This machine has a saved session. Select Resume to continue. "
+        "Keep its configuration, firmware and disks unchanged.";
 }
 
 void win32_saved_session::require_clear() const
 {
     if (*this) throw runtime_error(message());
+}
+
+void win32_saved_session::require_saved() const
+{
+    if (!*this) throw runtime_error("The saved session is no longer available.");
+    if (!recoverable()) throw runtime_error(message());
 }
 
 static std::wstring session_mutex_name(const filesystem::path& configuration)
@@ -131,7 +142,7 @@ static std::wstring session_mutex_name(const filesystem::path& configuration)
     return name.str();
 }
 
-static bool session_inherited_lock(HANDLE expected)
+static bool session_inherited_lock(HANDLE expected, bool& resume)
 {
     wchar_t value[24];
     const DWORD length = GetEnvironmentVariableW(L"ES40_MANAGER_PANEL", value, _countof(value));
@@ -156,6 +167,7 @@ static bool session_inherited_lock(HANDLE expected)
         return false;
     }
     CloseHandle(inherited);
+    resume = panel->resume;
     return true;
 }
 
@@ -165,7 +177,12 @@ win32_configuration_lock::win32_configuration_lock(const filesystem::path& confi
     win32_session_handle candidate(CreateMutexW(nullptr, FALSE, name.c_str()));
     const DWORD error = GetLastError();
     if (!candidate) session_error("Unable to lock the machine configuration", error);
-    if (error == ERROR_ALREADY_EXISTS && !(check_inherited && session_inherited_lock(candidate.value)))
+    if (check_inherited && GetEnvironmentVariableW(L"ES40_MANAGER_PANEL", nullptr, 0))
+    {
+        if (error != ERROR_ALREADY_EXISTS || !session_inherited_lock(candidate.value, resume))
+            throw runtime_error("The manager's configuration lock does not match this machine.");
+    }
+    else if (error == ERROR_ALREADY_EXISTS)
         throw std::runtime_error("This machine is already running or its configuration is in use.");
     handle = candidate.release();
 }
@@ -254,7 +271,7 @@ win32_manager_activity::reading win32_session::activity() const
 }
 
 void win32_session::start(const filesystem::path& executable, const filesystem::path& configuration,
-    const filesystem::path& log, HWND host)
+    const filesystem::path& log, HWND host, bool resume)
 {
     if (running()) throw std::logic_error("The machine session is already active.");
     DWORD host_pid = 0;
@@ -269,7 +286,9 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     if (!filesystem::is_regular_file(config)) throw std::runtime_error("The configuration file is missing.");
     session_check_path(config.wstring());
     auto config_lock = std::make_unique<win32_configuration_lock>(config);
-    win32_saved_session(config).require_clear();
+    const win32_saved_session saved(config);
+    if (resume) saved.require_saved();
+    else saved.require_clear();
     SECURITY_ATTRIBUTES security = { sizeof(security), nullptr, TRUE };
     win32_session_handle log_file(CreateFileW(output.c_str(), GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE, &security, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -291,6 +310,7 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     auto panel = win32_manager_panel::map(panel_file.value);
     if (!panel) session_error("Unable to map the operator panel");
     panel->configuration_lock = child_lock.value;
+    panel->resume = resume;
     GUID key;
     if (SUCCEEDED(CoCreateGuid(&key)))
         StringFromGUID2(key, panel->screen_key, _countof(panel->screen_key));

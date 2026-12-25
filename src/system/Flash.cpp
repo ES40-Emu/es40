@@ -128,7 +128,7 @@ CFlash::CFlash(CConfigurator* cfg, CSystem* c) : CSystemComponent(cfg, c)
 	memset(&state, 0, sizeof(state));
 	memset(state.Flash, 0xff, sizeof(state.Flash));
 	state.mode = MODE_READ;
-	RestoreStateF();
+	if (!cfg->is_resuming()) RestoreStateF();
 	dirty = false;
 	state.mode = MODE_READ; // always start in read mode after load
 

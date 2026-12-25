@@ -961,8 +961,8 @@ bool CDiskFile::load_file_transactional(const char* _filename,
                 handle = fopen_large(_filename, "rb+");
 
             // A sharing or permission failure must never trigger creation.
-            if (!handle && errno != ENOENT)
-                FAILURE_2(IO, "Could not open disk image %s: %s", _filename, strerror(errno));
+            if (!handle && (errno != ENOENT || myCfg->is_resuming()))
+                FAILURE(IO, std::string("Could not open disk image ") + _filename + ": " + strerror(errno));
 
             if (!handle && format != BinCue)
             {
@@ -1179,8 +1179,8 @@ bool CDiskFile::load_file_transactional(const char* _filename,
                 FAILURE_1(IO, "Cannot resolve base file: %s", error.message().c_str());
             _filename = new_filename.c_str();
             handle = open_image(_filename, read_only ? "rb" : "rb+");
-            if (!handle && errno != ENOENT)
-                FAILURE_2(IO, "Could not open overlay %s: %s", _filename, strerror(errno));
+            if (!handle && (errno != ENOENT || myCfg->is_resuming()))
+                FAILURE(IO, std::string("Could not open overlay ") + _filename + ": " + strerror(errno));
             if (!handle)
             {
                 const std::filesystem::path child = std::filesystem::absolute(_filename, error);

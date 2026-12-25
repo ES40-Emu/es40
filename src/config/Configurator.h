@@ -197,7 +197,8 @@ public:
   CConfigurator* get_myParent() { return pParent; };
   CConfigurator *find_direct_child(const char *name);
 
-  void            initialize();
+  void            initialize(bool resume = false);
+  bool            is_resuming() const { return pParent ? pParent->is_resuming() : resume_startup; }
   void            warn_deprecated_sys0(FILE* output = stdout) const;
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;
   const char*     isa_config_error() const;
@@ -225,6 +226,7 @@ public:
 #endif
 private:
   class CConfigurator* pParent;
+  bool resume_startup = false;
   class CConfigurator* pChildren[CFG_MAX_CHILDREN];
   int                   iNumChildren;
   char* myName;

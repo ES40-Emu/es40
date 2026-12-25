@@ -2008,6 +2008,7 @@ try
 #if defined(_WIN32) && !defined(IDB)
 	if (pending_resume)
 	{
+		if (bx_gui) bx_gui->startup_wait(-1);
 		CheckForShutdown();
 		pending_resume->consume();
 		pending_resume.reset();

@@ -1015,10 +1015,11 @@ const char* CConfigurator::get_gui_name() const
  * Determine what device this configurator represents, and instantiate it;
  * then call initialize for our children.
  **/
-void CConfigurator::initialize()
+void CConfigurator::initialize(bool resume)
 {
 	if (!pParent)
 	{
+		resume_startup = resume;
 		if (const char* error = isa_config_error())
 			FAILURE_1(Configuration, "%s", error);
 #if defined(_WIN32) && !defined(CONFIGURATION_ONLY)
@@ -1052,6 +1053,7 @@ void CConfigurator::initialize()
 			for (int i = 0; i < iNumChildren; ++i)
 				if (bool(config_class(pChildren[i]->myValue).flags & IS_GUI) == gui_first)
 					pChildren[i]->initialize();
+		resume_startup = false;
 		return;
 	}
 
@@ -1066,6 +1068,8 @@ void CConfigurator::initialize()
 	const classinfo* device = &config_class(myValue);
 	myClassId = device->id;
 	myFlags = device->flags;
+	if (is_resuming() && (myFlags & IS_CS) && myClassId != c_clipper)
+		FAILURE(Configuration, "Resume requires an ES40 (Clipper) configuration");
 	if (myClassId == c_none)
 		FAILURE_2(Configuration, "Class %s for %s not known", myValue, myName);
 	// Board checks cover fixed devices; both IOCTL boards share the LANCE check, and option cards use the bus.
@@ -1667,6 +1671,7 @@ void CConfigurator::initialize()
 		break;
 
 	case c_device:
+		if (is_resuming()) FAILURE(Configuration, "Cannot resume with a physical disk");
 		myDevice = new CDiskDevice(this, theSystem,
 			(CDiskController*)pParent->get_device(),
 			idebus, idedev);

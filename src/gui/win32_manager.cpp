@@ -19,11 +19,15 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 #if defined(_WIN32)
+#include "config_win32.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "win32_session.h"
 #include "win32_library.h"
+#include "base/Exception.h"
+#include "es40_debug.h"
+#include "SnapshotFile.h"
 #include "config/ConfigDocument.h"
 #include "system/FlashImage.h"
 #include <commctrl.h>
@@ -58,7 +62,7 @@ enum win32_manager_control
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
-    manager_copy_screen, manager_save_screen, manager_thumbnail
+    manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -313,6 +317,18 @@ static wstring manager_read_log(const filesystem::path& path)
         text += decoded[i];
     }
     return text;
+}
+
+static wstring manager_resume_failure(const filesystem::path& log)
+{
+    const wstring text = manager_read_log(log);
+    for (const auto* prefix : { L"%SYS-F-", L"%SYS-I-VERSION:", L"Emulator Failure:" })
+    {
+        const auto pos = text.rfind(prefix);
+        if (pos != wstring::npos)
+            return L"Resume failed. " + text.substr(pos, text.find_first_of(L"\r\n", pos) - pos);
+    }
+    return L"Resume did not complete. Check the session log.";
 }
 
 static constexpr DWORD manager_preview_limit = 128 * 1024;
@@ -652,7 +668,7 @@ struct win32_manager_machine
     ULONGLONG screen_until = 0;
     const wchar_t* screen_status = nullptr;
     bool save_screen = false;
-    bool restart = false, completed = false;
+    bool restart = false, completed = false, resuming = false;
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
 
@@ -684,6 +700,7 @@ struct win32_manager_machine
         if (waiting_port >= 0) return L"Waiting";
         if (session.running())
         {
+            if (resuming) return L"Resuming";
             if (!session.display()) return L"Starting";
             if (image) *image = (int)manager_icon::running;
             return L"Running";
@@ -857,9 +874,11 @@ class win32_manager_window
         entry(file, 0, nullptr);
         entry(file, manager_exit, L"E&xit");
         entry(machine, manager_start, L"&Start");
+        entry(machine, manager_resume, L"Res&ume");
         entry(machine, manager_stop, L"S&top");
         entry(machine, manager_restart, L"&Restart");
         entry(machine, manager_force_stop, L"&Force Stop...");
+        entry(machine, manager_discard, L"Discard saved session...");
         entry(machine, 0, nullptr);
         entry(machine, manager_settings, L"Machine s&ettings...");
         entry(machine, manager_media, L"Removable &media...");
@@ -1173,7 +1192,7 @@ class win32_manager_window
                 text += L"\r\nGraphics outputs: " + to_wstring(item->output_count) + L"\r\n";
             if (item->session.running()) text += L"\r\nProcess ID: " + to_wstring(item->session.process_id()) + L"\r\n";
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
-            if (item->saved) text += L"\r\n" + manager_text(item->saved.message()) + L"\r\n";
+            if (item->saved && !item->session.running()) text += L"\r\n" + manager_text(item->saved.message()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
             if (!config_preview.paths.empty()) text += L"\r\nConfigured device paths:\r\n" + config_preview.paths;
@@ -1278,6 +1297,8 @@ class win32_manager_window
         auto* item = selected();
         if (item) item->saved = win32_saved_session(item->configuration);
         const bool available = item && !item->saved && !closing;
+        const bool recover = item && item->saved.recoverable() && !closing &&
+            !item->session.running() && !item->settings.running();
         const HMENU menu = GetMenu(window);
         const auto enabled = [&](int id, bool value)
         {
@@ -1289,9 +1310,11 @@ class win32_manager_window
         enabled(manager_copy, available && !item->session.running() && !item->settings.running());
         enabled(manager_remove, item && !item->session.running() && !item->settings.running() && !closing);
         enabled(manager_start, available && !item->session.running() && !item->settings.running());
+        enabled(manager_resume, recover);
+        enabled(manager_discard, recover);
         enabled(manager_settings, available && !item->session.running());
         enabled(manager_stop, item && item->session.running() && (!item->session.stopping() || item->restart));
-        enabled(manager_restart, available && item->session.running() && !item->session.stopping());
+        enabled(manager_restart, available && !item->resuming && item->session.running() && !item->session.stopping());
         enabled(manager_force_stop, item && item->session.running());
         enabled(manager_folder, item != nullptr);
         error_code log_error;
@@ -1589,23 +1612,58 @@ class win32_manager_window
         add_created_configuration(configuration, L"Copy configuration");
     }
 
-    void start(win32_manager_machine& item)
+    void discard()
+    {
+        auto* item = selected();
+        if (!item || item->session.running() || item->settings.running() || closing) return;
+        release_input();
+        const auto configuration = item->configuration;
+        try
+        {
+            win32_configuration_lock lock(configuration);
+            win32_saved_session(configuration).require_saved();
+            // Keep the same file exclusively open through confirmation.
+            CResumeFile file(manager_config_bytes(configuration.wstring()).c_str());
+            const wstring prompt = L"Permanently discard the saved session for " + item->display_name() +
+                L"?\n\n" + configuration.wstring() + L".suspend\n\n"
+                L"Unsaved work will be lost. The next start will boot from disk as after a power loss.";
+            if (MessageBoxW(window, prompt.c_str(), L"Discard saved session",
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES &&
+                !closing && selected() == item && item->configuration == configuration)
+            {
+                file.consume();
+                item->failure.clear();
+                item->completed = false;
+            }
+        }
+        catch (const CException& error)
+        {
+            refresh();
+            throw runtime_error(error.message());
+        }
+        refresh(); update_output();
+    }
+
+    void start(win32_manager_machine& item, bool resume = false)
     {
         if (item.session.running() || item.settings.running() || closing) return;
         item.reload_enclosure();
-        item.saved.require_clear();
+        if (resume) item.saved.require_saved();
+        else item.saved.require_clear();
         item.restart = false;
         item.completed = false;
         item.waiting_port = -1;
         item.output_count = -1;
         item.width = item.height = 0;
-        item.failure.clear(); item.log.clear();
         try
         {
             filesystem::create_directories(store / L"logs");
-            item.log = store / L"logs" / (L"session-" + to_wstring(GetCurrentProcessId()) + L"-" +
+            auto log = store / L"logs" / (L"session-" + to_wstring(GetCurrentProcessId()) + L"-" +
                 to_wstring(GetTickCount64()) + L"-" + to_wstring(++sequence) + L".log");
-            item.session.start(executable, item.configuration, item.log, item.host);
+            item.session.start(executable, item.configuration, log, item.host, resume);
+            item.log = move(log);
+            item.failure.clear();
+            item.resuming = resume;
         }
         catch (const exception& error)
         {
@@ -1622,7 +1680,7 @@ class win32_manager_window
     void stop(bool restart = false)
     {
         auto* item = selected();
-        if (!item || !item->session.running() || (restart && (item->session.stopping() || closing))) return;
+        if (!item || !item->session.running() || (restart && (item->resuming || item->session.stopping() || closing))) return;
         if (restart) win32_saved_session(item->configuration).require_clear();
         item->restart = restart;
         item->session.stop();
@@ -1744,6 +1802,8 @@ class win32_manager_window
             case manager_remove: remove_configuration(); break;
             case manager_settings: edit_settings(); break;
             case manager_start: start(); break;
+            case manager_resume: if (auto* item = selected()) start(*item, true); break;
+            case manager_discard: discard(); break;
             case manager_stop: stop(); break;
             case manager_restart: stop(true); break;
             case manager_force_stop: force_stop(); break;
@@ -1816,13 +1876,22 @@ class win32_manager_window
                     item->width = item->height = 0;
                     const bool restart = item->restart;
                     item->restart = false;
-                    if (item->session.exit_code())
+                    if (item->resuming && (item->saved || item->session.exit_code()))
+                        item->failure = manager_resume_failure(item->log);
+                    else if (item->session.exit_code())
                         item->failure = L"Emulator exited with code " + to_wstring(item->session.exit_code()) + L".";
+                    item->resuming = false;
                     if (restart && !closing && !item->saved)
                     {
                         try { start(*item); }
                         catch (const exception& error) { item->failure = manager_text(error.what()); }
                     }
+                    changed = true;
+                }
+                else if (item->resuming && item->session.display() && !win32_saved_session(item->configuration))
+                {
+                    item->resuming = false;
+                    item->saved = {};
                     changed = true;
                 }
                 if (item->screen_status && GetTickCount64() >= item->screen_until)
@@ -1971,7 +2040,10 @@ class win32_manager_window
                 else if (item->session.running())
                     text = L"Starting machine...";
                 else if (item->saved)
+                {
                     text = manager_text(item->saved.message());
+                    if (!item->failure.empty()) text = item->failure + L"\n\n" + text;
+                }
                 else
                     text = item->failure.empty() ? L"This machine is powered off.\nSelect Start to open its console." :
                         L"The machine could not continue.\nOpen Session log for details.";
@@ -2050,7 +2122,7 @@ public:
         ShowWindow(panel, SW_HIDE);
         const pair<int, const wchar_t*> actions[] = {
             {manager_new, L"&New..."}, {manager_add, L"&Add..."}, {manager_settings, L"S&ettings..."},
-            {manager_start, L"&Start"}, {manager_stop, L"S&top"}, {manager_restart, L"Restart"},
+            {manager_start, L"&Start"}, {manager_resume, L"Res&ume"}, {manager_stop, L"S&top"}, {manager_restart, L"Restart"},
             {manager_media, L"Media..."}, {manager_fullscreen, L"Full screen"}
         };
         for (const auto& action : actions)

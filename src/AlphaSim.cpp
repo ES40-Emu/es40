@@ -207,6 +207,7 @@
 #include "gui/gui.h"
 #if defined(_WIN32)
 #include "gui/win32_session.h"
+#include "SnapshotFile.h"
 #endif
 
 #include <thread>
@@ -511,13 +512,17 @@ int main(int argc, char* argv[])
 			config_lock.reset();
 			return win32_manager_main(filename);
 		}
+		std::unique_ptr<CResumeFile> resume;
+		if (config_lock->resuming())
+			resume = std::make_unique<CResumeFile>(filename);
+		else
 #endif
 		if (const win32_saved_session saved{filename})
 		{
 			delete c;
 			FAILURE(Configuration, saved.message());
 		}
-		c->initialize();
+		c->initialize(config_lock->resuming());
 #endif
 
 		if (!theSystem)
@@ -528,12 +533,17 @@ int main(int argc, char* argv[])
 			FAILURE(Configuration, "The interactive debugger requires a configured CPU");
 		trc = new CTraceEngine(theSystem);
 #endif
-		// Components are initialized and no workers have started. 
-		// Restore the whole file before deciding to skip firmware loading.
-		// This way, we restore into a resumable state or not at all. 
-		const char* restore_file = getenv("ES40_RESTORE");
 		bool restored = false;
-		if (restore_file && *restore_file)
+#if defined(_WIN32) && !defined(IDB)
+		if (resume)
+		{
+			printf("%%SYS-I-RESUME: Restoring saved session %s before startup.\n", resume->path());
+			theSystem->RestoreOnce(std::move(resume));
+			restored = true;
+		}
+#endif
+		const char* restore_file = getenv("ES40_RESTORE");
+		if (!restored && restore_file && *restore_file)
 		{
 			printf("%%SYS-I-RESTORE: Restoring state from %s before startup.\n",
 				restore_file);

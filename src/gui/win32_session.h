@@ -31,9 +31,12 @@ struct win32_saved_session
     win32_saved_session() = default;
     explicit win32_saved_session(const std::filesystem::path& configuration);
     explicit operator bool() const { return error != ERROR_FILE_NOT_FOUND; }
+    bool recoverable() const { return !error && !alias; }
     std::string message() const;
     void require_clear() const;
+    void require_saved() const;
     DWORD error = ERROR_FILE_NOT_FOUND;
+    bool alias = false;
 };
 
 class win32_configuration_lock
@@ -43,10 +46,12 @@ public:
     ~win32_configuration_lock();
     win32_configuration_lock(const win32_configuration_lock&) = delete;
     win32_configuration_lock& operator=(const win32_configuration_lock&) = delete;
+    bool resuming() const { return resume; }
 private:
     friend class win32_session;
     friend class win32_settings_session;
     HANDLE handle = nullptr;
+    bool resume = false;
 };
 
 // UI-thread owner; destruction terminates a live child.
@@ -60,7 +65,7 @@ public:
 
     void start(const std::filesystem::path& executable,
         const std::filesystem::path& configuration,
-        const std::filesystem::path& log, HWND host);
+        const std::filesystem::path& log, HWND host, bool resume = false);
     bool attach_display(HWND display, DWORD announced_pid);
     bool send(win32_manager_action action, LPARAM payload = 0) const;
     void request_screen(DWORD id);

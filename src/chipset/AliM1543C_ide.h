@@ -199,6 +199,7 @@ public:
   virtual void  init();
   virtual void  start_threads();
   virtual void  stop_threads();
+  bool          can_suspend() const;
 private:
 
   // IDE controller

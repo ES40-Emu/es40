@@ -378,6 +378,15 @@ void CAliM1543C_ide::start_threads()
 	}
 }
 
+bool CAliM1543C_ide::can_suspend() const
+{
+	// A DMA command may still need the CPU to start the bus master.
+	for (int i = 0; i < 2; ++i)
+		if (!semController[i]->has_blocked_waiter() || semBusMaster[i]->is_set())
+			return false;
+	return true;
+}
+
 void CAliM1543C_ide::stop_threads()
 {
 	StopThread = true;
@@ -2179,7 +2188,8 @@ void CAliM1543C_ide::execute(int index)
 									if (SEL_COMMAND(index).packet_dma)
 									{
 										void* data_ptr = scsi_xfer_ptr(index, num_bytes);
-										do_dma_transfer(index, (u8*)data_ptr, (u32)num_bytes, true);
+										if (do_dma_transfer(index, (u8*)data_ptr, (u32)num_bytes, true) == 3)
+											return;
 										scsi_xfer_done(index);
 									}
 									else
@@ -2251,6 +2261,8 @@ void CAliM1543C_ide::execute(int index)
 									(u8*)(&CONTROLLER(index).data[0]),
 									SEL_REGISTERS(index).BYTE_COUNT,
 									false);
+								if (status == 3)
+									return;
 								if (scsi_get_phase(index) != SCSI_PHASE_STATUS)
 									FAILURE(IllegalState, "SCSI status phase expected");
 								{
@@ -2867,7 +2879,7 @@ int CAliM1543C_ide::do_dma_transfer(int index, u8* buffer, u32 buffersize,
 	// A fault can be injected while the guest has not yet started DMA.
 	// Check between bounded waits so the command completes with an error.
 	while (!semBusMaster[index]->tryWait(20)) {
-		if (abort_if_offline(index))
+		if (cSystem->IsShutdownRequested() || cSystem->IsResetInProgress() || abort_if_offline(index))
 			return 3;
 	}
 	if (abort_if_offline(index))

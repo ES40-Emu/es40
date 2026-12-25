@@ -3385,6 +3385,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			application.send_ctrl_alt_delete();
 			break;
 		case win32_manager_media:
+			if (application.input_paused) break;
 			application.release_media_input();
 			// The selector restores focus to its owner. Keep it off a hidden command window.
 			application.media.toggle(embedded_host && !application.output_count() ? embedded_host : hwnd);

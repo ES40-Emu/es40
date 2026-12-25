@@ -70,6 +70,7 @@ struct IUnknown;
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <exception>
@@ -623,6 +624,7 @@ private:
 };
 
 static constexpr UINT_PTR win32_present_timer = 1;
+static constexpr UINT_PTR win32_frame_timer = 2;
 
 // The window thread owns the presenter. A submission borrows the paint DC
 // and frame only until it returns, so detach has no queued work to drain.
@@ -635,12 +637,18 @@ public:
 	~win32_presenter() { detach(); }
 
 	void attach(HWND hwnd, const char* choice);
+	void request_frame();
+	void timer(UINT_PTR id);
 	void submit(HWND, HDC, const win32_frame_snapshot&, bool linear);
 	void detach();
 private:
+	bool visible() const
+		{ return target && IsWindowVisible(target) && !IsIconic(GetAncestor(target, GA_ROOT)); }
 	void prepare_paint_buffer(HDC, int, int);
 	void release_paint_buffer();
 	HWND target = nullptr;
+	std::chrono::steady_clock::time_point next_frame = {};
+	bool frame_pending = false;
 #ifdef ES40_WIN32_D3D_PROBE
 	std::unique_ptr<struct win32_d3d> accelerated;
 	bool drawing = false, hardware = false;
@@ -1176,37 +1184,80 @@ struct win32_swap_chain
 		return S_OK;
 	}
 
-	std::vector<u32> nearest, columns;
+	// Compare with the last upload. Several guest frames may have arrived
+	// between paints, and the CPU frame buffer can be reused in place.
+	std::vector<u32> uploaded, nearest, columns;
+	D2D1_SIZE_U guest = {};
+	u64 revision = 0;
+
+	HRESULT upload_rows(D2D1_SIZE_U size, const u32* pixels, UINT pitch)
+	{
+		const auto changed = [&](UINT row)
+		{
+			const size_t i = (size_t)row * size.width;
+			return !std::equal(pixels + i, pixels + i + size.width, uploaded.data() + i);
+		};
+		UINT runs = 0;
+		for (UINT y = 0, end = size.height; y < end; )
+		{
+			if (!changed(y)) { ++y; continue; }
+			const UINT first = y++;
+			// Bound driver calls even for alternating dirty scanlines.
+			if (++runs == 16)
+			{
+				while (end > y && !changed(end - 1)) --end;
+				y = end;
+			}
+			else while (y < end && changed(y)) ++y;
+			const D2D1_RECT_U rows = { 0, first, size.width, y };
+			const size_t i = (size_t)first * size.width;
+			const HRESULT hr = image->CopyFromMemory(&rows, pixels + i, pitch);
+			if (FAILED(hr)) return hr;
+			std::copy_n(pixels + i, (size_t)(y - first) * size.width, uploaded.data() + i);
+		}
+		return S_OK;
+	}
+
 	HRESULT upload(const win32_frame_snapshot& source, const win32_viewport& view, bool linear)
 	{
 		D2D1_SIZE_U size = { source.width, source.height };
+		const bool expand = !linear && (view.width % size.width || view.height % size.height);
+		if (expand) size = { (UINT)view.width, (UINT)view.height };
+		if (image)
+		{
+			const auto old = image->GetPixelSize();
+			if (old.width != size.width || old.height != size.height)
+			{
+				image->Release();
+				image = nullptr;
+			}
+		}
+		const bool full = !image || guest.width != source.width || guest.height != source.height;
+		if (!full && source.revision == revision) return S_OK;
 		const u32* pixels = source.pixels->data();
 		// GPU point samplers disagree at fractional pixel boundaries. Match
 		// COLORONCOLOR there, and keep integer magnification on the device.
-		if (!linear && (view.width % size.width || view.height % size.height))
+		if (expand)
 		{
 			const UINT w = view.width, h = view.height;
 			if (w > nearest.max_size() / h) return E_OUTOFMEMORY;
 			try { nearest.resize((size_t)w * h); columns.resize(w); }
 			catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
-			for (UINT x = 0; x < w; ++x) columns[x] = (UINT)((2ULL * x + 1) * size.width / (2 * w));
+			for (UINT x = 0; x < w; ++x) columns[x] = (UINT)((2ULL * x + 1) * source.width / (2 * w));
 			for (UINT y = 0; y < h; ++y)
 			{
-				const u32* row = pixels + (2ULL * y + 1) * size.height / (2 * h) * size.width;
+				const u32* row = pixels + (2ULL * y + 1) * source.height / (2 * h) * source.width;
 				for (UINT x = 0; x < w; ++x) nearest[(size_t)y * w + x] = row[columns[x]];
 			}
 			pixels = nearest.data();
-			size = { w, h };
 		}
 		const UINT pitch = size.width * sizeof(u32);
-		if (image)
-		{
-			const auto old = image->GetPixelSize();
-			if (old.width == size.width && old.height == size.height)
-				return image->CopyFromMemory(nullptr, pixels, pitch);
-			image->Release();
-			image = nullptr;
-		}
+		revision = source.revision;
+		if (!full) return upload_rows(size, pixels, pitch);
+		guest = { source.width, source.height };
+		try { uploaded.assign(pixels, pixels + (size_t)size.width * size.height); }
+		catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+		if (image) return image->CopyFromMemory(nullptr, pixels, pitch);
 		const D2D1_BITMAP_PROPERTIES1 properties = {
 			{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE }, 96.f, 96.f,
 			D2D1_BITMAP_OPTIONS_NONE, nullptr
@@ -1227,6 +1278,7 @@ struct win32_swap_chain
 		}
 		// An occluded window can still resize. Rebind before testing visibility.
 		const UINT w = rect.right, h = rect.bottom;
+		if (occluded || w != width || h != height || !source || source->blank()) guest = {};
 		if (w != width || h != height)
 		{
 			const HRESULT hr = bind(w, h);
@@ -2757,8 +2809,7 @@ void bx_win32_gui_c::graphics_frame_update(const u32* frame,
 		else
 			std::copy_n(frame, count, pixels->data());
 		++frame_revision;
-		InvalidateRect(window, nullptr, FALSE);
-		UpdateWindow(window);
+		presenter.request_frame();
 	});
 }
 
@@ -2866,13 +2917,50 @@ void win32_presenter::attach(HWND hwnd, const char* choice)
 #endif
 }
 
+// Pace guest updates only. Expose and resize paints always use the newest
+// snapshot, even when the guest has stopped producing frames.
+void win32_presenter::request_frame()
+{
+	if (!visible()) return;
+#ifdef ES40_WIN32_D3D_PROBE
+	// The occlusion timer will test visibility and paint the latest frame.
+	if (accelerated && accelerated->output.occluded) return;
+#endif
+	const auto now = std::chrono::steady_clock::now();
+	if (now < next_frame)
+	{
+		// Do not push the deadline back on every incoming frame.
+		if (frame_pending) return;
+		const auto delay = std::chrono::ceil<std::chrono::milliseconds>(next_frame - now);
+		frame_pending = SetTimer(target, win32_frame_timer, (UINT)delay.count(), nullptr) != 0;
+		if (frame_pending) return;
+	}
+	InvalidateRect(target, nullptr, FALSE);
+}
+
+void win32_presenter::timer(UINT_PTR id)
+{
+	if (!target) return;
+	KillTimer(target, id);
+	if (id == win32_frame_timer)
+	{
+		if (!frame_pending) return;
+		frame_pending = false;
+		request_frame();
+	}
+	else if (visible()) InvalidateRect(target, nullptr, FALSE);
+}
+
 void win32_presenter::submit(HWND hwnd, HDC dc,
 	const win32_frame_snapshot& source, bool linear)
 {
 	// BeginPaint can dispatch messages, including teardown of this window.
-	if (!dc || !target || hwnd != target) return;
+	if (!dc || hwnd != target || !visible()) return;
 	RECT rect;
 	if (!GetClientRect(hwnd, &rect) || IsRectEmpty(&rect)) return;
+	if (frame_pending) KillTimer(hwnd, win32_frame_timer);
+	frame_pending = false;
+	next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
 #ifdef ES40_WIN32_D3D_PROBE
 	// DXGI can dispatch messages. A nested detach must not free the active device.
 	if (drawing) { InvalidateRect(hwnd, nullptr, FALSE); return; }
@@ -2932,6 +3020,9 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 
 void win32_presenter::detach()
 {
+	if (target && frame_pending) KillTimer(target, win32_frame_timer);
+	frame_pending = false;
+	next_frame = {};
 	if (target) KillTimer(target, win32_present_timer);
 	target = nullptr;
 #ifdef ES40_WIN32_D3D_PROBE
@@ -2982,8 +3073,7 @@ void bx_win32_gui_c::clear_screen()
 		if (!window || retired || !pixels) return;
 		pixels.reset();
 		++frame_revision;
-		InvalidateRect(window, nullptr, FALSE);
-		UpdateWindow(window);
+		presenter.request_frame();
 	});
 }
 
@@ -3290,6 +3380,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		}
 		return 0;
 	case WM_SHOWWINDOW:
+		if (wparam) InvalidateRect(hwnd, nullptr, FALSE);
 		if (!wparam && application.capture_owner == this) application.release_input_session();
 		break;
 	case WM_INPUT:
@@ -3370,10 +3461,8 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		}
 		break;
 	case WM_TIMER:
-		if (wparam != win32_present_timer) break;
-		KillTimer(hwnd, win32_present_timer);
-		if (!retired && IsWindowVisible(hwnd) && !IsIconic(hwnd))
-			InvalidateRect(hwnd, nullptr, FALSE);
+		if (wparam != win32_present_timer && wparam != win32_frame_timer) break;
+		presenter.timer(wparam);
 		return 0;
 	case WM_PAINT:
 	{

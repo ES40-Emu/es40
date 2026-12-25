@@ -143,7 +143,9 @@ CFlash::~CFlash()
 {
 	try
 	{
-		FlushIfDirty();
+		// A restored image can be dirty even if startup never succeeded.
+		if (cSystem->get_run_state() != CSystem::RunState::Prelaunch)
+			FlushIfDirty();
 	}
 	catch (const CException& e)
 	{

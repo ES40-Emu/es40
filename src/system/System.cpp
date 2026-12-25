@@ -879,9 +879,6 @@ void CSystem::Run()
 
 	for (k = 0;; k++)
 	{
-		if (got_sigint)
-			FAILURE(Graceful, "CTRL-C or SIGTERM detected");
-
 		CheckForShutdown();
 		if (ProcessPendingReset())
 			continue;
@@ -922,6 +919,11 @@ bool CSystem::IsShutdownRequested() const noexcept
 
 void CSystem::CheckForShutdown() const
 {
+#if !defined(IDB)
+	// In IDB the trace engine handles interrupts itself.
+	if (got_sigint)
+		FAILURE(Graceful, "CTRL-C or SIGTERM detected");
+#endif
 	if (IsShutdownRequested())
 		FAILURE(Graceful, "User requested shutdown");
 }
@@ -1902,8 +1904,12 @@ void CSystem::SetDebugRunning(bool running) noexcept
 #endif
 
 void CSystem::start_threads()
+try
 {
 	SDeviceAccessScope time_scope(this);
+	// Bind QMP and prepare every device (including its display) before any
+	// new worker can poll a client, issue DMA or execute guest instructions.
+	CThread::StartGroup workers;
 	int i;
 
 	if (qmp_input)
@@ -1922,13 +1928,29 @@ void CSystem::start_threads()
 	}
 	printf("\n");
 
+	// Arm the CPU semaphores while the workers are still parked. On failure
+	// the group cancels before the caller stops and joins the threads.
 	for (i = 0; i < iNumCPUs; i++)
 		acCPUs[i]->release_threads();
+	CheckForShutdown();
+	if (get_run_state() == RunState::Prelaunch && bx_gui)
+		bx_gui->resume_guest_input();
+
+	// No further fallible startup work beyond this point.
 #if defined(IDB)
 	m_run_state.store(m_debug_running ? RunState::Running : RunState::Paused, std::memory_order_release);
 #else
 	m_run_state.store(RunState::Running, std::memory_order_release);
 #endif
+	workers.release();
+}
+catch (const CException&)
+{
+	throw;
+}
+catch (const std::exception& e)
+{
+	FAILURE_1(Thread, "Unable to start emulator workers: %s", e.what());
 }
 
 void CSystem::stop_threads()
@@ -1943,7 +1965,8 @@ void CSystem::stop_threads()
 	for (auto* component : acComponents)
 		if (component && !dynamic_cast<CAlphaCPU*>(component))
 			component->stop_threads();
-	m_run_state.store(RunState::Paused, std::memory_order_release);
+	if (get_run_state() != RunState::Prelaunch)
+		m_run_state.store(RunState::Paused, std::memory_order_release);
 	printf("\n");
 }
 

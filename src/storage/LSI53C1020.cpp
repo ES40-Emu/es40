@@ -790,6 +790,8 @@ void CLSI53C1020::stop_threads()
 CLSI53C1020::~CLSI53C1020()
 {
 	stop_threads();
+	if (cSystem->get_run_state() == CSystem::RunState::Prelaunch)
+		flash_dirty = false;
 	if (myRegLock)
 	{
 		CScopedLock<CMutex> regLock(myRegLock);
@@ -1009,10 +1011,11 @@ int CLSI53C1020::RestoreState(FILE* f)
 	{
 		flash.swap(saved_flash);
 		flash_dirty = false;
-		flash_views_dirty = true;
-		rebuild_flash_views();
 		mark_flash_dirty();
-		flush_flash();
+		rebuild_flash_views();
+		// On startup leave persistence to check_state() or normal shutdown.
+		if (cSystem->get_run_state() != CSystem::RunState::Prelaunch)
+			flush_flash();
 	}
 	else if (flash_views_dirty)
 	{

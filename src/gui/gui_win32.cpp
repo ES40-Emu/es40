@@ -605,6 +605,39 @@ private:
 	std::exception_ptr callback_error;
 };
 
+class win32_linear_filter
+{
+public:
+	const u32* scale(const win32_frame_snapshot&, unsigned, unsigned);
+private:
+	std::vector<u32> filtered_pixels;
+	std::vector<win32_linear_sample> linear_columns;
+};
+
+// The window thread owns the presenter. A submission borrows the paint DC
+// and frame only until it returns, so detach has no queued work to drain.
+class win32_gdi_presenter
+{
+public:
+	win32_gdi_presenter() = default;
+	win32_gdi_presenter(const win32_gdi_presenter&) = delete;
+	win32_gdi_presenter& operator=(const win32_gdi_presenter&) = delete;
+	~win32_gdi_presenter() { detach(); }
+
+	void attach(HWND hwnd) { target = hwnd; }
+	void submit(HWND, HDC, const win32_frame_snapshot&, bool linear);
+	void detach();
+private:
+	void prepare_paint_buffer(HDC, int, int);
+	void release_paint_buffer();
+	HWND target = nullptr;
+	win32_linear_filter filter;
+	HDC paint_dc = nullptr;
+	HBITMAP paint_bitmap = nullptr;
+	HGDIOBJ paint_original_bitmap = nullptr;
+	int paint_width = 0, paint_height = 0;
+};
+
 class bx_win32_gui_c : public bx_gui_c
 {
 public:
@@ -660,11 +693,7 @@ private:
 	void update_title();
 	win32_frame_snapshot snapshot() const
 		{ return { width, height, frame_revision, pixels }; }
-	void paint(HDC);
 	void publish_thumbnail(win32_manager_thumbnail& slot);
-	const u32* linear_frame(const win32_frame_snapshot&, unsigned, unsigned);
-	void prepare_paint_buffer(HDC, int, int);
-	void release_paint_buffer();
 	void mouse_event(int, int, int, unsigned, bool motion = false);
 	void raw_mouse_event(HRAWINPUT);
 	void reset_absolute_mouse_position()
@@ -681,16 +710,12 @@ private:
 	u64 frame_revision = 0;
 	LONG thumbnail_id = 0;
 	u64 thumbnail_revision = 0;
-	std::vector<u32> filtered_pixels;
-	std::vector<win32_linear_sample> linear_columns;
+	win32_linear_filter thumbnail_filter;
+	win32_gdi_presenter presenter;
 	unsigned width = 0, height = 0;
 	int driven_width = 0, driven_height = 0;
 	bool pending_guest_resize = false;
 	int runtime_scale_override = 0;
-	HDC paint_dc = nullptr;
-	HBITMAP paint_bitmap = nullptr;
-	HGDIOBJ paint_original_bitmap = nullptr;
-	int paint_width = 0, paint_height = 0;
 	int mouse_last_x = 0, mouse_last_y = 0;
 	bool mouse_position_valid = false, mouse_tracking = false;
 	std::map<HANDLE, win32_raw_mouse_position> raw_mouse_positions;
@@ -2394,7 +2419,7 @@ void bx_win32_gui_c::publish_thumbnail(win32_manager_thumbnail& slot)
 		// Each guest axis fits in 16 bits. Keep at least one sample on the short axis.
 		w = std::clamp(source.width * slot.max_height / source.height, 1u, slot.max_width);
 		h = std::clamp(source.height * slot.max_width / source.width, 1u, slot.max_height);
-		try { scaled = linear_frame(source, w, h); }
+		try { scaled = thumbnail_filter.scale(source, w, h); }
 		catch (const std::bad_alloc&) { return; } // A missed preview can wait for the next poll.
 	}
 	auto& frame = slot.frame;
@@ -2409,7 +2434,7 @@ void bx_win32_gui_c::publish_thumbnail(win32_manager_thumbnail& slot)
 	if (InterlockedCompareExchange(&slot.state, -id, id) == id) thumbnail_id = id;
 }
 
-const u32* bx_win32_gui_c::linear_frame(const win32_frame_snapshot& source,
+const u32* win32_linear_filter::scale(const win32_frame_snapshot& source,
 	unsigned x, unsigned y)
 {
 	if ((size_t)x > filtered_pixels.max_size() / y)
@@ -2435,23 +2460,24 @@ const u32* bx_win32_gui_c::linear_frame(const win32_frame_snapshot& source,
 	return filtered_pixels.data();
 }
 
-void bx_win32_gui_c::paint(HDC dc)
+void win32_gdi_presenter::submit(HWND hwnd, HDC dc,
+	const win32_frame_snapshot& source, bool linear)
 {
+	// BeginPaint can dispatch messages, including teardown of this window.
+	if (!dc || !target || hwnd != target) return;
 	RECT rect;
-	if (!GetClientRect(window, &rect) || IsRectEmpty(&rect)) return;
+	if (!GetClientRect(hwnd, &rect) || IsRectEmpty(&rect)) return;
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-	const auto source = snapshot();
 	const auto view = win32_fit_viewport(rect.right, rect.bottom, source.width, source.height);
 	if (!source.blank() && view.width && view.height)
 	{
 		const unsigned w = view.width, h = view.height;
-		const bool filter = application.video_linear &&
-			(w != source.width || h != source.height);
-		const u32* frame = filter ? linear_frame(source, w, h) : source.pixels->data();
-		const unsigned source_width = filter ? w : source.width;
-		const unsigned source_height = filter ? h : source.height;
+		const bool scale = linear && (w != source.width || h != source.height);
+		const u32* frame = scale ? filter.scale(source, w, h) : source.pixels->data();
+		const unsigned source_width = scale ? w : source.width;
+		const unsigned source_height = scale ? h : source.height;
 		BITMAPINFO info = {};
 		info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 		info.bmiHeader.biWidth = (LONG)source_width;
@@ -2467,7 +2493,14 @@ void bx_win32_gui_c::paint(HDC dc)
 	BitBlt(dc, 0, 0, rect.right, rect.bottom, paint_dc, 0, 0, SRCCOPY);
 }
 
-void bx_win32_gui_c::prepare_paint_buffer(HDC reference, int x, int y)
+void win32_gdi_presenter::detach()
+{
+	target = nullptr;
+	release_paint_buffer();
+	filter = {};
+}
+
+void win32_gdi_presenter::prepare_paint_buffer(HDC reference, int x, int y)
 {
 	if (paint_dc && paint_width == x && paint_height == y) return;
 	HDC buffer_dc = CreateCompatibleDC(reference);
@@ -2489,7 +2522,7 @@ void bx_win32_gui_c::prepare_paint_buffer(HDC reference, int x, int y)
 	paint_height = y;
 }
 
-void bx_win32_gui_c::release_paint_buffer()
+void win32_gdi_presenter::release_paint_buffer()
 {
 	if (paint_dc && paint_original_bitmap)
 		SelectObject(paint_dc, paint_original_bitmap);
@@ -2899,7 +2932,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	{
 		PAINTSTRUCT ps;
 		HDC dc = BeginPaint(hwnd, &ps);
-		try { paint(dc); }
+		try { presenter.submit(hwnd, dc, snapshot(), application.video_linear); }
 		catch (...) { EndPaint(hwnd, &ps); throw; }
 		EndPaint(hwnd, &ps);
 		return 0;
@@ -3031,8 +3064,11 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 		{
 			owner->window = hwnd;
 			owner->application.windows.emplace(hwnd, owner);
+			owner->presenter.attach(hwnd);
 			return DefWindowProc(hwnd, msg, wparam, lparam);
 		}
+		// The manager can destroy a child window before the display exits.
+		if (msg == WM_DESTROY || msg == WM_NCDESTROY) owner->presenter.detach();
 		if (msg == WM_NCDESTROY)
 		{
 			owner->application.windows.erase(hwnd);
@@ -3058,6 +3094,8 @@ void bx_win32_gui_c::exit_impl()
 {
 	if (retired) return;
 	retired = true;
+	// Releasing capture, closing dialogs and destroying the window can all repaint.
+	presenter.detach();
 	if (application.capture_owner == this) application.set_mouse_capture(nullptr);
 	if (window)
 	{
@@ -3065,12 +3103,10 @@ void bx_win32_gui_c::exit_impl()
 		if (GetFocus() == window) application.release_input_session();
 		DestroyWindow(window);
 	}
-	release_paint_buffer();
 	pixels.reset();
 	if (width || height) ++frame_revision;
 	width = height = 0;
-	std::vector<u32>().swap(filtered_pixels);
-	std::vector<win32_linear_sample>().swap(linear_columns);
+	thumbnail_filter = {};
 }
 
 void bx_win32_gui_c::exit()

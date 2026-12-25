@@ -175,6 +175,18 @@ struct win32_call
 	std::exception_ptr error;
 };
 
+// Take the snapshot on the display thread. It pins the unscaled, top-down
+// guest pixels (width u32s per row) across later paints and mode changes.
+struct win32_frame_snapshot
+{
+	unsigned width, height;
+	u64 revision;
+	std::shared_ptr<const std::vector<u32>> pixels;
+
+	// A live frame of all black pixels is distinct from a blank display.
+	bool blank() const { return !pixels; }
+};
+
 struct win32_viewport
 {
 	int left, top, width, height;
@@ -644,8 +656,10 @@ private:
 	void update_mouse_geometry();
 	void exit_impl();
 	void update_title();
+	win32_frame_snapshot snapshot() const
+		{ return { width, height, frame_revision, pixels }; }
 	void paint(HDC);
-	const u32* linear_frame(unsigned, unsigned);
+	const u32* linear_frame(const win32_frame_snapshot&, unsigned, unsigned);
 	void prepare_paint_buffer(HDC, int, int);
 	void release_paint_buffer();
 	void mouse_event(int, int, int, unsigned, bool motion = false);
@@ -660,7 +674,8 @@ private:
 	const std::string window_title;
 	const bool primary;
 	HWND embedded_host = nullptr;
-	std::vector<u32> pixels;
+	std::shared_ptr<std::vector<u32>> pixels;
+	u64 frame_revision = 0;
 	std::vector<u32> filtered_pixels;
 	std::vector<win32_linear_sample> linear_columns;
 	unsigned width = 0, height = 0;
@@ -2184,15 +2199,19 @@ void bx_win32_gui_c::dimension_update(unsigned x, unsigned y,
 void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 {
 	if (retired) return;
-	if (!x || !y || x > (unsigned)(std::numeric_limits<int>::max)() ||
-		y > (unsigned)(std::numeric_limits<int>::max)() ||
-		(size_t)x > (std::numeric_limits<size_t>::max)() / sizeof(u32) / y)
+	// Bound a frame to the IFB1 pixel budget, allowing wide guest modes.
+	constexpr unsigned max_pixels = 4096 * 4096;
+	constexpr unsigned max_axis = (std::numeric_limits<u16>::max)();
+	if (!x || !y || x > max_axis || y > max_axis || x > max_pixels / y)
 		FAILURE(Win32, "Invalid display dimensions");
 	if (x == width && y == height) return;
 	reset_absolute_mouse_position();
-	pixels.assign((size_t)x * y, 0);
+	pixels.reset();
 	width = x;
 	height = y;
+	++frame_revision;
+	// An embedded or maximized display can change modes without WM_SIZE.
+	if (window) InvalidateRect(window, nullptr, FALSE);
 	host_xres = (u16)x;
 	host_yres = (u16)y;
 	host_bpp = 32;
@@ -2309,25 +2328,36 @@ void bx_win32_gui_c::graphics_frame_update(const u32* frame,
 	{
 		if (!window || retired || !frame) return;
 		dimension_update_impl(x, y);
-		std::copy_n(frame, (size_t)x * y, pixels.data());
+		// Resizing can dispatch window messages before control returns.
+		if (!window || retired || width != x || height != y) return;
+		if (pixels && std::equal(pixels->begin(), pixels->end(), frame)) return;
+
+		// Reuse the buffer unless a reader still owns the previous frame.
+		const size_t count = (size_t)x * y;
+		if (!pixels || pixels.use_count() != 1)
+			pixels = std::make_shared<std::vector<u32>>(frame, frame + count);
+		else
+			std::copy_n(frame, count, pixels->data());
+		++frame_revision;
 		InvalidateRect(window, nullptr, FALSE);
 		UpdateWindow(window);
 	});
 }
 
-const u32* bx_win32_gui_c::linear_frame(unsigned x, unsigned y)
+const u32* bx_win32_gui_c::linear_frame(const win32_frame_snapshot& source,
+	unsigned x, unsigned y)
 {
 	if ((size_t)x > filtered_pixels.max_size() / y)
 		FAILURE(Win32, "Filtered display dimensions are out of range");
 	filtered_pixels.resize((size_t)x * y);
 	linear_columns.resize(x);
 	for (unsigned column = 0; column < x; ++column)
-		linear_columns[column] = win32_linear_axis(column, width, x);
+		linear_columns[column] = win32_linear_axis(column, source.width, x);
 	for (unsigned row = 0; row < y; ++row)
 	{
-		const auto sample = win32_linear_axis(row, height, y);
-		const u32* top = pixels.data() + (size_t)sample.first * width;
-		const u32* bottom = pixels.data() + (size_t)sample.second * width;
+		const auto sample = win32_linear_axis(row, source.height, y);
+		const u32* top = source.pixels->data() + (size_t)sample.first * source.width;
+		const u32* bottom = source.pixels->data() + (size_t)sample.second * source.width;
 		u32* target = filtered_pixels.data() + (size_t)row * x;
 		for (unsigned column = 0; column < x; ++column)
 		{
@@ -2347,15 +2377,16 @@ void bx_win32_gui_c::paint(HDC dc)
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-	const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height);
-	if (!pixels.empty() && view.width && view.height)
+	const auto source = snapshot();
+	const auto view = win32_fit_viewport(rect.right, rect.bottom, source.width, source.height);
+	if (!source.blank() && view.width && view.height)
 	{
-		const int w = view.width, h = view.height;
+		const unsigned w = view.width, h = view.height;
 		const bool filter = application.video_linear &&
-			((unsigned)w != width || (unsigned)h != height);
-		const u32* frame = filter ? linear_frame((unsigned)w, (unsigned)h) : pixels.data();
-		const unsigned source_width = filter ? (unsigned)w : width;
-		const unsigned source_height = filter ? (unsigned)h : height;
+			(w != source.width || h != source.height);
+		const u32* frame = filter ? linear_frame(source, w, h) : source.pixels->data();
+		const unsigned source_width = filter ? w : source.width;
+		const unsigned source_height = filter ? h : source.height;
 		BITMAPINFO info = {};
 		info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 		info.bmiHeader.biWidth = (LONG)source_width;
@@ -2409,8 +2440,9 @@ void bx_win32_gui_c::clear_screen()
 {
 	application.invoke([this]
 	{
-		if (!window || retired) return;
-		std::fill(pixels.begin(), pixels.end(), 0);
+		if (!window || retired || !pixels) return;
+		pixels.reset();
+		++frame_revision;
 		InvalidateRect(window, nullptr, FALSE);
 		UpdateWindow(window);
 	});
@@ -2968,7 +3000,9 @@ void bx_win32_gui_c::exit_impl()
 		DestroyWindow(window);
 	}
 	release_paint_buffer();
-	pixels.clear();
+	pixels.reset();
+	if (width || height) ++frame_revision;
+	width = height = 0;
 	std::vector<u32>().swap(filtered_pixels);
 	std::vector<win32_linear_sample>().swap(linear_columns);
 }

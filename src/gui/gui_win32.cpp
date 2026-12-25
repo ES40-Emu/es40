@@ -60,6 +60,13 @@
 
 #if defined(_WIN32)
 #include <windowsx.h>
+#if __has_include(<d3d11.h>) && __has_include(<d2d1_1.h>) && defined(LOAD_LIBRARY_SEARCH_SYSTEM32)
+// The Windows 8.1 SDK uses IUnknown before declaring it under C++20.
+struct IUnknown;
+#include <d3d11.h>
+#include <d2d1_1.h>
+#define ES40_WIN32_D3D_PROBE
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -1075,6 +1082,92 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 
 void libwin32_LTX_plugin_fini() {}
 
+// Opt-in startup diagnostic. Never bind a window or change the GDI presenter.
+static void win32_probe_renderer()
+{
+	const char* request = getenv("ES40_WIN32_PROBE");
+	if (!request || !*request) return;
+	const bool hardware = !_stricmp(request, "hardware");
+	const bool fail = !_stricmp(request, "fail");
+	if (!hardware && !fail && _stricmp(request, "warp"))
+	{
+		printf("%%WIN32-W-PROBE: ES40_WIN32_PROBE expects hardware, warp or fail. Renderer=GDI.\n");
+		return;
+	}
+#ifdef ES40_WIN32_D3D_PROBE
+	const char* driver = hardware ? "hardware" : "WARP";
+	const auto failed = [driver](const char* stage, HRESULT hr)
+	{
+		printf("%%WIN32-W-PROBE: %s request failed at %s (0x%08lX). Renderer=GDI.\n",
+			driver, stage, (unsigned long)hr);
+	};
+	struct probe_guard
+	{
+		HMODULE d3d = nullptr, d2d = nullptr;
+		ID3D11Device* device = nullptr;
+		ID3D11DeviceContext* immediate = nullptr;
+		IDXGIDevice* dxgi = nullptr;
+		ID2D1Device* drawing = nullptr;
+		ID2D1DeviceContext* context = nullptr;
+		IDXGIAdapter* adapter = nullptr;
+		IDXGIAdapter1* adapter1 = nullptr;
+		~probe_guard()
+		{
+			// Release every interface before unloading either implementation.
+			if (adapter1) adapter1->Release();
+			if (adapter) adapter->Release();
+			if (context) context->Release();
+			if (drawing) drawing->Release();
+			if (dxgi) dxgi->Release();
+			if (immediate) immediate->Release();
+			if (device) device->Release();
+			if (d2d) FreeLibrary(d2d);
+			if (d3d) FreeLibrary(d3d);
+		}
+	} probe;
+
+	// Older Windows installations may lack the DLLs, exports or safe search flag.
+	probe.d3d = LoadLibraryExW(L"d3d11.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	if (!probe.d3d) return failed("loading d3d11.dll", HRESULT_FROM_WIN32(GetLastError()));
+	const auto create_d3d = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(
+		GetProcAddress(probe.d3d, "D3D11CreateDevice"));
+	if (!create_d3d) return failed("finding D3D11CreateDevice", HRESULT_FROM_WIN32(GetLastError()));
+	probe.d2d = LoadLibraryExW(L"d2d1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	if (!probe.d2d) return failed("loading d2d1.dll", HRESULT_FROM_WIN32(GetLastError()));
+	using create_device = HRESULT (WINAPI*)(IDXGIDevice*, const D2D1_CREATION_PROPERTIES*, ID2D1Device**);
+	const auto create_d2d = reinterpret_cast<create_device>(
+		GetProcAddress(probe.d2d, "D2D1CreateDevice"));
+	if (!create_d2d) return failed("finding D2D1CreateDevice", HRESULT_FROM_WIN32(GetLastError()));
+
+	D3D_FEATURE_LEVEL level;
+	HRESULT hr = create_d3d(nullptr, hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP,
+		nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+		&probe.device, &level, &probe.immediate);
+	if (FAILED(hr)) return failed("D3D11CreateDevice", hr);
+	hr = probe.device->QueryInterface(IID_PPV_ARGS(&probe.dxgi));
+	if (FAILED(hr)) return failed("IDXGIDevice", hr);
+	hr = create_d2d(probe.dxgi, nullptr, &probe.drawing);
+	if (FAILED(hr)) return failed("D2D1CreateDevice", hr);
+	// Exercise the same cleanup path with both devices live.
+	if (fail) return failed("forced failure after D2D1CreateDevice", E_FAIL);
+	hr = probe.drawing->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &probe.context);
+	if (FAILED(hr)) return failed("CreateDeviceContext", hr);
+
+	// A hardware request can still return a software adapter.
+	const char* adapter = hardware ? "unknown" : "software";
+	DXGI_ADAPTER_DESC1 desc = {};
+	if (hardware && SUCCEEDED(probe.dxgi->GetAdapter(&probe.adapter)) &&
+		SUCCEEDED(probe.adapter->QueryInterface(IID_PPV_ARGS(&probe.adapter1))) &&
+		SUCCEEDED(probe.adapter1->GetDesc1(&desc)))
+		adapter = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? "software" : "hardware";
+	printf("%%WIN32-I-PROBE: %s request succeeded, %s adapter, D3D11 feature level %u.%u, "
+		"Direct2D context created. Renderer=GDI.\n", driver, adapter,
+		(unsigned)level >> 12, ((unsigned)level >> 8) & 15);
+#else
+	printf("%%WIN32-W-PROBE: D3D11 and Direct2D probe unavailable in this build. Renderer=GDI.\n");
+#endif
+}
+
 static void register_win32_class(const char* name, WNDPROC proc)
 {
 	WNDCLASS wc = {};
@@ -1091,6 +1184,7 @@ void win32_application::initialize()
 	if (GetCurrentThreadId() != owner_thread || shutting_down)
 		FAILURE(Win32, "Invalid display application initialization");
 	if (dispatcher) return;
+	win32_probe_renderer();
 	keyboard_use_mapping = cfg->get_bool_value("keyboard.use_mapping", false);
 	if (keyboard_use_mapping)
 	{

@@ -25,6 +25,7 @@
 struct IUnknown;
 #include <windows.h>
 #include <array>
+#include <cwchar>
 #include <memory>
 
 // Accept only HWNDs from managed children.
@@ -36,6 +37,8 @@ constexpr UINT win32_manager_request = WM_APP + 0x244;
 constexpr UINT win32_manager_waiting = WM_APP + 0x246;
 // Posted after display_ready. wParam counts bound outputs, lParam is the command window.
 constexpr UINT win32_manager_output_count = WM_APP + 0x247;
+// wParam is the primary display, lParam echoes the screen request ID.
+constexpr UINT win32_manager_screen_ready = WM_APP + 0x248;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 
 // Separate from panel text. A zero deadline means absent, 1 means attached
@@ -86,6 +89,14 @@ struct win32_manager_panel
     LONG state;
     reading current;
     win32_manager_activity activity;
+    // Private to this launch. A timed-out request never reuses a mapping.
+    wchar_t screen_key[40];
+    LONG screen_request;
+
+    void screen_name(wchar_t (&name)[80], DWORD id) const
+    {
+        swprintf_s(name, _countof(name), L"Local\\ES40.Screen.%.38ls.%lu", screen_key, id);
+    }
 
     bool publish(const reading& value)
     {
@@ -112,6 +123,24 @@ struct win32_manager_panel
     }
 };
 
+// One mapping per request, held by the manager until reply, timeout or stop.
+// The display publishes packed, top-down 32-bit pixels before posting ready.
+struct win32_manager_screen
+{
+    static constexpr DWORD max_pixels = 4096 * 4096;
+    enum { empty, ready, blank };
+    LONG state;
+    DWORD width, height, stride, bytes;
+    DWORD pixels[max_pixels];
+
+    using view = std::unique_ptr<win32_manager_screen, win32_manager_panel::unmap>;
+    static view map(HANDLE file)
+    {
+        return view(static_cast<win32_manager_screen*>(MapViewOfFile(file, FILE_MAP_WRITE,
+            0, 0, sizeof(win32_manager_screen))));
+    }
+};
+
 enum win32_manager_action : WPARAM
 {
     win32_manager_shutdown = 1,
@@ -121,7 +150,8 @@ enum win32_manager_action : WPARAM
     win32_manager_media = 5,
     win32_manager_fullscreen = 6,
     win32_manager_reset_size = 7,
-    win32_manager_show_displays = 8
+    win32_manager_show_displays = 8,
+    win32_manager_copy_screen = 9
 };
 
 enum win32_manager_request_kind : WPARAM

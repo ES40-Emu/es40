@@ -55,7 +55,8 @@ enum win32_manager_control
     manager_settings, manager_new, manager_copy, manager_restart, manager_force_stop,
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
-    manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware
+    manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
+    manager_copy_screen
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -521,6 +522,44 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     return preview;
 }
 
+static const wchar_t* manager_copy_bitmap(HWND owner, const win32_manager_screen& screen, DWORD sequence)
+{
+    if (screen.state == win32_manager_screen::blank) return L"The guest screen is blank.";
+    const DWORD width = screen.width, height = screen.height;
+    if (!width || !height || width > 65535 || height > 65535 ||
+        width > win32_manager_screen::max_pixels / height ||
+        screen.stride != width * sizeof(DWORD) || screen.bytes != width * height * sizeof(DWORD))
+        return L"Invalid guest screen data.";
+
+    // Prepare a bottom-up DIB at guest resolution before opening the clipboard.
+    const DWORD bytes = width * height * sizeof(DWORD);
+    HGLOBAL bitmap = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + bytes);
+    auto* header = bitmap ? static_cast<BITMAPINFOHEADER*>(GlobalLock(bitmap)) : nullptr;
+    if (!header)
+    {
+        if (bitmap) GlobalFree(bitmap);
+        return L"Unable to allocate the clipboard bitmap.";
+    }
+    *header = { sizeof(*header), (LONG)width, (LONG)height, 1, 32, BI_RGB, bytes };
+    auto* row = reinterpret_cast<DWORD*>(header + 1);
+    for (DWORD y = height; y; --y)
+        row = copy_n(screen.pixels + (y - 1) * width, width, row);
+    GlobalUnlock(bitmap);
+
+    const wchar_t* error = L"Clipboard busy. Try again.";
+    if (OpenClipboard(owner))
+    {
+        // Don't replace a newer copy made while the guest was responding.
+        if (GetClipboardSequenceNumber() != sequence) error = L"Clipboard changed. Try again.";
+        else if (EmptyClipboard() && SetClipboardData(CF_DIB, bitmap)) bitmap = nullptr;
+        else error = L"Unable to copy the guest screen.";
+        CloseClipboard();
+    }
+    if (!bitmap) return L"Guest screen copied to the clipboard.";
+    GlobalFree(bitmap);
+    return error;
+}
+
 class win32_manager_window;
 
 struct win32_manager_machine
@@ -535,9 +574,17 @@ struct win32_manager_machine
     unsigned width = 0, height = 0;
     int waiting_port = -1;
     int output_count = -1; // Unknown until the running child reports its bindings.
+    ULONGLONG screen_until = 0;
+    const wchar_t* screen_status = nullptr;
     bool restart = false, completed = false;
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
+
+    void screen_notice(const wchar_t* text)
+    {
+        screen_status = text;
+        screen_until = GetTickCount64() + 3000;
+    }
 
     wstring display_name() const
     {
@@ -587,6 +634,7 @@ class win32_manager_window
     manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
+    DWORD latest_screen = 0, clipboard_sequence = 0;
     bool closing = false, changing_selection = false, preview_dirty = true;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
@@ -607,7 +655,34 @@ class win32_manager_window
             return false;
         if (action == win32_manager_media || action == win32_manager_ctrl_alt_delete) return true;
         if (action == win32_manager_show_displays) return item->output_count > 1;
+        if (action == win32_manager_copy_screen && item->session.screen_pending()) return false;
         return item->output_count > 0;
+    }
+
+    void copy_screen()
+    {
+        if (!command_ready(win32_manager_copy_screen)) return;
+        auto& item = *selected();
+        if (++latest_screen == 0) ++latest_screen;
+        clipboard_sequence = GetClipboardSequenceNumber();
+        item.session.request_screen(latest_screen);
+        item.screen_notice(L"Copying guest screen...");
+        refresh();
+    }
+
+    void screen_ready(win32_manager_machine& item, HWND sender, LPARAM id)
+    {
+        auto screen = item.session.take_screen(sender, id);
+        if (!screen) return;
+        // Another machine's newer Copy command takes precedence, even if
+        // its reply arrives first. Selection alone does not redirect a copy.
+        if (closing || id != (LPARAM)latest_screen)
+            item.screen_status = nullptr;
+        else if (GetTickCount64() >= item.screen_until)
+            item.screen_notice(L"Screen capture timed out.");
+        else
+            item.screen_notice(manager_copy_bitmap(window, *screen, clipboard_sequence));
+        refresh();
     }
 
     void console_command(win32_manager_action action)
@@ -674,6 +749,8 @@ class win32_manager_window
         entry(view, manager_fullscreen, L"&Full screen");
         entry(view, manager_fit, L"Fit console to &window");
         entry(view, manager_displays, L"Show &additional displays");
+        entry(view, 0, nullptr);
+        entry(view, manager_copy_screen, L"&Copy guest screen");
         entry(help, manager_about, L"&About " ES40_MANAGER_NAME);
         if (!SetMenu(window, menu.value)) throw runtime_error("Unable to attach the manager menu.");
         menu.value = nullptr;
@@ -1031,6 +1108,7 @@ class win32_manager_window
         enabled(manager_media, command_ready(win32_manager_media));
         enabled(manager_ctrl_alt_delete, command_ready(win32_manager_ctrl_alt_delete));
         enabled(manager_displays, command_ready(win32_manager_show_displays));
+        enabled(manager_copy_screen, command_ready(win32_manager_copy_screen));
         const bool graphics = command_ready(win32_manager_capture);
         for (int id : {manager_capture, manager_release, manager_fullscreen, manager_fit}) enabled(id, graphics);
         DrawMenuBar(window);
@@ -1091,7 +1169,8 @@ class win32_manager_window
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
+            if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
+            else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
         if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
         update_activity();
@@ -1469,6 +1548,7 @@ class win32_manager_window
             case manager_fullscreen: console_command(win32_manager_fullscreen); break;
             case manager_fit: console_command(win32_manager_reset_size); break;
             case manager_displays: console_command(win32_manager_show_displays); break;
+            case manager_copy_screen: copy_screen(); break;
             case manager_folder: open_machine_path(false); break;
             case manager_open_log: open_machine_path(true); break;
             case manager_about:
@@ -1520,6 +1600,7 @@ class win32_manager_window
             {
                 if (item->session.poll())
                 {
+                    item->screen_status = nullptr;
                     item->completed = true;
                     item->waiting_port = -1;
                     item->output_count = -1;
@@ -1532,6 +1613,16 @@ class win32_manager_window
                     {
                         try { start(*item); }
                         catch (const exception& error) { item->failure = manager_text(error.what()); }
+                    }
+                    changed = true;
+                }
+                if (item->screen_status && GetTickCount64() >= item->screen_until)
+                {
+                    item->screen_status = nullptr;
+                    if (item->session.screen_pending())
+                    {
+                        item->session.cancel_screen();
+                        item->screen_notice(L"Screen capture timed out.");
                     }
                     changed = true;
                 }
@@ -1624,6 +1715,9 @@ class win32_manager_window
             case win32_manager_display_size:
                 if (item->output_count > 0 && item->session.display())
                 { item->width = (unsigned)wparam; item->height = (unsigned)lparam; self->refresh_status(); }
+                return 0;
+            case win32_manager_screen_ready:
+                self->screen_ready(*item, (HWND)wparam, lparam);
                 return 0;
             case win32_manager_request:
             {

@@ -505,6 +505,7 @@ public:
 	void set_mouse_capture(bx_win32_gui_c* target);
 	void claim_fullscreen_monitor(bx_win32_gui_c* target);
 	void show_secondary_displays();
+	void copy_screen(const bx_win32_gui_c& display, DWORD id);
 	void release_input_session();
 	void release_media_input();
 	bool media_key_event(UINT, WPARAM, LPARAM, bool synthetic_key = false);
@@ -2200,7 +2201,7 @@ void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 {
 	if (retired) return;
 	// Bound a frame to the IFB1 pixel budget, allowing wide guest modes.
-	constexpr unsigned max_pixels = 4096 * 4096;
+	constexpr unsigned max_pixels = win32_manager_screen::max_pixels;
 	constexpr unsigned max_axis = (std::numeric_limits<u16>::max)();
 	if (!x || !y || x > max_axis || y > max_axis || x > max_pixels / y)
 		FAILURE(Win32, "Invalid display dimensions");
@@ -2342,6 +2343,33 @@ void bx_win32_gui_c::graphics_frame_update(const u32* frame,
 		InvalidateRect(window, nullptr, FALSE);
 		UpdateWindow(window);
 	});
+}
+
+void win32_application::copy_screen(const bx_win32_gui_c& display, DWORD id)
+{
+	if (!manager_panel || !display.primary || display.retired || shutting_down || !id) return;
+	// Claim only the request issued through this launch's inherited panel.
+	if (InterlockedCompareExchange(&manager_panel->screen_request, 0, (LONG)id) != (LONG)id) return;
+	wchar_t name[80];
+	manager_panel->screen_name(name, id);
+	HANDLE file = OpenFileMappingW(FILE_MAP_WRITE, FALSE, name);
+	if (!file) return; // The manager may already have cancelled this request.
+	auto screen = win32_manager_screen::map(file);
+	CloseHandle(file);
+	using Screen = win32_manager_screen;
+	if (!screen) return;
+
+	const auto frame = display.snapshot();
+	if (!frame.blank())
+	{
+		screen->width = frame.width;
+		screen->height = frame.height;
+		screen->stride = frame.width * sizeof(u32);
+		screen->bytes = frame.height * screen->stride;
+		std::copy(frame.pixels->begin(), frame.pixels->end(), screen->pixels);
+	}
+	InterlockedExchange(&screen->state, frame.blank() ? Screen::blank : Screen::ready);
+	PostMessageW(managed_host, win32_manager_screen_ready, (WPARAM)display.window, id);
 }
 
 const u32* bx_win32_gui_c::linear_frame(const win32_frame_snapshot& source,
@@ -2747,6 +2775,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		case win32_manager_fullscreen: toggle_fullscreen(); break;
 		case win32_manager_reset_size: reset_window_size(); break;
 		case win32_manager_show_displays: application.show_secondary_displays(); break;
+		case win32_manager_copy_screen: application.copy_screen(*this, (DWORD)lparam); break;
 		}
 		return 0;
 	case WM_SHOWWINDOW:

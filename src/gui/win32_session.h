@@ -52,7 +52,11 @@ public:
         const std::filesystem::path& configuration,
         const std::filesystem::path& log, HWND host);
     bool attach_display(HWND display, DWORD announced_pid);
-    bool send(win32_manager_action action) const;
+    bool send(win32_manager_action action, LPARAM payload = 0) const;
+    void request_screen(DWORD id);
+    bool screen_pending() const;
+    win32_manager_screen::view take_screen(HWND sender, LPARAM id);
+    void cancel_screen();
     void stop();
     void force_stop();
     bool poll(); // Returns true once per completed session.

@@ -23,6 +23,7 @@
 #define NOMINMAX
 #endif
 #include "win32_session.h"
+#include <objbase.h>
 #include <cstdint>
 #include <cwchar>
 #include <map>
@@ -151,6 +152,8 @@ struct win32_session::state
 {
     std::unique_ptr<win32_configuration_lock> config_lock;
     win32_session_handle process, job, stop_request;
+    win32_session_handle screen;
+    DWORD screen_id = 0;
     win32_manager_panel::view panel;
     win32_manager_panel::reading reading{};
     HWND host = nullptr, display = nullptr;
@@ -163,6 +166,7 @@ struct win32_session::state
         job.reset();
         process.reset();
         stop_request.reset();
+        screen.reset();
         panel.reset();
         reading = {};
         config_lock.reset();
@@ -222,6 +226,9 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     if (!panel_file) session_error("Unable to create the operator panel");
     auto panel = win32_manager_panel::map(panel_file.value);
     if (!panel) session_error("Unable to map the operator panel");
+    GUID key;
+    if (SUCCEEDED(CoCreateGuid(&key)))
+        StringFromGUID2(key, panel->screen_key, _countof(panel->screen_key));
     win32_session_handle job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -296,12 +303,54 @@ bool win32_session::attach_display(HWND display, DWORD announced_pid)
     return true;
 }
 
-bool win32_session::send(win32_manager_action action) const
+bool win32_session::send(win32_manager_action action, LPARAM payload) const
 {
     DWORD pid = 0;
     if (!running() || !impl->display || WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT ||
         !GetWindowThreadProcessId(impl->display, &pid) || pid != impl->pid) return false;
-    return PostMessageW(impl->display, win32_manager_command, action, 0) != 0;
+    return PostMessageW(impl->display, win32_manager_command, action, payload) != 0;
+}
+
+void win32_session::request_screen(DWORD id)
+{
+    if (!id || !running() || stopping() || impl->screen || !impl->panel->screen_key[0])
+        throw runtime_error("Screen capture is unavailable.");
+    wchar_t name[80];
+    impl->panel->screen_name(name, id);
+    win32_session_handle file(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+        0, sizeof(win32_manager_screen), name));
+    if (!file || GetLastError() == ERROR_ALREADY_EXISTS)
+        session_error("Unable to create the screen buffer");
+    impl->screen_id = id;
+    impl->screen.reset(file.release());
+    InterlockedExchange(&impl->panel->screen_request, (LONG)id);
+    if (!send(win32_manager_copy_screen, id))
+    {
+        cancel_screen();
+        throw runtime_error("Unable to request the guest screen.");
+    }
+}
+
+win32_manager_screen::view win32_session::take_screen(HWND sender, LPARAM id)
+{
+    DWORD pid = 0;
+    if (!impl->screen || id != (LPARAM)impl->screen_id || sender != impl->display ||
+        !GetWindowThreadProcessId(sender, &pid) || pid != impl->pid ||
+        WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT) return {};
+    auto screen = win32_manager_screen::map(impl->screen.value);
+    if (!screen) session_error("Unable to read the screen buffer");
+    const LONG state = InterlockedCompareExchange(&screen->state, 0, 0);
+    if (state != win32_manager_screen::ready && state != win32_manager_screen::blank) return {};
+    cancel_screen();
+    return screen;
+}
+
+bool win32_session::screen_pending() const { return !!impl->screen; }
+
+void win32_session::cancel_screen()
+{
+    if (impl->screen) InterlockedExchange(&impl->panel->screen_request, 0);
+    impl->screen.reset();
 }
 
 void win32_session::stop()
@@ -309,6 +358,7 @@ void win32_session::stop()
     if (!running()) return;
     if (!SetEvent(impl->stop_request.value) && !impl->display)
         session_error("Unable to signal the starting machine");
+    cancel_screen();
     impl->stopping = true;
     send(win32_manager_release);
     send(win32_manager_shutdown);
@@ -318,6 +368,7 @@ void win32_session::force_stop()
 {
     if (!running()) return;
     if (!TerminateJobObject(impl->job.value, 1)) session_error("Unable to stop the virtual machine");
+    cancel_screen();
     impl->stopping = true;
 }
 

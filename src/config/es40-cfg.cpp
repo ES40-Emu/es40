@@ -712,11 +712,12 @@ int main(int argc, char* argv[])
 		{
 			MultipleChoiceQuestion renderer_q;
 			renderer_q.setQuestion("Which Win32 video renderer should this machine use?");
-			renderer_q.setExplanation("If the selected renderer fails, the display uses GDI.");
-			renderer_q.addAnswer("gdi", "gdi", "Use the default Windows renderer.");
-			renderer_q.addAnswer("hardware", "hardware", "Use Direct3D 11 on the GPU.");
+			renderer_q.setExplanation("Each display falls back to GDI if its selected drivers fail.");
+			renderer_q.addAnswer("auto", "auto", "Try Direct3D 11 hardware, then WARP, then GDI.");
+			renderer_q.addAnswer("hardware", "hardware", "Request Direct3D 11 hardware.");
 			renderer_q.addAnswer("warp", "warp", "Use Direct3D 11 in software.");
-			renderer_q.setDefault("gdi");
+			renderer_q.addAnswer("gdi", "gdi", "Use GDI without Direct3D.");
+			renderer_q.setDefault("auto");
 			os << "  video.renderer = " << renderer_q.ask() << ";\n";
 		}
 

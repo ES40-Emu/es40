@@ -650,8 +650,9 @@ private:
 	std::chrono::steady_clock::time_point next_frame = {};
 	bool frame_pending = false;
 #ifdef ES40_WIN32_D3D_PROBE
+	void allocate_device();
 	std::unique_ptr<struct win32_d3d> accelerated;
-	bool drawing = false, hardware = false;
+	bool drawing = false, hardware = false, automatic = false;
 #endif
 	win32_linear_filter filter;
 	HDC paint_dc = nullptr;
@@ -1555,7 +1556,7 @@ void win32_application::initialize()
 	configured_scale = scale >= 1 && scale <= 10 ? (int)scale : 1;
 	scale_change_enable = cfg->get_bool_value("video.scale_change_enable", false);
 	video_linear = cfg->get_bool_value("video.linear", true);
-	video_renderer = cfg->get_text_value("video.renderer", "gdi");
+	video_renderer = cfg->get_text_value("video.renderer", "auto");
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
 	const char* release_input = cfg->get_text_value("hotkey.release_input", "Ctrl+Alt");
 	hotkey_release_input.display = trim_win32_hotkey(release_input ? release_input : "");
@@ -2894,24 +2895,29 @@ const u32* win32_linear_filter::scale(const win32_frame_snapshot& source,
 	return filtered_pixels.data();
 }
 
+#ifdef ES40_WIN32_D3D_PROBE
+void win32_presenter::allocate_device()
+{
+	accelerated.reset(new (std::nothrow) win32_d3d);
+	if (accelerated) accelerated->output.window = target;
+	else printf("%%WIN32-W-RENDER: Device allocation failed. Renderer=GDI.\n");
+}
+#endif
+
 void win32_presenter::attach(HWND hwnd, const char* choice)
 {
 	target = hwnd;
-	if (!choice || !*choice || !_stricmp(choice, "gdi"))
+	if (choice && !_stricmp(choice, "gdi"))
 	{
 		printf("%%WIN32-I-RENDER: %p Renderer=GDI.\n", hwnd);
 		return;
 	}
 #ifdef ES40_WIN32_D3D_PROBE
-	hardware = !_stricmp(choice, "hardware");
+	automatic = !choice || !*choice || !_stricmp(choice, "auto");
+	hardware = automatic || !_stricmp(choice, "hardware");
 	if (!hardware && _stricmp(choice, "warp"))
-		printf("%%WIN32-W-RENDER: video.renderer expects hardware, warp or gdi. Renderer=GDI.\n");
-	else
-	{
-		accelerated.reset(new (std::nothrow) win32_d3d);
-		if (accelerated) accelerated->output.window = hwnd;
-		else printf("%%WIN32-W-RENDER: Device allocation failed. Renderer=GDI.\n");
-	}
+		printf("%%WIN32-W-RENDER: video.renderer expects auto, hardware, warp or gdi. Renderer=GDI.\n");
+	else allocate_device();
 #else
 	printf("%%WIN32-W-RENDER: D3D11 unavailable in this build. Renderer=GDI.\n");
 #endif
@@ -2964,15 +2970,15 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 #ifdef ES40_WIN32_D3D_PROBE
 	// DXGI can dispatch messages. A nested detach must not free the active device.
 	if (drawing) { InvalidateRect(hwnd, nullptr, FALSE); return; }
-	if (accelerated)
+	while (accelerated)
 	{
 		drawing = true;
+		struct draw_guard { bool& busy; ~draw_guard() { busy = false; } } guard{drawing};
 		auto gpu = std::move(accelerated);
 		auto& output = gpu->output;
 		const bool starting = !output.factory;
 		HRESULT hr = starting ? gpu->create(hardware, true, false) : S_OK;
 		if (SUCCEEDED(hr) && target == hwnd) hr = output.draw(&source, linear);
-		drawing = false;
 		if (target != hwnd) return;
 		// A static desktop may send no more frames after occlusion.
 		if (hr == DXGI_STATUS_OCCLUDED && !SetTimer(hwnd, win32_present_timer, 250, nullptr))
@@ -2988,8 +2994,18 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 			accelerated = std::move(gpu);
 			return;
 		}
-		printf("%%WIN32-W-RENDER: %p %s failed (0x%08lX). Renderer=GDI.\n",
-			hwnd, output.stage, (unsigned long)hr);
+		const bool retry = automatic && hardware;
+		printf("%%WIN32-W-RENDER: %p %s failed (0x%08lX). %s\n",
+			hwnd, output.stage, (unsigned long)hr, retry ? "Trying WARP." : "Renderer=GDI.");
+		// Release the failed chain before binding another to this window.
+		// A fresh device uploads the whole snapshot in this same paint.
+		gpu.reset();
+		if (target != hwnd) return;
+		if (retry)
+		{
+			hardware = false;
+			allocate_device();
+		}
 	}
 #endif
 	prepare_paint_buffer(dc, rect.right, rect.bottom);

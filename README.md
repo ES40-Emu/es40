@@ -29,6 +29,16 @@ Select Start to run a machine with display #0 inside the manager.
 Additional displays open separately.
 `es40.exe --run es40.cfg` bypasses the startup setting.
 
+The native Windows display defaults to `video.renderer = auto;`. Each
+display tries Direct3D 11 hardware first, then WARP (software), then GDI.
+This also applies to existing machines with no renderer setting.
+
+To override the default, choose **Native Windows** → **Edit video settings**
+or set `video.renderer` inside `gui = win32`. Choose `gdi` to bypass Direct3D.
+An explicit `hardware` or `warp` choice falls back directly to GDI on failure.
+Check `Renderer=` in the console or session log. A fallback affects only that
+window and leaves the saved setting intact for the next start.
+
 In **New machine**, choose the SRM firmware file (`cl67srmrom.exe`) or a
 programmed 2 MiB ES40 flash image (`flash.rom`). The manager copies programmed
 flash to `<machine>-flash.rom` beside the configuration. The machine boots from

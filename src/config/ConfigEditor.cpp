@@ -1331,11 +1331,11 @@ void edit_gui_video(const char *title)
     c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
     {
-        static const vector<string> renderers = {"gdi", "hardware", "warp"};
-        entry.push_back({"video renderer", "gdi", "video.renderer",
-                         "gdi uses the default Windows renderer.\n"
-                         "hardware uses Direct3D 11 on the GPU. warp uses Direct3D 11 in software.\n"
-                         "If the selected renderer fails, the display uses GDI.", nullptr, &renderers});
+        static const vector<string> renderers = {"auto", "hardware", "warp", "gdi"};
+        entry.push_back({"video renderer", "auto", "video.renderer",
+                         "auto tries Direct3D 11 hardware, then WARP (software), then GDI.\n"
+                         "hardware or warp tries only that driver before GDI.\n"
+                         "gdi skips Direct3D. Each display falls back independently.", nullptr, &renderers});
         entry.push_back({"manager on startup", "disable", "workstation",
                          "enable opens ES40 Alpha Virtualization Platform before emulation starts.\n"
                          "disable keeps the traditional Win32 window. --run bypasses this setting.\n"

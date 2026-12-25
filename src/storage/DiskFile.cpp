@@ -112,6 +112,7 @@
 
 #include "StdAfx.h"
 #include "DiskFile.h"
+#include "SnapshotFile.h"
 
 #include <ctype.h>
 #include <exception>
@@ -1728,6 +1729,18 @@ void CDiskFile::check_restart_image(const char* expected, const char* base)
             image_identity(image.get(), expected) != image_identity(handle, filename))
             FAILURE_1(Runtime, "%s: Cannot reopen the configured image unchanged", devid_string);
     }
+}
+
+void CDiskFile::capture_suspend_media(CSuspendMedia& media)
+{
+    if (!media_mailbox) return;
+    std::lock_guard<std::recursive_mutex> lock(media_action_mutex);
+    if (has_pending_media_actions())
+        FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
+    const bool mounted = !filename.empty();
+    if (mounted != media_present() || mounted != (handle || is_bincue))
+        FAILURE_1(Runtime, "%s: Inconsistent removable media", devid_string);
+    media.add(get_device_path(), filename, floppy_device, read_only);
 }
 
 // Check the mounted media after the guest stops.

@@ -31,10 +31,13 @@
 
 #include <atomic>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -116,6 +119,8 @@ private:
 class CSnapshotFile
 {
 public:
+  static constexpr std::uint32_t state_magic = 0xa1fae540;
+
   static bool same_file(const std::string& a, const std::string& b) try
   {
     if (a.empty() || b.empty())
@@ -233,6 +238,123 @@ private:
   std::string destination_;
   std::string temporary_;
   FILE* file_ = nullptr;
+};
+
+// The media prefix and ordinary snapshot share one temporary file and one publish.
+class CSuspendMedia
+{
+public:
+  struct Drive
+  {
+    std::string image; // An empty name records an ejected drive.
+    bool floppy;
+    bool read_only;
+  };
+
+  const std::map<std::string, Drive>& drives() const { return drives_; }
+
+  void add(const std::string& device, const std::string& image, bool floppy, bool read_only)
+  {
+    if (drives_.size() >= max_drives || device.empty() || device.size() > max_device ||
+        image.size() > max_image || device.find('\0') != std::string::npos ||
+        image.find('\0') != std::string::npos)
+      FAILURE(Runtime, "Invalid suspend media entry");
+    if (!drives_.emplace(device, Drive{image, floppy, read_only}).second)
+      FAILURE(Runtime, "Duplicate suspend media device");
+  }
+
+  void write(FILE* f) const
+  {
+    check_start(f);
+    write_word(f, magic);
+    write_word(f, version);
+    write_word(f, static_cast<Word>(drives_.size()));
+    for (const auto& [device, drive] : drives_)
+    {
+      write_word(f, (drive.floppy ? floppy_flag : 0) | (drive.read_only ? protected_flag : 0));
+      write_string(f, device);
+      write_string(f, drive.image);
+    }
+  }
+
+  // Leave the stream at the normal snapshot header, including for older saves.
+  static std::optional<CSuspendMedia> read(FILE* f)
+  {
+    check_start(f);
+    const Word tag = read_word(f);
+    if (tag == CSnapshotFile::state_magic)
+    {
+      if (fseek(f, 0, SEEK_SET))
+        FAILURE(Runtime, "Cannot rewind snapshot");
+      return std::nullopt;
+    }
+    if (tag != magic || read_word(f) != version)
+      FAILURE(Runtime, "Unknown suspend media format");
+    const Word count = read_word(f);
+    if (count > max_drives)
+      FAILURE(Runtime, "Too many suspend media devices");
+
+    CSuspendMedia media;
+    for (Word i = 0; i < count; ++i)
+    {
+      const Word flags = read_word(f);
+      if (flags & ~(floppy_flag | protected_flag))
+        FAILURE(Runtime, "Invalid suspend media flags");
+      const auto device = read_string(f, max_device);
+      const auto image = read_string(f, max_image);
+      media.add(device, image, (flags & floppy_flag) != 0, (flags & protected_flag) != 0);
+    }
+
+    fpos_t body;
+    if (fgetpos(f, &body) || read_word(f) != CSnapshotFile::state_magic || fsetpos(f, &body))
+      FAILURE(Runtime, "Missing snapshot after suspend media");
+    return media;
+  }
+
+private:
+  using Word = std::uint32_t;
+  static constexpr Word magic = 0x4d534540, version = 1;
+  static constexpr Word floppy_flag = 1, protected_flag = 2;
+  static constexpr Word max_drives = 32, max_device = 4096, max_image = 32768;
+  std::map<std::string, Drive> drives_;
+
+  static void check_start(FILE* f)
+  {
+    if (!f || ftell(f) != 0)
+      FAILURE(Runtime, "Suspend media must precede the snapshot");
+  }
+
+  static void write_word(FILE* f, Word value)
+  {
+    if (fwrite(&value, sizeof(value), 1, f) != 1)
+      FAILURE(Runtime, "Cannot write suspend media");
+  }
+
+  static Word read_word(FILE* f)
+  {
+    Word value;
+    if (fread(&value, sizeof(value), 1, f) != 1)
+      FAILURE(Runtime, "Incomplete suspend media");
+    return value;
+  }
+
+  static void write_string(FILE* f, const std::string& value)
+  {
+    write_word(f, static_cast<Word>(value.size()));
+    if (fwrite(value.data(), 1, value.size(), f) != value.size())
+      FAILURE(Runtime, "Cannot write suspend media path");
+  }
+
+  static std::string read_string(FILE* f, Word limit)
+  {
+    const Word length = read_word(f);
+    if (length > limit)
+      FAILURE(Runtime, "Suspend media path too long");
+    std::string value(length, '\0');
+    if (fread(value.data(), 1, length, f) != length)
+      FAILURE(Runtime, "Incomplete suspend media path");
+    return value;
+  }
 };
 
 #endif

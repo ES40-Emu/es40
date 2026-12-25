@@ -175,6 +175,7 @@ public:
   virtual void    prepare_snapshot() override;
   virtual void    flush_storage() override { prepare_snapshot(); }
   virtual std::string snapshot_identity() const override;
+  void            capture_suspend_media(class CSuspendMedia& media);
   void            prepare_suspend_media() override;
   void            resume_media_requests() override;
   virtual bool    eject_media() override;

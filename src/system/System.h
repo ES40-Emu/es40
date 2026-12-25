@@ -164,6 +164,7 @@ class CISABus;
 class TurboChannel;
 class QmpInput;
 class CResumeFile;
+class CSuspendMedia;
 class KeyboardInput;
 class MouseInput;
 class QueuedInput;
@@ -474,6 +475,7 @@ protected:
 
 private:
   bool restore_state(FILE* f, const char* fn, bool strict);
+  CSuspendMedia CaptureSuspendMedia();
   bool validate_snapshot(FILE* f, const char* fn, u64 memory_size) const;
   void recompute_range_overlaps();
   void collect_decode_claims(u64 address, int dsize, bool write,

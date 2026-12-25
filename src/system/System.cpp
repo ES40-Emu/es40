@@ -330,6 +330,7 @@
 #include "io/Keyboard.h"
 #include "qmp/QmpInput.h"
 #include "storage/Disk.h"
+#include "storage/DiskFile.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -2073,7 +2074,7 @@ bool CSystem::stop_threads(bool suspend)
 // 2.4 requires the hardware-controlled S3 PCI ROM BAR; no fixed ROM alias.
 // 2.5 stores the canonical Trio64 setup controls and enforces their access gates.
 // 2.6 requires the documented S3 PCI COMMAND mask and fixed STATUS value.
-static const u32 system_state_magic = 0xa1fae540;
+static const u32 system_state_magic = CSnapshotFile::state_magic;
 // 2.7 requires writable M7101 docking selectors and removes the CF8/CFC latch.
 // 2.8 preserves the Trio64 scan-counter phase.
 // 2.9 uses the EV68 128-entry instruction and data translation buffers.
@@ -2092,6 +2093,19 @@ static const u32 system_state_magic = 0xa1fae540;
 // 2.22 requires pending DEC 21143 autonegotiation to be enabled and out of reset.
 static const u32 system_state_version = 0x00020016;
 static const u32 snapshot_identity_limit = 65536;
+
+CSuspendMedia CSystem::CaptureSuspendMedia()
+{
+	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
+	if (get_run_state() != RunState::Paused)
+		FAILURE(Runtime, "Stop the guest before capturing suspend media");
+
+	CSuspendMedia media;
+	for (auto* component : acComponents)
+		if (auto* drive = dynamic_cast<CDiskFile*>(component))
+			drive->capture_suspend_media(media);
+	return media;
+}
 
 void CSystem::flush_storage()
 {

@@ -466,6 +466,7 @@ protected:
   virtual void dispatch_mapped_write(u64 address, int dsize, u64 data, const SDecodeClaims& claims);
 
 private:
+  bool validate_snapshot(FILE* f, const char* fn, u64 memory_size) const;
   void recompute_range_overlaps();
   void collect_decode_claims(u64 address, int dsize, bool write,
     SDecodeClaims& claims, const CSystemComponent* source) const;

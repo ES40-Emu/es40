@@ -328,6 +328,7 @@
 #include "gui/gui.h"
 #include "io/Keyboard.h"
 #include "qmp/QmpInput.h"
+#include "storage/Disk.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -2055,6 +2056,117 @@ void CSystem::SaveState(const char* fn)
 }
 
 /**
+ * Check the header and manifest under the device bus lock. On success the
+ * same stream is positioned at the first word of guest RAM.
+ **/
+bool CSystem::validate_snapshot(FILE* f, const char* fn, u64 memory_size) const
+{
+	u32 magic = 0, version = 0, system_size = 0, component_count = 0;
+	u64 saved_memory_size = 0;
+
+	if (fread(&magic, sizeof(magic), 1, f) != 1 ||
+		magic != system_state_magic ||
+		fread(&version, sizeof(version), 1, f) != 1)
+	{
+		printf("%%SYS-F-FORMAT: %s does not appear to be a state file.\n", fn);
+		return false;
+	}
+	if (version != system_state_version)
+	{
+		printf("%%SYS-I-VERSION: State file %s uses version %u.%u. "
+			"Version %u.%u is required.\n", fn, version >> 16, version & 0xffff,
+			system_state_version >> 16, system_state_version & 0xffff);
+		return false;
+	}
+	if (fread(&saved_memory_size, sizeof(saved_memory_size), 1, f) != 1 ||
+		fread(&system_size, sizeof(system_size), 1, f) != 1 ||
+		fread(&component_count, sizeof(component_count), 1, f) != 1)
+	{
+		printf("%%SYS-F-CONFIG: State file %s has an incomplete system header.\n", fn);
+		return false;
+	}
+	if (saved_memory_size != memory_size)
+	{
+		printf("%%SYS-F-CONFIG: State file %s requires %" PRIu64 " bytes of RAM, "
+			"configured %" PRIu64 ".\n", fn, saved_memory_size, memory_size);
+		return false;
+	}
+	if (system_size != sizeof(state))
+	{
+		printf("%%SYS-F-CONFIG: System state in %s is %u bytes, expected %zu.\n",
+			fn, system_size, sizeof(state));
+		return false;
+	}
+	if (component_count != (u32)iNumComponents)
+	{
+		printf("%%SYS-F-CONFIG: State file %s has %u components, configured %d.\n",
+			fn, component_count, iNumComponents);
+		return false;
+	}
+
+	// Sync all disks before sampling any backing chain. Other devices'
+	// save hooks can consume pending input or advance the UART.
+	int prepared = 0;
+	std::string disk_error;
+	try
+	{
+		for (; prepared < iNumComponents; ++prepared)
+			if (auto* disk = dynamic_cast<CDisk*>(acComponents[prepared]))
+				disk->prepare_snapshot();
+	}
+	catch (const CException& e)
+	{
+		// Report failures in manifest order, including any earlier mismatch.
+		disk_error = e.displayText();
+	}
+
+	for (int i = 0; i < prepared; ++i)
+	{
+		const auto* component = acComponents[i];
+		const char* name = component->devid_string;
+		u32 length = 0;
+		if (fread(&length, sizeof(length), 1, f) != 1)
+		{
+			printf("%%SYS-F-MANIFEST: Missing identity length for %s.\n", name);
+			return false;
+		}
+		if (!length || length > snapshot_identity_limit)
+		{
+			printf("%%SYS-F-MANIFEST: Invalid identity length %u for %s.\n", length, name);
+			return false;
+		}
+		std::string identity(length, '\0');
+		if (fread(&identity[0], length, 1, f) != 1)
+		{
+			printf("%%SYS-F-MANIFEST: Incomplete identity for %s.\n", name);
+			return false;
+		}
+		try
+		{
+			if (identity != component->snapshot_identity())
+			{
+				printf("%%SYS-F-MANIFEST: State device or media does not match %s (component %d). "
+					"Check the device configuration, mounted images and backing files.\n",
+					name, i + 1);
+				return false;
+			}
+		}
+		catch (const CException& e)
+		{
+			printf("%%SYS-F-MANIFEST: Unable to verify %s: %s\n", name, e.displayText().c_str());
+			return false;
+		}
+	}
+	if (prepared < iNumComponents)
+	{
+		printf("%%SYS-F-MANIFEST: Unable to prepare %s: %s\n",
+			acComponents[prepared]->devid_string, disk_error.c_str());
+		return false;
+	}
+	return true;
+}
+
+/**
  * Restore system state with all component threads stopped. Return false only when
  * the file is rejected before changing guest state; failures after that throw.
  **/
@@ -2069,63 +2181,9 @@ bool CSystem::RestoreState(const char* fn)
 		return false;
 	}
 	FILE* f = file.get();
-	u32 magic = 0, version = 0, system_size = 0, component_count = 0;
-	u64 memory_size = 0;
-
-	if (fread(&magic, sizeof(magic), 1, f) != 1 ||
-		magic != system_state_magic ||
-		fread(&version, sizeof(version), 1, f) != 1)
-	{
-		printf("%%SYS-F-FORMAT: %s does not appear to be a state file.\n", fn);
+	const u64 memory_size = U64(1) << iNumMemoryBits;
+	if (!validate_snapshot(f, fn, memory_size))
 		return false;
-	}
-	if (version != system_state_version)
-	{
-		printf("%%SYS-I-VERSION: State file %s is incompatible; "
-			"version %u.%u is required.\n", fn, system_state_version >> 16, system_state_version & 0xffff);
-		return false;
-	}
-	if (fread(&memory_size, sizeof(memory_size), 1, f) != 1 ||
-		fread(&system_size, sizeof(system_size), 1, f) != 1 ||
-		fread(&component_count, sizeof(component_count), 1, f) != 1 ||
-		memory_size != (U64(1) << iNumMemoryBits) ||
-		system_size != sizeof(state) || component_count != (u32)iNumComponents)
-	{
-		printf("%%SYS-F-CONFIG: State file %s has an incomplete or "
-			"incompatible system header.\n", fn);
-		return false;
-	}
-
-	// Validate every device and backing medium before replacing any guest RAM.
-	try
-	{
-		for (int i = 0; i < iNumComponents; ++i)
-			acComponents[i]->prepare_snapshot();
-		for (int i = 0; i < iNumComponents; ++i)
-		{
-			u32 length = 0;
-			if (fread(&length, sizeof(length), 1, f) != 1 ||
-				!length || length > snapshot_identity_limit)
-			{
-				printf("%%SYS-F-MANIFEST: Invalid state device manifest.\n");
-				return false;
-			}
-			std::string identity(length, '\0');
-			if (fread(&identity[0], length, 1, f) != 1 ||
-				identity != acComponents[i]->snapshot_identity())
-			{
-				printf("%%SYS-F-MANIFEST: State device or media does not match %s.\n",
-					acComponents[i]->devid_string);
-				return false;
-			}
-		}
-	}
-	catch (const CException& e)
-	{
-		printf("%%SYS-F-MANIFEST: Unable to verify state media: %s\n",
-			e.displayText().c_str());
-		return false;
-	}
 
 	// After mutation begins a failure must stop emulation, rather than resume.
 	const auto read = [f](void* data, size_t size)

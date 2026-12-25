@@ -58,7 +58,44 @@ extern thread_local CThread* tl_currentThread;
 
 class CThread
 {
+  struct StartGate
+  {
+    std::mutex mutex;
+    bool released = false;
+
+    bool wait()
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      return released;
+    }
+  };
+
+  inline static thread_local std::shared_ptr<StartGate> pending_start;
+
 public:
+  // Only workers launched by this thread inside the scope inherit its gate.
+  // The lock opens on scope exit. Unwinding without release cancels the group.
+  class StartGroup
+  {
+    std::shared_ptr<StartGate> previous = pending_start;
+    std::shared_ptr<StartGate> gate = std::make_shared<StartGate>();
+    std::lock_guard<std::mutex> lock{gate->mutex};
+  public:
+    StartGroup() { pending_start = gate; }
+    ~StartGroup() { pending_start = previous; }
+    void release() noexcept { gate->released = true; }
+  };
+
+  // Device workers that use std::thread directly share the same startup rule.
+  template<class T>
+  static std::thread start_worker(void (T::*run)(), T* target)
+  {
+    return std::thread([run, target, gate = pending_start] {
+      if (!gate || gate->wait())
+        (target->*run)();
+    });
+  }
+
   enum Priority
   {
     PRIO_LOWEST = 0,
@@ -114,12 +151,12 @@ public:
     if (_thread.joinable())
       throw std::runtime_error("CThread::start: thread already running");
 
-    _running.store(true, std::memory_order_release);
-
     auto stableName = std::make_shared<std::string>(_name);
     CThread* self = this;
 
-    _thread = std::thread([&target, self, stableName]()
+    // Publish only a successful launch, before the worker can report completion.
+    std::lock_guard<std::mutex> starting(_doneMutex);
+    _thread = std::thread([&target, self, stableName, gate = pending_start]()
       {
         tl_threadName = stableName->c_str();
         tl_currentThread = self;
@@ -135,7 +172,8 @@ public:
 
         try
         {
-          target.run();
+          if (!gate || gate->wait())
+            target.run();
         }
         catch (const std::exception& ex)
         {
@@ -155,6 +193,7 @@ public:
         self->_doneCond.notify_all();
       });
 
+    _running.store(true, std::memory_order_release);
     if (_prio != PRIO_NORMAL)
       applyPriority();
   }

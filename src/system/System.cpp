@@ -2014,10 +2014,33 @@ void CSystem::flush_storage()
 /**
  * Save system state to a state file. Callers must first stop all component threads.
  **/
-void CSystem::SaveState(const char* fn)
+void CSystem::SaveState(const char* fn, bool suspend)
 {
 	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
 	SDeviceAccessScope time_scope(this);
+	struct MediaGuard
+	{
+		std::vector<CDisk*> drives;
+		~MediaGuard()
+		{
+			for (auto* drive : drives)
+				drive->resume_media_requests();
+		}
+	} media;
+	if (suspend)
+	{
+		if (get_run_state() != RunState::Paused)
+			FAILURE(Runtime, "Stop the guest before checking suspend media");
+		media.drives.reserve(acComponents.size());
+		for (auto* component : acComponents)
+		{
+			if (auto* drive = dynamic_cast<CDisk*>(component))
+			{
+				drive->prepare_suspend_media();
+				media.drives.push_back(drive);
+			}
+		}
+	}
 	std::vector<std::string> identities;
 	for (int i = 0; i < iNumComponents; ++i)
 		acComponents[i]->prepare_snapshot();
@@ -2084,6 +2107,8 @@ void CSystem::SaveState(const char* fn)
 			FAILURE(Runtime, "Unable to save component state");
 	}
 	file.publish();
+	// Keep media queues closed after a successful suspend.
+	media.drives.clear();
 }
 
 /**

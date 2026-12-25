@@ -122,6 +122,11 @@ public:
   virtual void    scsi_xfer_done_me(int bus);
   virtual void    service_pending_media_actions() {}
   virtual bool    has_pending_media_actions() const noexcept { return false; }
+  virtual void    prepare_suspend_media()
+  {
+    FAILURE_1(Runtime, "%s: Unsupported disk for suspend", devid_string);
+  }
+  virtual void    resume_media_requests() {}
   void            scsi_reset() override;
 
   void            set_atapi_mode() { atapi_mode = true; };

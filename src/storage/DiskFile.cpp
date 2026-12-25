@@ -503,6 +503,19 @@ CDiskFile::CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
         media_mailbox = std::make_shared<CDiskFileMediaMailbox>(
             std::string(myCfg->get_myParent()->get_myName()) + "." + myCfg->get_myName(),
             std::string(kind) + ": " + device, floppy_device, read_only);
+        // Detect same-name replacements after eject.
+        if (!start_without_media)
+        {
+            try
+            {
+                configured_media = removable_identity();
+            }
+            catch (const CException& error)
+            {
+                printf("%s: Cannot identify media for suspend: %s\n",
+                       devid_string, error.message().c_str());
+            }
+        }
         media_mailbox->update_mounted_image(filename);
         register_removable_disk(media_mailbox);
     }
@@ -1663,6 +1676,97 @@ void CDiskFile::flush()
     if (handle && !read_only && (fflush(handle) != 0 || ferror(handle)))
         FAILURE_2(Runtime, "Could not flush image %s: %s",
                   filename.c_str(), strerror(errno));
+}
+
+std::string CDiskFile::removable_identity() const
+{
+    // Guest writes change floppy timestamps.
+    if (is_bincue || is_cdrom)
+        return snapshot_identity();
+    return file_identity(handle) + ":" + std::to_string(byte_size);
+}
+
+void CDiskFile::check_restart_image(const char* expected, const char* base)
+{
+    if (media_mailbox && (configured_media.empty() || removable_identity() != configured_media))
+        FAILURE(Runtime, std::string(devid_string) + ": Restore the original image " +
+                expected + " before suspending");
+
+    if (qcow2)
+    {
+        // Check configured paths against the open QCOW2 handles.
+        image_identity(handle, expected);
+        if (base)
+        {
+            if (!qcow2->backing)
+                FAILURE_1(Runtime, "%s: Missing overlay backing image", devid_string);
+            image_identity(qcow2->backing.get(), base);
+        }
+        for (const auto* layer = qcow2.get(); layer && layer->backing;
+             layer = layer->backing_qcow2.get())
+        {
+            std::error_code error;
+            if (!layer->backing_is_qcow2 &&
+                (std::filesystem::file_size(layer->backing_filename, error) != layer->backing_size || error))
+                FAILURE_1(Runtime, "%s: Backing image size changed", devid_string);
+        }
+    }
+    else if (is_bincue)
+    {
+        // Only the tracks stay open after parsing the CUE file.
+        std::error_code error;
+        if (!std::filesystem::equivalent(expected, filename, error) || error)
+            FAILURE_1(Runtime, "%s: The configured CUE file changed", devid_string);
+    }
+    else
+    {
+        // Reopen the image to check its size and identity.
+        flush();
+        std::unique_ptr<FILE, int (*)(FILE*)> image(
+            fopen_large(expected, read_only ? "rb" : "rb+"), &fclose);
+        if (!image || fseek_large(image.get(), 0, SEEK_END) || ftell_large(image.get()) != byte_size ||
+            image_identity(image.get(), expected) != image_identity(handle, filename))
+            FAILURE_1(Runtime, "%s: Cannot reopen the configured image unchanged", devid_string);
+    }
+}
+
+// Check the mounted media after the guest stops.
+void CDiskFile::prepare_suspend_media()
+{
+    std::lock_guard<std::recursive_mutex> lock(media_action_mutex);
+    if (has_pending_media_actions())
+        FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
+    if (read_only != myCfg->get_bool_value("read_only", is_cdrom))
+        FAILURE_1(Runtime, "%s: Restore the configured write protection before suspending", devid_string);
+
+    const char* base = myCfg->get_text_value("file", "");
+    const char* overlay = myCfg->get_text_value("overlay_file", "");
+    const char* expected = *overlay ? overlay : base;
+    if (!*expected && media_present())
+        FAILURE_1(Runtime, "%s: Eject the image before suspending", devid_string);
+    if (*expected && !media_present())
+        FAILURE(Runtime, std::string(devid_string) + ": Reinsert " + expected + " before suspending");
+
+    if (*expected)
+        check_restart_image(expected, *overlay ? base : nullptr);
+
+    if (media_mailbox)
+    {
+        // Catch requests queued during validation.
+        std::lock_guard<std::mutex> queue(media_mailbox->mutex);
+        if (!media_mailbox->active || !media_mailbox->pending_actions.empty())
+            FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
+        media_mailbox->active = false;
+    }
+}
+
+void CDiskFile::resume_media_requests()
+{
+    if (media_mailbox)
+    {
+        std::lock_guard<std::mutex> queue(media_mailbox->mutex);
+        media_mailbox->active = true;
+    }
 }
 
 void CDiskFile::prepare_snapshot()

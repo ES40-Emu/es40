@@ -248,7 +248,7 @@ public:
 #if defined(_WIN32) && !defined(IDB)
   void          RestoreOnce(std::unique_ptr<CResumeFile> file);
 #endif
-  void          SaveState(const char* fn);
+  void          SaveState(const char* fn, bool suspend = false);
   void          flush_storage();
   virtual bool  has_interval_timer() const noexcept { return false; }
   virtual u64   interval_timer_period_ns() { return 0; }

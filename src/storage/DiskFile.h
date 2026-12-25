@@ -94,6 +94,7 @@ struct SDiskFileMediaAction
  */
 class CDiskFileMediaMailbox
 {
+  friend class CDiskFile;
 public:
   CDiskFileMediaMailbox(const std::string& name, const std::string& label,
                         bool floppy, bool initial_read_only);
@@ -174,6 +175,8 @@ public:
   virtual void    prepare_snapshot() override;
   virtual void    flush_storage() override { prepare_snapshot(); }
   virtual std::string snapshot_identity() const override;
+  void            prepare_suspend_media() override;
+  void            resume_media_requests() override;
   virtual bool    eject_media() override;
 
   bool            reload_file(const char* filename);
@@ -243,6 +246,7 @@ private:
   bool            floppy_device = false;
   std::shared_ptr<CDiskFileMediaMailbox> media_mailbox;
   std::recursive_mutex media_action_mutex;
+  std::string configured_media;
 
   // ------------------------------------------------------------------
   // BIN/CUE internal state
@@ -276,6 +280,8 @@ private:
                              size_t count);
   void            sync_image();
   std::string     file_identity(FILE* image) const;
+  std::string     removable_identity() const;
+  void            check_restart_image(const char* expected, const char* base);
 
   // QCOW2 metadata and cluster translation; the file remains owned here.
   bool            qcow2_probe(FILE* image);

@@ -77,6 +77,7 @@ public:
   int            SaveState(FILE* f) override;
   int            RestoreState(FILE* f) override;
   std::string    snapshot_identity() const override;
+  void           prepare_suspend_media() override;
 protected:
   void* ramdisk;
 };

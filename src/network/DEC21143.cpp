@@ -581,7 +581,7 @@ void CDEC21143::start_threads()
 		 * packets wait out the 10 ms tryWait window (~5 ms avg added). */
 		if (net_backend && net_backend->get_wait_fd() >= 0 &&
 			!rx_wake_thread.joinable())
-			rx_wake_thread = std::thread(&CDEC21143::rx_wake_loop, this);
+			rx_wake_thread = CThread::start_worker(&CDEC21143::rx_wake_loop, this);
 #endif
 	}
 }

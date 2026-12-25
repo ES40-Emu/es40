@@ -338,7 +338,6 @@ void CPowerStorm3xx::run()
 {
 	try
 	{
-		m_output.initialize(X_TILESIZE, Y_TILESIZE);
 		// Only this display thread owns the reusable frame.
 		CRealImage2100::Frame frame;
 		while (!m_stop.load())
@@ -673,6 +672,7 @@ void CPowerStorm3xx::ResetPCI()
 
 void CPowerStorm3xx::start_threads()
 {
+	m_output.initialize(X_TILESIZE, Y_TILESIZE);
 	m_pause_ack.store(false);
 	m_pause.store(false);
 	if (!m_thread)

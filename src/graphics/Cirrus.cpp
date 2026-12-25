@@ -2411,7 +2411,7 @@ void CCirrus::get_display_size(unsigned& width, unsigned& height)
 /**
  * Thread entry point.
  *
- * The thread first initializes the GUI, and then starts looping the
+ * The thread loops over the
  * following actions until interrupted (by StopThread being set to true)
  *   - Handle any GUI events (mouse moves, keypresses)
  *   - Update the GUI to match the screen buffer
@@ -2422,7 +2422,6 @@ void CCirrus::run()
 {
 	try
 	{
-		m_output.initialize(X_TILESIZE, Y_TILESIZE);
 		bool was_paused = false;
 		PauseAck.store(false, std::memory_order_release);
 		for (;;)
@@ -2474,6 +2473,7 @@ void CCirrus::run()
  **/
 void CCirrus::start_threads()
 {
+	m_output.initialize(X_TILESIZE, Y_TILESIZE);
 	{
 		std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
 		advance_scan(cSystem->device_access_time());

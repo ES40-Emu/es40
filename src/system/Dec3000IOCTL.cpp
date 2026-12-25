@@ -782,7 +782,7 @@ void Dec3000IOCTL::start_threads()
   std::lock_guard<std::recursive_mutex> guard(cSystem->get_device_bus_mutex());
   if (!device_thread.joinable()) {
     device_sample = cSystem->device_access_time();
-    device_thread = std::thread(&Dec3000IOCTL::run_devices, this);
+    device_thread = CThread::start_worker(&Dec3000IOCTL::run_devices, this);
   }
 }
 

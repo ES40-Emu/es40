@@ -369,7 +369,7 @@ void VL82C106::start_threads()
   if (!rtc_worker.joinable()) {
     rtc_sample = cSystem->device_access_time();
     try {
-      rtc_worker = std::thread(&VL82C106::run_rtc, this);
+      rtc_worker = CThread::start_worker(&VL82C106::run_rtc, this);
     } catch (const std::system_error& error) {
       rtc_sample = {};
       FAILURE(Thread, std::string("Cannot start Jensen RTC: ") + error.what());

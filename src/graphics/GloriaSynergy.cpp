@@ -382,7 +382,6 @@ void CGloriaSynergy::run()
 {
 	try
 	{
-		m_output.initialize(X_TILESIZE, Y_TILESIZE);
 		while (!m_stop.load())
 		{
 			{
@@ -762,6 +761,7 @@ void CGloriaSynergy::ResetPCI()
 
 void CGloriaSynergy::start_threads()
 {
+	m_output.initialize(X_TILESIZE, Y_TILESIZE);
 	m_pause.store(false);
 	if (!m_thread)
 	{

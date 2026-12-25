@@ -133,7 +133,7 @@ void Intel82357::start_threads()
   if (!timer_worker.joinable()) {
     timer_sample = cSystem->device_access_time();
     try {
-      timer_worker = std::thread(&Intel82357::run_timers, this);
+      timer_worker = CThread::start_worker(&Intel82357::run_timers, this);
     } catch (const std::system_error& error) {
       timer_sample = {};
       FAILURE(Thread, std::string("Cannot start Jensen interval timer: ") + error.what());

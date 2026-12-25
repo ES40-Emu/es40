@@ -1720,7 +1720,7 @@ static inline u8 s3_cursor_ab(const u8* vram, u32 vram_mask, u32 src_base, unsig
 /**
  * Thread entry point.
  *
- * The thread first initializes the GUI, and then starts looping the
+ * The thread loops over the
  * following actions until interrupted (by StopThread being set to true)
  *   - Handle any GUI events (mouse moves, keypresses)
  *   - Update the GUI to match the screen buffer
@@ -1731,7 +1731,6 @@ void CS3Trio64::run()
 {
 	try
 	{
-		m_output.initialize(state.x_tilesize, state.y_tilesize);
 		bool was_paused = false;
 		PauseAck.store(false, std::memory_order_release);
 		for (;;)
@@ -2592,6 +2591,7 @@ void CS3Trio64::recompute_params_clock(int divisor, int xtal)
  **/
 void CS3Trio64::start_threads()
 {
+	m_output.initialize(state.x_tilesize, state.y_tilesize);
 	{
 		std::lock_guard<std::recursive_mutex> lock(cSystem->get_device_bus_mutex());
 		advance_scan(cSystem->device_access_time());

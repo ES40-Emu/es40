@@ -233,8 +233,6 @@ void CXTurbo::advance_retrace()
 void CXTurbo::run()
 {
   try {
-    if (m_output.bound())
-      m_output.initialize(X_TILESIZE, Y_TILESIZE);
     std::unique_lock<std::mutex> lock(video_mutex);
     while (resume != Clock::time_point{}) {
       const bool previous_irq = interrupt();
@@ -268,11 +266,13 @@ void CXTurbo::run()
 
 void CXTurbo::start_threads()
 {
+  if (m_output.bound())
+    m_output.initialize(X_TILESIZE, Y_TILESIZE);
   std::lock_guard<std::mutex> lock(video_mutex);
   if (!worker.joinable()) {
     resume = Clock::now();
     dirty = true;
-    worker = std::thread(&CXTurbo::run, this);
+    worker = CThread::start_worker(&CXTurbo::run, this);
   }
 }
 

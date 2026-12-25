@@ -281,7 +281,6 @@ void CGenericVGA::update()
 
 void CGenericVGA::run()
 {
-	m_output.initialize(X_TILESIZE, Y_TILESIZE);
 	while (!m_stop)
 	{
 		{
@@ -301,6 +300,7 @@ void CGenericVGA::run()
 
 void CGenericVGA::start_threads()
 {
+	m_output.initialize(X_TILESIZE, Y_TILESIZE);
 	m_output.invalidate_dimensions();
 	m_pause_ack = false;
 	m_pause = false;

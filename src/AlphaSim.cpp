@@ -539,7 +539,10 @@ int main(int argc, char* argv[])
 		}
 #endif
 		if (bx_gui && bx_gui->requires_main_thread())
+		{
 			bx_gui->main_thread_init();
+			bx_gui->pause_guest_input();
+		}
 		if (auto* sys0 = c->find_direct_child("sys0"))
 			sys0->warn_deprecated_sys0();
 	}
@@ -566,9 +569,23 @@ int main(int argc, char* argv[])
 	if (bx_gui && bx_gui->requires_main_thread())
 	{
 		bx_gui_c* const main_thread_gui = bx_gui;
-		std::thread emulator([&] { result = run_emulator(argc, argv); });
-		main_thread_gui->main_thread_pump();
-		emulator.join();
+		std::thread emulator;
+		try
+		{
+			emulator = std::thread([&] { result = run_emulator(argc, argv); });
+		}
+		catch (const std::exception& e)
+		{
+			printf("Unable to start emulator thread: %s\n", e.what());
+			if (detach_gui_guest_input())
+				delete theSystem;
+			result = 1;
+		}
+		if (emulator.joinable())
+		{
+			main_thread_gui->main_thread_pump();
+			emulator.join();
+		}
 		// Workers and their synchronous GUI calls have finished. Release host
 		// display resources here, on the same main thread that initialized SDL.
 		try
@@ -613,15 +630,17 @@ static int run_emulator(int argc, char* argv[])
 		try
 		{
 			theSystem->stop_threads();
-			theSystem->flush_storage();
-
-			// save flash and dpr rom only if not terminated with a fatal error
-			if (theSROM)
-				theSROM->SaveStateF();
-			if (theDPR)
-				theDPR->SaveStateF();
-			if (theAli)
-				theAli->save_toy_nvram(true);
+			// A stop request can cancel startup before the guest has run.
+			if (theSystem->get_run_state() != CSystem::RunState::Prelaunch)
+			{
+				theSystem->flush_storage();
+				if (theSROM)
+					theSROM->SaveStateF();
+				if (theDPR)
+					theDPR->SaveStateF();
+				if (theAli)
+					theAli->save_toy_nvram(true);
+			}
 
 #if defined(PROFILE)
 			{

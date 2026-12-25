@@ -505,6 +505,7 @@ int main(int argc, char* argv[])
 		free(ch1);
 
 #if defined(_WIN32)
+		std::optional<CSuspendMedia> media;
 #if !defined(IDB)
 		if (!direct_run && c->win32_workstation_enabled())
 		{
@@ -514,7 +515,10 @@ int main(int argc, char* argv[])
 		}
 		std::unique_ptr<CResumeFile> resume;
 		if (config_lock->resuming())
+		{
 			resume = std::make_unique<CResumeFile>(filename);
+			media = CSuspendMedia::read(resume->get());
+		}
 		else
 #endif
 		if (const win32_saved_session saved{filename})
@@ -522,7 +526,9 @@ int main(int argc, char* argv[])
 			delete c;
 			FAILURE(Configuration, saved.message());
 		}
-		c->initialize(config_lock->resuming());
+		c->initialize(config_lock->resuming(), media ? &*media : nullptr);
+		if (media && !media->drives().empty())
+			FAILURE(Configuration, "Saved media references an unknown drive");
 #endif
 
 		if (!theSystem)

@@ -69,7 +69,8 @@ void CDiskFile::qcow2_open(const char* image_path, const char* expected_backing_
 
 		if (qcow2->incompatible & QCOW2_DIRTY)
 		{
-			// Metadata and the backing file are valid before changing the image.
+			if (myCfg->is_resuming())
+				FAILURE_1(IO, "%s: Cannot resume with an unclean QCOW2 image", devid_string);
 			qcow2_set_dirty(false);
 		}
 	}

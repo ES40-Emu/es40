@@ -197,7 +197,7 @@ public:
   CConfigurator* get_myParent() { return pParent; };
   CConfigurator *find_direct_child(const char *name);
 
-  void            initialize(bool resume = false);
+  void            initialize(bool resume = false, class CSuspendMedia* media = nullptr);
   bool            is_resuming() const { return pParent ? pParent->is_resuming() : resume_startup; }
   void            warn_deprecated_sys0(FILE* output = stdout) const;
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;

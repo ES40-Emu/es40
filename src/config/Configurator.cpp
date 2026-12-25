@@ -1015,7 +1015,7 @@ const char* CConfigurator::get_gui_name() const
  * Determine what device this configurator represents, and instantiate it;
  * then call initialize for our children.
  **/
-void CConfigurator::initialize(bool resume)
+void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 {
 	if (!pParent)
 	{
@@ -1052,7 +1052,7 @@ void CConfigurator::initialize(bool resume)
 		for (bool gui_first : { true, false })
 			for (int i = 0; i < iNumChildren; ++i)
 				if (bool(config_class(pChildren[i]->myValue).flags & IS_GUI) == gui_first)
-					pChildren[i]->initialize();
+					pChildren[i]->initialize(resume, media);
 		resume_startup = false;
 		return;
 	}
@@ -1666,8 +1666,7 @@ void CConfigurator::initialize(bool resume)
 
 	case c_file:
 		myDevice = new CDiskFile(this, theSystem,
-			(CDiskController*)pParent->get_device(), idebus,
-			idedev);
+			(CDiskController*)pParent->get_device(), idebus, idedev, media);
 		break;
 
 	case c_device:
@@ -1896,9 +1895,9 @@ void CConfigurator::initialize(bool resume)
 		if ((myFlags & IS_CS) && is_isa_card(config_class(child->myValue), child->myName))
 			isa_cards.push_back(child);
 		else
-			child->initialize();
+			child->initialize(resume, media);
 	}
-	for (auto* card : isa_cards) card->initialize();
+	for (auto* card : isa_cards) card->initialize(resume, media);
 
 	if (myFlags & IS_CS)
 		((CSystem*)myDevice)->init();

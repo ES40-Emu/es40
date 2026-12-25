@@ -188,19 +188,19 @@ std::string image_identity(FILE* image, const std::string& path)
     const HANDLE native = (HANDLE)_get_osfhandle(_fileno(image));
     BY_HANDLE_FILE_INFORMATION info;
     if (!GetFileInformationByHandle(native, &info))
-        FAILURE_1(Runtime, "Cannot identify snapshot image: %s", path.c_str());
+        FAILURE(Runtime, "Cannot identify snapshot image: " + path);
     const DWORD path_flags = FILE_NAME_NORMALIZED;
     const DWORD needed = GetFinalPathNameByHandleA(native, nullptr, 0, path_flags);
     if (!needed)
-        FAILURE_2(Runtime, "Cannot resolve snapshot image %s (error %lu)",
-                  path.c_str(), GetLastError());
+        FAILURE(Runtime, "Cannot resolve snapshot image " + path +
+                " (error " + std::to_string(GetLastError()) + ")");
     if (needed == MAXDWORD)
         FAILURE(Runtime, "Snapshot image path is too long");
     std::string canonical(static_cast<size_t>(needed) + 1, '\0');
     const DWORD length = GetFinalPathNameByHandleA(native, &canonical[0],
         static_cast<DWORD>(canonical.size()), path_flags);
     if (!length || length >= canonical.size())
-        FAILURE_1(Runtime, "Cannot resolve snapshot image: %s", path.c_str());
+        FAILURE(Runtime, "Cannot resolve snapshot image: " + path);
     canonical.resize(length);
 
     // The mounted handle and its pathname must still refer to the same file.
@@ -209,7 +209,7 @@ std::string image_identity(FILE* image, const std::string& path)
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (named == INVALID_HANDLE_VALUE)
-        FAILURE_1(Runtime, "Cannot reopen snapshot image identity: %s", path.c_str());
+        FAILURE(Runtime, "Cannot reopen snapshot image identity: " + path);
     BY_HANDLE_FILE_INFORMATION named_info;
     const BOOL identified = GetFileInformationByHandle(named, &named_info);
     const BOOL closed = CloseHandle(named);
@@ -217,7 +217,7 @@ std::string image_identity(FILE* image, const std::string& path)
         info.dwVolumeSerialNumber != named_info.dwVolumeSerialNumber ||
         info.nFileIndexHigh != named_info.nFileIndexHigh ||
         info.nFileIndexLow != named_info.nFileIndexLow)
-        FAILURE_1(Runtime, "Snapshot image pathname was replaced: %s", path.c_str());
+        FAILURE(Runtime, "Snapshot image pathname was replaced: " + path);
     append_identity_string(out, canonical);
     out << info.dwVolumeSerialNumber << ':'
         << info.nFileIndexHigh << ':' << info.nFileIndexLow << ':'
@@ -227,15 +227,15 @@ std::string image_identity(FILE* image, const std::string& path)
 #else
     struct stat info;
     if (fstat(fileno(image), &info) != 0)
-        FAILURE_1(Runtime, "Cannot identify snapshot image: %s", path.c_str());
+        FAILURE(Runtime, "Cannot identify snapshot image: " + path);
     std::unique_ptr<char, decltype(&free)> canonical(
         realpath(path.c_str(), nullptr), &free);
     if (!canonical)
-        FAILURE_1(Runtime, "Cannot resolve snapshot image: %s", path.c_str());
+        FAILURE(Runtime, "Cannot resolve snapshot image: " + path);
     struct stat named_info;
     if (stat(canonical.get(), &named_info) != 0 ||
         info.st_dev != named_info.st_dev || info.st_ino != named_info.st_ino)
-        FAILURE_1(Runtime, "Snapshot image pathname was replaced: %s", path.c_str());
+        FAILURE(Runtime, "Snapshot image pathname was replaced: " + path);
     append_identity_string(out, canonical.get());
     out << info.st_dev << ':' << info.st_ino << ':' << info.st_size << ':'
         << info.st_mtime;
@@ -448,7 +448,7 @@ void CDiskFileMediaMailbox::deactivate() noexcept
 // ===========================================================================
 
 CDiskFile::CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
-    int idebus, int idedev) : CDisk(cfg, sys, c, idebus, idedev)
+    int idebus, int idedev, CSuspendMedia* media) : CDisk(cfg, sys, c, idebus, idedev)
 {
     // Initialise bin/cue state before anything else so that the destructor
     // is always safe to call even if the constructor throws.
@@ -464,22 +464,29 @@ CDiskFile::CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
     if (*overlay_filename && (floppy_device || cdrom() ||
         !configured_filename || !*configured_filename))
         FAILURE(Configuration, "overlay_file requires a fixed hard disk with a base file");
-    const bool start_without_media = (floppy_device || cdrom()) &&
-                                     (!configured_filename ||
-                                      !*configured_filename);
-    if (!configured_filename && !start_without_media)
+    const bool removable = floppy_device || cdrom();
+    std::string image = *overlay_filename ? overlay_filename : (configured_filename ? configured_filename : "");
+    if (removable && media)
     {
-        FAILURE_1(Configuration, "%s: Disk has no file attached!\n", devid_string);
+        auto saved = media->take(get_device_path());
+        if (saved.floppy != floppy_device || (!floppy_device && saved.read_only != read_only))
+            FAILURE_1(Configuration, "%s: Saved drive type or CD access differs", devid_string);
+        std::error_code error;
+        if (!saved.image.empty() && !std::filesystem::is_regular_file(saved.image, error))
+            FAILURE(IO, "Saved image is missing or inaccessible: " + saved.image);
+        image = std::move(saved.image);
+        read_only = saved.read_only;
     }
-
-    if (!start_without_media && !reload_file(*overlay_filename ? overlay_filename : configured_filename))
-        FAILURE_1(Runtime, "%s: Could not mount configured disk image", devid_string);
+    if (image.empty() && !removable)
+        FAILURE_1(Configuration, "%s: Disk has no file attached!", devid_string);
+    if (!image.empty() && !reload_file(image.c_str()))
+        FAILURE(Runtime, std::string(devid_string) + ": Could not mount disk image " + image);
     state.scsi.media_changed = 0;
 
     const char* default_model = floppy_device ?
         "3.5-inch 1.44 MB floppy" : "DEC RRD42 CD-ROM";
     model_number = myCfg->get_text_value("model_number",
-        start_without_media ? default_model : configured_filename);
+        configured_filename && *configured_filename ? configured_filename : default_model);
 
     // Advance model_number pointer past any directory component.
     char* p = model_number;
@@ -497,31 +504,18 @@ CDiskFile::CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
         p++;
     }
 
-    if (cdrom() || floppy_device)
+    if (removable)
     {
         const char* kind = floppy_device ? "Floppy" : "CD-ROM";
         const char* device = devid_string ? devid_string : "unnamed device";
         media_mailbox = std::make_shared<CDiskFileMediaMailbox>(
             std::string(myCfg->get_myParent()->get_myName()) + "." + myCfg->get_myName(),
             std::string(kind) + ": " + device, floppy_device, read_only);
-        // Detect same-name replacements after eject.
-        if (!start_without_media)
-        {
-            try
-            {
-                configured_media = removable_identity();
-            }
-            catch (const CException& error)
-            {
-                printf("%s: Cannot identify media for suspend: %s\n",
-                       devid_string, error.message().c_str());
-            }
-        }
         media_mailbox->update_mounted_image(filename);
         register_removable_disk(media_mailbox);
     }
 
-    if (start_without_media)
+    if (image.empty())
         printf("%s: %s drive has no media.\n", devid_string,
                floppy_device ? "3.5-inch 1.44 MB floppy" : "CD-ROM");
     else
@@ -659,6 +653,7 @@ bool CDiskFile::eject_media()
     const bool closed = close_image(handle, filename.c_str());
 
     filename.clear();
+    mounted_media.clear();
     byte_size = 0;
     cylinders = 0;
     heads = 0;
@@ -822,6 +817,9 @@ bool CDiskFile::load_file_transactional(const char* _filename,
     const bool removable = cdrom() || floppy_device;
     if (overlay && removable)
         FAILURE(Configuration, "overlay_file requires a fixed hard disk");
+    if (removable && myCfg->is_resuming() && format == BinCue &&
+        new_filename != myCfg->get_text_value("file", ""))
+        FAILURE(Configuration, "Cannot resume with a different BIN/CUE file");
     if (overlay && (format == Iso || format == BinCue))
         FAILURE(Configuration, "overlay_file requires a raw or QCOW2 base image");
 
@@ -1227,6 +1225,19 @@ bool CDiskFile::load_file_transactional(const char* _filename,
 
     filename.swap(new_filename);
     discard_old();
+    if (removable)
+    {
+        try
+        {
+            mounted_media = removable_identity();
+        }
+        catch (const CException& error)
+        {
+            mounted_media.clear();
+            printf("%s: Cannot identify media for suspend: %s\n",
+                   devid_string, error.message().c_str());
+        }
+    }
     state.scsi.media_changed = -1;
     return true;
 }
@@ -1675,8 +1686,7 @@ void CDiskFile::flush()
         return;
 
     if (handle && !read_only && (fflush(handle) != 0 || ferror(handle)))
-        FAILURE_2(Runtime, "Could not flush image %s: %s",
-                  filename.c_str(), strerror(errno));
+        FAILURE(Runtime, "Could not flush image " + filename + ": " + strerror(errno));
 }
 
 std::string CDiskFile::removable_identity() const
@@ -1689,9 +1699,8 @@ std::string CDiskFile::removable_identity() const
 
 void CDiskFile::check_restart_image(const char* expected, const char* base)
 {
-    if (media_mailbox && (configured_media.empty() || removable_identity() != configured_media))
-        FAILURE(Runtime, std::string(devid_string) + ": Restore the original image " +
-                expected + " before suspending");
+    if (media_mailbox && (mounted_media.empty() || removable_identity() != mounted_media))
+        FAILURE_1(Runtime, "%s: Image changed since it was mounted", devid_string);
 
     if (qcow2)
     {
@@ -1727,7 +1736,7 @@ void CDiskFile::check_restart_image(const char* expected, const char* base)
             fopen_large(expected, read_only ? "rb" : "rb+"), &fclose);
         if (!image || fseek_large(image.get(), 0, SEEK_END) || ftell_large(image.get()) != byte_size ||
             image_identity(image.get(), expected) != image_identity(handle, filename))
-            FAILURE_1(Runtime, "%s: Cannot reopen the configured image unchanged", devid_string);
+            FAILURE_1(Runtime, "%s: Cannot reopen the mounted image unchanged", devid_string);
     }
 }
 
@@ -1749,28 +1758,27 @@ void CDiskFile::prepare_suspend_media()
     std::lock_guard<std::recursive_mutex> lock(media_action_mutex);
     if (has_pending_media_actions())
         FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
-    if (read_only != myCfg->get_bool_value("read_only", is_cdrom))
+    if (!floppy_device && read_only != myCfg->get_bool_value("read_only", is_cdrom))
         FAILURE_1(Runtime, "%s: Restore the configured write protection before suspending", devid_string);
 
     const char* base = myCfg->get_text_value("file", "");
-    const char* overlay = myCfg->get_text_value("overlay_file", "");
-    const char* expected = *overlay ? overlay : base;
-    if (!*expected && media_present())
-        FAILURE_1(Runtime, "%s: Eject the image before suspending", devid_string);
-    if (*expected && !media_present())
-        FAILURE(Runtime, std::string(devid_string) + ": Reinsert " + expected + " before suspending");
-
-    if (*expected)
-        check_restart_image(expected, *overlay ? base : nullptr);
-
-    if (media_mailbox)
+    if (!media_mailbox)
     {
-        // Catch requests queued during validation.
-        std::lock_guard<std::mutex> queue(media_mailbox->mutex);
-        if (!media_mailbox->active || !media_mailbox->pending_actions.empty())
-            FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
-        media_mailbox->active = false;
+        const char* overlay = myCfg->get_text_value("overlay_file", "");
+        check_restart_image(*overlay ? overlay : base, *overlay ? base : nullptr);
+        return;
     }
+
+    if (is_bincue && filename != base)
+        FAILURE_1(Runtime, "%s: Restore the configured BIN/CUE image before suspending", devid_string);
+    if (!filename.empty())
+        check_restart_image(filename.c_str(), nullptr);
+
+    // Freeze requests until publication or rollback.
+    std::lock_guard<std::mutex> queue(media_mailbox->mutex);
+    if (!media_mailbox->active || !media_mailbox->pending_actions.empty())
+        FAILURE_1(Runtime, "%s: A media change is pending", devid_string);
+    media_mailbox->active = false;
 }
 
 void CDiskFile::resume_media_requests()
@@ -1793,16 +1801,14 @@ void CDiskFile::prepare_snapshot()
 void CDiskFile::sync_image()
 {
     if (fflush(handle) != 0 || ferror(handle))
-        FAILURE_2(IO, "Could not flush image %s: %s",
-                  filename.c_str(), strerror(errno));
+        FAILURE(IO, "Could not flush image " + filename + ": " + strerror(errno));
 #if defined(_WIN32)
     const int result = _commit(_fileno(handle));
 #else
     const int result = fsync(fileno(handle));
 #endif
     if (result != 0)
-        FAILURE_2(IO, "Could not synchronize image %s: %s",
-                  filename.c_str(), strerror(errno));
+        FAILURE(IO, "Could not synchronize image " + filename + ": " + strerror(errno));
 }
 
 bool CDiskFile::flush_before_media_change()

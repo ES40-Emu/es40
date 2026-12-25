@@ -2156,6 +2156,8 @@ void CSystem::SaveState(const char* fn, bool suspend)
 	}
 	CSnapshotFile file(fn);
 	FILE* f = file.get();
+	if (suspend)
+		CaptureSuspendMedia().write(f);
 	const auto write = [f](const void* data, size_t size)
 	{
 		if (fwrite(data, size, 1, f) != 1)

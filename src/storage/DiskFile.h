@@ -164,7 +164,7 @@ class CDiskFile : public CDisk
 {
 public:
   CDiskFile(CConfigurator* cfg, CSystem* sys, CDiskController* c,
-            int idebus, int idedev);
+            int idebus, int idedev, class CSuspendMedia* media = nullptr);
   virtual         ~CDiskFile(void);
   virtual int     RestoreState(FILE* f) override;
 
@@ -175,7 +175,7 @@ public:
   virtual void    prepare_snapshot() override;
   virtual void    flush_storage() override { prepare_snapshot(); }
   virtual std::string snapshot_identity() const override;
-  void            capture_suspend_media(class CSuspendMedia& media);
+  void            capture_suspend_media(CSuspendMedia& media);
   void            prepare_suspend_media() override;
   void            resume_media_requests() override;
   virtual bool    eject_media() override;
@@ -247,7 +247,7 @@ private:
   bool            floppy_device = false;
   std::shared_ptr<CDiskFileMediaMailbox> media_mailbox;
   std::recursive_mutex media_action_mutex;
-  std::string configured_media;
+  std::string mounted_media;
 
   // ------------------------------------------------------------------
   // BIN/CUE internal state

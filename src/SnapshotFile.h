@@ -263,6 +263,14 @@ public:
       FAILURE(Runtime, "Duplicate suspend media device");
   }
 
+  Drive take(const std::string& device)
+  {
+    auto entry = drives_.extract(device);
+    if (entry.empty())
+      FAILURE(Configuration, "No saved media for " + device);
+    return std::move(entry.mapped());
+  }
+
   void write(FILE* f) const
   {
     check_start(f);

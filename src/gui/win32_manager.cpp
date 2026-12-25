@@ -30,12 +30,14 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wincodec.h>
 #include <algorithm>
 #include <charconv>
 #include <climits>
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -56,7 +58,7 @@ enum win32_manager_control
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
-    manager_copy_screen
+    manager_copy_screen, manager_save_screen
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -91,14 +93,14 @@ static filesystem::path manager_store_directory()
 }
 
 static filesystem::path manager_choose_file(HWND owner, const wchar_t* title, const wchar_t* filter,
-    bool save = false, const wchar_t* initial = L"AlphaServer.cfg")
+    bool save = false, const wchar_t* initial = L"AlphaServer.cfg", const wchar_t* extension = L"cfg")
 {
     vector<wchar_t> path(32768, 0);
     if (save) wcscpy_s(path.data(), path.size(), initial);
     OPENFILENAMEW dialog = { sizeof(dialog) };
     dialog.hwndOwner = owner; dialog.lpstrTitle = title; dialog.lpstrFilter = filter;
     dialog.lpstrFile = path.data(); dialog.nMaxFile = (DWORD)path.size();
-    dialog.lpstrDefExt = save ? L"cfg" : nullptr;
+    dialog.lpstrDefExt = save ? extension : nullptr;
     dialog.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST |
         (save ? OFN_NOTESTFILECREATE : OFN_FILEMUSTEXIST);
     if (save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog))
@@ -222,7 +224,7 @@ struct manager_pending_file
     }
 };
 
-static void manager_stage_file(manager_pending_file& temporary, const filesystem::path& target, const string& bytes)
+static void manager_stage_file(manager_pending_file& temporary, const filesystem::path& target, string_view bytes)
 {
     const auto fail = [](const char* message, DWORD error)
     { throw system_error((int)error, system_category(), message); };
@@ -236,20 +238,20 @@ static void manager_stage_file(manager_pending_file& temporary, const filesystem
         if (temporary.handle != INVALID_HANDLE_VALUE) { temporary.created = true; break; }
         const DWORD error = GetLastError();
         if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS)
-            fail("Unable to create the machine file", error);
+            fail("Unable to create the temporary file", error);
     }
-    if (!temporary.created) throw runtime_error("Unable to choose a temporary machine filename.");
+    if (!temporary.created) throw runtime_error("Unable to choose a temporary filename.");
     size_t offset = 0;
     while (offset < bytes.size())
     {
         DWORD written = 0;
         if (!WriteFile(temporary.handle, bytes.data() + offset, (DWORD)(bytes.size() - offset), &written, nullptr))
-            fail("Unable to write the machine file", GetLastError());
-        if (!written) fail("Unable to write the machine file", ERROR_WRITE_FAULT);
+            fail("Unable to write the temporary file", GetLastError());
+        if (!written) fail("Unable to write the temporary file", ERROR_WRITE_FAULT);
         offset += written;
     }
-    if (!FlushFileBuffers(temporary.handle)) fail("Unable to flush the machine file", GetLastError());
-    if (!CloseHandle(temporary.handle)) fail("Unable to close the machine file", GetLastError());
+    if (!FlushFileBuffers(temporary.handle)) fail("Unable to flush the temporary file", GetLastError());
+    if (!CloseHandle(temporary.handle)) fail("Unable to close the temporary file", GetLastError());
     temporary.handle = INVALID_HANDLE_VALUE;
 }
 
@@ -522,15 +524,84 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     return preview;
 }
 
-static const wchar_t* manager_copy_bitmap(HWND owner, const win32_manager_screen& screen, DWORD sequence)
+struct manager_screen_image
 {
-    if (screen.state == win32_manager_screen::blank) return L"The guest screen is blank.";
-    const DWORD width = screen.width, height = screen.height;
-    if (!width || !height || width > 65535 || height > 65535 ||
-        width > win32_manager_screen::max_pixels / height ||
-        screen.stride != width * sizeof(DWORD) || screen.bytes != width * height * sizeof(DWORD))
-        return L"Invalid guest screen data.";
+    DWORD width, height;
+    const DWORD* pixels;
 
+    bool valid(const win32_manager_screen& screen) const
+    {
+        return width && height && width <= 65535 && height <= 65535 &&
+            width <= win32_manager_screen::max_pixels / height &&
+            screen.stride == width * sizeof(DWORD) && screen.bytes == width * height * sizeof(DWORD);
+    }
+};
+
+static void manager_write_png(const filesystem::path& path, bool replace, const manager_screen_image& image)
+{
+    const auto check = [](HRESULT result)
+    {
+        if (FAILED(result)) throw system_error((int)result, system_category(), "Unable to encode the guest screen");
+    };
+    struct png_guard
+    {
+        HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        IStream* stream = nullptr;
+        IWICBitmapEncoder* encoder = nullptr;
+        IWICBitmapFrameEncode* frame = nullptr;
+        ~png_guard()
+        {
+            if (frame) frame->Release();
+            if (encoder) encoder->Release();
+            if (stream) stream->Release();
+            if (SUCCEEDED(initialized)) CoUninitialize();
+        }
+    } png;
+
+    if (png.initialized != RPC_E_CHANGED_MODE) check(png.initialized);
+    check(CreateStreamOnHGlobal(nullptr, TRUE, &png.stream));
+    check(CoCreateInstance(CLSID_WICPngEncoder, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&png.encoder)));
+    check(png.encoder->Initialize(png.stream, WICBitmapEncoderNoCache));
+    check(png.encoder->CreateNewFrame(&png.frame, nullptr));
+    check(png.frame->Initialize(nullptr));
+    check(png.frame->SetSize(image.width, image.height));
+    WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+    check(png.frame->SetPixelFormat(&format));
+    if (format != GUID_WICPixelFormat24bppBGR) throw runtime_error("PNG encoder requires a different pixel format.");
+
+    // The guest supplies top-down BGRX. Discard the unused fourth byte.
+    const UINT stride = image.width * 3;
+    vector<BYTE> row(stride);
+    const auto* source = reinterpret_cast<const BYTE*>(image.pixels);
+    for (DWORD y = 0; y < image.height; ++y)
+    {
+        for (DWORD x = 0; x < image.width; ++x, source += 4)
+            copy_n(source, 3, row.data() + x * 3);
+        check(png.frame->WritePixels(1, stride, stride, row.data()));
+    }
+    check(png.frame->Commit());
+    check(png.encoder->Commit());
+
+    STATSTG info{};
+    HGLOBAL data = nullptr;
+    check(png.stream->Stat(&info, STATFLAG_NONAME));
+    check(GetHGlobalFromStream(png.stream, &data));
+    if (!info.cbSize.QuadPart || info.cbSize.QuadPart > GlobalSize(data))
+        throw runtime_error("Invalid PNG stream size.");
+    const auto* bytes = static_cast<const char*>(GlobalLock(data));
+    if (!bytes) throw runtime_error("Unable to read the encoded PNG.");
+    struct unlock { HGLOBAL data; ~unlock() { GlobalUnlock(data); } } lock{data};
+    manager_pending_file temporary;
+    manager_stage_file(temporary, path, {bytes, (size_t)info.cbSize.QuadPart});
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!MoveFileExW(temporary.path.c_str(), path.c_str(), flags))
+        throw system_error((int)GetLastError(), system_category(), "Unable to save the guest screen");
+    temporary.created = false;
+}
+
+static const wchar_t* manager_copy_bitmap(HWND owner, const manager_screen_image& screen, DWORD sequence)
+{
+    const DWORD width = screen.width, height = screen.height;
     // Prepare a bottom-up DIB at guest resolution before opening the clipboard.
     const DWORD bytes = width * height * sizeof(DWORD);
     HGLOBAL bitmap = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + bytes);
@@ -576,6 +647,7 @@ struct win32_manager_machine
     int output_count = -1; // Unknown until the running child reports its bindings.
     ULONGLONG screen_until = 0;
     const wchar_t* screen_status = nullptr;
+    bool save_screen = false;
     bool restart = false, completed = false;
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
@@ -634,7 +706,7 @@ class win32_manager_window
     manager_config_preview config_preview;
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
-    DWORD latest_screen = 0, clipboard_sequence = 0;
+    DWORD screen_id = 0, latest_copy = 0, clipboard_sequence = 0;
     bool closing = false, changing_selection = false, preview_dirty = true;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
@@ -659,29 +731,67 @@ class win32_manager_window
         return item->output_count > 0;
     }
 
-    void copy_screen()
+    void request_screen(bool save)
     {
         if (!command_ready(win32_manager_copy_screen)) return;
         auto& item = *selected();
-        if (++latest_screen == 0) ++latest_screen;
-        clipboard_sequence = GetClipboardSequenceNumber();
-        item.session.request_screen(latest_screen);
-        item.screen_notice(L"Copying guest screen...");
+        const DWORD clipboard = save ? 0 : GetClipboardSequenceNumber();
+        if (++screen_id == 0) ++screen_id;
+        item.session.request_screen(screen_id);
+        item.save_screen = save;
+        if (!save)
+        {
+            latest_copy = screen_id;
+            clipboard_sequence = clipboard;
+        }
+        item.screen_notice(save ? L"Capturing guest screen..." : L"Copying guest screen...");
         refresh();
+    }
+
+    void save_png(const wstring& machine, const manager_screen_image& image)
+    {
+        SYSTEMTIME time;
+        GetLocalTime(&time);
+        wchar_t name[64];
+        swprintf_s(name, _countof(name), L"ES40-screen-%04u%02u%02u-%02u%02u%02u.png",
+            time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
+        const auto title = L"Save guest screen - " + machine;
+        release_input();
+        const auto path = manager_choose_file(window, title.c_str(), L"PNG image (*.png)\0*.png\0",
+            true, name, L"png");
+        if (path.empty() || closing || !window) return;
+        if (_wcsicmp(path.extension().c_str(), L".png"))
+            throw runtime_error("Choose a filename ending in .png.");
+        const bool replace = filesystem::exists(filesystem::symlink_status(path));
+        if (replace && MessageBoxW(window, (path.wstring() + L" already exists.\n\nReplace it?").c_str(),
+            title.c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+        if (!closing && window) manager_write_png(path, replace, image);
     }
 
     void screen_ready(win32_manager_machine& item, HWND sender, LPARAM id)
     {
         auto screen = item.session.take_screen(sender, id);
         if (!screen) return;
-        // Another machine's newer Copy command takes precedence, even if
-        // its reply arrives first. Selection alone does not redirect a copy.
-        if (closing || id != (LPARAM)latest_screen)
+        const manager_screen_image image{screen->width, screen->height, screen->pixels};
+        if (closing || (!item.save_screen && id != (LPARAM)latest_copy))
             item.screen_status = nullptr;
         else if (GetTickCount64() >= item.screen_until)
             item.screen_notice(L"Screen capture timed out.");
+        else if (screen->state == win32_manager_screen::blank)
+            item.screen_notice(L"The guest screen is blank.");
+        else if (!image.valid(*screen))
+            item.screen_notice(L"Invalid guest screen data.");
+        else if (item.save_screen)
+        {
+            // The dialog can pump session events. Only the captured mapping needs to survive.
+            const wstring machine = item.display_name();
+            item.screen_status = nullptr;
+            refresh();
+            save_png(machine, image);
+            return;
+        }
         else
-            item.screen_notice(manager_copy_bitmap(window, *screen, clipboard_sequence));
+            item.screen_notice(manager_copy_bitmap(window, image, clipboard_sequence));
         refresh();
     }
 
@@ -751,6 +861,7 @@ class win32_manager_window
         entry(view, manager_displays, L"Show &additional displays");
         entry(view, 0, nullptr);
         entry(view, manager_copy_screen, L"&Copy guest screen");
+        entry(view, manager_save_screen, L"&Save guest screen as PNG...");
         entry(help, manager_about, L"&About " ES40_MANAGER_NAME);
         if (!SetMenu(window, menu.value)) throw runtime_error("Unable to attach the manager menu.");
         menu.value = nullptr;
@@ -1109,6 +1220,7 @@ class win32_manager_window
         enabled(manager_ctrl_alt_delete, command_ready(win32_manager_ctrl_alt_delete));
         enabled(manager_displays, command_ready(win32_manager_show_displays));
         enabled(manager_copy_screen, command_ready(win32_manager_copy_screen));
+        enabled(manager_save_screen, command_ready(win32_manager_copy_screen));
         const bool graphics = command_ready(win32_manager_capture);
         for (int id : {manager_capture, manager_release, manager_fullscreen, manager_fit}) enabled(id, graphics);
         DrawMenuBar(window);
@@ -1548,7 +1660,8 @@ class win32_manager_window
             case manager_fullscreen: console_command(win32_manager_fullscreen); break;
             case manager_fit: console_command(win32_manager_reset_size); break;
             case manager_displays: console_command(win32_manager_show_displays); break;
-            case manager_copy_screen: copy_screen(); break;
+            case manager_copy_screen: request_screen(false); break;
+            case manager_save_screen: request_screen(true); break;
             case manager_folder: open_machine_path(false); break;
             case manager_open_log: open_machine_path(true); break;
             case manager_about:

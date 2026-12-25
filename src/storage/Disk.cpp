@@ -132,6 +132,7 @@
 #include "DiskFile.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 
 static constexpr size_t cd_sector_bytes = 2048;
@@ -282,6 +283,7 @@ void CDisk::scsi_reset()
 		state.scsi.media_changed == SCSI_MEDIA_STATE_RESET_CHANGED;
 	memset(&state.scsi, 0, sizeof(state.scsi));
 	error_recovery = 0;
+	rrd42_pages = {};
 	state.scsi.media_changed = media_removed ? SCSI_MEDIA_STATE_RESET_REMOVED :
 		(media_changed ? SCSI_MEDIA_STATE_RESET_CHANGED : SCSI_MEDIA_STATE_RESET);
 	media_lock_changed(false);
@@ -296,13 +298,16 @@ static u32  disk_magic2 = 0x15D15D15;
 int CDisk::SaveState(FILE* f)
 {
 	const u8 offline = is_offline() ? 1 : 0;
-	long  ss = sizeof(state) + sizeof(offline) + sizeof(error_recovery);
+	const bool rrd42 = cdrom() && !atapi_mode;
+	const size_t param_size = rrd42 ? sizeof(rrd42_pages) : sizeof(error_recovery);
+	const void* params = rrd42 ? static_cast<const void*>(&rrd42_pages) : &error_recovery;
+	long ss = static_cast<long>(sizeof(state) + sizeof(offline) + param_size);
 
 	if (fwrite(&disk_magic1, sizeof(u32), 1, f) != 1 ||
 		fwrite(&ss, sizeof(long), 1, f) != 1 ||
 		fwrite(&state, sizeof(state), 1, f) != 1 ||
 		fwrite(&offline, sizeof(offline), 1, f) != 1 ||
-		fwrite(&error_recovery, sizeof(error_recovery), 1, f) != 1 ||
+		fwrite(params, param_size, 1, f) != 1 ||
 		fwrite(&disk_magic2, sizeof(u32), 1, f) != 1)
 		return -1;
 	printf("%s: %d bytes saved.\n", devid_string, (int)ss);
@@ -339,7 +344,9 @@ int CDisk::RestoreState(FILE* f)
 		return -1;
 	}
 
-	if (ss < long(sizeof(state)) || ss > long(sizeof(state) + 2 * sizeof(u8)))
+	const bool has_pages = cdrom() && !atapi_mode &&
+		ss == sizeof(state) + sizeof(u8) + sizeof(rrd42_pages);
+	if (!has_pages && (ss < long(sizeof(state)) || ss > long(sizeof(state) + 2 * sizeof(u8))))
 	{
 		printf("%s: STRUCT SIZE does not match!\n", devid_string);
 		return -1;
@@ -363,9 +370,18 @@ int CDisk::RestoreState(FILE* f)
 		return -1;
 	}
 	u8 recovery = 0;
-	if (ss == sizeof(state) + 2 * sizeof(u8) &&
-		(fread(&recovery, sizeof(recovery), 1, f) != 1 || !valid_error_recovery(recovery)))
-		return -1;
+	Rrd42ModePages restored_pages;
+	if (has_pages)
+	{
+		if (fread(&restored_pages, sizeof(restored_pages), 1, f) != 1 || !restored_pages.valid())
+			return -1;
+	}
+	else if (ss == sizeof(state) + 2 * sizeof(u8))
+	{
+		if (fread(&recovery, sizeof(recovery), 1, f) != 1 || !valid_error_recovery(recovery))
+			return -1;
+		restored_pages.read_error[0] = recovery;
+	}
 	r = fread(&m2, sizeof(u32), 1, f);
 	if (r != 1)
 	{
@@ -399,6 +415,7 @@ int CDisk::RestoreState(FILE* f)
 	}
 	memcpy(&state, restored_state.get(), sizeof(state));
 	error_recovery = recovery;
+	rrd42_pages = restored_pages;
 	set_offline(offline != 0);
 	//calc_cylinders(); // state.block_size may have changed.
 	determine_layout();
@@ -648,6 +665,7 @@ void CDisk::scsi_xfer_done_me(int bus)
 #define SCSICMD_INQUIRY               0x12
 
 #define SCSICMD_READ                  0x08
+#define SCSICMD_SEEK_6                0x0b
 #define SCSICMD_READ_10               0x28
 #define SCSICMD_READ_12               0xA8
 #define SCSICMD_READ_16               0x88
@@ -681,8 +699,8 @@ void CDisk::scsi_xfer_done_me(int bus)
 #define SCSIBLOCKCMD_SEEK           0x2B
 
 //  SCSI CD-ROM commands:
-#define SCSICDROM_READ_SUBCHANNEL  0x42
 #define SCSICDROM_READ_TOC         0x43
+#define SCSICDROM_READ_HEADER      0x44
 #define SCSICDROM_MECHANISM_STATUS 0xBD
 
 // SCSI CD-R/RW commands:
@@ -713,6 +731,83 @@ void CDisk::scsi_xfer_done_me(int bus)
 #define SCSIMP_INFO_EXCEPTIONS      0x1C
 #define SCSIMP_CDROM_CAP            0x2A
 
+// RRD42 revision 4.5d, ANSI-2 MODE SENSE builders at 3828h..3973h.
+// The page order, payloads and masks differ from the early CDU-541 manual.
+struct Rrd42Page
+{
+	u8 code;
+	size_t offset;
+	unsigned length;
+};
+
+static constexpr Rrd42Page rrd42_layout[] = {
+	{0x01, offsetof(Rrd42ModePages, read_error),   sizeof(Rrd42ModePages::read_error)},
+	{0x02, offsetof(Rrd42ModePages, disconnect),   sizeof(Rrd42ModePages::disconnect)},
+	{0x07, offsetof(Rrd42ModePages, verify_error), sizeof(Rrd42ModePages::verify_error)},
+	{0x0d, offsetof(Rrd42ModePages, cdrom),        sizeof(Rrd42ModePages::cdrom)},
+	{0x0e, offsetof(Rrd42ModePages, audio),        sizeof(Rrd42ModePages::audio)}
+};
+static_assert(sizeof(Rrd42ModePages) == 46, "RRD42 state record layout");
+static constexpr Rrd42ModePages rrd42_defaults{};
+static constexpr Rrd42ModePages rrd42_changeable{
+	{0xff, 0xff}, {0xff, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+	{0xff, 0xff}, {0, 0x0f}, {4, 0, 0, 0, 0, 0, 3, 0xff, 3, 0xff}
+};
+
+unsigned Rrd42ModePages::sense(u8* data, u8 page, u8 control) const
+{
+	const auto& values = control == 0 ? *this : control == 1 ? rrd42_changeable : rrd42_defaults;
+	unsigned n = 0;
+	for (const auto& entry : rrd42_layout)
+	{
+		if (page != 0x3f && page != entry.code)
+			continue;
+		data[n++] = entry.code;
+		data[n++] = static_cast<u8>(entry.length);
+		memcpy(data + n, reinterpret_cast<const u8*>(&values) + entry.offset, entry.length);
+		n += entry.length;
+	}
+	return n;
+}
+
+bool Rrd42ModePages::select(u8 page, const u8* data, unsigned length)
+{
+	for (const auto& entry : rrd42_layout)
+	{
+		if (page != entry.code || length != entry.length)
+			continue;
+		const auto* defaults = reinterpret_cast<const u8*>(&rrd42_defaults) + entry.offset;
+		const auto* mask = reinterpret_cast<const u8*>(&rrd42_changeable) + entry.offset;
+		for (unsigned i = 0; i < length; ++i)
+			if ((data[i] ^ defaults[i]) & ~mask[i])
+				return false;
+
+		// The drive checks combinations even when the mask is FFh.
+		if (page == 1 || page == 7)
+		{
+			const u8 flags = data[0];
+			if ((flags & 0xc8) || (flags & 6) == 2 || (flags & 0x30) == 0x30 ||
+				flags == 0x16 || flags == 0x17)
+				return false;
+		}
+		memcpy(reinterpret_cast<u8*>(this) + entry.offset, data, length);
+		if (page == 2)
+			disconnect[0] = static_cast<u8>((disconnect[0] + 7) & ~7);
+		return true;
+	}
+	return false;
+}
+
+bool Rrd42ModePages::valid() const
+{
+	Rrd42ModePages checked;
+	for (const auto& entry : rrd42_layout)
+		if (!checked.select(entry.code, reinterpret_cast<const u8*>(this) + entry.offset, entry.length))
+			return false;
+	return memcmp(&checked, this, sizeof(checked)) == 0;
+}
+
+
 #define SCSI_OK                     0
 #define SCSI_ILL_CMD                - 1 /* illegal command */
 #define SCSI_LBA_RANGE              - 2 /* LBA out of range */
@@ -730,6 +825,7 @@ void CDisk::scsi_xfer_done_me(int bus)
 #define SCSI_PARAM_LENGTH          - 13 /* Truncated mode parameter list */
 #define SCSI_INVALID_PARAM         - 14 /* Invalid field in parameter list */
 #define SCSI_SAVING_UNSUPPORTED    - 15 /* Saving parameters not supported */
+#define SCSI_ILLEGAL_TRACK_MODE    - 16 /* Illegal mode for this track */
 
 void CDisk::do_scsi_error(int errcode, int info)
 {
@@ -808,6 +904,12 @@ void CDisk::do_scsi_error(int errcode, int info)
 		state.scsi.sense.data[13] = 0x00;
 		break;
 
+	case SCSI_ILLEGAL_TRACK_MODE:
+		state.scsi.sense.data[2] = 0x05;
+		state.scsi.sense.data[12] = 0x64;
+		state.scsi.sense.data[13] = 0;
+		break;
+
 	case SCSI_SAVING_UNSUPPORTED:
 		state.scsi.sense.data[2] = 0x05;   // ILLEGAL REQUEST
 		state.scsi.sense.data[12] = 0x39;  // SAVING PARAMETERS NOT SUPPORTED
@@ -881,44 +983,13 @@ void CDisk::do_scsi_error(int errcode, int info)
 	}
 }
 
-/**
- * Basic algorithm taken from libcdio for converting lba to msf
- **/
-static u32 lba2msf(off_t_large lba)
+// SCSI-2 section 14.1.5 uses binary MSF. Only absolute addresses
+// include the two seconds before the first logical sector.
+static u32 lba2msf(off_t_large frame, bool absolute = true)
 {
-#define PREGAP_SECTORS    150
-#define CD_FRAMES_PER_SEC 75
-#define CD_MAX_LSN        450150
-
-#define bin2bcd(x)        ((x / 10) << 4) | (x % 10)
-	int m;
-
-	int s;
-
-	int f;
-	lba -= PREGAP_SECTORS;
-	if (lba >= -PREGAP_SECTORS)
-	{
-		m = (lba + PREGAP_SECTORS) / (CD_FRAMES_PER_SEC * 60);
-		lba -= m * (CD_FRAMES_PER_SEC * 60);
-		s = (lba + PREGAP_SECTORS) / CD_FRAMES_PER_SEC;
-		lba -= s * CD_FRAMES_PER_SEC;
-		f = lba + PREGAP_SECTORS;
-	}
-	else
-	{
-		m = (lba + CD_MAX_LSN) / (CD_FRAMES_PER_SEC * 60);
-		lba -= m * (CD_FRAMES_PER_SEC * 60);
-		s = (lba + CD_MAX_LSN) / CD_FRAMES_PER_SEC;
-		lba -= s * CD_FRAMES_PER_SEC;
-		f = lba + CD_MAX_LSN;
-	}
-
-	if (m > 99)
-		m = 99;
-
-	//printf("m=%d, s=%d, f=%d == m=%x, s=%x, f=%x\n", m,s,f,bin2bcd(m),bin2bcd(s),bin2bcd(f));
-	return bin2bcd(m) << 16 | bin2bcd(s) << 8 | bin2bcd(f);
+	if (absolute)
+		frame += 150;
+	return static_cast<u32>(((frame / 4500) << 16) | (((frame / 75) % 60) << 8) | (frame % 75));
 }
 
 static inline bool opcode_has_service_actions(u8 op)
@@ -965,89 +1036,11 @@ static inline int cdb_len_for_opcode(u8 op)
 	return -1; // unknown/unsupported
 }
 
-// some packet handling macros
-#define EXTRACT_FIELD(arr,byte,start,num_bits) (((arr)[(byte)] >> (start)) & ((1 << (num_bits)) - 1))
-#define get_packet_field(arr,b,s,n) (EXTRACT_FIELD((arr),(b),(s),(n)))
-#define get_packet_byte(arr,b) (arr[(b)])
-#define get_packet_word(arr,b) (((uint16_t)arr[(b)] << 8) | arr[(b)+1])
-
-// This, too, is straight out of Bochs.
-int read_sub_channel(uint8_t* buf, bool sub_q, bool msf, int start_track, int format, int alloc_length) {
-	int ret_len = 4;
-
-	buf[0] = 0;
-	buf[1] = 0; // audio status not supported
-	buf[2] = 0;
-	buf[3] = 4;
-
-	if (sub_q) { // !sub_q == header only
-		if (format == 1) {
-			buf[2] = 0;  // length (MSB -> LSB)
-			buf[3] = 12; // 
-
-			buf[4] = 1;  // format code = 1
-			buf[5] = (0 << 4) | (0 << 0); // ADR | CONTROL
-			buf[6] = 1;  // track number
-			buf[7] = 1;  // index number
-			if (msf) {
-				// in TIME format
-				uint32_t lba = /*BX_SELECTED_DRIVE(channel).cdrom.curr_lba*/ 0 + (2 * 75); // 150 = 2 second lead-in from start
-				int mins = (lba / 75) / 60;
-				int secs = (lba / 75) % 60;
-				int frames = lba % 75;
-				buf[8] = 0;  // Absolute CD Address (H = 0)
-				buf[9] = mins;  // M field (0 -> 99)
-				buf[10] = secs;  // S field (0 -> 59)
-				buf[11] = frames;  // F field (0 -> 74)
-				buf[12] = 0;  // Track Relative CD Address (H = 0)
-				buf[13] = mins;  // M field (0 -> 99)
-				buf[14] = secs;  // S field (0 -> 59)
-				buf[15] = frames;  // F field (0 -> 74)
-			}
-			else {
-				// LBA = (((M * 60) + S) * 75) + F - 150
-				// in LBA format
-				buf[8] = 0;  // Absolute CD Address (MSB -> LSB)
-				buf[9] = 0;  //
-				buf[10] = 0;  //
-				buf[11] = 1;  //
-				buf[12] = 0;  // Track Relative CD Address (MSB -> LSB)
-				buf[13] = 0;  //
-				buf[14] = 0;  //
-				buf[15] = 1;  //
-			}
-			ret_len = 16;
-
-		}
-		else if (format == 2) {
-			buf[3] = 20;
-			buf[4] = 2;
-			buf[8] = 0; // no MCN
-			memset(&buf[9], 0, 13);
-			buf[22] = 0; // zero
-			buf[23] = 0; // AFRAME (0 -> 4Ah)
-			ret_len = 24;
-
-		}
-		else if (format == 3) {
-			buf[3] = 20;
-			buf[4] = 3;
-			buf[5] = (1 << 4) | (4 << 0); // 0x14
-			buf[6] = 1;
-			buf[7] = 0; // reserved
-			buf[8] = 0; // no ISRC
-			memset(&buf[9], 0, 12);
-			buf[21] = 0; // zero
-			buf[22] = 0; // AFRAME (0 -> 4Ah)
-			buf[23] = 0; // reserved
-			ret_len = 24;
-		}
-		else {
-			ret_len = 0;
-		}
-	}
-
-	return ret_len;
+// For a plain data image there is one Mode 1 track. For BIN/CUE the
+// metadata and all physical addresses use 75 frames per second.
+static u8 cd_track_flags(const CueTrack* track)
+{
+	return track && track->mode == TRACK_MODE_AUDIO ? 0x10 : 0x14;
 }
 
 /**
@@ -1058,23 +1051,24 @@ int read_sub_channel(uint8_t* buf, bool sub_q, bool msf, int start_track, int fo
  * requests. The complete page is initialized independently of allocation
  * length, which may only allow the initiator to read the mode header.
  **/
-int CDisk::mode_sense_page(int page, bool changeable, int q)
+int CDisk::mode_sense_page(int page, u8 control, int q)
 {
 	u8* d = state.scsi.dati.data;
 	int len;
+	const bool changeable = control == 1;
 
 	// Use the same device checks for individual pages and "return all".
-	// SCSI-2 tables 155 and 267 reserve 1Ch. The RRD42's 08h is not
-	// the disk caching page (CDU-541 interface manual, table 5-47).
+	// SCSI-2 tables 155 and 267 reserve 1Ch. Native RRD42 pages are
+	// generated separately from its ANSI-2 parameter set.
 	const bool floppy = fault_control->kind == CDiskFaultControl::Kind::floppy;
 	const bool mmc = cdrom() && atapi_mode;
 	switch (page)
 	{
-	case SCSIMP_READ_WRITE_ERRREC: len = cdrom() && !atapi_mode ? 6 : 10; break;
+	case SCSIMP_READ_WRITE_ERRREC: len = 10;                              break;
 	case SCSIMP_FORMAT_PARAMS:
 	case SCSIMP_RIGID_GEOMETRY:    len = !cdrom() && !floppy ? 22 : 0;    break;
 	case SCSIMP_FLEX_PARAMS:       len = floppy ? 0x1e : 0;               break;
-	case SCSIMP_CACHING:           len = (!cdrom() || mmc) ? 0x12 : 0;    break;
+	case SCSIMP_CACHING:           len = mmc ? 0x12 : !floppy ? 0x0a : 0; break;
 	case SCSIMP_INFO_EXCEPTIONS:   len = mmc ? 0x0a : 0;                  break;
 	case SCSIMP_CDROM_CAP:         len = mmc ? 0x14 : 0;                  break;
 	default:                       return q;
@@ -1087,7 +1081,7 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 	d[q + 0] = (u8)page;
 	d[q + 1] = (u8)len;
 	if (page == SCSIMP_READ_WRITE_ERRREC && !atapi_mode)
-		d[q + 2] = changeable ? recovery_mask : error_recovery;
+		d[q + 2] = changeable ? recovery_mask : control == 2 ? 0 : error_recovery;
 
 	if (!changeable)
 	{
@@ -1101,6 +1095,7 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 			d[q + 11] = rz58 ? 85 : (u8)get_sectors();
 			d[q + 12] = (u8)(sector_bytes >> 8);
 			d[q + 13] = (u8)sector_bytes;
+			d[q + 15] = 1; // 1:1 interleave (EK-D590A-OG.C01, table A-11)
 			break;
 		}
 
@@ -1111,13 +1106,13 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 			d[q + 3] = (u8)(mode_cylinders >> 8);
 			d[q + 4] = (u8)mode_cylinders;
 			d[q + 5] = rz58 ? 15 : (u8)get_heads();
-			d[q + 20] = (7200 >> 8) & 255;
-			d[q + 21] = 7200 & 255;
+			put_be16(d + q + 20, 5400); // DEC RZ58, EK-D590A-OG.C01, table A-11
 			break;
 		}
 
 		case SCSIMP_CACHING:
-			d[q + 2] = 0x0a;
+			// SCSI-2 table 156. No write-back or prefetch multipliers.
+			d[q + 2] = mmc ? 0x0a : 0;
 			break;
 
 		case SCSIMP_FLEX_PARAMS:
@@ -1216,7 +1211,7 @@ int CDisk::do_scsi_command()
 	if (state.scsi.lun_selected && state.scsi.cmd.data[0] != SCSICMD_INQUIRY
 		&& state.scsi.cmd.data[0] != SCSICMD_REQUEST_SENSE)
 	{
-		do_scsi_error(SCSI_INVALID_FIELD, state.scsi.cmd.data[1] >> 5);
+		do_scsi_error(SCSI_INVALID_LUN);
 		return 0;
 	}
 
@@ -1231,9 +1226,20 @@ int CDisk::do_scsi_command()
 		return 0;
 	}
 
-	// The SCSI RRD42 predates MMC (CDU-541 interface manual, table 5-1).
-	// The ATAPI drive implements these commands through the same dispatcher.
-	const u8 opcode = state.scsi.cmd.data[0];
+	const u8* cdb = state.scsi.cmd.data;
+	const u8 opcode = cdb[0];
+	const bool rrd42 = cdrom() && !atapi_mode;
+	// The RRD42 4.5d dispatcher (0420h) has no group 5 commands.
+	// SCSI-2 table 108 also excludes A3h, A8h and AAh for direct access.
+	if ((!atapi_mode && (opcode == SCSICMD_MAINTENANCE_IN ||
+		opcode == SCSICMD_READ_12 || opcode == SCSICMD_WRITE_12)) ||
+		(rrd42 && (opcode == SCSICMD_MODE_SENSE_10 || opcode == SCSICMD_MODE_SELECT_10 ||
+		opcode == SCSICMD_SYNCHRONIZE_CACHE || opcode == SCSICMD_READ_LONG ||
+		opcode == SCSICMD_WRITE || opcode == SCSICMD_WRITE_10)))
+	{
+		do_scsi_error(SCSI_ILL_CMD);
+		return 0;
+	}
 	if ((!atapi_mode || !cdrom()) &&
 		(opcode == SCSICMD_GET_CONFIGURATION || opcode == SCSICMD_GET_EVENT_STATUS_NOTIFICATION ||
 		 opcode == SCSICMD_READ_CD || opcode == SCSICDROM_MECHANISM_STATUS))
@@ -1269,28 +1275,104 @@ int CDisk::do_scsi_command()
 		do_scsi_error(SCSI_OK);
 		break;
 	
+	case SCSICDROM_READ_HEADER:
 	case SCSICMD_READ_SUBCHANNEL:
 	{
-		if (cdrom() && !media_present()) {
+		if (!cdrom())
+		{
+			do_scsi_error(SCSI_ILL_CMD);
+			break;
+		}
+		if (!media_present())
+		{
 			do_scsi_error(SCSI_MEDIA_REMOVED);
 			break;
 		}
-		bool msf = get_packet_field(state.scsi.cmd.data, 1, 1, 1);
-		bool sub_q = get_packet_field(state.scsi.cmd.data, 2, 6, 1);
-		uint8_t data_format = get_packet_byte(state.scsi.cmd.data, 3);
-		uint8_t track_number = get_packet_byte(state.scsi.cmd.data, 6);
-		uint16_t alloc_length = get_packet_word(state.scsi.cmd.data, 7);
+		const bool header = opcode == SCSICDROM_READ_HEADER;
+		const bool msf = (cdb[1] & 2) != 0;
+		const bool sub_q = (cdb[2] & 0x40) != 0;
+		const u8 format = cdb[3];
+		const u8 track_number = cdb[6];
+		if ((cdb[1] & 0x1d) || (header && track_number) ||
+			(!header && ((cdb[2] & ~0x40) || cdb[4] || cdb[5] || format > 3 ||
+			(!format && (rrd42 || sub_q)) || ((sub_q && format == 3) != (track_number != 0)))))
 		{
-			int ret_len = read_sub_channel(state.scsi.dati.data, sub_q, msf, track_number, data_format, alloc_length);
-			if (ret_len == 0)
+			do_scsi_error(SCSI_INVALID_FIELD);
+			break;
+		}
+
+		const auto* file = dynamic_cast<const CDiskFile*>(this);
+		const auto blocks = get_lba_size();
+		const auto lba = header ? off_t_large(get_be32(cdb + 2)) :
+			std::min<off_t_large>(state.byte_pos / get_block_size(), blocks - 1);
+		if (lba < 0 || lba >= blocks)
+		{
+			do_scsi_error(SCSI_LBA_RANGE);
+			break;
+		}
+		const auto frame = static_cast<long>(lba * get_block_size() / cd_sector_bytes);
+		const CueTrack* track = file ? file->get_track_for_lba(frame) : nullptr;
+		u8* data = state.scsi.dati.data;
+		memset(data, 0, 24);
+		if (header)
+		{
+			if (track && track->mode == TRACK_MODE_AUDIO)
 			{
-				do_scsi_error(SCSI_ILL_CMD);
+				do_scsi_error(SCSI_ILLEGAL_TRACK_MODE);
 				break;
 			}
-			state.scsi.dati.available = ret_len;
-			state.scsi.dati.read = 0;
-			do_scsi_error(SCSI_OK);
+			data[0] = track && (track->mode == TRACK_MODE2_2336 || track->mode == TRACK_MODE2_2352) ? 2 : 1;
+			put_be32(data + 4, msf ? lba2msf(frame) : static_cast<u32>(u64(frame) * cd_sector_bytes / get_block_size()));
+			retlen = 8;
 		}
+		else
+		{
+			// SCSI-2 tables 253-259. Images contain no catalogue or
+			// recording code, so leave their validity bits clear.
+			data[1] = 0x15; // no current audio status
+			retlen = !sub_q ? 4 : format == 1 ? 16 : 24;
+			data[3] = static_cast<u8>(retlen - 4);
+			if (sub_q)
+				data[4] = format;
+			if (sub_q && format == 1)
+			{
+				const long start = track ? track->startLBA : 0;
+				data[5] = cd_track_flags(track);
+				data[6] = track ? static_cast<u8>(track->number) : 1;
+				data[7] = 1;
+				put_be32(data + 8, msf ? lba2msf(frame) : static_cast<u32>(lba));
+				put_be32(data + 12, msf ? lba2msf(frame - start, false) :
+					static_cast<u32>(lba - u64(start) * cd_sector_bytes / get_block_size()));
+			}
+			else if (sub_q && format == 3)
+			{
+				const CueTrack* requested = nullptr;
+				if (file && file->get_track_count())
+				{
+					for (int i = 0; i < file->get_track_count(); ++i)
+					{
+						const auto* candidate = file->get_track(i);
+						if (candidate && candidate->number == track_number)
+							requested = candidate;
+					}
+					if (!requested)
+					{
+						do_scsi_error(SCSI_INVALID_FIELD);
+						break;
+					}
+				}
+				else if (track_number != 1)
+				{
+					do_scsi_error(SCSI_INVALID_FIELD);
+					break;
+				}
+				data[5] = cd_track_flags(requested);
+				data[6] = track_number;
+			}
+		}
+		state.scsi.dati.available = std::min<unsigned>(retlen, get_be16(cdb + 7));
+		state.scsi.dati.read = 0;
+		do_scsi_error(SCSI_OK);
 		break;
 	}
 
@@ -1337,9 +1419,13 @@ int CDisk::do_scsi_command()
 #if defined(DEBUG_SCSI)
 		printf("%s: REQUEST SENSE.\n", devid_string);
 #endif
-		retlen = state.scsi.cmd.data[4];
-
-		//    FAILURE("Sense requested");
+		if (rrd42 && ((cdb[1] & 0x1f) || cdb[2] || cdb[3] || (cdb[5] & 0x3c)))
+		{
+			do_scsi_error(SCSI_INVALID_FIELD);
+			break;
+		}
+		// DEC 4.5d returns four bytes for the old zero-allocation convention.
+		retlen = rrd42 && !cdb[4] ? 4 : cdb[4];
 		if (!state.scsi.sense.available)
 		{
 #if defined(DEBUG_SCSI)
@@ -1373,15 +1459,15 @@ int CDisk::do_scsi_command()
 		printf("\n");
 #endif
 		state.scsi.dati.read = 0;
-		state.scsi.dati.available = retlen;
-		memcpy(state.scsi.dati.data, state.scsi.sense.data,
-			state.scsi.sense.available);
-		for (unsigned int x2 = state.scsi.sense.available; x2 < retlen; x2++)
-			state.scsi.dati.data[x2] = 0;
-
-		if (state.scsi.sense.data[2] == 0x06) {
-			state.scsi.sense.data[2] = 0x00;
+		if (rrd42)
+		{
+			state.scsi.sense.data[0] = 0x70;
+			state.scsi.sense.data[7] = 8;
+			state.scsi.sense.available = 16;
 		}
+		state.scsi.dati.available = std::min<unsigned>(retlen, state.scsi.sense.available);
+		memcpy(state.scsi.dati.data, state.scsi.sense.data, state.scsi.dati.available);
+		state.scsi.sense.available = 0;
 
 		do_scsi_error(SCSI_OK);
 		break;
@@ -1391,18 +1477,18 @@ int CDisk::do_scsi_command()
 #if defined(DEBUG_SCSI)
 		printf("%s: INQUIRY.\n", devid_string);
 #endif
-		if ((state.scsi.cmd.data[1] & 0x1e) != 0x00)
+		if ((cdb[1] & 0x1e) || cdb[3] || (rrd42 && (cdb[5] & 0x3c)) ||
+			(!rrd42 && !(cdb[1] & 1) && cdb[2]))
 		{
-			FAILURE_2(NotImplemented,
-				"%s: Don't know how to handle INQUIRY with cmd[1]=0x%02x.\n",
-				devid_string, state.scsi.cmd.data[1]);
+			do_scsi_error(SCSI_INVALID_FIELD);
 			break;
 		}
 
 		u8  qual_dev = state.scsi.lun_selected ? 0x7F : (cdrom() ? 0x05 : 0x00);
 
 		state.scsi.dati.data[0] = qual_dev; // device type
-		if (state.scsi.cmd.data[1] & 0x01)
+		// RRD42 revision 4.5d ignores EVPD and page code (2D64h).
+		if (!rrd42 && (cdb[1] & 0x01))
 		{
 
 			// Vital Product Data
@@ -1432,13 +1518,8 @@ int CDisk::do_scsi_command()
 				break;
 
 			default:
-#if 1
-				FAILURE_1(NotImplemented,
-					"Don't know format for vital product data page %02x!!\n", state.scsi.cmd.data[2]);
-#else
-				state.scsi.dati.data[1] = state.scsi.cmd.data[2]; // page code
-				state.scsi.dati.data[2] = 0x00; // reserved
-#endif
+				do_scsi_error(SCSI_INVALID_FIELD);
+				return 0;
 			}
 			retlen = 4 + state.scsi.dati.data[3];
 		}
@@ -1450,11 +1531,11 @@ int CDisk::do_scsi_command()
 
 			state.scsi.dati.data[1] = 0;      // not removable;
 			state.scsi.dati.data[2] = 0x02;   // ANSI scsi 2
-			state.scsi.dati.data[3] = 0x02;   // response format
+			state.scsi.dati.data[3] = rrd42 ? 0x01 : 0x02; // 4.5d template at 5658h
 			state.scsi.dati.data[4] = u8(retlen - 5); // additional length
 			state.scsi.dati.data[5] = 0;      // reserved
-			state.scsi.dati.data[6] = 0x04;   // reserved
-			state.scsi.dati.data[7] = 0x60;   // capabilities
+			state.scsi.dati.data[6] = 0;
+			state.scsi.dati.data[7] = cdrom() ? 0 : 0x10; // narrow bus, RZ58 synchronous only
 
 			//                        vendor  model           rev.
 			memcpy(&(state.scsi.dati.data[8]), "DEC     RZ58     (C) DEC2000", 28);
@@ -1645,6 +1726,28 @@ int CDisk::do_scsi_command()
 			state.scsi.dati.read = 0;
 			state.scsi.dati.available = 0;
 
+			if (rrd42)
+			{
+				// 4.5d 3664h..37A0h. The target ignores DBD and CDB byte 3,
+				// always includes a descriptor and counts only transferred bytes.
+				u8* data = state.scsi.dati.data;
+				const unsigned n = rrd42_pages.sense(data + 12, pagecode, page_control);
+				if (!n)
+				{
+					do_scsi_error(SCSI_INVALID_FIELD);
+					return 0;
+				}
+				retlen = std::min<unsigned>(cdb[4], 12 + n);
+				memset(data, 0, 12);
+				data[0] = retlen ? static_cast<u8>(retlen - 1) : 0;
+				data[3] = retlen > 4 ? 8 : 0;
+				const unsigned size = page_control == 0 ? static_cast<unsigned>(get_block_size()) :
+					page_control == 1 ? 0xffffff : 512;
+				put_be32(data + 8, size);
+				state.scsi.dati.available = retlen;
+				do_scsi_error(SCSI_OK);
+				return 0;
+			}
 			// SCSI-2 reserves byte 3. Linux probes 0Ah/05h (I/O advice
 			// hints) on the RZ58 during discovery. Do not alias it to 0Ah.
 			if (subpage != 0 && !(atapi_mode && subpage == 0xff))
@@ -1653,14 +1756,12 @@ int CDisk::do_scsi_command()
 				return 0;
 			}
 
-			// Only current values and changeable masks are implemented.
-			// SCSI-2 section 8.2.10.4 specifies separate sense for saved values.
-			if (page_control > 1)
+			// The disk has factory defaults but no nonvolatile parameter store.
+			if (page_control == 3 || (page_control == 2 && atapi_mode))
 			{
 				do_scsi_error(page_control == 3 ? SCSI_SAVING_UNSUPPORTED : SCSI_INVALID_FIELD);
 				return 0;
 			}
-			const bool changeable = page_control == 1;
 			const int num_blk_desc = (state.scsi.cmd.data[1] & 0x08) ? 0 : 1;
 
 			if (state.scsi.cmd.data[0] == SCSICMD_MODE_SENSE)
@@ -1669,7 +1770,7 @@ int CDisk::do_scsi_command()
 				retlen = state.scsi.cmd.data[4];
 				state.scsi.dati.data[0] = 0; // filled with the complete response length below
 				state.scsi.dati.data[1] = cdrom() ? 0x01 : 0x00;  // medium type (120 mm data for CD-ROM)
-				state.scsi.dati.data[2] = 0x00; // device specific parameter
+				state.scsi.dati.data[2] = !cdrom() && read_only ? 0x80 : 0;
 				state.scsi.dati.data[3] = 8 * num_blk_desc;       // block descriptor length: 1 page (?)
 			}
 			else
@@ -1679,7 +1780,7 @@ int CDisk::do_scsi_command()
 				state.scsi.dati.data[0] = 0; // mode data length, filled below
 				state.scsi.dati.data[1] = 0;
 				state.scsi.dati.data[2] = cdrom() ? 0x01 : 0x00;  // medium type (120 mm data for CD-ROM)
-				state.scsi.dati.data[3] = 0x00; // device specific parameter
+				state.scsi.dati.data[3] = !cdrom() && read_only ? 0x80 : 0;
 				state.scsi.dati.data[4] = 0x00; // reserved
 				state.scsi.dati.data[5] = 0x00; // reserved
 				state.scsi.dati.data[6] = (u8)((8 * num_blk_desc) >> 8); //  block descriptor length: 1 page (?)
@@ -1701,9 +1802,10 @@ int CDisk::do_scsi_command()
 				state.scsi.dati.data[q++] = 0;
 				state.scsi.dati.data[q++] = 0;
 				state.scsi.dati.data[q++] = 0x00;   // reserved
-				state.scsi.dati.data[q++] = (u8)(get_block_size() >> 16) & 255;
-				state.scsi.dati.data[q++] = (u8)(get_block_size() >> 8) & 255;
-				state.scsi.dati.data[q++] = (u8)(get_block_size() >> 0) & 255;
+				const size_t bytes = page_control == 2 ? 512 : get_block_size();
+				state.scsi.dati.data[q++] = (u8)(bytes >> 16);
+				state.scsi.dati.data[q++] = (u8)(bytes >> 8);
+				state.scsi.dati.data[q++] = (u8)bytes;
 			}
 
 			// Page 0x3F = return every mode page the device supports (SPC).
@@ -1711,17 +1813,13 @@ int CDisk::do_scsi_command()
 			// descriptor, using the same length/transfer handling as one page.
 			if (pagecode == 0x3f)
 			{
-				q = mode_sense_page(SCSIMP_READ_WRITE_ERRREC, changeable, q);
-				q = mode_sense_page(SCSIMP_FORMAT_PARAMS, changeable, q);
-				q = mode_sense_page(SCSIMP_RIGID_GEOMETRY, changeable, q);
-				q = mode_sense_page(SCSIMP_FLEX_PARAMS, changeable, q);
-				q = mode_sense_page(SCSIMP_CACHING, changeable, q);
-				q = mode_sense_page(SCSIMP_INFO_EXCEPTIONS, changeable, q);
-				q = mode_sense_page(SCSIMP_CDROM_CAP, changeable, q);
+				for (int page : {SCSIMP_READ_WRITE_ERRREC, SCSIMP_FORMAT_PARAMS, SCSIMP_RIGID_GEOMETRY,
+					SCSIMP_FLEX_PARAMS, SCSIMP_CACHING, SCSIMP_INFO_EXCEPTIONS, SCSIMP_CDROM_CAP})
+					q = mode_sense_page(page, page_control, q);
 			}
 			else if (pagecode != SCSIMP_VENDOR)
 			{
-				const int end = mode_sense_page(pagecode, changeable, q);
+				const int end = mode_sense_page(pagecode, page_control, q);
 				if (end == q)
 				{
 					do_scsi_error(SCSI_INVALID_FIELD);
@@ -1957,6 +2055,11 @@ int CDisk::do_scsi_command()
 		const bool load_eject = (state.scsi.cmd.data[4] & 0x02) != 0;
 		const bool start = (state.scsi.cmd.data[4] & 0x01) != 0;
 
+		if (rrd42 && cdb[4] >= 3)
+		{
+			do_scsi_error(SCSI_INVALID_FIELD);
+			break;
+		}
 		if (cdrom() && load_eject && !start)
 		{
 			if (state.scsi.locked)
@@ -1981,6 +2084,11 @@ int CDisk::do_scsi_command()
 	case SCSICMD_MODE_SELECT_10:
 	{
 		const bool mode_select_10 = (state.scsi.cmd.data[0] == SCSICMD_MODE_SELECT_10);
+		if (!atapi_mode && (cdb[1] & 1))
+		{
+			do_scsi_error(rrd42 ? SCSI_INVALID_FIELD : SCSI_SAVING_UNSUPPORTED);
+			break;
+		}
 		state.scsi.dato.expected = mode_select_10 ?
 			((state.scsi.cmd.data[7] << 8) | state.scsi.cmd.data[8]) :
 			state.scsi.cmd.data[4];
@@ -2016,7 +2124,7 @@ int CDisk::do_scsi_command()
 		const unsigned int header_size = mode_select_10 ? 8 : 4;
 		if (length < header_size)
 		{
-			do_scsi_error(SCSI_PARAM_LENGTH);
+			do_scsi_error(rrd42 ? SCSI_INVALID_PARAM : SCSI_PARAM_LENGTH);
 			break;
 		}
 		const unsigned int descriptor_length = mode_select_10 ?
@@ -2029,7 +2137,7 @@ int CDisk::do_scsi_command()
 		// Only a single short block descriptor is supported. Medium type is
 		// ignored, as before; mode data length and reserved fields must be zero.
 		if ((descriptor_length != 0 && descriptor_length != 8) ||
-			params[0] != 0 || params[mode_select_10 ? 3 : 2] != 0 ||
+			params[0] != 0 || (rrd42 && params[1]) || params[mode_select_10 ? 3 : 2] != 0 ||
 			(mode_select_10 && (params[1] != 0 || params[4] != 0 || params[5] != 0)))
 		{
 			do_scsi_error(SCSI_INVALID_PARAM);
@@ -2039,11 +2147,16 @@ int CDisk::do_scsi_command()
 		// MODE SELECT may carry pages after the block descriptor (e.g. a
 		// 24-byte MODE SENSE(6) page 1 response). Validate the entire list
 		// before changing block size, so a truncated page cannot partly apply it.
-		// PF=0 uses a vendor-specific payload, not SCSI-2 mode pages.
-		unsigned int pos = (state.scsi.cmd.data[1] & 0x10) ?
+		// 4.5d accepts its page list with either PF value.
+		if (!atapi_mode && !rrd42 && !(cdb[1] & 0x10) && header_size + descriptor_length != length)
+		{
+			do_scsi_error(SCSI_INVALID_PARAM);
+			break;
+		}
+		unsigned int pos = (rrd42 || (cdb[1] & 0x10)) ?
 			header_size + descriptor_length : length;
 		u8 recovery = error_recovery;
-		bool has_recovery = false;
+		auto pages = rrd42_pages;
 		while (pos < length)
 		{
 			const unsigned int page_header = (params[pos] & 0x40) ? 4 : 2;
@@ -2053,9 +2166,17 @@ int CDisk::do_scsi_command()
 				((params[pos + 2] << 8) | params[pos + 3]) : params[pos + 1];
 			if (page_length > length - pos - page_header)
 				break;
-			if (!atapi_mode && (params[pos] & 0x3f) == SCSIMP_READ_WRITE_ERRREC)
+			if (rrd42)
 			{
-				if (params[pos] != SCSIMP_READ_WRITE_ERRREC || page_length != (cdrom() ? 6u : 10u) ||
+				if (page_header != 2 || !pages.select(params[pos], params + pos + 2, page_length))
+				{
+					do_scsi_error(SCSI_INVALID_PARAM);
+					return 0;
+				}
+			}
+			else if (!atapi_mode && (params[pos] & 0x3f) == SCSIMP_READ_WRITE_ERRREC)
+			{
+				if (params[pos] != SCSIMP_READ_WRITE_ERRREC || page_length != 10 ||
 					!valid_error_recovery(params[pos + 2]) || std::any_of(params + pos + 3,
 						params + pos + 2 + page_length, [](u8 value) { return value != 0; }))
 				{
@@ -2063,7 +2184,18 @@ int CDisk::do_scsi_command()
 					return 0;
 				}
 				recovery = params[pos + 2];
-				has_recovery = true;
+			}
+			else if (!atapi_mode)
+			{
+				// Other RZ58 pages have zero changeable masks. Allow a
+				// read/modify/write of an unchanged page, never a silent edit.
+				const int size = mode_sense_page(params[pos], 0, 0);
+				if (!size || size != page_length + page_header ||
+					memcmp(state.scsi.dati.data, params + pos, size) != 0)
+				{
+					do_scsi_error(SCSI_INVALID_PARAM);
+					return 0;
+				}
 			}
 			pos += page_header + page_length;
 		}
@@ -2073,13 +2205,16 @@ int CDisk::do_scsi_command()
 			break;
 		}
 
-		bool block_size_updated = false;
 		if (descriptor_length == 8)
 		{
 			const u8* descriptor = params + header_size;
 			const unsigned int block_size = (descriptor[5] << 16) |
 				(descriptor[6] << 8) | descriptor[7];
-			if (descriptor[0] != 0 || descriptor[1] != 0 ||
+			// The current sector reader exposes cooked data. Reject the
+			// 2336/2340-byte raw modes until it can deliver those sectors.
+			if ((rrd42 && block_size != 256 && block_size != 512 &&
+				block_size != 1024 && block_size != 2048) ||
+				descriptor[0] != 0 || descriptor[1] != 0 ||
 				descriptor[2] != 0 || descriptor[3] != 0 || descriptor[4] != 0 ||
 				block_size > DATI_BUFSZ || block_size > DATO_BUFSZ ||
 				(byte_size > 0 && block_size > (u64)byte_size))
@@ -2088,43 +2223,24 @@ int CDisk::do_scsi_command()
 				break;
 			}
 			// A zero block length retains the current logical block size.
-			if (block_size != 0)
-			{
+			if (block_size != 0 && block_size != get_block_size())
 				set_block_size(block_size);
-				block_size_updated = true;
-			}
 		}
-
-#if defined(DEBUG_SCSI)
-		if (block_size_updated)
-			printf("%s: Block size set to %d.\n", devid_string, get_block_size());
-#endif
-		if (!block_size_updated && !has_recovery)
-		{
-			unsigned int x;
-			printf("%s: MODE SELECT%s ignored.\nCommand: ", devid_string,
-				mode_select_10 ? " (10)" : "");
-			for (x = 0; x < state.scsi.cmd.written; x++)
-				printf("%02x ", state.scsi.cmd.data[x]);
-			printf("\nData: ");
-			for (x = 0; x < state.scsi.dato.written; x++)
-				printf("%02x ", state.scsi.dato.data[x]);
-			printf("\n");
-		}
-
-		// Other mode-page settings are still ignored; the block descriptor is applied above.
+		rrd42_pages = pages;
 		error_recovery = recovery;
 		do_scsi_error(SCSI_OK);
 		break;
 	}
 
+	case SCSICMD_SEEK_6:
 	case SCSIBLOCKCMD_SEEK:
 	{
 		if (cdrom() && !media_present()) {
 			do_scsi_error(SCSI_MEDIA_REMOVED);
 			break;
 		}
-		auto ofs = (state.scsi.cmd.data[2] << 24) + (state.scsi.cmd.data[3] << 16) + (state.scsi.cmd.data[4] << 8) + state.scsi.cmd.data[5];
+		ofs = opcode == SCSICMD_SEEK_6 ? ((cdb[1] & 0x1f) << 16) | get_be16(cdb + 2) :
+			get_be32(cdb + 2);
 		if (ofs >= get_lba_size()) {
 			do_scsi_error(SCSI_LBA_RANGE);
 			break;
@@ -2145,11 +2261,10 @@ int CDisk::do_scsi_command()
 			do_scsi_error(SCSI_MEDIA_REMOVED);
 			break;
 		}
-		if (state.scsi.cmd.data[8] & 1)
+		if ((rrd42 && ((cdb[1] & 0x1e) || cdb[6] || cdb[7] || (cdb[8] & 0xfe) || (cdb[9] & 0x3c))) ||
+			(!rrd42 && ((cdb[8] & 1) || get_be32(cdb + 2))))
 		{
-			FAILURE_1(NotImplemented,
-				"%s: Don't know how to handle READ CAPACITY with PMI bit set.\n",
-				devid_string);
+			do_scsi_error(SCSI_INVALID_FIELD);
 			break;
 		}
 
@@ -2208,6 +2323,31 @@ int CDisk::do_scsi_command()
 			break;
 		}
 
+		// Verify by reading the complete range without a DATA IN phase.
+		// A valid address alone says nothing about backing-store errors.
+		try
+		{
+			if (retlen && !seek_block(verify_ofs))
+			{
+				do_scsi_error(is_offline() ? SCSI_OFFLINE : SCSI_HARDWARE_ERROR);
+				break;
+			}
+			while (retlen)
+			{
+				const auto count = std::min<size_t>(retlen, DATI_BUFSZ / get_block_size());
+				if (!count || read_blocks(state.scsi.dati.data, count) != count)
+				{
+					do_scsi_error(is_offline() ? SCSI_OFFLINE : SCSI_HARDWARE_ERROR);
+					return 0;
+				}
+				retlen -= static_cast<unsigned>(count);
+			}
+		}
+		catch (const CIOException&)
+		{
+			do_scsi_error(SCSI_HARDWARE_ERROR);
+			break;
+		}
 		do_scsi_error(SCSI_OK);
 		break;
 	}
@@ -2422,7 +2562,7 @@ int CDisk::do_scsi_command()
 			do_scsi_error(SCSI_MEDIA_REMOVED);
 			break;
 		}
-		if (read_only)
+		if (read_only || cdrom())
 		{
 			do_scsi_error(SCSI_WRITE_PROTECTED);
 			break;
@@ -2511,243 +2651,74 @@ int CDisk::do_scsi_command()
 		do_scsi_error(SCSI_OK);
 		break;
 
-    case SCSICDROM_READ_TOC:
-    {
-#if defined(DEBUG_SCSI)
-        printf("%s: CDROM READ TOC.\n", devid_string);
-#endif
-        if (!cdrom())
-        {
-            do_scsi_error(SCSI_ILL_CMD);
-            break;
-        }
-        if (!media_present())
-        {
-            do_scsi_error(SCSI_MEDIA_REMOVED);
-            break;
-        }
-        // The RRD42 supports the standard TOC only (SCSI-2, table 260).
-        // Reject MMC formats, including the older multisession selector.
-        if ((state.scsi.cmd.data[2] & 0x0f) || (state.scsi.cmd.data[9] & 0xc0))
-        {
-            do_scsi_error(SCSI_INVALID_FIELD);
-            break;
-        }
+	case SCSICDROM_READ_TOC:
+	{
+		if (!cdrom())
+		{
+			do_scsi_error(SCSI_ILL_CMD);
+			break;
+		}
+		if (!media_present())
+		{
+			do_scsi_error(SCSI_MEDIA_REMOVED);
+			break;
+		}
 
-        const bool msf_flag       = (state.scsi.cmd.data[1] & 0x02) != 0;
-        const u8   start_track_req = state.scsi.cmd.data[6];
+		// Standard TOC only (RRD42 4.5d 4CDFh, SCSI-2 tables 260-262).
+		const auto* file = dynamic_cast<const CDiskFile*>(this);
+		const int tracks = file ? file->get_track_count() : 0;
+		const auto* first = tracks ? file->get_track(0) : nullptr;
+		const auto* last = tracks ? file->get_track(tracks - 1) : nullptr;
+		const u8 start = cdb[6];
+		const bool msf = (cdb[1] & 2) != 0;
+		if ((cdb[1] & 0x1d) || get_be32(cdb + 2) || (cdb[9] & 0xc0))
+		{
+			do_scsi_error(SCSI_INVALID_FIELD);
+			break;
+		}
+		if (tracks && (!first || !last || tracks > 99))
+		{
+			do_scsi_error(SCSI_HARDWARE_ERROR);
+			break;
+		}
 
-        retlen = (unsigned int)state.scsi.cmd.data[7] * 256
-               + state.scsi.cmd.data[8];
-
-        state.scsi.dati.available = retlen;
-        state.scsi.dati.read      = 0;
-
-        // Clear response buffer so we never return stale data.
-        if (retlen <= DATI_BUFSZ)
-            memset(state.scsi.dati.data, 0, retlen);
-
-        // -----------------------------------------------------------------
-        // Try to get multi-track info from a bin/cue image.
-        // We use ONLY the public interface of CDiskFile so that this code
-        // compiles correctly from CDisk's scope.
-        // For plain ISO images get_track_count() returns 0 and we fall
-        // through to the original single-track response which OpenVMS relies
-        // on - completely unchanged.
-        // -----------------------------------------------------------------
-        CDiskFile* disk_file    = dynamic_cast<CDiskFile*>(this);
-        int        bincue_tracks = disk_file ? disk_file->get_track_count() : 0;
-
-        if (bincue_tracks > 0)
-        {
-            // ---- Multi-track BIN/CUE response -------------------------
-            // All track data accessed exclusively through get_track(idx).
-            const CueTrack* first = disk_file->get_track(0);
-            const CueTrack* last  = disk_file->get_track(bincue_tracks - 1);
-
-            // Sanity check: both must be valid.
-            if (!first || !last)
-            {
-                printf("%s: BIN/CUE track pointers invalid, "
-                       "falling back to single-track TOC.\n", devid_string);
-                bincue_tracks = 0;
-                goto single_track_toc;
-            }
-
-            int q2 = 2;
-            state.scsi.dati.data[q2++] = (u8)first->number;  // first track
-            state.scsi.dati.data[q2++] = (u8)last->number;   // last track
-
-            // Emit one descriptor per track that satisfies start_track_req.
-            for (int ti = 0; ti < bincue_tracks; ti++)
-            {
-                const CueTrack* trk = disk_file->get_track(ti);
-                if (!trk) continue;
-
-                // Skip tracks before the requested starting track.
-                // start_track_req == 0 or 1 means "all tracks".
-                // start_track_req == 0xAA means "lead-out only" - handled
-                // after this loop.
-                if (start_track_req > 1 &&
-                    start_track_req != 0xAA &&
-                    trk->number < (int)start_track_req)
-                    continue;
-
-                // If only the lead-out was requested, skip data tracks.
-                if (start_track_req == 0xAA)
-                    continue;
-
-                // ADR/Control byte:
-                //   bits 7:4 = ADR  (1 = Q sub-channel encodes position)
-                //   bits 3:0 = Control
-                //     0x04 = data track
-                //     0x00 = audio track (2-channel, no pre-emphasis)
-                u8 adr_ctrl = (trk->mode == TRACK_MODE_AUDIO) ? 0x10 : 0x14;
-
-                state.scsi.dati.data[q2++] = 0;         // reserved
-                state.scsi.dati.data[q2++] = adr_ctrl;
-                state.scsi.dati.data[q2++] = (u8)trk->number;
-                state.scsi.dati.data[q2++] = 0;         // reserved
-
-                if (msf_flag)
-                {
-                    u32 x = lba2msf(trk->startLBA);
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = (x >> 16) & 0xff;
-                    state.scsi.dati.data[q2++] = (x >>  8) & 0xff;
-                    state.scsi.dati.data[q2++] =  x        & 0xff;
-                }
-                else
-                {
-                    const u32 lba = (u32)(u64(trk->startLBA) * cd_sector_bytes / get_block_size());
-                    state.scsi.dati.data[q2++] = (u8)(lba >> 24);
-                    state.scsi.dati.data[q2++] = (u8)(lba >> 16);
-                    state.scsi.dati.data[q2++] = (u8)(lba >>  8);
-                    state.scsi.dati.data[q2++] = (u8) lba;
-                }
-            }
-
-            // ---- Lead-out descriptor (track 0xAA) --------------------
-            // Always emitted regardless of start_track_req: many OS TOC
-            // parsers (including OpenVMS) require the lead-out entry.
-            {
-                const long leadout_sector = last->endLBA;
-
-                state.scsi.dati.data[q2++] = 0;      // reserved
-                state.scsi.dati.data[q2++] = 0x16;   // ADR/Control: data, copy
-                state.scsi.dati.data[q2++] = 0xAA;   // track number: lead-out
-                state.scsi.dati.data[q2++] = 0;      // reserved
-
-                if (msf_flag)
-                {
-                    u32 x = lba2msf(leadout_sector);
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = (x >> 16) & 0xff;
-                    state.scsi.dati.data[q2++] = (x >>  8) & 0xff;
-                    state.scsi.dati.data[q2++] =  x        & 0xff;
-                }
-                else
-                {
-                    const u32 leadout_lba = (u32)(u64(leadout_sector) * cd_sector_bytes / get_block_size());
-                    state.scsi.dati.data[q2++] = (u8)(leadout_lba >> 24);
-                    state.scsi.dati.data[q2++] = (u8)(leadout_lba >> 16);
-                    state.scsi.dati.data[q2++] = (u8)(leadout_lba >>  8);
-                    state.scsi.dati.data[q2++] = (u8) leadout_lba;
-                }
-            }
-
-            // TOC data length = bytes following the 2-byte length field.
-            state.scsi.dati.data[0] = (u8)((q2 - 2) >> 8);
-            state.scsi.dati.data[1] = (u8) (q2 - 2);
-
-#if defined(DEBUG_SCSI)
-            printf("%s: BIN/CUE READ TOC: %d track(s), %d response bytes\n",
-                   devid_string, bincue_tracks, q2);
-            for (int x1 = 0; x1 < q2; x1++)
-                printf("%02x ", state.scsi.dati.data[x1]);
-            printf("\n");
-#endif
-            do_scsi_error(SCSI_OK);
-            break;
-        }
-
-        // -----------------------------------------------------------------
-        // Original single-track response for plain ISO / raw images.
-        // OpenVMS relies on this layout; MSF counts CD frames and LBA counts logical blocks (SCSI-2, sec. 14.2.11).
-        // -----------------------------------------------------------------
-        single_track_toc:
-
-        if (start_track_req > 1 && start_track_req != 0xAA)
-        {
-            FAILURE_2(InvalidArgument,
-                "%s: I don't know CD-ROM track 0x%02x.\n",
-                devid_string, start_track_req);
-        }
-
-        {
-            int q2 = 2;
-            state.scsi.dati.data[q2++] = 1;    // first track
-            state.scsi.dati.data[q2++] = 1;    // last track
-
-            if (start_track_req <= 1)
-            {
-                state.scsi.dati.data[q2++] = 0;      // reserved
-                state.scsi.dati.data[q2++] = 0x14;   // ADR/Control: data
-                state.scsi.dati.data[q2++] = 1;      // track number
-                state.scsi.dati.data[q2++] = 0;      // reserved
-
-                if (msf_flag)
-                {
-                    u32 x = lba2msf(0);
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = (x & 0xff0000) >> 16;
-                    state.scsi.dati.data[q2++] = (x & 0x00ff00) >>  8;
-                    state.scsi.dati.data[q2++] =  x & 0x0000ff;
-                }
-                else
-                {
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = 0;
-                    state.scsi.dati.data[q2++] = 0;
-                }
-            }
-
-            // Lead-out descriptor.
-            state.scsi.dati.data[q2++] = 0;      // reserved
-            state.scsi.dati.data[q2++] = 0x16;   // ADR/Control: data, copy
-            state.scsi.dati.data[q2++] = 0xAA;   // lead-out track
-            state.scsi.dati.data[q2++] = 0;      // reserved
-
-            if (msf_flag)
-            {
-                u32 x = lba2msf(cdrom() ? byte_size / cd_sector_bytes : get_lba_size());
-                state.scsi.dati.data[q2++] = 0;
-                state.scsi.dati.data[q2++] = (x & 0xff0000) >> 16;
-                state.scsi.dati.data[q2++] = (x & 0x00ff00) >>  8;
-                state.scsi.dati.data[q2++] =  x & 0x0000ff;
-            }
-            else
-            {
-                state.scsi.dati.data[q2++] = (u8)(get_lba_size() >> 24);
-                state.scsi.dati.data[q2++] = (u8)(get_lba_size() >> 16);
-                state.scsi.dati.data[q2++] = (u8)(get_lba_size() >>  8);
-                state.scsi.dati.data[q2++] = (u8) get_lba_size();
-            }
-
-            state.scsi.dati.data[0] = (u8)((q2 - 2) >> 8);
-            state.scsi.dati.data[1] = (u8) (q2 - 2);
-
-#if defined(DEBUG_SCSI)
-            printf("%s: Single-track READ TOC: %d bytes\n", devid_string, q2);
-            for (unsigned int x1 = 0; x1 < (unsigned)q2; x1++)
-                printf("%02x ", state.scsi.dati.data[x1]);
-            printf("\n");
-#endif
-            do_scsi_error(SCSI_OK);
-        }
-    }
-    break;
+		u8* data = state.scsi.dati.data;
+		data[2] = first ? static_cast<u8>(first->number) : 1;
+		data[3] = last ? static_cast<u8>(last->number) : 1;
+		unsigned n = 4;
+		auto append_track = [&](u8 number, u8 flags, off_t_large frame) {
+			data[n] = 0;
+			data[n + 1] = flags;
+			data[n + 2] = number;
+			data[n + 3] = 0;
+			put_be32(data + n + 4, msf ? lba2msf(frame) :
+				static_cast<u32>(u64(frame) * cd_sector_bytes / get_block_size()));
+			n += 8;
+		};
+		if (start != 0xaa)
+		{
+			// An ISO has one data track beginning at physical sector zero.
+			if (!tracks && start <= 1)
+				append_track(1, 0x14, 0);
+			for (int i = 0; i < tracks; ++i)
+			{
+				const auto* track = file->get_track(i);
+				if (track && (!start || n != 4 || track->number == start))
+					append_track(static_cast<u8>(track->number), cd_track_flags(track), track->startLBA);
+			}
+			if (n == 4)
+			{
+				do_scsi_error(SCSI_INVALID_FIELD);
+				break;
+			}
+		}
+		append_track(0xaa, 0x16, last ? last->endLBA : byte_size / cd_sector_bytes);
+		put_be16(data, static_cast<u16>(n - 2));
+		state.scsi.dati.available = std::min<unsigned>(n, get_be16(cdb + 7));
+		state.scsi.dati.read = 0;
+		do_scsi_error(SCSI_OK);
+		break;
+	}
 
 	case SCSICDROM_MECHANISM_STATUS:
 	{
@@ -2792,8 +2763,8 @@ int CDisk::do_scsi_command()
 		break;
 
 	default:
-		FAILURE_2(NotImplemented, "%s: Unknown SCSI command 0x%02x.\n",
-			devid_string, state.scsi.cmd.data[0]);
+		do_scsi_error(SCSI_ILL_CMD);
+		break;
 	}
 
 	return 0;
@@ -2808,102 +2779,51 @@ int CDisk::do_scsi_command()
  **/
 int CDisk::do_scsi_message()
 {
-	unsigned int  msg;
-	unsigned int  msglen;
-
-	msg = 0;
-	while (msg < state.scsi.msgo.written)
-	{
-		if (state.scsi.msgo.data[msg] & 0x80)
-		{
-
-			// identify
-#if defined(DEBUG_SCSI)
-			printf("%s: MSG: identify", devid_string);
-#endif
-			if (state.scsi.msgo.data[msg] & 0x40)
-			{
-#if defined(DEBUG_SCSI)
-				printf(" w/disconnect priv");
-#endif
-
-				//        state.scsi.disconnect_priv = true;
-			}
-
-			if (state.scsi.msgo.data[msg] & 0x07)
-			{
-
-				// LUN...
-#if defined(DEBUG_SCSI)
-				printf(" for lun %d%", state.scsi.msgo.data[msg] & 0x07);
-#endif
-				state.scsi.lun_selected = true;
-			}
-
-#if defined(DEBUG_SCSI)
-			printf("\n");
-#endif
-			msg++;
-		}
-		else
-		{
-			switch (state.scsi.msgo.data[msg])
-			{
-			case 0x01:
-#if defined(DEBUG_SCSI)
-				printf("%s: MSG: extended: ", devid_string);
-#endif
-				msglen = state.scsi.msgo.data[msg + 1];
-				msg += 2;
-				switch (state.scsi.msgo.data[msg])
-				{
-				case 0x01:
-				{
-#if defined(DEBUG_SCSI)
-					printf("SDTR.\n");
-#endif
-					state.scsi.msgi.available = msglen + 2;
-					state.scsi.msgi.data[0] = 0x01;
-					state.scsi.msgi.data[1] = msglen;
-					for (unsigned int x = 0; x < msglen; x++)
-						state.scsi.msgi.data[2 + x] = state.scsi.msgo.data[msg + x];
-				}
-				break;
-
-				case 0x03:
-				{
-#if defined(DEBUG_SCSI)
-					printf("WDTR.\n");
-#endif
-					state.scsi.msgi.available = msglen + 2;
-					state.scsi.msgi.data[0] = 0x01;
-					state.scsi.msgi.data[1] = msglen;
-					for (unsigned int x = 0; x < msglen; x++)
-						state.scsi.msgi.data[2 + x] = state.scsi.msgo.data[msg + x];
-				}
-				break;
-
-				default:
-					FAILURE_2(NotImplemented,
-						"%s: MSG: don't understand extended message %02x.\n", devid_string,
-						state.scsi.msgo.data[msg]);
-				}
-
-				msg += msglen;
-				break;
-
-			default:
-				FAILURE_2(NotImplemented, "%s: MSG: don't understand message %02x.\n",
-					devid_string, state.scsi.msgo.data[msg]);
-			}
-		}
-	}
-
-	// return next phase
-	if (state.scsi.msgi.available)
+	const auto& out = state.scsi.msgo;
+	auto& in = state.scsi.msgi;
+	auto reject = [&]() {
+		in.read = 0;
+		in.available = 1;
+		in.data[0] = 0x07; // MESSAGE REJECT
 		return SCSI_PHASE_MSG_IN;
-	else
-		return SCSI_PHASE_COMMAND;
+	};
+	unsigned pos = 0;
+	while (pos < out.written)
+	{
+		const u8 code = out.data[pos++];
+		if (code & 0x80) // IDENTIFY
+		{
+			if (code & 7)
+				state.scsi.lun_selected = true;
+			continue;
+		}
+		if (code != 0x01 || pos == out.written)
+			return reject();
+
+		const unsigned length = out.data[pos++];
+		if (!length || length > out.written - pos)
+			return reject();
+		const u8* message = out.data + pos;
+		if (message[0] == 0x01 && length == 3) // SDTR
+		{
+			// RZ58 supports 5 MB/s narrow (200 ns in units of 4 ns).
+			// Limit outstanding REQs to the 53C810 FIFO (table 5-6).
+			// The RRD42 operates asynchronously.
+			in.data[3] = std::max<u8>(message[1], 50);
+			in.data[4] = cdrom() ? 0 : std::min<u8>(message[2], 8);
+		}
+		else if (message[0] == 0x03 && length == 2) // WDTR
+			in.data[3] = 0; // Both targets have an 8-bit bus.
+		else
+			return reject();
+		in.data[0] = code;
+		in.data[1] = static_cast<u8>(length);
+		in.data[2] = message[0];
+		in.read = 0;
+		in.available = length + 2;
+		pos += length;
+	}
+	return in.available ? SCSI_PHASE_MSG_IN : SCSI_PHASE_COMMAND;
 }
 
 static int  primes_54[54] = { 2,  3,    5,   7,  11,  13,  17,  19,  23,  29,

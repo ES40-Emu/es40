@@ -85,6 +85,21 @@
 #include "SCSIDevice.h"
 #include "SCSIBus.h"
 
+// Volatile parameters of the DEC RRD42 in its power-on ANSI-2 definition.
+// Stored separately from SDisk_state so older snapshots remain readable.
+struct Rrd42ModePages
+{
+  u8 read_error[6] = {0x24, 1};
+  u8 disconnect[14] = {8};
+  u8 verify_error[6] = {};
+  u8 cdrom[6] = {0, 5, 0, 60, 0, 75};
+  u8 audio[14] = {4, 0, 0, 0, 0, 0, 1, 255, 2, 255};
+
+  unsigned sense(u8* data, u8 page, u8 control) const;
+  bool select(u8 page, const u8* data, unsigned length);
+  bool valid() const;
+};
+
 // 4MB transfer buffers to support large multi-block I/O
 #define DATO_BUFSZ  (4096 * 1024)
 #define DATI_BUFSZ  (4096 * 1024)
@@ -112,7 +127,7 @@ public:
   void            set_atapi_mode() { atapi_mode = true; };
 
   int             do_scsi_command();
-  int             mode_sense_page(int page, bool changeable, int q);
+  int             mode_sense_page(int page, u8 control, int q);
   int             do_scsi_message();
   void            do_scsi_error(int errcode, int info = 0);
 
@@ -199,6 +214,7 @@ protected:
 
   bool              atapi_mode;
   u8                error_recovery = 0;
+  Rrd42ModePages    rrd42_pages;
   std::shared_ptr<CDiskFaultControl> fault_control;
 
   /// The state structure contains all elements that need to be saved to the statefile

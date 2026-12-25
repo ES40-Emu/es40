@@ -163,6 +163,8 @@ public:
   virtual void                  main_thread_stop() {}
   // Called while waiting for a serial client at startup, then once with -1.
   virtual void                  startup_wait(int) {}
+  virtual void                  enable_suspend(const char*) {}
+  virtual void                  suspend_result(const char*) noexcept {}
   // Synchronous input barriers; neither operation changes guest state.
   virtual void                  pause_guest_input() {}
   virtual void                  resume_guest_input() {}

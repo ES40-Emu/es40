@@ -500,6 +500,11 @@ public:
 	void resume_input() { input_paused = false; release_grabbed_keys(); set_keyboard_capture(capture_owner != nullptr); }
 	void detach_input() { keyboard = nullptr; mouse = nullptr; system = nullptr; set_keyboard_capture(false); }
 	void request_shutdown();
+	void enable_suspend(const char* configuration)
+		{ if (manager_panel && outputs.size() == 1) suspend_config = configuration; }
+	void request_suspend();
+	void suspend_result(const char* reason) noexcept
+		{ if (manager_panel) manager_panel->suspend.finish(reason); }
 	void record_callback_error() noexcept;
 	void observe_key(unsigned scan, unsigned virtual_key, bool released, bool repeat, bool release_previous_press = true);
 	void send_key(unsigned scan, bool released, unsigned host_key = 0, unsigned virtual_key = 0);
@@ -565,6 +570,7 @@ private:
 	HANDLE manager_process = nullptr;
 	HANDLE manager_stop = nullptr;
 	win32_manager_panel::view manager_panel;
+	const char* suspend_config = nullptr;
 	std::atomic<bool> activity[win32_manager_activity::count]{};
 	int reported_port = -1;
 	DWORD manager_pid = 0;
@@ -694,6 +700,8 @@ public:
 	void main_thread_pump() override { application.pump(); }
 	void main_thread_stop() override { application.stop(); }
 	void startup_wait(int port) override { application.startup_wait(port); }
+	void enable_suspend(const char* configuration) override { application.enable_suspend(configuration); }
+	void suspend_result(const char* reason) noexcept override { application.suspend_result(reason); }
 	void pause_guest_input() override
 		{ application.invoke([this] { application.pause_input(); }); }
 	void resume_guest_input() override
@@ -2103,6 +2111,9 @@ void win32_application::pump()
 			{
 				const auto now = GetTickCount64();
 				next_sample = now + 50;
+				if (system->get_run_state() == CSystem::RunState::Running)
+					InterlockedCompareExchange(&manager_panel->suspend.status,
+						suspend_config ? win32_suspend::ready : win32_suspend::unsupported, win32_suspend::checking);
 				if (now >= next_thumbnail && !outputs.empty())
 				{
 					next_thumbnail = now + 250;
@@ -2135,6 +2146,21 @@ bx_win32_gui_c* win32_application::window_owner(HWND window) const
 {
 	const auto entry = windows.find(window);
 	return entry == windows.end() ? nullptr : entry->second;
+}
+
+void win32_application::request_suspend()
+{
+#if !defined(IDB)
+	if (!manager_panel || InterlockedCompareExchange(&manager_panel->suspend.status,
+		win32_suspend::saving, win32_suspend::requested) != win32_suspend::requested) return;
+	try
+	{
+		if (!system || !suspend_config || input_paused || shutting_down || media.active() ||
+			!system->RequestSuspend(suspend_config))
+			suspend_result("Machine busy. Close the media selector and retry when running.");
+	}
+	catch (const std::exception& error) { suspend_result(error.what()); }
+#endif
 }
 
 void win32_application::request_shutdown()
@@ -3375,6 +3401,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		switch (wparam)
 		{
 		case win32_manager_shutdown: application.request_shutdown(); break;
+		case win32_manager_suspend: application.request_suspend(); break;
 		case win32_manager_capture:
 			SetFocus(hwnd);
 			application.set_mouse_capture(this);

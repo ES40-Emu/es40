@@ -1905,6 +1905,29 @@ void CConfigurator::initialize(bool resume)
 #endif // !CONFIGURATION_ONLY
 }
 
+// Limit manager suspend to the tested single-CPU S3 configuration.
+bool CConfigurator::supports_suspend() const
+{
+	if (myClassId != c_clipper) return false;
+	int cpus = 0, displays = 0;
+	for (int i = 0; i < iNumChildren; ++i)
+	{
+		const auto* device = pChildren[i];
+		switch (device->myClassId)
+		{
+		case c_ev68cb: ++cpus; break;
+		case c_s3: ++displays; break;
+		case c_ali: case c_ali_usb: case c_ali_pmu: case c_serial: break;
+		case c_floppy: case c_ali_ide:
+			for (int j = 0; j < device->iNumChildren; ++j)
+				if (device->pChildren[j]->myClassId != c_file) return false;
+			break;
+		default: return false;
+		}
+	}
+	return cpus == 1 && displays == 1;
+}
+
 CConfigurator *CConfigurator::find_direct_child(const char *name)
 {
 	for (int i = 0; i < iNumChildren; ++i)

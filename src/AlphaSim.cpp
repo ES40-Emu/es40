@@ -574,7 +574,13 @@ int main(int argc, char* argv[])
 			bx_gui->pause_guest_input();
 		}
 		if (auto* sys0 = c->find_direct_child("sys0"))
+		{
 			sys0->warn_deprecated_sys0();
+#if defined(_WIN32) && !defined(IDB)
+			if (direct_run && bx_gui && sys0->supports_suspend())
+				bx_gui->enable_suspend(filename);
+#endif
+		}
 	}
 	catch (CException& e)
 	{

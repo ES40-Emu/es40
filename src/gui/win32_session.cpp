@@ -239,6 +239,7 @@ struct win32_session::state
     HWND host = nullptr, display = nullptr;
     DWORD pid = 0, exit_code = 0;
     bool stopping = false;
+    win32_suspend::state final_suspend = win32_suspend::unsupported;
 
     ~state() { clear(); }
     void clear()
@@ -375,6 +376,7 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     impl->display = nullptr;
     impl->exit_code = 0;
     impl->stopping = false;
+    impl->final_suspend = win32_suspend::unsupported;
 }
 
 bool win32_session::attach_display(HWND display, DWORD announced_pid)
@@ -394,6 +396,28 @@ bool win32_session::send(win32_manager_action action, LPARAM payload) const
     if (!running() || !impl->display || WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT ||
         !GetWindowThreadProcessId(impl->display, &pid) || pid != impl->pid) return false;
     return PostMessageW(impl->display, win32_manager_command, action, payload) != 0;
+}
+
+bool win32_session::request_suspend()
+{
+    if (!running() || stopping()) return false;
+    auto& slot = impl->panel->suspend;
+    const auto state = slot.read();
+    if (state != win32_suspend::ready && state != win32_suspend::failed) return false;
+    if (InterlockedCompareExchange(&slot.status, win32_suspend::requested, state) != state) return false;
+    if (send(win32_manager_suspend)) return true;
+    InterlockedExchange(&slot.status, state);
+    return false;
+}
+
+win32_suspend::state win32_session::suspend_state() const
+{
+    return impl->panel ? impl->panel->suspend.read() : impl->final_suspend;
+}
+
+std::string win32_session::suspend_error() const
+{
+    return impl->panel && suspend_state() == win32_suspend::failed ? impl->panel->suspend.error : "";
 }
 
 void win32_session::request_screen(DWORD id)
@@ -494,6 +518,7 @@ bool win32_session::poll()
     }
     if (!GetExitCodeProcess(impl->process.value, &impl->exit_code))
         session_error("Unable to read the virtual machine exit code");
+    impl->final_suspend = suspend_state();
     impl->clear();
     return true;
 }

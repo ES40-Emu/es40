@@ -62,7 +62,7 @@ enum win32_manager_control
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
-    manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard
+    manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -669,6 +669,19 @@ struct win32_manager_machine
     const wchar_t* screen_status = nullptr;
     bool save_screen = false;
     bool restart = false, completed = false, resuming = false;
+    win32_suspend::state suspend = win32_suspend::unsupported;
+
+    bool suspending() const
+    {
+        return suspend == win32_suspend::requested || suspend == win32_suspend::saving ||
+            suspend == win32_suspend::published;
+    }
+
+    bool can_suspend() const
+    {
+        return (suspend == win32_suspend::ready || suspend == win32_suspend::failed) &&
+            session.running() && session.display() && !session.stopping() && !resuming && !saved;
+    }
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
 
@@ -701,6 +714,7 @@ struct win32_manager_machine
         if (session.running())
         {
             if (resuming) return L"Resuming";
+            if (suspending()) return L"Suspending";
             if (!session.display()) return L"Starting";
             if (image) *image = (int)manager_icon::running;
             return L"Running";
@@ -751,7 +765,7 @@ class win32_manager_window
     bool command_ready(win32_manager_action action) const
     {
         const auto* item = selected();
-        if (!item || !item->session.running() || !item->session.display() || item->session.stopping() || closing)
+        if (!item || !item->session.running() || !item->session.display() || item->session.stopping() || item->suspending() || closing)
             return false;
         if (action == win32_manager_media || action == win32_manager_ctrl_alt_delete) return true;
         if (action == win32_manager_show_displays) return item->output_count > 1;
@@ -875,6 +889,7 @@ class win32_manager_window
         entry(file, manager_exit, L"E&xit");
         entry(machine, manager_start, L"&Start");
         entry(machine, manager_resume, L"Res&ume");
+        entry(machine, manager_suspend, L"Sus&pend");
         entry(machine, manager_stop, L"S&top");
         entry(machine, manager_restart, L"&Restart");
         entry(machine, manager_force_stop, L"&Force Stop...");
@@ -1311,10 +1326,11 @@ class win32_manager_window
         enabled(manager_remove, item && !item->session.running() && !item->settings.running() && !closing);
         enabled(manager_start, available && !item->session.running() && !item->settings.running());
         enabled(manager_resume, recover);
+        enabled(manager_suspend, item && item->can_suspend() && !closing);
         enabled(manager_discard, recover);
         enabled(manager_settings, available && !item->session.running());
-        enabled(manager_stop, item && item->session.running() && (!item->session.stopping() || item->restart));
-        enabled(manager_restart, available && !item->resuming && item->session.running() && !item->session.stopping());
+        enabled(manager_stop, item && !item->suspending() && item->session.running() && (!item->session.stopping() || item->restart));
+        enabled(manager_restart, available && !item->resuming && !item->suspending() && item->session.running() && !item->session.stopping());
         enabled(manager_force_stop, item && item->session.running());
         enabled(manager_folder, item != nullptr);
         error_code log_error;
@@ -1384,7 +1400,10 @@ class win32_manager_window
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
+            if (item->suspend == win32_suspend::failed) text = item->failure;
+            else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
+            else if (item->session.display() && item->suspend == win32_suspend::unsupported)
+                text += L"  |  Suspend requires a single-CPU ES40 with S3 graphics and standard file-backed drives.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
         if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
@@ -1664,6 +1683,7 @@ class win32_manager_window
             item.log = move(log);
             item.failure.clear();
             item.resuming = resume;
+            item.suspend = win32_suspend::checking;
         }
         catch (const exception& error)
         {
@@ -1677,10 +1697,23 @@ class win32_manager_window
     void start()
     { if (auto* item = selected()) start(*item); }
 
+    void suspend()
+    {
+        auto* item = selected();
+        if (!item || !item->can_suspend() || closing) return;
+        win32_saved_session(item->configuration).require_clear();
+        if (!item->session.request_suspend())
+            throw runtime_error("Unable to request suspend.");
+        item->failure.clear();
+        item->suspend = win32_suspend::requested;
+        refresh();
+    }
+
     void stop(bool restart = false)
     {
         auto* item = selected();
-        if (!item || !item->session.running() || (restart && (item->resuming || item->session.stopping() || closing))) return;
+        if (!item || !item->session.running() || item->suspending()) return;
+        if (restart && (item->resuming || item->session.stopping() || closing)) return;
         if (restart) win32_saved_session(item->configuration).require_clear();
         item->restart = restart;
         item->session.stop();
@@ -1804,6 +1837,7 @@ class win32_manager_window
             case manager_start: start(); break;
             case manager_resume: if (auto* item = selected()) start(*item, true); break;
             case manager_discard: discard(); break;
+            case manager_suspend: suspend(); break;
             case manager_stop: stop(); break;
             case manager_restart: stop(true); break;
             case manager_force_stop: force_stop(); break;
@@ -1876,11 +1910,19 @@ class win32_manager_window
                     item->width = item->height = 0;
                     const bool restart = item->restart;
                     item->restart = false;
-                    if (item->resuming && (item->saved || item->session.exit_code()))
+                    if (item->suspend == win32_suspend::failed) item->failure.clear();
+                    if (item->suspending())
+                    {
+                        if (item->session.suspend_state() != win32_suspend::published ||
+                            item->session.exit_code() || !item->saved.recoverable())
+                            item->failure = L"Suspend did not complete. Check the session log.";
+                    }
+                    else if (item->resuming && (item->saved || item->session.exit_code()))
                         item->failure = manager_resume_failure(item->log);
                     else if (item->session.exit_code())
                         item->failure = L"Emulator exited with code " + to_wstring(item->session.exit_code()) + L".";
                     item->resuming = false;
+                    item->suspend = win32_suspend::unsupported;
                     if (restart && !closing && !item->saved)
                     {
                         try { start(*item); }
@@ -1892,6 +1934,20 @@ class win32_manager_window
                 {
                     item->resuming = false;
                     item->saved = {};
+                    changed = true;
+                }
+                const auto suspend_state = item->session.suspend_state();
+                if (item->session.running() && item->suspend != suspend_state)
+                {
+                    item->suspend = suspend_state;
+                    if (suspend_state == win32_suspend::failed)
+                    {
+                        const string reason = item->session.suspend_error();
+                        // Keep the source location in the log.
+                        const auto line = reason.rfind(", line ");
+                        const auto end = line == string::npos ? line : reason.rfind(": ", line);
+                        item->failure = L"Suspend failed. " + manager_text(reason.substr(0, end));
+                    }
                     changed = true;
                 }
                 if (item->screen_status && GetTickCount64() >= item->screen_until)
@@ -2122,7 +2178,8 @@ public:
         ShowWindow(panel, SW_HIDE);
         const pair<int, const wchar_t*> actions[] = {
             {manager_new, L"&New..."}, {manager_add, L"&Add..."}, {manager_settings, L"S&ettings..."},
-            {manager_start, L"&Start"}, {manager_resume, L"Res&ume"}, {manager_stop, L"S&top"}, {manager_restart, L"Restart"},
+            {manager_start, L"&Start"}, {manager_resume, L"Res&ume"}, {manager_suspend, L"Sus&pend"},
+            {manager_stop, L"S&top"}, {manager_restart, L"Restart"},
             {manager_media, L"Media..."}, {manager_fullscreen, L"Full screen"}
         };
         for (const auto& action : actions)

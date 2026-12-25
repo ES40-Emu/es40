@@ -25,6 +25,7 @@
 struct IUnknown;
 #include <windows.h>
 #include <array>
+#include <cstring>
 #include <cwchar>
 #include <memory>
 
@@ -77,6 +78,21 @@ struct win32_manager_thumbnail
     image frame;
 };
 
+struct win32_suspend
+{
+    enum state : LONG { checking, ready, requested, saving, failed, published, unsupported };
+    LONG status;
+    char error[512];
+
+    state read() { return (state)InterlockedCompareExchange(&status, 0, 0); }
+
+    void finish(const char* reason) noexcept
+    {
+        if (reason) strncpy_s(error, reason, _TRUNCATE);
+        InterlockedExchange(&status, reason ? failed : published);
+    }
+};
+
 // One zero-filled mapping per launch. The child may replace an unread panel
 // message, but neither process waits for the other or sees a partial update.
 struct win32_manager_panel
@@ -109,6 +125,7 @@ struct win32_manager_panel
     win32_manager_thumbnail thumbnail;
     HANDLE configuration_lock;
     bool resume;
+    win32_suspend suspend;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {
@@ -168,7 +185,8 @@ enum win32_manager_action : WPARAM
     win32_manager_fullscreen = 6,
     win32_manager_reset_size = 7,
     win32_manager_show_displays = 8,
-    win32_manager_copy_screen = 9
+    win32_manager_copy_screen = 9,
+    win32_manager_suspend = 10
 };
 
 enum win32_manager_request_kind : WPARAM

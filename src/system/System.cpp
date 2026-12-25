@@ -982,14 +982,19 @@ bool CSystem::ProcessPendingSuspend()
 	catch (const std::exception& error)
 	{
 		const auto* failure = dynamic_cast<const CException*>(&error);
-		printf("%%SYS-W-NOSUSPEND: %s\n", failure ? failure->message().c_str() : error.what());
+		const char* reason = failure ? failure->message().c_str() : error.what();
+		printf("%%SYS-W-NOSUSPEND: %s\n", reason);
 		CheckForShutdown();
 		if (!ProcessPendingReset())
 			start_threads(!devices_stopped);
 		if (bx_gui)
+		{
 			bx_gui->resume_guest_input();
+			bx_gui->suspend_result(reason);
+		}
 		return true;
 	}
+	if (bx_gui) bx_gui->suspend_result(nullptr);
 	printf("%%SYS-I-SUSPEND: Saved session to %s.\n", filename.c_str());
 	FAILURE(Graceful, "System suspended");
 }
@@ -2052,6 +2057,8 @@ bool CSystem::stop_threads(bool suspend)
 #if !defined(IDB)
 	// A reset or serial menu also cancels a queued suspend.
 	std::lock_guard<std::mutex> lock(m_suspend_mutex);
+	if (!suspend && !m_suspend_file.empty() && bx_gui)
+		bx_gui->suspend_result("Suspend cancelled while stopping the guest.");
 	m_suspend_file.clear();
 #endif
 	if (get_run_state() != RunState::Prelaunch)

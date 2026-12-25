@@ -153,7 +153,7 @@ public:
       if (fd < 0)
       {
         if (errno == EEXIST) continue;
-        FAILURE_2(Runtime, "Can't create temporary state file %s: %s", temporary_.c_str(), std::strerror(errno));
+        FAILURE(Runtime, "Can't create temporary state file " + temporary_ + ": " + std::strerror(errno));
       }
 #if defined(_WIN32)
       file_ = _fdopen(fd, "wb");
@@ -184,8 +184,9 @@ public:
   CSnapshotFile& operator=(const CSnapshotFile&) = delete;
   FILE* get() const { return file_; }
 
-  void publish()
+  void finish()
   {
+    if (!file_) return;
     if (ferror(file_) || fflush(file_) != 0)
       FAILURE(Runtime, "Unable to flush system state");
 #if defined(_WIN32)
@@ -198,12 +199,27 @@ public:
     file_ = nullptr;
     if (fclose(closing) != 0)
       FAILURE(Runtime, "Unable to finish writing system state");
+  }
+
+  void publish(bool replace = true)
+  {
+    finish();
 #if defined(_WIN32)
-    if (!MoveFileExA(temporary_.c_str(), destination_.c_str(),
-        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-      FAILURE_2(Runtime, "Unable to publish state file %s (Windows error %lu)",
-        destination_.c_str(), GetLastError());
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!MoveFileExA(temporary_.c_str(), destination_.c_str(), flags))
+    {
+      const DWORD error = GetLastError();
+      FAILURE(Runtime, "Unable to publish state file " + destination_ +
+        " (Windows error " + std::to_string(error) + ")");
+    }
 #else
+    if (!replace)
+    {
+      // Leave the temporary name for the destructor to remove.
+      if (link(temporary_.c_str(), destination_.c_str()) != 0)
+        FAILURE(Runtime, "Unable to publish state file " + destination_ + ": " + std::strerror(errno));
+      return;
+    }
     if (std::rename(temporary_.c_str(), destination_.c_str()) != 0)
       FAILURE_1(Runtime, "Unable to publish state file %s", destination_.c_str());
 #endif

@@ -316,6 +316,7 @@
 #include "StdAfx.h"
 #include "System.h"
 #include "chipset/TurboChannel.h"
+#include "chipset/AliM1543C_ide.h"
 #include "emu/PCIDevice.h"
 #include "graphics/VGA.h"
 #include "CPU/AlphaCPU.h"
@@ -888,6 +889,10 @@ void CSystem::Run()
 		CheckForShutdown();
 		if (qmp_input)
 			qmp_input->check_state();
+#if !defined(IDB)
+		if (IsSystemResetRequested() || ProcessPendingSuspend())
+			continue;
+#endif
 		UpdateX86BIOSClock();
 		for (i = 0; i < iNumComponents; i++)
 			acComponents[i]->check_state();
@@ -927,6 +932,68 @@ void CSystem::CheckForShutdown() const
 	if (IsShutdownRequested())
 		FAILURE(Graceful, "User requested shutdown");
 }
+
+void CSystem::CheckSuspend() const
+{
+	CheckForShutdown();
+	if (IsSystemResetRequested() || IsResetInProgress())
+		FAILURE(Runtime, "System reset cancelled suspend");
+}
+
+#if !defined(IDB)
+bool CSystem::RequestSuspend(const char* configuration)
+{
+	std::lock_guard<std::mutex> lock(m_suspend_mutex);
+	if (!configuration || !*configuration || get_run_state() != RunState::Running ||
+		!m_suspend_file.empty() || IsShutdownRequested() || IsSystemResetRequested() ||
+		IsResetInProgress() || myCfg->get_class_id() != c_clipper || !get_cpu_num())
+		return false;
+	for (int i = 0; i < iNumCPUs; ++i)
+		if (!acCPUs[i]->get_profile().cpu_state.snapshot_signature)
+			return false;
+	m_suspend_file = std::string(configuration) + ".suspend";
+	return true;
+}
+
+bool CSystem::ProcessPendingSuspend()
+{
+	std::string filename;
+	{
+		std::lock_guard<std::mutex> lock(m_suspend_mutex);
+		if (m_suspend_file.empty())
+			return false;
+		// Keep the request reserved until stop_threads marks the guest paused.
+		filename = m_suspend_file;
+	}
+
+	if (bx_gui)
+		bx_gui->pause_guest_input();
+	const bool devices_stopped = stop_threads(true);
+	try
+	{
+		if (!devices_stopped)
+			FAILURE(Runtime, "IDE transfer pending. Retry when idle.");
+		SaveState(filename.c_str(), true);
+	}
+	catch (const CGracefulException&)
+	{
+		throw;
+	}
+	catch (const std::exception& error)
+	{
+		const auto* failure = dynamic_cast<const CException*>(&error);
+		printf("%%SYS-W-NOSUSPEND: %s\n", failure ? failure->message().c_str() : error.what());
+		CheckForShutdown();
+		if (!ProcessPendingReset())
+			start_threads(!devices_stopped);
+		if (bx_gui)
+			bx_gui->resume_guest_input();
+		return true;
+	}
+	printf("%%SYS-I-SUSPEND: Saved session to %s.\n", filename.c_str());
+	FAILURE(Graceful, "System suspended");
+}
+#endif
 
 // --- System reset support (firmware and host UI) ---------------------------
 
@@ -1903,7 +1970,7 @@ void CSystem::SetDebugRunning(bool running) noexcept
 }
 #endif
 
-void CSystem::start_threads()
+void CSystem::start_threads(bool cpus_only)
 try
 {
 	SDeviceAccessScope time_scope(this);
@@ -1912,11 +1979,13 @@ try
 	CThread::StartGroup workers;
 	int i;
 
-	if (qmp_input)
+	if (qmp_input && !cpus_only)
 		qmp_input->start();
 	printf("Start threads:");
 	for (i = 0; i < iNumComponents; i++) { // includes fix for IDB graphical window from axpbox commit 9ef3473
 		if (!acComponents[i])
+			continue;
+		if (cpus_only && !dynamic_cast<CAlphaCPU*>(acComponents[i]))
 			continue;
 #ifdef IDB
 		// When running with IDB, the trace engine takes care of managing the CPU,
@@ -1961,7 +2030,7 @@ catch (const std::exception& e)
 	FAILURE_1(Thread, "Unable to start emulator workers: %s", e.what());
 }
 
-void CSystem::stop_threads()
+bool CSystem::stop_threads(bool suspend)
 {
 	printf("Stop threads:");
 	// Quiesce guest PIO before freezing device clocks, regardless of config
@@ -1969,13 +2038,25 @@ void CSystem::stop_threads()
 	for (auto* component : acComponents)
 		if (auto* cpu = dynamic_cast<CAlphaCPU*>(component))
 			cpu->stop_threads();
+	bool idle = true;
+	if (suspend)
+		for (auto* component : acComponents)
+			if (auto* ide = dynamic_cast<CAliM1543C_ide*>(component))
+				idle = idle && ide->can_suspend();
 	SDeviceAccessScope time_scope(this);
-	for (auto* component : acComponents)
-		if (component && !dynamic_cast<CAlphaCPU*>(component))
-			component->stop_threads();
+	if (idle)
+		for (auto* component : acComponents)
+			if (component && !dynamic_cast<CAlphaCPU*>(component))
+				component->stop_threads();
+#if !defined(IDB)
+	// A reset or serial menu also cancels a queued suspend.
+	std::lock_guard<std::mutex> lock(m_suspend_mutex);
+	m_suspend_file.clear();
+#endif
 	if (get_run_state() != RunState::Prelaunch)
 		m_run_state.store(RunState::Paused, std::memory_order_release);
 	printf("\n");
+	return idle;
 }
 
 // 2.2 includes complete S3 graphics and NIC packet state. 
@@ -2031,6 +2112,7 @@ void CSystem::SaveState(const char* fn, bool suspend)
 	{
 		if (get_run_state() != RunState::Paused)
 			FAILURE(Runtime, "Stop the guest before checking suspend media");
+		CheckSuspend();
 		media.drives.reserve(acComponents.size());
 		for (auto* component : acComponents)
 		{
@@ -2106,7 +2188,12 @@ void CSystem::SaveState(const char* fn, bool suspend)
 		if (acComponents[i]->SaveState(f) || ferror(f))
 			FAILURE(Runtime, "Unable to save component state");
 	}
-	file.publish();
+	if (suspend)
+	{
+		file.finish();
+		CheckSuspend();
+	}
+	file.publish(!suspend);
 	// Keep media queues closed after a successful suspend.
 	media.drives.clear();
 }

@@ -278,8 +278,8 @@ public:
 #endif
 
   void          init();
-  void          start_threads();
-  void          stop_threads();
+  void          start_threads(bool cpus_only = false);
+  bool          stop_threads(bool suspend = false);
 
   // True while we are performing an in-process reset (stop/reset/start).
   // Devices (S3/SDL) use this to PAUSE instead of destroying the window.
@@ -415,6 +415,9 @@ public:
   void          RequestSystemReset();
   bool          IsSystemResetRequested() const;
   bool          ProcessPendingReset();   // Returns true if a reset was performed.
+#if !defined(IDB)
+  bool          RequestSuspend(const char* configuration);
+#endif
   void          RequestShutdown() noexcept;
   bool          IsShutdownRequested() const noexcept;
 
@@ -486,6 +489,12 @@ private:
   void log_shared_event(const std::string& key, const std::string& line);
   void note_pio_access(u64 address, int dsize, bool write, u64 data, int claims);
   void          CheckForShutdown() const;
+  void          CheckSuspend() const;
+#if !defined(IDB)
+  bool          ProcessPendingSuspend();
+  std::mutex    m_suspend_mutex;
+  std::string   m_suspend_file;
+#endif
   void          reset_system_state();
   void          UpdateX86BIOSClock();
   std::atomic<bool> m_reset_requested{ false };

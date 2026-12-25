@@ -34,6 +34,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -42,6 +43,70 @@
 #include <process.h>
 #else
 #include <unistd.h>
+#endif
+
+#if defined(_WIN32) && !defined(IDB)
+// Keep the same file exclusively open from validation through startup. Closing
+// on any error leaves it in place. Never reopen or delete a path after restore.
+class CResumeFile
+{
+public:
+  explicit CResumeFile(const char* configuration)
+    : path_(std::string(configuration) + ".suspend")
+  {
+    HANDLE handle = CreateFileA(path_.c_str(), GENERIC_READ | DELETE, 0, nullptr,
+      OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+      const DWORD error = GetLastError();
+      FAILURE(Runtime, "Cannot open saved session " + path_ +
+        " exclusively (Windows error " + std::to_string(error) + ")");
+    }
+
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileType(handle) != FILE_TYPE_DISK || !GetFileInformationByHandle(handle, &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+        info.nNumberOfLinks != 1)
+    {
+      CloseHandle(handle);
+      FAILURE(Runtime, "Saved session must be a regular file with a single link: " + path_);
+    }
+
+    // Ownership passes from the handle to the descriptor, then to the stream.
+    const int fd = _open_osfhandle((intptr_t)handle, _O_RDONLY | _O_BINARY | _O_NOINHERIT);
+    if (fd < 0)
+    {
+      CloseHandle(handle);
+      FAILURE(Runtime, "Cannot attach saved session handle: " + path_);
+    }
+    file_.reset(_fdopen(fd, "rb"));
+    if (!file_)
+    {
+      _close(fd);
+      FAILURE(Runtime, "Cannot read saved session: " + path_);
+    }
+  }
+
+  FILE* get() const { return file_.get(); }
+  const char* path() const { return path_.c_str(); }
+
+  void consume()
+  {
+    HANDLE handle = (HANDLE)_get_osfhandle(_fileno(file_.get()));
+    FILE_DISPOSITION_INFO disposition{ TRUE };
+    if (!SetFileInformationByHandle(handle, FileDispositionInfo, &disposition, sizeof(disposition)))
+    {
+      const DWORD error = GetLastError();
+      FAILURE(Runtime, "Cannot consume saved session " + path_ +
+        " (Windows error " + std::to_string(error) + ")");
+    }
+    file_.reset();
+  }
+
+private:
+  std::string path_;
+  std::unique_ptr<FILE, int (*)(FILE*)> file_{nullptr, &fclose};
+};
 #endif
 
 // The destination is replaced only after a complete, flushed and closed save.

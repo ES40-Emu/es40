@@ -1936,6 +1936,14 @@ try
 	if (get_run_state() == RunState::Prelaunch && bx_gui)
 		bx_gui->resume_guest_input();
 
+#if defined(_WIN32) && !defined(IDB)
+	if (pending_resume)
+	{
+		CheckForShutdown();
+		pending_resume->consume();
+		pending_resume.reset();
+	}
+#endif
 	// No further fallible startup work beyond this point.
 #if defined(IDB)
 	m_run_state.store(m_debug_running ? RunState::Running : RunState::Paused, std::memory_order_release);
@@ -2195,15 +2203,32 @@ bool CSystem::validate_snapshot(FILE* f, const char* fn, u64 memory_size) const
  **/
 bool CSystem::RestoreState(const char* fn)
 {
-	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
-	SDeviceAccessScope time_scope(this);
 	std::unique_ptr<FILE, int (*)(FILE*)> file(fopen(fn, "rb"), &fclose);
 	if (!file)
 	{
 		printf("%%SYS-F-NOFILE: Can't open restore file %s\n", fn);
 		return false;
 	}
-	FILE* f = file.get();
+	return restore_state(file.get(), fn, false);
+}
+
+#if defined(_WIN32) && !defined(IDB)
+void CSystem::RestoreOnce(std::unique_ptr<CResumeFile> file)
+{
+	if (!file || pending_resume || get_run_state() != RunState::Prelaunch)
+		FAILURE(Runtime, "A saved session can only be resumed at startup");
+	if (myCfg->get_class_id() != c_clipper || !get_cpu_num())
+		FAILURE(Configuration, "Resume requires a Clipper with a configured CPU");
+	if (!restore_state(file->get(), file->path(), true))
+		FAILURE(Runtime, std::string("Cannot resume saved session: ") + file->path());
+	pending_resume = std::move(file);
+}
+#endif
+
+bool CSystem::restore_state(FILE* f, const char* fn, bool strict)
+{
+	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
+	SDeviceAccessScope time_scope(this);
 	const u64 memory_size = U64(1) << iNumMemoryBits;
 	if (!validate_snapshot(f, fn, memory_size))
 		return false;
@@ -2248,6 +2273,8 @@ bool CSystem::RestoreState(const char* fn)
 		if (acComponents[i]->RestoreState(f) || ferror(f) || feof(f))
 			FAILURE(Runtime, "Unable to restore system state");
 	}
+	if (strict && (fgetc(f) != EOF || ferror(f)))
+		FAILURE(Runtime, "Invalid end of saved session");
 	for (int i = 0; i < iNumComponents; ++i)
 		acComponents[i]->finalize_restore();
 	finish_board_restore();

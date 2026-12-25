@@ -163,6 +163,7 @@ class CDisplayOutput;
 class CISABus;
 class TurboChannel;
 class QmpInput;
+class CResumeFile;
 class KeyboardInput;
 class MouseInput;
 class QueuedInput;
@@ -244,6 +245,9 @@ public:
   }
   virtual void observe_srom_tx(bool) {}
   bool          RestoreState(const char* fn);
+#if defined(_WIN32) && !defined(IDB)
+  void          RestoreOnce(std::unique_ptr<CResumeFile> file);
+#endif
   void          SaveState(const char* fn);
   void          flush_storage();
   virtual bool  has_interval_timer() const noexcept { return false; }
@@ -466,6 +470,7 @@ protected:
   virtual void dispatch_mapped_write(u64 address, int dsize, u64 data, const SDecodeClaims& claims);
 
 private:
+  bool restore_state(FILE* f, const char* fn, bool strict);
   bool validate_snapshot(FILE* f, const char* fn, u64 memory_size) const;
   void recompute_range_overlaps();
   void collect_decode_claims(u64 address, int dsize, bool write,
@@ -753,6 +758,9 @@ private:
   std::unordered_map<unsigned, CISABus*> isa_buses;
   TurboChannel* tc_bus = nullptr;
   std::unique_ptr<QmpInput> qmp_input;
+#if defined(_WIN32) && !defined(IDB)
+  std::unique_ptr<CResumeFile> pending_resume;
+#endif
   std::atomic<RunState> m_run_state{ RunState::Prelaunch };
 #if defined(IDB)
   bool m_debug_running = false;

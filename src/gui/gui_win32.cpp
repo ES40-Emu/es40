@@ -1082,16 +1082,174 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 
 void libwin32_LTX_plugin_fini() {}
 
-// Opt-in startup diagnostic. Never bind a window or change the GDI presenter.
+#ifdef ES40_WIN32_D3D_PROBE
+// Borrow the probe's devices on the window thread. The diagnostic owns only
+// its temporary window and swap chain, never a guest display.
+struct win32_swap_probe
+{
+	ID3D11Device* device;
+	ID3D11DeviceContext* immediate;
+	ID2D1DeviceContext* context;
+	HWND window = nullptr;
+	IDXGIFactory* factory = nullptr;
+	IDXGISwapChain* chain = nullptr;
+	UINT width = 0, height = 0;
+	bool occluded = false;
+	const char* stage = "DXGI factory";
+
+	void unbind()
+	{
+		context->SetTarget(nullptr);
+		immediate->ClearState();
+		immediate->Flush();
+	}
+
+	~win32_swap_probe()
+	{
+		if (chain)
+		{
+			unbind();
+			chain->Release();
+		}
+		if (factory) factory->Release();
+		if (window) DestroyWindow(window);
+	}
+
+	HRESULT bind(UINT w, UINT h)
+	{
+		HRESULT hr;
+		if (!chain)
+		{
+			stage = "CreateSwapChain";
+			DXGI_SWAP_CHAIN_DESC desc = {};
+			desc.BufferDesc.Width = w;
+			desc.BufferDesc.Height = h;
+			desc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+			desc.SampleDesc.Count = 1;
+			desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+			desc.BufferCount = 2;
+			desc.OutputWindow = window;
+			desc.Windowed = TRUE;
+			// Flip chains do not report DXGI_STATUS_OCCLUDED.
+			desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+			hr = factory->CreateSwapChain(device, &desc, &chain);
+		}
+		else
+		{
+			stage = "ResizeBuffers";
+			unbind();
+			hr = chain->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, 0);
+		}
+		if (FAILED(hr)) return hr;
+		stage = "GetBuffer";
+		IDXGISurface* surface = nullptr;
+		hr = chain->GetBuffer(0, IID_PPV_ARGS(&surface));
+		if (FAILED(hr)) return hr;
+		stage = "CreateBitmapFromDxgiSurface";
+		const D2D1_BITMAP_PROPERTIES1 properties = {
+			{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE }, 96.f, 96.f,
+			D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, nullptr
+		};
+		ID2D1Bitmap1* target = nullptr;
+		hr = context->CreateBitmapFromDxgiSurface(surface, &properties, &target);
+		surface->Release();
+		if (FAILED(hr)) return hr;
+		context->SetTarget(target);
+		target->Release(); // Only the context holds the back buffer between draws.
+		width = w;
+		height = h;
+		return S_OK;
+	}
+
+	HRESULT draw(bool simulate_removal = false)
+	{
+		stage = "GetClientRect";
+		RECT rect;
+		if (!GetClientRect(window, &rect)) return HRESULT_FROM_WIN32(GetLastError());
+		if (IsIconic(window) || IsRectEmpty(&rect))
+		{
+			occluded = true;
+			return DXGI_STATUS_OCCLUDED;
+		}
+		// An occluded window can still resize. Rebind before testing visibility.
+		const UINT w = rect.right, h = rect.bottom;
+		if (w != width || h != height)
+		{
+			const HRESULT hr = bind(w, h);
+			if (FAILED(hr)) return hr;
+		}
+		if (occluded)
+		{
+			stage = simulate_removal ? "simulated device removal" : "Present test";
+			const HRESULT hr = simulate_removal ? DXGI_ERROR_DEVICE_REMOVED :
+				chain->Present(0, DXGI_PRESENT_TEST);
+			if (hr != S_OK) return hr;
+			occluded = false;
+		}
+		const D2D1_COLOR_F color = { 0.08f, 0.24f, 0.38f, 1.f };
+		context->BeginDraw();
+		context->Clear(&color);
+		stage = "EndDraw";
+		HRESULT hr = context->EndDraw();
+		if (FAILED(hr)) return hr;
+		stage = "Present";
+		hr = chain->Present(0, 0);
+		occluded = hr == DXGI_STATUS_OCCLUDED;
+		return hr;
+	}
+
+	HRESULT run(IDXGIAdapter* adapter, bool simulate_removal)
+	{
+		HRESULT hr = adapter->GetParent(IID_PPV_ARGS(&factory));
+		if (FAILED(hr)) return hr;
+		stage = "probe window";
+		window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC",
+			L"ES40 swap-chain probe", WS_POPUP, 0, 0, 160, 100, nullptr, nullptr,
+			GetModuleHandleW(nullptr), nullptr);
+		if (!window) return HRESULT_FROM_WIN32(GetLastError());
+		ShowWindow(window, SW_SHOWNOACTIVATE);
+		hr = draw();
+		if (FAILED(hr)) return hr;
+		if (!chain) return hr;
+		const UINT initial_width = width, initial_height = height;
+		stage = "probe resize";
+		if (!SetWindowPos(window, nullptr, 0, 0, 240, 160, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+			return HRESULT_FROM_WIN32(GetLastError());
+		hr = draw();
+		if (FAILED(hr)) return hr;
+		if (width == initial_width && height == initial_height)
+		{
+			stage = "probe resize";
+			return E_FAIL;
+		}
+		ShowWindow(window, SW_SHOWMINNOACTIVE);
+		stage = "probe minimize";
+		if (!IsIconic(window)) return E_FAIL;
+		hr = draw();
+		if (FAILED(hr)) return hr;
+		if (hr != DXGI_STATUS_OCCLUDED) return E_FAIL;
+		ShowWindow(window, SW_SHOWNOACTIVATE);
+		stage = "probe restore";
+		if (IsIconic(window)) return E_FAIL;
+		return draw(simulate_removal);
+	}
+};
+#endif
+
+// Opt-in startup diagnostic. The guest presenter stays on GDI.
 static void win32_probe_renderer()
 {
 	const char* request = getenv("ES40_WIN32_PROBE");
 	if (!request || !*request) return;
-	const bool hardware = !_stricmp(request, "hardware");
+	const bool swap_hardware = !_stricmp(request, "swap-hardware");
+	const bool removed = !_stricmp(request, "swap-removed");
+	const bool swap = swap_hardware || removed || !_stricmp(request, "swap-warp");
+	const bool hardware = swap_hardware || !_stricmp(request, "hardware");
 	const bool fail = !_stricmp(request, "fail");
-	if (!hardware && !fail && _stricmp(request, "warp"))
+	if (!hardware && !fail && !swap && _stricmp(request, "warp"))
 	{
-		printf("%%WIN32-W-PROBE: ES40_WIN32_PROBE expects hardware, warp or fail. Renderer=GDI.\n");
+		printf("%%WIN32-W-PROBE: ES40_WIN32_PROBE expects hardware, warp, fail, "
+			"swap-hardware, swap-warp or swap-removed. Renderer=GDI.\n");
 		return;
 	}
 #ifdef ES40_WIN32_D3D_PROBE
@@ -1156,10 +1314,31 @@ static void win32_probe_renderer()
 	// A hardware request can still return a software adapter.
 	const char* adapter = hardware ? "unknown" : "software";
 	DXGI_ADAPTER_DESC1 desc = {};
-	if (hardware && SUCCEEDED(probe.dxgi->GetAdapter(&probe.adapter)) &&
+	if (hardware || swap) hr = probe.dxgi->GetAdapter(&probe.adapter);
+	if (swap && FAILED(hr)) return failed("GetAdapter", hr);
+	if (hardware && SUCCEEDED(hr) &&
 		SUCCEEDED(probe.adapter->QueryInterface(IID_PPV_ARGS(&probe.adapter1))) &&
 		SUCCEEDED(probe.adapter1->GetDesc1(&desc)))
 		adapter = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? "software" : "hardware";
+	if (swap)
+	{
+		win32_swap_probe test{ probe.device, probe.immediate, probe.context };
+		hr = test.run(probe.adapter, removed);
+		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
+		{
+			const HRESULT reason = probe.device->GetDeviceRemovedReason();
+			return failed(test.stage, FAILED(reason) ? reason : hr);
+		}
+		if (FAILED(hr)) return failed(test.stage, hr);
+		if (hr == DXGI_STATUS_OCCLUDED)
+		{
+			printf("%%WIN32-W-PROBE: %s swap chain still occluded. Renderer=GDI.\n", driver);
+			return;
+		}
+		printf("%%WIN32-I-PROBE: %s request, %s adapter, swap chain resized and restored. "
+			"Renderer=GDI.\n", driver, adapter);
+		return;
+	}
 	printf("%%WIN32-I-PROBE: %s request succeeded, %s adapter, D3D11 feature level %u.%u, "
 		"Direct2D context created. Renderer=GDI.\n", driver, adapter,
 		(unsigned)level >> 12, ((unsigned)level >> 8) & 15);

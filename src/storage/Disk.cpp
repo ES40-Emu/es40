@@ -673,6 +673,7 @@ void CDisk::scsi_xfer_done_me(int bus)
 
 #define SCSICMD_SYNCHRONIZE_CACHE     0x35
 
+#define SCSICMD_GET_CONFIGURATION     0x46
 #define SCSICMD_GET_EVENT_STATUS_NOTIFICATION 0x4a
 
 //  SCSI block device commands:
@@ -728,6 +729,7 @@ void CDisk::scsi_xfer_done_me(int bus)
 #define SCSI_OFFLINE               - 12 /* Attached drive requires intervention */
 #define SCSI_PARAM_LENGTH          - 13 /* Truncated mode parameter list */
 #define SCSI_INVALID_PARAM         - 14 /* Invalid field in parameter list */
+#define SCSI_SAVING_UNSUPPORTED    - 15 /* Saving parameters not supported */
 
 void CDisk::do_scsi_error(int errcode, int info)
 {
@@ -803,6 +805,12 @@ void CDisk::do_scsi_error(int errcode, int info)
 	case SCSI_INVALID_PARAM:
 		state.scsi.sense.data[2] = 0x05;   // ILLEGAL REQUEST
 		state.scsi.sense.data[12] = 0x26;  // INVALID FIELD IN PARAMETER LIST
+		state.scsi.sense.data[13] = 0x00;
+		break;
+
+	case SCSI_SAVING_UNSUPPORTED:
+		state.scsi.sense.data[2] = 0x05;   // ILLEGAL REQUEST
+		state.scsi.sense.data[12] = 0x39;  // SAVING PARAMETERS NOT SUPPORTED
 		state.scsi.sense.data[13] = 0x00;
 		break;
 
@@ -1055,17 +1063,24 @@ int CDisk::mode_sense_page(int page, bool changeable, int q)
 	u8* d = state.scsi.dati.data;
 	int len;
 
+	// Use the same device checks for individual pages and "return all".
+	// SCSI-2 tables 155 and 267 reserve 1Ch. The RRD42's 08h is not
+	// the disk caching page (CDU-541 interface manual, table 5-47).
+	const bool floppy = fault_control->kind == CDiskFaultControl::Kind::floppy;
+	const bool mmc = cdrom() && atapi_mode;
 	switch (page)
 	{
 	case SCSIMP_READ_WRITE_ERRREC: len = cdrom() && !atapi_mode ? 6 : 10; break;
-	case SCSIMP_FORMAT_PARAMS:     len = 22;   break;
-	case SCSIMP_RIGID_GEOMETRY:    len = 22;   break;
-	case SCSIMP_FLEX_PARAMS:       len = 0x1e; break;
-	case SCSIMP_CACHING:           len = 0x12; break;
-	case SCSIMP_INFO_EXCEPTIONS:   len = 0x0a; break;
-	case SCSIMP_CDROM_CAP:         len = 0x14; break;
-	default:                       return q;   // unknown page: emit nothing
+	case SCSIMP_FORMAT_PARAMS:
+	case SCSIMP_RIGID_GEOMETRY:    len = !cdrom() && !floppy ? 22 : 0;    break;
+	case SCSIMP_FLEX_PARAMS:       len = floppy ? 0x1e : 0;               break;
+	case SCSIMP_CACHING:           len = (!cdrom() || mmc) ? 0x12 : 0;    break;
+	case SCSIMP_INFO_EXCEPTIONS:   len = mmc ? 0x0a : 0;                  break;
+	case SCSIMP_CDROM_CAP:         len = mmc ? 0x14 : 0;                  break;
+	default:                       return q;
 	}
+	if (!len)
+		return q;
 
 	for (int i = 0; i < len + 2; i++)
 		d[q + i] = 0;
@@ -1153,7 +1168,6 @@ int CDisk::do_scsi_command()
 {
 	unsigned int  retlen = 0;
 	int           q;
-	int           pagecode;
 	u32           ofs = 0;
 
 #if defined(DEBUG_SCSI)
@@ -1217,7 +1231,18 @@ int CDisk::do_scsi_command()
 		return 0;
 	}
 
-	switch (state.scsi.cmd.data[0])
+	// The SCSI RRD42 predates MMC (CDU-541 interface manual, table 5-1).
+	// The ATAPI drive implements these commands through the same dispatcher.
+	const u8 opcode = state.scsi.cmd.data[0];
+	if ((!atapi_mode || !cdrom()) &&
+		(opcode == SCSICMD_GET_CONFIGURATION || opcode == SCSICMD_GET_EVENT_STATUS_NOTIFICATION ||
+		 opcode == SCSICMD_READ_CD || opcode == SCSICDROM_MECHANISM_STATUS))
+	{
+		do_scsi_error(SCSI_ILL_CMD);
+		return 0;
+	}
+
+	switch (opcode)
 	{
 	case SCSICMD_TEST_UNIT_READY:
 #if defined(DEBUG_SCSI)
@@ -1271,10 +1296,6 @@ int CDisk::do_scsi_command()
 
 	case SCSICMD_GET_EVENT_STATUS_NOTIFICATION:
 	{
-		if (!cdrom()) {
-			do_scsi_error(SCSI_ILL_CMD);
-			break;
-		}
 		// Straight copied out of Bochs.
 		bool polled = (state.scsi.cmd.data[1] & (1 << 0)) > 0;
 		int event_length, request = state.scsi.cmd.data[4];
@@ -1462,14 +1483,8 @@ int CDisk::do_scsi_command()
 	break;
 
 	// Also from Bochs.
-	case 0x46: // get configuration (mmc4r05a.pdf, page 286) (pages are physical pdf pages, not page numbers listed on specific page)
+	case SCSICMD_GET_CONFIGURATION: // mmc4r05a.pdf, page 286
 	{
-		//                Bit8u rt = (state.scsi.dati.data[1] & (3<<0));
-		if (!cdrom())
-		{
-			do_scsi_error(SCSI_ILL_CMD);
-			break;
-		}
 		uint16_t start_feature = get_be16(state.scsi.cmd.data + 2);
 		uint16_t alloc_length = get_be16(state.scsi.cmd.data + 7);
 		uint8_t *feature_ptr = state.scsi.dati.data;
@@ -1604,18 +1619,12 @@ int CDisk::do_scsi_command()
 				feature_ptr += 8;
 			}
 
-			// update the return length
-			// The Data Length field indicates the amount of data available given a sufficient allocation length following this field.
-			// This length shall not be truncated due to an insufficient Allocation Length.
-			uint16_t return_length = (uint16_t)(feature_ptr - state.scsi.dati.data) - 4;
-			state.scsi.dati.data[0] = 0;
-			state.scsi.dati.data[1] = 0;
-			state.scsi.dati.data[2] = (return_length >> 8);
-			state.scsi.dati.data[3] = (return_length & 0xFF);
-
-			/* Bochs used this because of ReactOS boot problems, but this should be in fact correct. */
-			state.scsi.dati.available = return_length + 4;
+			// The header reports the full length even for a header-only probe.
+			const unsigned length = static_cast<unsigned>(feature_ptr - state.scsi.dati.data);
+			put_be32(state.scsi.dati.data, length - 4);
+			state.scsi.dati.available = std::min<unsigned>(length, alloc_length);
 			state.scsi.dati.read = 0;
+			do_scsi_error(SCSI_OK);
 		}
 		else
 		{
@@ -1626,10 +1635,32 @@ int CDisk::do_scsi_command()
 
 	case SCSICMD_MODE_SENSE:
 	case SCSICMD_MODE_SENSE_10:
-#if defined(DEBUG_SCSI)
-		printf("%s: MODE SENSE.\n", devid_string);
-#endif
 		{
+			const u8 pagecode = state.scsi.cmd.data[2] & 0x3f;
+			const u8 subpage = state.scsi.cmd.data[3];
+			const u8 page_control = state.scsi.cmd.data[2] >> 6;
+#if defined(DEBUG_SCSI)
+			printf("%s: MODE SENSE page 0x%02x subpage 0x%02x.\n", devid_string, pagecode, subpage);
+#endif
+			state.scsi.dati.read = 0;
+			state.scsi.dati.available = 0;
+
+			// SCSI-2 reserves byte 3. Linux probes 0Ah/05h (I/O advice
+			// hints) on the RZ58 during discovery. Do not alias it to 0Ah.
+			if (subpage != 0 && !(atapi_mode && subpage == 0xff))
+			{
+				do_scsi_error(SCSI_INVALID_FIELD);
+				return 0;
+			}
+
+			// Only current values and changeable masks are implemented.
+			// SCSI-2 section 8.2.10.4 specifies separate sense for saved values.
+			if (page_control > 1)
+			{
+				do_scsi_error(page_control == 3 ? SCSI_SAVING_UNSUPPORTED : SCSI_INVALID_FIELD);
+				return 0;
+			}
+			const bool changeable = page_control == 1;
 			const int num_blk_desc = (state.scsi.cmd.data[1] & 0x08) ? 0 : 1;
 
 			if (state.scsi.cmd.data[0] == SCSICMD_MODE_SENSE)
@@ -1655,14 +1686,6 @@ int CDisk::do_scsi_command()
 				state.scsi.dati.data[7] = (u8)(8 * num_blk_desc);
 			}
 
-			if ((state.scsi.cmd.data[2] & 0xc0) > 0x40)
-			{
-				FAILURE_2(NotImplemented, "%s: mode sense, cmd[2] = 0x%02x.\n",
-					devid_string, state.scsi.cmd.data[2]);
-			}
-
-			bool  changeable = ((state.scsi.cmd.data[2] & 0xc0) == 0x40);
-
 			//  Return data:
 			if (retlen > DATI_BUFSZ)
 			{
@@ -1670,10 +1693,6 @@ int CDisk::do_scsi_command()
 				do_scsi_error(SCSI_TOO_BIG);
 				break;
 			}
-
-			state.scsi.dati.read = 0;
-			state.scsi.dati.available = 0;
-			pagecode = state.scsi.cmd.data[2] & 0x3f;
 
 			if (num_blk_desc)
 			{
@@ -1693,29 +1712,18 @@ int CDisk::do_scsi_command()
 			if (pagecode == 0x3f)
 			{
 				q = mode_sense_page(SCSIMP_READ_WRITE_ERRREC, changeable, q);
-				if (!cdrom())
-				{
-					q = mode_sense_page(SCSIMP_FORMAT_PARAMS, changeable, q);
-					q = mode_sense_page(SCSIMP_RIGID_GEOMETRY, changeable, q);
-				}
+				q = mode_sense_page(SCSIMP_FORMAT_PARAMS, changeable, q);
+				q = mode_sense_page(SCSIMP_RIGID_GEOMETRY, changeable, q);
+				q = mode_sense_page(SCSIMP_FLEX_PARAMS, changeable, q);
 				q = mode_sense_page(SCSIMP_CACHING, changeable, q);
 				q = mode_sense_page(SCSIMP_INFO_EXCEPTIONS, changeable, q);
-				if (cdrom())
-					q = mode_sense_page(SCSIMP_CDROM_CAP, changeable, q);
+				q = mode_sense_page(SCSIMP_CDROM_CAP, changeable, q);
 			}
 			else if (pagecode != SCSIMP_VENDOR)
 			{
-				if (pagecode == SCSIMP_FLEX_PARAMS && cdrom())
-				{
-					FAILURE_1(NotImplemented,
-						"%s: CD-ROM write parameter page not implemented.\n", devid_string);
-				}
 				const int end = mode_sense_page(pagecode, changeable, q);
 				if (end == q)
 				{
-					// Optional pages are probed by several guest drivers.
-					printf("%s: MODE_SENSE page 0x%02x unsupported -> INVALID FIELD IN CDB\n",
-						devid_string, pagecode);
 					do_scsi_error(SCSI_INVALID_FIELD);
 					return 0;
 				}
@@ -2508,17 +2516,22 @@ int CDisk::do_scsi_command()
 #if defined(DEBUG_SCSI)
         printf("%s: CDROM READ TOC.\n", devid_string);
 #endif
+        if (!cdrom())
+        {
+            do_scsi_error(SCSI_ILL_CMD);
+            break;
+        }
         if (!media_present())
         {
             do_scsi_error(SCSI_MEDIA_REMOVED);
             break;
         }
-        // We support format field == 0 only (standard TOC).
-        if (state.scsi.cmd.data[2] & 0x0f)
+        // The RRD42 supports the standard TOC only (SCSI-2, table 260).
+        // Reject MMC formats, including the older multisession selector.
+        if ((state.scsi.cmd.data[2] & 0x0f) || (state.scsi.cmd.data[9] & 0xc0))
         {
-            FAILURE_2(NotImplemented,
-                "%s: I don't understand READ TOC/PMA/ATIP with format %01x.\n",
-                devid_string, state.scsi.cmd.data[2] & 0x0f);
+            do_scsi_error(SCSI_INVALID_FIELD);
+            break;
         }
 
         const bool msf_flag       = (state.scsi.cmd.data[1] & 0x02) != 0;

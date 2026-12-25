@@ -63,6 +63,20 @@ struct win32_manager_activity
     }
 };
 
+// One producer and one consumer per launch. Zero is off, a positive ID lets
+// the display write, and its negative holds the image until the manager reads it.
+struct win32_manager_thumbnail
+{
+    static constexpr unsigned max_width = 320, max_height = 180;
+    struct image
+    {
+        unsigned width, height;
+        DWORD pixels[max_width * max_height];
+    };
+    LONG state;
+    image frame;
+};
+
 // One zero-filled mapping per launch. The child may replace an unread panel
 // message, but neither process waits for the other or sees a partial update.
 struct win32_manager_panel
@@ -92,6 +106,7 @@ struct win32_manager_panel
     // Private to this launch. A timed-out request never reuses a mapping.
     wchar_t screen_key[40];
     LONG screen_request;
+    win32_manager_thumbnail thumbnail;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

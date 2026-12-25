@@ -24,6 +24,7 @@
 #endif
 #include "win32_session.h"
 #include <objbase.h>
+#include <algorithm>
 #include <cstdint>
 #include <cwchar>
 #include <map>
@@ -353,11 +354,34 @@ void win32_session::cancel_screen()
     impl->screen.reset();
 }
 
+void win32_session::watch_thumbnail(LONG id)
+{
+    if (impl->panel) InterlockedExchange(&impl->panel->thumbnail.state, id);
+}
+
+bool win32_session::read_thumbnail(LONG id, win32_manager_thumbnail::image& image)
+{
+    if (!impl->panel || id <= 0) return false;
+    auto& slot = impl->panel->thumbnail;
+    if (InterlockedCompareExchange(&slot.state, 0, 0) != -id) return false;
+    const unsigned width = slot.frame.width, height = slot.frame.height;
+    if (width <= slot.max_width && height <= slot.max_height)
+    {
+        image.width = width;
+        image.height = height;
+        copy_n(slot.frame.pixels, width * height, image.pixels);
+    }
+    else image.width = image.height = 0;
+    InterlockedExchange(&slot.state, id);
+    return true;
+}
+
 void win32_session::stop()
 {
     if (!running()) return;
     if (!SetEvent(impl->stop_request.value) && !impl->display)
         session_error("Unable to signal the starting machine");
+    watch_thumbnail(0);
     cancel_screen();
     impl->stopping = true;
     send(win32_manager_release);
@@ -368,6 +392,7 @@ void win32_session::force_stop()
 {
     if (!running()) return;
     if (!TerminateJobObject(impl->job.value, 1)) session_error("Unable to stop the virtual machine");
+    watch_thumbnail(0);
     cancel_screen();
     impl->stopping = true;
 }

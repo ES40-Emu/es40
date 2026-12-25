@@ -71,6 +71,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <vector>
 
 #include "config/Configurator.h"
@@ -660,6 +661,7 @@ private:
 	win32_frame_snapshot snapshot() const
 		{ return { width, height, frame_revision, pixels }; }
 	void paint(HDC);
+	void publish_thumbnail(win32_manager_thumbnail& slot);
 	const u32* linear_frame(const win32_frame_snapshot&, unsigned, unsigned);
 	void prepare_paint_buffer(HDC, int, int);
 	void release_paint_buffer();
@@ -677,6 +679,8 @@ private:
 	HWND embedded_host = nullptr;
 	std::shared_ptr<std::vector<u32>> pixels;
 	u64 frame_revision = 0;
+	LONG thumbnail_id = 0;
+	u64 thumbnail_revision = 0;
 	std::vector<u32> filtered_pixels;
 	std::vector<win32_linear_sample> linear_columns;
 	unsigned width = 0, height = 0;
@@ -1606,7 +1610,7 @@ void win32_application::pump()
 {
 	using kind = win32_manager_panel::kind;
 	win32_manager_panel::reading previous{};
-	ULONGLONG next_sample = 0;
+	ULONGLONG next_sample = 0, next_thumbnail = 0;
 	u64 panel_cursor = 0;
 	std::vector<CDPR::OcpChange> changes;
 	while (running.load(std::memory_order_acquire))
@@ -1638,6 +1642,11 @@ void win32_application::pump()
 			{
 				const auto now = GetTickCount64();
 				next_sample = now + 50;
+				if (now >= next_thumbnail && !outputs.empty())
+				{
+					next_thumbnail = now + 250;
+					displays.front()->publish_thumbnail(manager_panel->thumbnail);
+				}
 				for (int i = 0; i < win32_manager_activity::count; ++i)
 					if (activity[i].exchange(false, std::memory_order_relaxed))
 						InterlockedExchange64(&manager_panel->activity.until[i], now + 500);
@@ -2370,6 +2379,34 @@ void win32_application::copy_screen(const bx_win32_gui_c& display, DWORD id)
 	}
 	InterlockedExchange(&screen->state, frame.blank() ? Screen::blank : Screen::ready);
 	PostMessageW(managed_host, win32_manager_screen_ready, (WPARAM)display.window, id);
+}
+
+void bx_win32_gui_c::publish_thumbnail(win32_manager_thumbnail& slot)
+{
+	const LONG id = InterlockedCompareExchange(&slot.state, 0, 0);
+	if (id <= 0 || (id == thumbnail_id && frame_revision == thumbnail_revision)) return;
+
+	const auto source = snapshot();
+	unsigned w = 0, h = 0;
+	const u32* scaled = nullptr;
+	if (!source.blank())
+	{
+		// Each guest axis fits in 16 bits. Keep at least one sample on the short axis.
+		w = std::clamp(source.width * slot.max_height / source.height, 1u, slot.max_width);
+		h = std::clamp(source.height * slot.max_width / source.width, 1u, slot.max_height);
+		try { scaled = linear_frame(source, w, h); }
+		catch (const std::bad_alloc&) { return; } // A missed preview can wait for the next poll.
+	}
+	auto& frame = slot.frame;
+	// A guest change may disappear when scaled. Always seed a new subscription.
+	thumbnail_revision = source.revision;
+	if (id == thumbnail_id && frame.width == w && frame.height == h &&
+		(!scaled || std::equal(scaled, scaled + w * h, frame.pixels))) return;
+	frame.width = w;
+	frame.height = h;
+	if (scaled) std::copy_n(scaled, w * h, frame.pixels);
+	// A tab switch can cancel or replace the subscription while we scale.
+	if (InterlockedCompareExchange(&slot.state, -id, id) == id) thumbnail_id = id;
 }
 
 const u32* bx_win32_gui_c::linear_frame(const win32_frame_snapshot& source,

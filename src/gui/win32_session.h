@@ -57,6 +57,8 @@ public:
     bool screen_pending() const;
     win32_manager_screen::view take_screen(HWND sender, LPARAM id);
     void cancel_screen();
+    void watch_thumbnail(LONG id);
+    bool read_thumbnail(LONG id, win32_manager_thumbnail::image& image);
     void stop();
     void force_stop();
     bool poll(); // Returns true once per completed session.

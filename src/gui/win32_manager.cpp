@@ -58,7 +58,7 @@ enum win32_manager_control
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
-    manager_copy_screen, manager_save_screen
+    manager_copy_screen, manager_save_screen, manager_thumbnail
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -692,6 +692,11 @@ class win32_manager_window
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
+    HWND thumbnail = nullptr;
+    HTREEITEM console_node = nullptr;
+    DWORD thumbnail_pid = 0;
+    LONG thumbnail_id = 0;
+    unique_ptr<win32_manager_thumbnail::image> thumbnail_image;
     HWND panel_label = nullptr, panel = nullptr;
     HFONT panel_font = nullptr;
     HFONT font = nullptr, heading_font = nullptr, log_font = nullptr;
@@ -957,6 +962,53 @@ class win32_manager_window
             SetWindowPos(display, nullptr, 0, 0, bounds.right, bounds.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
+    void watch_thumbnail(bool visible)
+    {
+        auto* item = selected();
+        const DWORD pid = visible && !IsIconic(window) && command_ready(win32_manager_capture) ?
+            item->session.process_id() : 0;
+        if (pid == thumbnail_pid) return;
+        if (pid)
+        {
+            thumbnail_id = thumbnail_id == LONG_MAX ? 1 : thumbnail_id + 1;
+            thumbnail_image = make_unique<win32_manager_thumbnail::image>();
+        }
+        else thumbnail_image.reset();
+        for (const auto& machine : machines)
+            machine->session.watch_thumbnail(pid && machine.get() == item ? thumbnail_id : 0);
+        thumbnail_pid = pid;
+        InvalidateRect(thumbnail, nullptr, FALSE);
+    }
+
+    void show_inspector(bool visible)
+    {
+        const bool preview = visible && console_node && TreeView_GetSelection(hardware) == console_node;
+        ShowWindow(inspector, visible && !preview ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(thumbnail, preview ? SW_SHOWNA : SW_HIDE);
+        watch_thumbnail(preview && IsWindowVisible(thumbnail));
+    }
+
+    void draw_thumbnail(const DRAWITEMSTRUCT& draw)
+    {
+        FillRect(draw.hDC, &draw.rcItem, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        if (!thumbnail_image || !thumbnail_image->width || !thumbnail_image->height) return;
+        const auto& image = *thumbnail_image;
+        const int width = draw.rcItem.right, height = draw.rcItem.bottom;
+        const double scale = min((double)width / image.width, (double)height / image.height);
+        const int w = (int)(image.width * scale), h = (int)(image.height * scale);
+        BITMAPINFO info = {};
+        info.bmiHeader = { sizeof(BITMAPINFOHEADER), (LONG)image.width, -(LONG)image.height, 1, 32, BI_RGB };
+        const int saved = SaveDC(draw.hDC);
+        if (saved)
+        {
+            SetStretchBltMode(draw.hDC, HALFTONE);
+            SetBrushOrgEx(draw.hDC, 0, 0, nullptr);
+        }
+        StretchDIBits(draw.hDC, (width - w) / 2, (height - h) / 2, w, h,
+            0, 0, image.width, image.height, image.pixels, &info, DIB_RGB_COLORS, SRCCOPY);
+        if (saved) RestoreDC(draw.hDC, saved);
+    }
+
     void layout()
     {
         if (!library || !empty || !status) return;
@@ -1014,9 +1066,10 @@ class win32_manager_window
             if (show_modules)
                 MoveWindow(module_leds, content.left, content.top + tree_height + gap, tree_width, module_height, TRUE);
             MoveWindow(inspector, right_x, content.top, right_width, inspector_height, TRUE);
+            MoveWindow(thumbnail, right_x, content.top, right_width, inspector_height, TRUE);
         }
         ShowWindow(hardware, show_hardware ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(inspector, show_hardware ? SW_SHOWNA : SW_HIDE);
+        show_inspector(show_hardware);
         ShowWindow(module_leds, show_modules ? SW_SHOWNA : SW_HIDE);
         MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
             max(1, page_height - inspector_height - gap), TRUE);
@@ -1041,6 +1094,7 @@ class win32_manager_window
 
     void rebuild_hardware()
     {
+        console_node = nullptr;
         TreeView_DeleteAllItems(hardware);
         SetWindowTextW(inspector, L"");
         auto* item = selected();
@@ -1085,6 +1139,23 @@ class win32_manager_window
     {
         if (page != 1) return;
         if (preview_dirty) rebuild_hardware();
+        // Display #0 is a runtime binding. Onboard graphics may have no device row.
+        const bool graphics = command_ready(win32_manager_capture);
+        if (graphics && !console_node && !config_preview.hardware.empty())
+        {
+            TVINSERTSTRUCTW insert = {};
+            insert.hParent = TreeView_GetRoot(hardware);
+            insert.hInsertAfter = TVI_FIRST;
+            insert.item.mask = TVIF_TEXT;
+            insert.item.pszText = const_cast<LPWSTR>(L"Display #0 (Console)");
+            console_node = (HTREEITEM)SendMessageW(hardware, TVM_INSERTITEMW, 0, (LPARAM)&insert);
+        }
+        else if (!graphics && console_node)
+        {
+            TreeView_DeleteItem(hardware, console_node);
+            console_node = nullptr;
+            show_inspector(true);
+        }
         wstring text;
         if (const auto* item = selected())
         {
@@ -1603,6 +1674,13 @@ class win32_manager_window
     {
         switch (message)
         {
+        case WM_DRAWITEM:
+            if (wparam != manager_thumbnail) break;
+            draw_thumbnail(*reinterpret_cast<const DRAWITEMSTRUCT*>(lparam));
+            return TRUE;
+        case WM_SHOWWINDOW:
+            if (!wparam) watch_thumbnail(false);
+            break;
         case WM_SIZE:
             if (wparam == SIZE_MINIMIZED) release_input();
             layout();
@@ -1687,6 +1765,7 @@ class win32_manager_window
                 const size_t index = (size_t)reinterpret_cast<NMTREEVIEWW*>(lparam)->itemNew.lParam;
                 if (!preview_dirty && index && index <= config_preview.hardware.size())
                     SetWindowTextW(inspector, config_preview.hardware[index - 1].inspector.c_str());
+                if (!preview_dirty && page == 1) show_inspector(true);
                 return 0;
             }
             if (notice->idFrom != manager_library || changing_selection) break;
@@ -1750,6 +1829,9 @@ class win32_manager_window
             }
             if (changed) refresh();
             else { update_panel(); update_activity(); }
+            watch_thumbnail(IsWindowVisible(thumbnail));
+            if (thumbnail_image && selected()->session.read_thumbnail(thumbnail_id, *thumbnail_image))
+                InvalidateRect(thumbnail, nullptr, FALSE);
             update_output();
             if (closing && !running()) DestroyWindow(hwnd);
             return 0;
@@ -1979,6 +2061,7 @@ public:
         SendMessageW(module_leds, WM_SETFONT, (WPARAM)log_font, TRUE);
         const DWORD read_only = WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
         inspector = control(L"EDIT", L"", read_only);
+        thumbnail = control(L"STATIC", L"Console preview", SS_OWNERDRAW, manager_thumbnail);
         details = control(L"EDIT", L"", read_only);
         for (HWND field : { inspector, details })
             SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));

@@ -105,8 +105,22 @@ public:
   void wait()
   {
     std::unique_lock<std::mutex> lk(_mutex);
+    ++_waiters;
     _cond.wait(lk, [this] { return _n > 0; });
+    --_waiters;
     --_n;
+  }
+
+  bool has_blocked_waiter()
+  {
+    std::lock_guard<std::mutex> lk(_mutex);
+    return _waiters && !_n;
+  }
+
+  bool is_set()
+  {
+    std::lock_guard<std::mutex> lk(_mutex);
+    return _n != 0;
   }
 
   /// Timed P – throws std::runtime_error on timeout.
@@ -136,6 +150,7 @@ public:
 
 private:
   int                     _n;
+  int                     _waiters = 0;
   int                     _max;
   std::mutex              _mutex;
   std::condition_variable _cond;

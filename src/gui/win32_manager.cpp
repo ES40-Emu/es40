@@ -1434,11 +1434,14 @@ class win32_manager_window
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (item->halting()) text = L"Waiting for firmware to acknowledge the Halt switch.";
+            if (item->halt == win32_halt::requested) text = L"Requesting a hardware halt.";
+            else if (item->halt == win32_halt::pending) text = L"Waiting for firmware to acknowledge the Halt switch.";
             else if (!item->failure.empty()) text = item->failure;
             else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
             else if (can_halt(item) && item->halt == win32_halt::expired) text = L"No Halt acknowledgement. Check the firmware and console.";
             else if (can_halt(item) && item->halt == win32_halt::busy) text = L"Machine busy. Retry Halt when the guest is running.";
+            else if (item->halt == win32_halt::masked) text += L"  |  Ctrl/P halt is disabled on UART0A.";
+            else if (item->halt == win32_halt::asserted) text += L"  |  A halt request is already latched.";
             else if (item->session.running() && item->suspend == win32_suspend::unsupported)
                 text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";

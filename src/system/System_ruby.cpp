@@ -846,12 +846,30 @@ public:
     }
   }
 
+  bool nhalt() const { return (node[0x80 / 64] & 0x20000000) != 0; }
+  bool ctrl_p_enabled() const { return (pmask & 0xf) == 9; } // UART0A, HALT_EN and PHALT_EN.
+
   // Ctrl/P and LCNR.NHALT share IRQ5 (KN7AA, Table 4-6).
   void update_halt()
   {
     if (int(slot) >= cSystem->get_cpu_num()) return;
-    const bool halt = (node[0x80 / 64] & 0x20000000) || ((irq_levels & ctrl_p_irq) && (pmask & 8));
+    const bool halt = nhalt() || ((irq_levels & ctrl_p_irq) && (pmask & 8));
     cSystem->get_cpu(slot)->irq_h(5, (pmask & 1) && halt, 0);
+  }
+
+  HaltState halt_state() const
+  {
+    if (!serial.listening()) return HaltState::Unsupported;
+    if (nhalt() || (irq_levels & ctrl_p_irq)) return HaltState::Asserted;
+    return ctrl_p_enabled() ? HaltState::Ready : HaltState::Masked;
+  }
+
+  bool latch_ctrl_p()
+  {
+    if (!ctrl_p_enabled() || (irq_levels & ctrl_p_irq)) return false;
+    irq_levels |= ctrl_p_irq;
+    update_halt();
+    return true;
   }
 
   // The primary owns the console and battery files.
@@ -863,13 +881,7 @@ public:
       next_flush = now + std::chrono::seconds(1);
       flush_storage();
     }
-    return serial.poll_console([this] {
-      // UART0A with HALT_EN and PHALT_EN.
-      if ((pmask & 0xf) != 9 || (irq_levels & ctrl_p_irq)) return false;
-      irq_levels |= ctrl_p_irq;
-      update_halt();
-      return true;
-    });
+    return serial.poll_console([this] { return latch_ctrl_p(); });
   }
 
   void check_state() override { poll_console(); }
@@ -1301,6 +1313,18 @@ u8 Ruby::read_module_leds(std::array<u8, module_slots>& values) const
     populated |= u8(1u << slot);
   }
   return populated;
+}
+
+Ruby::HaltState Ruby::halt_state() const
+{
+  // KA7AA handles Ctrl/P in its own console loop.
+  if (!get_cpu_num() || modules.empty()) return HaltState::Unsupported;
+  return modules.front()->halt_state();
+}
+
+bool Ruby::request_halt()
+{
+  return halt_state() == HaltState::Ready && modules.front()->latch_ctrl_p();
 }
 
 Ruby::KN7AA* Ruby::requester(const CSystemComponent* source) const noexcept

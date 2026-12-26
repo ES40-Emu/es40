@@ -80,7 +80,7 @@ struct win32_manager_thumbnail
 
 struct win32_halt
 {
-    enum state : LONG { unsupported, ready, requested, pending, busy, expired };
+    enum state : LONG { unsupported, ready, requested, pending, busy, expired, masked, asserted };
     LONG status;
 
     state read() { return (state)InterlockedCompareExchange(&status, 0, 0); }

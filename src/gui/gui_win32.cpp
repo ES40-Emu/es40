@@ -2172,24 +2172,47 @@ void win32_application::request_suspend()
 #endif
 }
 
+static win32_halt::state win32_ruby_halt(Ruby& board, win32_halt::state state)
+{
+	// Only the guest or a reset clears Ruby's Ctrl/P latch.
+	if (state == win32_halt::requested && board.request_halt()) return win32_halt::asserted;
+	switch (board.halt_state())
+	{
+	case Ruby::HaltState::Masked: return win32_halt::masked;
+	case Ruby::HaltState::Asserted: return win32_halt::asserted;
+	case Ruby::HaltState::Ready: return state == win32_halt::busy ? state : win32_halt::ready;
+	default: return win32_halt::unsupported;
+	}
+}
+
 void win32_application::update_halt(ULONGLONG now)
 {
 	auto* board = dynamic_cast<Tsunami*>(system);
-	if (!board || !board->get_cpu_num()) return;
+	auto* ruby = dynamic_cast<Ruby*>(system);
+	if ((!board && !ruby) || !system->get_cpu_num()) return;
 	auto& halt = manager_panel->halt;
 	const auto state = halt.read();
-	if (state == win32_halt::unsupported && board->get_run_state() == CSystem::RunState::Running)
+	if (board && state == win32_halt::unsupported && board->get_run_state() == CSystem::RunState::Running)
 		InterlockedExchange(&halt.status, win32_halt::ready);
-	if (state != win32_halt::requested && state != win32_halt::pending) return;
+	if (board && state != win32_halt::requested && state != win32_halt::pending) return;
 
 	// A device holding the bus can be waiting for the UI thread.
-	std::unique_lock<std::recursive_mutex> lock(board->get_device_bus_mutex(), std::try_to_lock);
-	const bool running = board->get_run_state() == CSystem::RunState::Running;
+	std::unique_lock<std::recursive_mutex> lock(system->get_device_bus_mutex(), std::try_to_lock);
+	const bool running = system->get_run_state() == CSystem::RunState::Running;
+	const bool available = lock && running && !input_paused && !shutting_down && !media.active() &&
+		!system->IsShutdownRequested() && !system->IsSystemResetRequested() && !system->IsResetInProgress();
+	if (ruby)
+	{
+		if (!lock && state != win32_halt::requested) return;
+		const auto next = !lock ? win32_halt::busy :
+			available ? win32_ruby_halt(*ruby, state) : win32_halt::unsupported;
+		// A sample must not overwrite a concurrent manager request.
+		if (next != state) InterlockedCompareExchange(&halt.status, next, state);
+		return;
+	}
 	if (state == win32_halt::requested)
 	{
-		const bool pressed = lock && running && !input_paused && !shutting_down && !media.active() &&
-			!board->IsShutdownRequested() && !board->IsSystemResetRequested() && !board->IsResetInProgress() &&
-			board->press_halt();
+		const bool pressed = available && board->press_halt();
 		halt_deadline = now + 1000;
 		InterlockedExchange(&halt.status, pressed ? win32_halt::pending : win32_halt::busy);
 	}

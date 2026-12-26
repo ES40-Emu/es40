@@ -40,6 +40,10 @@ public:
   int cpu_slots() const noexcept override { return module_slots; }
   // Caller holds the device bus mutex. Return the populated LSB slot mask.
   u8 read_module_leds(std::array<u8, module_slots>& values) const;
+  // Sample and request the primary console halt under the device bus mutex.
+  enum class HaltState { Unsupported, Masked, Asserted, Ready };
+  HaltState halt_state() const;
+  bool request_halt();
   bool cpu_starts_at_reset(int) const noexcept override { return true; }
   void attach_board_devices(CConfigurator* cfg) override;
   int service_device_deadlines(std::chrono::steady_clock::time_point now, int budget) override;

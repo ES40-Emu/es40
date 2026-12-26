@@ -535,13 +535,21 @@ CConfigurator::CConfigurator(class CConfigurator* parent, char* name,
 	if (!parent && initialize_root) initialize();
 }
 
+std::optional<bool> CConfigurator::parse_win32_workstation(const char* value)
+{
+	if (!value) return std::nullopt;
+	if (!strcasecmp(value, "enable") || !strcasecmp(value, "true")) return true;
+	if (!strcasecmp(value, "disable") || !strcasecmp(value, "false")) return false;
+	return std::nullopt;
+}
+
 bool CConfigurator::win32_workstation_enabled() const
 {
 	for (int i = 0; i < iNumChildren; ++i)
 	{
 		auto* child = pChildren[i];
 		if (!strcasecmp(child->myName, "gui") && !strcasecmp(child->myValue, "win32"))
-			return !strcasecmp(child->get_text_value("workstation", "disable"), "enable");
+			return parse_win32_workstation(child->get_text_value("workstation")).value_or(false);
 	}
 	return false;
 }

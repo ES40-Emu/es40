@@ -22,12 +22,15 @@ Npcap provides bridged networking; the Rust SLIRP backend provides userspace NAT
 macOS VMnet support exists as well as TAP networking support for non-windows hosts.  
 Use "NN" builds if you do not need networking.  
 
-On Windows, `gui = win32` keeps the traditional emulator window. Add
-`workstation = enable;` inside that GUI block to open
-ES40 Alpha Virtualization Platform on startup, or use `es40.exe --manager`.
+On Windows, `gui = win32` opens the emulator window by default. Set
+`workstation = enable;` or `workstation = true;` inside that block to open
+ES40 Alpha Virtualization Platform on startup. Use `disable` or `false`
+for the default behavior. Values are case-insensitive.
+
+`es40.exe --manager` opens the manager regardless of the startup setting.
 Select Start to run a machine with display #0 inside the manager.
 Additional displays open separately.
-`es40.exe --run es40.cfg` bypasses the startup setting.
+`es40.exe --run es40.cfg` bypasses the manager even when enabled.
 
 The native Windows display defaults to `video.renderer = auto;`. Each
 display tries Direct3D 11 hardware first, then WARP (software), then GDI.

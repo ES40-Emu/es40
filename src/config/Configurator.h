@@ -86,6 +86,7 @@
 #define __CONFIGURATOR_H__
 
 #include <stdio.h>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -202,6 +203,7 @@ public:
   void            warn_deprecated_sys0(FILE* output = stdout) const;
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;
   const char*     isa_config_error() const;
+  static std::optional<bool> parse_win32_workstation(const char* value);
   bool            win32_workstation_enabled() const;
 
 #ifndef CONFIGURATION_ONLY

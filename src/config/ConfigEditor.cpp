@@ -1292,6 +1292,8 @@ void validation_gui_scaleratio(EditorField *field)
 
 static void validation_gui_workstation(EditorField *field)
 {
+    if (const auto enabled = CConfigurator::parse_win32_workstation(field->value.c_str()))
+        field->value = *enabled ? "enable" : "disable";
     static const char *const choices[] = {"disable", "enable", nullptr};
     editor_choices(field, choices);
 }
@@ -1361,11 +1363,7 @@ void edit_gui_video(const char *title)
     if (values != NULL)
     {
         for (size_t i = 0; i < num_entries; ++i)
-        {
-            // Startup modes use exact values.
-            const bool startup_changed = !strcmp(entry[i].name, "workstation") && strcmp(preset[i], values[i]);
-            set_form_value(c, i, entry[i].name, values[i], startup_changed);
-        }
+            set_form_value(c, i, entry[i].name, values[i]);
 
         // Clean up
         for (size_t i = 0; i < num_entries; ++i)

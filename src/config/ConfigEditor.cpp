@@ -1671,7 +1671,9 @@ static void edit_pelican(const char *title)
          "Capacity of each fitted pair, largest first. For example, 64,16 gives 80 MiB.", validation_pelican_pairs},
         {"W2 console", "graphics", "jumper.w2",
          "Select graphics, SCC0 channel B (serial), or the SROM mini-console (input not emulated).",
-         validation_pelican_w2}};
+         validation_pelican_w2},
+        {"Multihead graphics?", STR_NO, "graphics.multihead",
+         "Allow additional displays alongside the onboard CXTurbo. W2 selects the console.", validation_yes_no}};
 
     auto check = [](FormEntry_t fields[], size_t, FormValues_t values) {
         const bool bypass = !strcmp(values[direct], STR_YES);
@@ -3461,7 +3463,8 @@ static void show_board_limits(const char *title)
 
 static bool check_graphics()
 {
-    const int displays = sys0->editor_display_count();
+    const auto displays = inspect_editor_board(sys0).display_count;
+    if (displays == 1 && config_board_limits(registered_class(sys0->get_myValue()).id).cxturbo) return true;
     if (!displays)
     {
         CConfigurator *ali = sys0->find_child_myValue("ali");
@@ -3477,7 +3480,7 @@ static bool check_graphics()
     CConfigurator *gui = theConfig->find_direct_child("gui");
     if (!gui)
     {
-        show_text("Error", "You configured a VGA card without configuring a GUI.");
+        show_text("Error", "You configured a graphics card without configuring a GUI.");
         return false;
     }
     if (displays == 1) return true;
@@ -3507,6 +3510,7 @@ static bool check_graphics()
 
 static bool validate_configuration()
 {
+    if (!strcasecmp(sys0->get_myValue(), "pelican")) return check_graphics();
     if (strcasecmp(sys0->get_myValue(), "clipper")) return true;
     if (const char *error = theConfig->isa_config_error())
     {

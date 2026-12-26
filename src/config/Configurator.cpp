@@ -1992,16 +1992,6 @@ CConfigurator *CConfigurator::find_direct_child(const char *name)
 }
 
 #ifdef CONFIGURATION_ONLY
-// Each ES40 graphics card supplies one display. The editor has no live devices.
-int CConfigurator::editor_display_count() const
-{
-	int count = 0;
-	for (int i = 0; i < iNumChildren; ++i)
-		if (config_class(pChildren[i]->myValue).flags & ON_GUI)
-			++count;
-	return count;
-}
-
   /**
    * Constructor
    * 

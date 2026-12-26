@@ -70,7 +70,7 @@ class CThread
     }
   };
 
-  inline static thread_local std::shared_ptr<StartGate> pending_start;
+  static thread_local std::shared_ptr<StartGate> pending_start;
 
 public:
   // Only workers launched by this thread inside the scope inherit its gate.

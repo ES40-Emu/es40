@@ -27,3 +27,4 @@
 
 thread_local const char* tl_threadName = nullptr;
 thread_local CThread* tl_currentThread = nullptr;
+thread_local std::shared_ptr<CThread::StartGate> CThread::pending_start;

@@ -59,6 +59,7 @@ struct ConfigMachineInfo
 ConfigMachineInfo inspect_machine_config(const std::string& source);
 
 #ifdef CONFIGURATION_ONLY
+ConfigMachineInfo inspect_editor_board(CConfigurator *board);
 
 // Keeps source spans independently of CConfigurator's normalized device model.
 class ConfigDocument

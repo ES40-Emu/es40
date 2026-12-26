@@ -3451,6 +3451,14 @@ void remove_component(const char *title)
     }
 }
 
+static void show_board_limits(const char *title)
+{
+    const auto info = inspect_editor_board(sys0);
+    string text = "Configured CPUs: " + to_string(info.cpu_count);
+    for (const auto& line : info.board_details) text += "\n" + line;
+    show_text(title, text.c_str());
+}
+
 static bool check_graphics()
 {
     const int displays = sys0->editor_display_count();
@@ -3542,6 +3550,8 @@ static bool main_menu()
             {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }
 
+    if (registered_class(sys0->get_myValue()).is_system())
+        entry.push_back({"Board limits", "Review processors, memory and configured displays.", show_board_limits});
     return show_menu("Main menu", entry.data(), entry.size(), MENU_1ST_LEVEL) == MENU_SEL_EXIT;
 }
 

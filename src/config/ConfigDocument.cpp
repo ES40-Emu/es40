@@ -407,6 +407,23 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
 }
 
 #ifdef CONFIGURATION_ONLY
+ConfigMachineInfo inspect_editor_board(CConfigurator *board)
+{
+    ConfigMachineInfo info;
+    info.system.class_name = board->get_myValue();
+    for (int i = 0; i < board->editor_value_count(); ++i)
+        info.system.values.emplace_back(board->editor_value_name(i), board->editor_value(i));
+    for (int i = 0; i < board->editor_child_count(); ++i)
+    {
+        auto *child = board->editor_child(i);
+        auto& device = info.system.children.emplace_back();
+        device.name = child->get_myName();
+        device.class_name = child->get_myValue();
+    }
+    inspect_board(info);
+    return info;
+}
+
 static void populate(const ConfigDocumentEntry& entry, CConfigurator *config)
 {
     for (const auto& child : entry.entries)

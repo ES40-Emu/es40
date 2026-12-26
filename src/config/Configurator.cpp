@@ -914,6 +914,11 @@ int ConfigBoardLimits::memory_bits(const char* text) const
 	return parsed.ec == std::errc() && parsed.ptr == end && bits >= min_bits && bits <= max_bits ? bits : 0;
 }
 
+bool classinfo::is_display() const
+{
+	return (flags & ON_GUI) != 0;
+}
+
 static const classinfo& config_class(const char* name)
 {
 	if (name)

@@ -523,6 +523,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         const wstring model = info.model ? manager_text(info.model) :
             L"Unknown (" + manager_text(info.system.class_name) + L")";
         preview.details = L"\r\nModel: " + model + L"\r\nConfigured CPUs: " + to_wstring(info.cpu_count);
+        for (const auto& line : info.board_details) preview.details += L"\r\n" + manager_text(line);
         if (!manager_device_paths(info.system, {}, 0, preview))
         {
             preview.paths += L"[Device paths truncated]\r\n";

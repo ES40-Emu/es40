@@ -163,6 +163,7 @@ struct classinfo
   const char* const* known_values;
 
   bool is_system() const;
+  bool is_display() const;
 };
 
 // Unknown IDs and names return c_none with null name and values.

@@ -301,6 +301,48 @@ static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
     return device;
 }
 
+static void inspect_board(ConfigMachineInfo& info)
+{
+    const auto board = registered_class(info.system.class_name.c_str()).id;
+    const auto limits = config_board_limits(board);
+    info.display_count = limits.cxturbo;
+    classid first = c_none;
+    bool valid = true;
+    std::set<unsigned> slots;
+    for (const auto& device : info.system.children)
+    {
+        const auto& type = registered_class(device.class_name.c_str());
+        if (type.is_display()) ++info.display_count;
+        if (!CConfigurator::is_cpu_class(device.class_name.c_str())) continue;
+        if (!info.cpu_count) first = type.id;
+        ++info.cpu_count;
+        if (type.id != first || (type.id != limits.cpu && type.id != limits.alternate_cpu)) valid = false;
+        if (board == c_ruby)
+            for (int slot = 0; slot < limits.max_cpus; ++slot)
+                if (!strcasecmp(device.name.c_str(), ("cpu" + std::to_string(slot)).c_str())) slots.insert(slot);
+    }
+    if (!limits.max_cpus) return;
+    auto& lines = info.board_details;
+    std::string cpus = "1";
+    if (limits.max_cpus > 1) cpus += "-" + std::to_string(limits.max_cpus);
+    cpus += std::string(" ") + registered_class(limits.cpu).name;
+    if (board == c_ruby)
+    {
+        cpus += std::string(" or ") + registered_class(limits.alternate_cpu).name + " (matching, from cpu0)";
+        for (unsigned i = 0; i < info.cpu_count; ++i)
+            if (!slots.count(i)) valid = false;
+    }
+    lines.push_back("CPU limits: " + cpus);
+    if (!valid || !info.cpu_count || info.cpu_count > unsigned(limits.max_cpus))
+        lines.push_back("Invalid CPU configuration");
+    const char *speed = board == c_ruby ? "Emulator EV4 default: " : "Emulator CPU default: ";
+    lines.push_back(speed + std::to_string(limits.default_mhz) + " MHz");
+    if (board == c_jensen) lines.push_back("DECpc AXP 150 hardware: 150 MHz, 16/32/64/80/128 MiB");
+    if (board == c_ruby) lines.push_back("LSB: eight slots shared by CPUs and memory");
+    lines.push_back("Configured displays: " + std::to_string(info.display_count) +
+        (limits.cxturbo ? " (includes onboard CXTurbo)" : ""));
+}
+
 ConfigMachineInfo inspect_machine_config(const std::string& source)
 {
     const auto root = ConfigDocumentParser(source).parse();
@@ -318,9 +360,7 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
     }
     if (!system) throw std::runtime_error("No system block in configuration");
     info.system = configured_device(*system);
-    for (const auto& child : info.system.children)
-        if (CConfigurator::is_cpu_class(child.class_name.c_str()))
-            ++info.cpu_count;
+    inspect_board(info);
     return info;
 }
 

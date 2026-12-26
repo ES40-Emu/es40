@@ -176,6 +176,8 @@ struct ConfigBoardLimits
   int min_bits, max_bits, default_bits;
   bool cxturbo;
   classid alternate_cpu = c_none;
+
+  int memory_bits(const char* text) const;
 };
 
 constexpr ConfigBoardLimits config_board_limits(classid board)

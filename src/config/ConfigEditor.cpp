@@ -52,12 +52,10 @@
 #endif
 using namespace std;
 
-// Maximum number of CPUs
-#define MAX_CPUS 4
-
-// Low and high values for memory.bits parameter
-#define LOW_MEM_BITS 25 // 32MB
-#define HI_MEM_BITS 35  // 32GB
+static constexpr auto clipper_limits = config_board_limits(c_clipper);
+static constexpr auto pelican_limits = config_board_limits(c_pelican);
+static constexpr int MAX_CPUS = clipper_limits.max_cpus;
+static constexpr int LOW_MEM_BITS = clipper_limits.min_bits, HI_MEM_BITS = clipper_limits.max_bits;
 
 // PCI bus ranges
 const int MAX_PCI_BUS = 2;
@@ -1491,6 +1489,7 @@ bool check_clipper(FormEntry_t entry[], size_t num_entries, FormValues_t values)
 // Form for Clipper
 void edit_clipper(const char *title)
 {
+    const auto default_memory = memory_bits2size(clipper_limits.default_bits);
     FormEntry_t entry[] = {
         {"rom.srm file",
 #if defined(_WIN32)
@@ -1541,7 +1540,7 @@ void edit_clipper(const char *title)
          "across emulator restarts, like the battery-backed\n"
          "CMOS on real hardware.",
          validation_output_file},
-        {"memory size", "256M", NULL, // "memory.bits"
+        {"memory size", default_memory.c_str(), NULL, // "memory.bits"
          "Amount of RAM memory.\n"
          "Your system should have enough free memory\n"
          "to emulate the amount you choose here.",
@@ -1584,7 +1583,8 @@ void edit_clipper(const char *title)
         char *p;
         if (i == idx && (p = sys0->get_text_value("memory.bits", NULL)))
         {
-            memory_size = memory_bits2size(atoi(p));
+            const int bits = clipper_limits.memory_bits(p);
+            memory_size = bits ? memory_bits2size(bits) : "Invalid memory.bits";
             preset[i] = (char *)memory_size.c_str();
         }
         else if (entry[i].name != NULL && (p = sys0->get_text_value(entry[i].name)) != NULL)
@@ -1639,8 +1639,9 @@ static void validation_pelican_pairs(EditorField *field)
     if (!sys0->get_text_value("memory.pairs"))
     {
         const char *layouts[] = {"16", "16,16", "64", "64,64", "64,64,64,64"};
-        const auto bits = sys0->get_num_value("memory.bits", false, 25);
-        if (bits >= 24 && bits <= 28) field->value = layouts[bits - 24];
+        static_assert(std::size(layouts) == pelican_limits.max_bits - pelican_limits.min_bits + 1);
+        const int bits = pelican_limits.memory_bits(sys0->get_text_value("memory.bits"));
+        field->value = bits ? layouts[bits - pelican_limits.min_bits] : "Invalid memory.bits";
     }
     else
         field->value = regex_replace(field->value, regex("[[:space:]]+"), "");

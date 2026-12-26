@@ -905,6 +905,15 @@ bool classinfo::is_system() const
 	return (flags & IS_CS) != 0;
 }
 
+int ConfigBoardLimits::memory_bits(const char* text) const
+{
+	if (!text) return default_bits;
+	const char* end = text + strlen(text);
+	int bits;
+	const auto parsed = std::from_chars(text, end, bits);
+	return parsed.ec == std::errc() && parsed.ptr == end && bits >= min_bits && bits <= max_bits ? bits : 0;
+}
+
 static const classinfo& config_class(const char* name)
 {
 	if (name)

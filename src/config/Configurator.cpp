@@ -416,11 +416,15 @@ CConfigurator::CConfigurator(class CConfigurator* parent, char* name,
 	iNumValues = 0;
 	myName = name;
 	myValue = value;
-	if (parent && !parent->pParent && value && !strcasecmp(value, "tsunami"))
+	legacy_tsunami = parent && !parent->pParent && value && !strcasecmp(value, "tsunami");
+#ifdef CONFIGURATION_ONLY
+	// Preserve unrelated top-level blocks in the editor.
+	legacy_tsunami = legacy_tsunami && name && !strcasecmp(name, "sys0");
+#endif
+	if (legacy_tsunami)
 	{
 		static char clipper[] = "clipper";
 		myValue = clipper;
-		legacy_tsunami = true;
 	}
 	myDevice = nullptr;
 	myClassId = c_none;

@@ -1747,14 +1747,14 @@ static void edit_pelican(const char *title)
 
 static void edit_pelican_cpu(const char *title)
 {
-    const auto cpus = sys0->find_children_myValue("ev4");
+    const auto cpus = sys0->find_children_myValue(registered_class(pelican_limits.cpu).name);
     if (cpus.size() != 1)
     {
         show_text("Error", "Pelican requires exactly one EV4 CPU.");
         return;
     }
     CConfigurator *cpu = cpus.front();
-    string speed = to_string(cpu->get_num_value("speed", true, 150000000) / 1000000);
+    string speed = to_string(cpu->get_num_value("speed", true, pelican_limits.default_mhz * 1000000) / 1000000);
     FormEntry_t entry[] = {
         {"EV4 speed (MHz)", speed.c_str(), "speed",
          "DEC 3000-300 CPU frequency in MHz. The M300 defaults to 150 MHz.", validation_cpu_speed}};
@@ -1825,7 +1825,19 @@ void validation_ev68cb_max_ticks(EditorField *field)
 // Form for EV68CB
 void edit_ev68cb(const char *title)
 {
-    vector<FormEntry_t> entry; // (enabled, speed, max_instr_per_tick [,nohle]) * MAX_CPUS
+    CConfigurator *original_cpus[MAX_CPUS];
+    for (int i = 0; i < MAX_CPUS; ++i)
+    {
+        auto *cpu = sys0->find_direct_child(("cpu" + i2s(i)).c_str());
+        if (cpu && registered_class(cpu->get_myValue()).id != clipper_limits.cpu)
+        {
+            show_text("Error", "Clipper CPU slots require EV68CB processors.");
+            return;
+        }
+        original_cpus[i] = cpu;
+    }
+    const string default_speed = to_string(clipper_limits.default_mhz);
+    vector<FormEntry_t> entry;
 
     for (int i = 0; i < MAX_CPUS; ++i)
     {
@@ -1842,7 +1854,7 @@ void edit_ev68cb(const char *title)
                              validation_yes_no});
 
         const string speed = cpu + ".speed";
-        entry.push_back({strdup(speed.c_str()), "500", "speed",
+        entry.push_back({strdup(speed.c_str()), default_speed.c_str(), "speed",
                          "The CPU speed reported to the guest platform (in MHz, ranging from 10 to 1250).\n"
                          "This does not affect the speed of the emulation.",
                          validation_cpu_speed});
@@ -1876,7 +1888,7 @@ void edit_ev68cb(const char *title)
         const string cpu = "cpu" + i2s(i);
         const string enabled = cpu + " enabled?";
         idx = fentry_index(entry.data(), num_entries, enabled.c_str());
-        c = sys0->find_child(cpu.c_str());
+        c = original_cpus[i];
         for (size_t k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
             if (entry[k].name != NULL)
             {
@@ -1915,9 +1927,6 @@ void edit_ev68cb(const char *title)
             }
     }
 
-    CConfigurator *original_cpus[MAX_CPUS];
-    for (int i = 0; i < MAX_CPUS; ++i)
-        original_cpus[i] = sys0->find_child(("cpu" + i2s(i)).c_str());
     // Confirm before applying any edits or renumbering the remaining CPUs.
     auto check = [](FormEntry_t[], size_t count, FormValues_t values) {
         string disabled;
@@ -1943,7 +1952,7 @@ void edit_ev68cb(const char *title)
             if (!strcmp(values[idx], STR_YES))
             {
                 const string cpu = "cpu" + i2s(j++);
-                c = edit_node(sys0, original_cpus[i], cpu, "ev68cb");
+                c = edit_node(sys0, original_cpus[i], cpu, registered_class(clipper_limits.cpu).name);
                 for (size_t k = i * entries_per_cpu; k < (i + 1) * entries_per_cpu; ++k)
                     if (entry[k].name != NULL)
                     {

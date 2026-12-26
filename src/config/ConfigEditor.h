@@ -23,10 +23,12 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Frontends only render these descriptors. All option definitions live in ConfigEditor.cpp.
@@ -65,6 +67,31 @@ struct FormEntry_t
 };
 using FormValues_t = char **;
 using FormCheckFuncPtr = bool (*)(FormEntry_t[], size_t, FormValues_t);
+
+class CConfigurator;
+
+class SerialForm
+{
+public:
+    enum Field { Disabled, NullAttach, Port, ListenAddress, RawMode, Program, Arguments, Wait, Count };
+    struct Row
+    {
+        std::string key, label, help;
+        EditorField field;
+    };
+    using Values = std::array<std::array<std::string, Count>, 2>;
+
+    explicit SerialForm(CConfigurator& board);
+    const auto& lines() const { return rows; }
+    std::string validate(const Values& values);
+    void apply();
+
+private:
+    CConfigurator& board;
+    std::array<CConfigurator *, 2> ports{};
+    std::array<std::array<Row, Count>, 2> rows;
+    std::array<std::vector<std::pair<std::string, std::string>>, 2> changes;
+};
 
 // Menu actions are outside the range of valid entry indices.
 constexpr size_t MENU_SEL_EXIT = SIZE_MAX;

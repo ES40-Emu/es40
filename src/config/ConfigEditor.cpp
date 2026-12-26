@@ -3028,267 +3028,238 @@ void validation_serial_port(EditorField *field)
     editor_number(field, EditorField::Type::Integer, 1, 1, USHRT_MAX);
 }
 
-bool check_serial(FormEntry_t entry[], size_t num_entries, FormValues_t values)
+SerialForm::SerialForm(CConfigurator& board) : board(board)
 {
-    for (int i = 0; i < 2; ++i)
+    // Clipper uses the numeric suffix, so serial00 and serial0 share a UART.
+    for (int j = 0; j < board.editor_child_count(); ++j)
     {
-        string serial_prefix = "serial" + i2s(i) + ".";
-        size_t disabled_idx = fentry_index(entry, num_entries, (serial_prefix + "disabled").c_str());
-        size_t null_idx = fentry_index(entry, num_entries, (serial_prefix + "null_attach").c_str());
-        if (!strcmp(values[disabled_idx], STR_YES) || !strcmp(values[null_idx], STR_YES))
-            continue;
+        auto *child = board.editor_child(j);
+        const char *name = child->get_myName();
+        const bool serial = registered_class(child->get_myValue()).id == c_serial;
+        if (!serial && strcasecmp(name, "serial0") && strcasecmp(name, "serial1")) continue;
+        const int port = strncasecmp(name, "serial", 6) ? 0 : atoi(name + 6);
+        if (port < 0 || port >= (int)ports.size()) continue;
+        if (!serial || ports[port])
+            throw runtime_error("Expected one serial device at serial" + to_string(port) + ".");
+        ports[port] = child;
+    }
 
-        size_t address_idx = fentry_index(entry, num_entries, (serial_prefix + "listen_address").c_str());
-        vector<string> listen_addresses;
-        string error;
-        if (!serial_parse_listen_addresses(values[address_idx], listen_addresses, error))
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const string name = "serial" + to_string(i);
+        auto *node = ports[i];
+
+        const string port = to_string(21264 + i);
+        string program, arguments;
+        if (!node)
         {
-            string message = serial_prefix + "listen_address: " + error;
-            show_text("Error", message.c_str());
-            return false;
+#ifdef _WIN32
+            program = "C:\\Program Files\\Putty\\Putty.exe";
+#else
+            program = "putty";
+#endif
+            arguments = "telnet://localhost:" + port;
         }
-        string address_value;
-        if (string(values[address_idx]).find_first_not_of(" \t\r\n") != string::npos)
+        else
         {
-            for (const string& address : listen_addresses)
+            const string action = node->get_text_value("action", "");
+            const bool quoted = !action.empty() && action.front() == '"';
+            const auto end = quoted ? action.find('"', 1) : action.find(' ');
+            if (quoted && end == string::npos) throw runtime_error(name + ".action has an unclosed program path.");
+            program = quoted ? action.substr(1, end - 1) : action.substr(0, end);
+            if (end != string::npos)
             {
-                if (!address_value.empty())
-                    address_value += ", ";
-                address_value += address;
+                size_t start = quoted ? end + 1 : end;
+                if (start < action.size() && action[start] == ' ') ++start;
+                arguments = action.substr(start);
             }
         }
-        free(values[address_idx]);
-        values[address_idx] = strdup(address_value.c_str());
 
-        string serial_program = serial_prefix + "program";
-        size_t idx = fentry_index(entry, num_entries, serial_program.c_str());
-        if (strchr(values[idx], '"'))
+        auto add = [&](Field id, const char *key, const string& fallback, const char *help, ValidationFuncPtr rule)
         {
-            show_text("Error", "No double quotes are allowed in the program paths.");
-            return false;
-        }
-    }
-    return true;
-}
-
-// Form for serial lines
-void edit_serial(const char *title)
-{
-    const size_t num_attr = 8;
-    FormEntry_t entry[num_attr * 2];
-
-    for (int i = 0; i < 2; ++i)
-    {
-        string serial_name = "serial" + i2s(i);
-        string serial_prefix = serial_name + ".";
-        entry[num_attr * i] = {
-            strdup((serial_prefix + "disabled").c_str()), STR_NO, "disabled",
+            auto& row = rows[i][id];
+            row.key = id == Program ? "action" : key;
+            row.label = name + "." + key;
+            row.help = help;
+            const char *value = node && id != Program && id != Arguments ? node->get_text_value(key) : nullptr;
+            row.field = prepare_editor_field({key, fallback.c_str(), key, help, rule}, value);
+        };
+        add(Disabled, "disabled", STR_NO,
             "Make the guest see no UART at this address at all, so drivers skip\n"
             "the port completely. No Telnet port is opened. Unlike null_attach,\n"
             "the UART appears absent rather than present-but-idle.\n"
             "If enabled, all other parameters refering to this serial port will be ignored.",
-            validation_yes_no};
-
-        entry[num_attr * i + 1] = {
-            strdup((serial_prefix + "null_attach").c_str()), STR_NO, "null_attach",
+            validation_yes_no);
+        add(NullAttach, "null_attach", STR_NO,
             "If 'yes' is selected, the UART exists on the bus and presents itself\n"
             "to the guest as a healthy idle 16550 (THRE/TSRE, CTS/DSR), but no telnet listener\n"
             "is opened and any bytes the guest transmits are silently discarded.\n"
             "Useful since two are required by the platform firmwares in case you don't need them.\n"
             "If enabled, all other parameters refering to this serial port will be ignored.",
-            validation_yes_no};
-
-        const string port_value = i2s(21264 + i);
-        entry[num_attr * i + 2] = {
-            strdup((serial_prefix + "port").c_str()), strdup(port_value.c_str()), "port",
+            validation_yes_no);
+        add(Port, "port", port,
             "The telnet port the serial device will listen on (in the range 1..65535).",
-            validation_serial_port};
-
-        entry[num_attr * i + 3] = {
-            strdup((serial_prefix + "listen_address").c_str()), "", "listen_address",
+            validation_serial_port);
+        add(ListenAddress, "listen_address", "",
             "Comma-separated numeric IPv4/IPv6 addresses.\n"
             "Blank: all IPv4 and IPv6 interfaces.\n"
             "Use 0.0.0.0 for IPv4 only, :: for IPv6 only, or 127.0.0.1, ::1 for local access.\n"
             "IPv6 scopes: fe80::1%3. No hostnames or ports.\n"
             "Update client arguments; IPv6 URL hosts need brackets.",
-            NULL};
-
-        entry[num_attr * i + 4] = {
-            strdup((serial_prefix + "raw_mode").c_str()), STR_NO, "raw_mode",
+            NULL);
+        add(RawMode, "raw_mode", STR_NO,
             "Pass the byte stream through unmodified: no Telnet protocol (IAC)\n"
             "processing and no throttling to emulated line speed. Required when\n"
             "the port carries a binary protocol such as windbg (KD) or kgdb\n"
             "instead of a terminal session.",
-            validation_yes_no};
-
-        entry[num_attr * i + 5] = {
-            strdup((serial_prefix + "program").c_str()),
-#if defined(_WIN32)
-            "C:\\Program Files\\Putty\\Putty.exe",
-#else
-            "putty",
-#endif
-            NULL,
+            validation_yes_no);
+        add(Program, "program", program,
             "The program that should be started automatically to connect to the serial device listener.\n"
             "Enter the path to a program to start this to create an automatic connection with the serial port.\n"
             "No double quotes are allowed in the path.\n"
             "Set to an empty value to establish the connection manually.\n"
             "In that case, the arguments parameter is ignored.",
-            validation_program_file};
-
-        const string arguments_value = "telnet://localhost:" + port_value;
-        entry[num_attr * i + 6] = {
-            strdup((serial_prefix + "arguments").c_str()), strdup(arguments_value.c_str()), NULL,
+            validation_program_file);
+        add(Arguments, "arguments", arguments,
             "Client arguments. Choose one listen address.\n"
             "For wildcards, use localhost (IPv4) or [::1] (IPv6).\n"
             "Bracket IPv6 URL hosts, e.g. telnet://[::1]:21264.",
-            NULL};
-
-        entry[num_attr * i + 7] = {
-            strdup((serial_prefix + "wait_for_connection").c_str()), STR_YES, "wait_for_connection",
+            NULL);
+        add(Wait, "wait_for_connection", STR_YES,
             "Wait for a client before starting the emulator (default: yes).\n"
             "Choose no for unattended startup or a graphical console.\n"
             "Clients can still connect later; output while disconnected is discarded.\n"
             "The client program still launches. Ignored when disabled or null_attach is enabled.",
-            validation_yes_no};
+            validation_yes_no);
     }
-    const size_t num_entries = std::size(entry);
-    CConfigurator *c;
-    FormValues_t preset;
-    size_t idx;
+}
 
-    preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-
-    const string dquotes = "\"";
-    for (int i = 0; i < 2; ++i)
+/** Prepare both ports before changing the configuration. **/
+string SerialForm::validate(const Values& values)
+{
+    changes = {};
+    decltype(changes) pending;
+    int children = board.editor_child_count();
+    for (size_t i = 0; i < rows.size(); ++i)
     {
-        string serial_name = "serial" + i2s(i);
-        c = sys0->find_child(serial_name.c_str());
-        for (size_t k = i * num_attr; k < (i + 1) * num_attr; ++k)
+        const auto& line = rows[i];
+        auto draft = values[i];
+        array<bool, Count> changed{};
+        for (size_t k = 0; k < Count; ++k)
         {
-            if (entry[k].name != NULL)
-            {
-                char *p;
-                if (c != nullptr && (p = c->get_text_value(entry[k].name)) != NULL)
-                    preset[k] = p;
-                else
-                    preset[k] = (char *)entry[k].preset;
-                continue;
-            }
-
-            if (c == nullptr)
-            {
-                preset[k] = (char *)entry[k].preset;
-                continue;
-            }
-
-            char *action = c->get_text_value("action", NULL);
-            if (action == NULL)
-            {
-                preset[k] = (char *)"";
-                continue;
-            }
-
-            // Split action into program & arguments
-            static char program[2][256], arguments[2][256];
-            string action_str = action;
-            string::size_type p1, p2, p3; // p1=start of program, p2=end of program, p3=after end of program
-            if (!action_str.empty() && action_str[0] == '"')
-            {
-                // Model values are decoded; the source writer escapes them once.
-                const string quote = dquotes;
-                p1 = quote.length();
-                p2 = action_str.find(quote, p1);
-                if (p2 == string::npos)
-                    FAILURE_1(Configuration, "No closing double quotes in %s", entry[k].label);
-                p3 = p2 + quote.length();
-            }
-            else
-            {
-                p1 = 0;
-                p2 = action_str.find(" ");
-                if (p2 == string::npos)
-                    p2 = action_str.length();
-                p3 = p2;
-            }
-            if (k % num_attr == 5)
-            {
-                memset(program[i], '\0', sizeof(program[i]));
-                strncpy(program[i], action_str.substr(p1, p2 - p1).c_str(), sizeof(program[i]) - 1);
-                preset[k] = program[i];
-            }
-            else if (k % num_attr == 6)
-            {
-                memset(arguments[i], '\0', sizeof(arguments[i]));
-                if (p3 < action_str.length())
-                    strncpy(arguments[i], action_str.substr(p3 + 1).c_str(), sizeof(arguments[i]) - 1);
-                preset[k] = arguments[i];
-            }
-            else
-                FAILURE_1(Logic, "No preset for %s", entry[k].label);
+            auto field = line[k].field;
+            field.value = draft[k];
+            if (!validate_editor_field(field) || field.value.find_first_of("\r\n\0", 0, 3) != string::npos ||
+                (k == Port && field.value.find_first_not_of("0123456789") != string::npos))
+                return "Invalid value for " + line[k].label + ".";
+            draft[k] = field.value;
+            const auto& initial = line[k].field.value;
+            changed[k] = draft[k] != initial;
+            if (k == Port && initial.find_first_not_of("0123456789") == string::npos)
+                changed[k] = strtod(initial.c_str(), nullptr) != strtod(draft[k].c_str(), nullptr);
         }
-    }
+        const string name = "serial" + to_string(i);
+        auto *node = ports[i];
+        if (!node && find(changed.begin(), changed.end(), true) == changed.end()) continue;
+        if (!node && ++children > CFG_MAX_CHILDREN) return "No room to add " + name + ".";
 
-    FormValues_t values = show_form(title, entry, preset, num_entries, check_serial);
-
-    if (values != NULL)
-    {
-        for (int i = 0; i < 2; ++i)
+        auto set = [&](Field id)
         {
-            string serial_name = "serial" + i2s(i);
-            string serial_prefix = serial_name + ".";
-            c = sys0->find_child(serial_name.c_str());
-            bool edited = false;
-            for (size_t k = i * num_attr; k < (i + 1) * num_attr; ++k) edited = edited || changed_fields[k];
-            if (!c && !edited) continue;
-            c = edit_node(sys0, c, serial_name, "serial");
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "disabled").c_str());
-            set_form_value(c, idx, entry[idx].name, values[idx]);
-            if (!strcmp(values[idx], STR_YES)) continue;
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "null_attach").c_str());
-            set_form_value(c, idx, entry[idx].name, values[idx]);
-            if (!strcmp(values[idx], STR_YES)) continue;
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "port").c_str());
-            set_form_value(c, idx, entry[idx].name, values[idx]);
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "listen_address").c_str());
-            if (values[idx][0]) set_form_value(c, idx, entry[idx].name, values[idx]);
-            else if (changed_fields[idx]) c->remove_value((char *)entry[idx].name);
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "raw_mode").c_str());
-            set_form_value(c, idx, entry[idx].name, values[idx]);
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "wait_for_connection").c_str());
-            set_form_value(c, idx, entry[idx].name, values[idx]);
-
-            idx = fentry_index(entry, num_entries, (serial_prefix + "program").c_str());
-            if (strcmp(values[idx], ""))
+            if (node ? changed[id] : !draft[id].empty())
+                pending[i].emplace_back(line[id].key, draft[id]);
+        };
+        set(Disabled);
+        if (draft[Disabled] != STR_YES) set(NullAttach);
+        if (draft[Disabled] != STR_YES && draft[NullAttach] != STR_YES)
+        {
+            vector<string> addresses;
+            string error;
+            auto& address = draft[ListenAddress];
+            if (!serial_parse_listen_addresses(address, addresses, error))
+                return line[ListenAddress].label + ": " + error;
+            const bool blank = address.find_first_not_of(" \t") == string::npos;
+            address.clear();
+            if (!blank)
+                for (const auto& part : addresses) address += (address.empty() ? "" : ", ") + part;
+            if (draft[Program].find('"') != string::npos)
+                return "No double quotes are allowed in the program paths.";
+            set(Port);
+            set(ListenAddress);
+            set(RawMode);
+            set(Wait);
+            if (!draft[Program].empty())
             {
-                size_t idx2 = fentry_index(entry, num_entries, (serial_prefix + "arguments").c_str());
-                // TODO: Check program path to determine whether dquotes are necessary
-                string action = dquotes + values[idx] + dquotes + " " + values[idx2];
-                set_form_value(c, idx, "action", action.c_str(), changed_fields[idx2]);
+                draft[Program] = "\"" + draft[Program] + "\" " + draft[Arguments];
+                changed[Program] = changed[Program] || changed[Arguments];
             }
-            else if (changed_fields[idx]) c->remove_value((char *)"action");
+            set(Program);
         }
 
-        // Clean up
-        for (size_t i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
+        if (!node) continue;
+        int count = node->editor_value_count();
+        for (const auto& [key, value] : pending[i])
+        {
+            if (!value.empty())
+            {
+                if (!node->get_text_value(key.c_str())) ++count;
+                continue;
+            }
+            int matches = 0;
+            for (int k = 0; k < node->editor_value_count(); ++k)
+                if (!strcasecmp(node->editor_value_name(k), key.c_str())) ++matches;
+            if (matches > 1) return "Cannot remove repeated setting " + name + "." + key + ".";
+            count -= matches;
+        }
+        if (count > CFG_MAX_VALUES) return name + " already has the maximum number of settings.";
     }
+    changes = std::move(pending);
+    return {};
+}
 
-    // Clean up
-    for (size_t i = 0; i < num_entries; ++i)
+/** Consume the validated edits, freeing slots before inserting new settings. **/
+void SerialForm::apply()
+{
+    for (size_t i = 0; i < changes.size(); ++i)
     {
-        free((void *)entry[i].label);
-        if (i % num_attr == 2 || i % num_attr == 6)
-            free((void *)entry[i].preset);
+        if (changes[i].empty()) continue;
+        const string name = "serial" + to_string(i);
+        auto *&node = ports[i];
+        if (!node) node = edit_node(&board, nullptr, name, "serial");
+        for (auto& [key, value] : changes[i])
+            if (value.empty()) node->remove_value(key.data());
+        for (const auto& [key, value] : changes[i])
+            if (!value.empty()) node->set_value(strdup(key.c_str()), strdup(value.c_str()));
+        changes[i].clear();
     }
-    free(preset);
+    rows = SerialForm(board).rows;
+}
+
+void edit_serial(const char *title)
+{
+    try
+    {
+        SerialForm form(*sys0);
+        vector<FormEntry_t> entries;
+        vector<EditorField> fields;
+        for (const auto& line : form.lines())
+            for (const auto& row : line)
+            {
+                entries.push_back({row.label.c_str(), nullptr, row.key.c_str(), row.help.c_str(), nullptr});
+                fields.push_back(row.field);
+            }
+
+        while (editor_ui->form(title, entries.data(), fields))
+        {
+            SerialForm::Values values;
+            size_t index = 0;
+            for (auto& line : values)
+                for (auto& value : line) value = fields[index++].value;
+            const string error = form.validate(values);
+            if (error.empty()) return form.apply();
+            show_text("Error", error.c_str());
+        }
+    }
+    catch (const runtime_error& error) { show_text("Error", error.what()); }
 }
 
 /**

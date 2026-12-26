@@ -40,16 +40,25 @@ struct IsaIoPorts {
 constexpr IsaIoPorts wss_io_ports{0x530, 8};
 constexpr IsaIoPorts mpu401_io_ports{0x330, 2};
 
+/**
+ * Parse a decimal bus.slot address, rejecting incomplete or trailing input.
+ **/
+inline bool parse_bus_slot(std::string_view address, unsigned& bus, unsigned& slot)
+{
+    if (address.size() < 3) return false;
+    const char* end = address.data() + address.size();
+    const auto first = std::from_chars(address.data(), end, bus);
+    if (first.ec != std::errc() || first.ptr == end || *first.ptr != '.') return false;
+    const auto second = std::from_chars(first.ptr + 1, end, slot);
+    return second.ec == std::errc() && second.ptr == end;
+}
+
 inline bool parse_isa_slot(std::string_view name, unsigned& bus, unsigned& slot)
 {
     if (name.size() < 6 || (name[0] != 'i' && name[0] != 'I') ||
         (name[1] != 's' && name[1] != 'S') || (name[2] != 'a' && name[2] != 'A'))
         return false;
-    const char* end = name.data() + name.size();
-    const auto first = std::from_chars(name.data() + 3, end, bus);
-    if (first.ec != std::errc() || first.ptr == end || *first.ptr != '.') return false;
-    const auto second = std::from_chars(first.ptr + 1, end, slot);
-    return second.ec == std::errc() && second.ptr == end;
+    return parse_bus_slot(name.substr(3), bus, slot);
 }
 
 inline bool parse_isa_io_port(const char* text, IsaIoPorts defaults, uint16_t& port)

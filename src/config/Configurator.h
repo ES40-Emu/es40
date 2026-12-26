@@ -89,6 +89,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #define CFG_MAX_CHILDREN  25
@@ -169,6 +170,44 @@ struct classinfo
 // Unknown IDs and names return c_none with null name and values.
 const classinfo& registered_class(int id);
 const classinfo& registered_class(const char* name);
+
+// Fixed PCI addresses on Clipper.
+inline constexpr char PCI_SLOT_ALI[] = "pci0.7";
+inline constexpr char PCI_SLOT_IDE[] = "pci0.15";
+inline constexpr char PCI_SLOT_PMU[] = "pci0.17";
+inline constexpr char PCI_SLOT_USB[] = "pci0.19";
+
+/**
+ * Expansion slots take cards, fixed slots reserve devices and logical slots use IDs.
+ **/
+enum SlotKind { SLOT_EXPANSION, SLOT_FIXED, SLOT_LOGICAL };
+
+/**
+ * Inclusive slot range on one bus. Logical slots ignore the bounds.
+ **/
+struct ConfigSlotRange
+{
+  std::string_view bus_type;
+  unsigned bus;
+  SlotKind kind;
+  unsigned first = 0, last = 0;
+  classid device = c_none;
+};
+
+/**
+ * Return all bus types and slot ranges for a board in menu order.
+ **/
+const std::vector<ConfigSlotRange>& config_slot_ranges(classid board);
+
+/**
+ * Find a slot by bus type, bus number and slot number, or return nullptr.
+ **/
+const ConfigSlotRange* config_slot(classid board, std::string_view type, unsigned bus, unsigned slot);
+
+/**
+ * Normalize a slot name for comparison without changing the configuration.
+ **/
+std::string config_slot_name(std::string name);
 
 struct ConfigBoardLimits
 {

@@ -130,6 +130,7 @@
 #include "Configurator.h"
 #include "ISASlot.h"
 #include <charconv>
+#include <cctype>
 
 #ifndef CONFIGURATION_ONLY
 
@@ -903,6 +904,70 @@ static_assert(std::size(classes) == c_count - 1);
 bool classinfo::is_system() const
 {
 	return (flags & IS_CS) != 0;
+}
+
+/**
+ * Use the configured address as a one-slot range.
+ **/
+static ConfigSlotRange fixed_slot(const char* name, classid device)
+{
+	const std::string_view address(name);
+	const auto pos = address.find_first_of("0123456789");
+	unsigned bus, slot;
+	if (pos == address.npos || !parse_bus_slot(address.substr(pos), bus, slot))
+		FAILURE_1(Configuration, "Invalid fixed slot %s", name);
+	return {address.substr(0, pos), bus, SLOT_FIXED, slot, slot, device};
+}
+
+const std::vector<ConfigSlotRange>& config_slot_ranges(classid board)
+{
+	static const struct
+	{
+		classid board;
+		std::vector<ConfigSlotRange> ranges;
+	} boards[] = {
+		{c_clipper, {
+			{"pci", 0, SLOT_EXPANSION, 1, 4},
+			{"pci", 1, SLOT_EXPANSION, 1, 6},
+			fixed_slot(PCI_SLOT_ALI, c_ali),
+			fixed_slot(PCI_SLOT_IDE, c_ali_ide),
+			fixed_slot(PCI_SLOT_PMU, c_ali_pmu),
+			fixed_slot(PCI_SLOT_USB, c_ali_usb),
+			{"isa", 0, SLOT_LOGICAL} // Clipper accepts ISA cards for compatibility.
+		}},
+		{c_jensen, {
+			{"isa", 0, SLOT_LOGICAL},
+			{"eisa", 0, SLOT_EXPANSION, 1, 15} // EISA cards also use isa0.N.
+		}},
+		{c_pelican,   {{"tc", 0, SLOT_EXPANSION, 0, 1}}},
+		{c_sandpiper, {{"tc", 0, SLOT_EXPANSION, 0, 2}}},
+		{c_flamingo,  {{"tc", 0, SLOT_EXPANSION, 0, 5}}},
+		{c_ruby,      {fixed_slot("xmi0.4", c_kdm70)}}
+	};
+	static const std::vector<ConfigSlotRange> none;
+	for (const auto& entry : boards)
+		if (entry.board == board) return entry.ranges;
+	return none;
+}
+
+const ConfigSlotRange* config_slot(classid board, std::string_view type, unsigned bus, unsigned slot)
+{
+	for (const auto& range : config_slot_ranges(board))
+	{
+		if (range.bus_type != type || range.bus != bus) continue;
+		if (range.kind == SLOT_LOGICAL || (slot >= range.first && slot <= range.last)) return &range;
+	}
+	return nullptr;
+}
+
+std::string config_slot_name(std::string name)
+{
+	for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	unsigned bus, slot;
+	if ((!name.compare(0, 3, "pci") || !name.compare(0, 3, "isa")) &&
+		parse_bus_slot(std::string_view(name).substr(3), bus, slot))
+		return name.substr(0, 3) + std::to_string(bus) + "." + std::to_string(slot);
+	return name;
 }
 
 int ConfigBoardLimits::memory_bits(const char* text) const

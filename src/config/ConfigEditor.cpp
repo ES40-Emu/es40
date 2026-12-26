@@ -30,6 +30,7 @@
 #include "ConfigEditor.h"
 #include "ConfigDocument.h"
 #include "ISASlot.h"
+#include <algorithm>
 #include <iterator>
 #include <optional>
 #include <set>
@@ -57,15 +58,7 @@ static constexpr auto pelican_limits = config_board_limits(c_pelican);
 static constexpr int MAX_CPUS = clipper_limits.max_cpus;
 static constexpr int LOW_MEM_BITS = clipper_limits.min_bits, HI_MEM_BITS = clipper_limits.max_bits;
 
-// PCI bus ranges
-const int MAX_PCI_BUS = 2;
-const int MAX_PCI_SLOT[MAX_PCI_BUS] = {4, 6};
-
-// Internal PCI device slot names, plus a placeholder one
-#define PCI_SLOT_ALI "pci0.7"
-#define PCI_SLOT_IDE "pci0.15"
-#define PCI_SLOT_PMU "pci0.17"
-#define PCI_SLOT_USB "pci0.19"
+// Placeholder for a new PCI card.
 #define PCI_SLOT_TEMP "pci99.99"
 
 // Forms: Strings for negative and affirmative answer
@@ -347,6 +340,21 @@ static CConfigurator *edit_node(CConfigurator *parent, CConfigurator *node,
 }
 
 /**
+ * List expansion slots of one bus type in the current board's menu order.
+ **/
+vector<pair<unsigned, unsigned>> expansion_slots(string_view type)
+{
+    vector<pair<unsigned, unsigned>> slots;
+    for (const auto& range : config_slot_ranges(registered_class(sys0->get_myValue()).id))
+    {
+        if (range.bus_type != type || range.kind != SLOT_EXPANSION) continue;
+        for (unsigned slot = range.first; slot <= range.last; ++slot)
+            slots.emplace_back(range.bus, slot);
+    }
+    return slots;
+}
+
+/**
  * Combine bus, slot to a PCI slot string
  */
 inline string pcislot_str(int bus, int slot)
@@ -355,16 +363,14 @@ inline string pcislot_str(int bus, int slot)
 }
 
 /**
- * Return the config object in PCI slot "<bus>.<slot>",
- * or nullptr if there's no object in that slot.
+ * Return the device at a canonical PCI address such as pci0.1, or nullptr if vacant.
  **/
-CConfigurator *get_pcislot(const char *bus_slot)
+CConfigurator *get_pcislot(const string& name)
 {
-    const string name = string("pci") + bus_slot;
     for (int i = 0; i < sys0->editor_child_count(); ++i)
     {
         CConfigurator *child = sys0->editor_child(i);
-        if (!strcasecmp(child->get_myName(), name.c_str())) return child;
+        if (config_slot_name(child->get_myName()) == name) return child;
     }
     return nullptr;
 }
@@ -375,7 +381,7 @@ CConfigurator *get_pcislot(const char *bus_slot)
  **/
 CConfigurator *get_pcislot(int bus, int slot)
 {
-    return get_pcislot(pcislot_str(bus, slot).c_str());
+    return get_pcislot("pci" + pcislot_str(bus, slot));
 }
 
 /**
@@ -393,10 +399,9 @@ bool is_pcislot_free(int bus, int slot)
  */
 char *find_first_free_pcislot(void)
 {
-    for (int bus = 0; bus < MAX_PCI_BUS; ++bus)
-        for (int slot = 1; slot <= MAX_PCI_SLOT[bus]; ++slot)
-            if (is_pcislot_free(bus, slot))
-                return strdup(pcislot_str(bus, slot).c_str());
+    for (const auto& [bus, slot] : expansion_slots("pci"))
+        if (is_pcislot_free(bus, slot))
+            return strdup(pcislot_str(bus, slot).c_str());
     return NULL;
 }
 
@@ -492,20 +497,14 @@ void validation_mac(EditorField *field)
 
 void validation_pcislot(EditorField *field)
 {
-    // Only include free PCI slots, plus the field's set slot
-    int mybus = 99, myslot = 99;
-    sscanf(field->value.c_str(), "%d.%d", &mybus, &myslot);
-    vector<char *> choices;
-    for (int bus = 0; bus < MAX_PCI_BUS; ++bus)
-        for (int slot = 1; slot <= MAX_PCI_SLOT[bus]; ++slot)
-            if (is_pcislot_free(bus, slot) || (bus == mybus && slot == myslot))
-                choices.push_back(strdup(pcislot_str(bus, slot).c_str()));
-    choices.push_back(NULL);
-
-    editor_choices(field, choices.data());
-
-    for (size_t i = 0; i < choices.size() - 1; ++i)
-        free(choices[i]);
+    const auto current = config_slot_name("pci" + field->value);
+    field->type = EditorField::Type::Choice;
+    for (const auto& [bus, slot] : expansion_slots("pci"))
+    {
+        const auto location = pcislot_str(bus, slot);
+        if (current == "pci" + location) field->choices.push_back(field->value);
+        else if (is_pcislot_free(bus, slot)) field->choices.push_back(location);
+    }
 }
 
 /**
@@ -2187,14 +2186,11 @@ void edit_pcicard(
 void show_pcislots(const char *title)
 {
     string lines;
-    for (int bus = 0; bus < MAX_PCI_BUS; ++bus)
-        for (int slot = 1; slot <= MAX_PCI_SLOT[bus]; ++slot)
-        {
-            string o = string("pci") + pcislot_str(bus, slot) + ": " + device_in_pcislot(bus, slot);
-            lines.append(o);
-            if (bus == 0 || slot < 6)
-                lines.append("\n");
-        }
+    for (const auto& [bus, slot] : expansion_slots("pci"))
+    {
+        if (!lines.empty()) lines += "\n";
+        lines += "pci" + pcislot_str(bus, slot) + ": " + device_in_pcislot(bus, slot);
+    }
 
     show_text(title, lines.c_str());
 }
@@ -2873,6 +2869,7 @@ static void add_pci_card()
 // List each add-in card directly; onboard devices have their own main-menu editors.
 void edit_pci(const char *title)
 {
+    const auto board = registered_class(sys0->get_myValue()).id;
     while (true)
     {
         vector<CConfigurator *> cards;
@@ -2881,10 +2878,13 @@ void edit_pci(const char *title)
         {
             CConfigurator *card = sys0->editor_child(i);
             const char *name = card->get_myName();
-            if (strncasecmp(name, "pci", 3) ||
-                !strcasecmp(name, PCI_SLOT_ALI) || !strcasecmp(name, PCI_SLOT_IDE) ||
-                !strcasecmp(name, PCI_SLOT_PMU) || !strcasecmp(name, PCI_SLOT_USB))
-                continue;
+            if (strncasecmp(name, "pci", 3)) continue;
+            unsigned bus, slot;
+            if (parse_bus_slot(name + 3, bus, slot))
+            {
+                const auto *position = config_slot(board, "pci", bus, slot);
+                if (position && position->kind == SLOT_FIXED) continue;
+            }
             cards.push_back(card);
             labels.push_back(pci_card_menu_label(card));
         }
@@ -2930,18 +2930,23 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
          [](EditorField *field) { editor_number(field, EditorField::Type::Integer, 1, 0, SHRT_MAX); }}
     };
     const size_t count = is_mpu ? 3 : 2;
+    const auto& ranges = config_slot_ranges(registered_class(sys0->get_myValue()).id);
+    const auto isa = find_if(ranges.begin(), ranges.end(), [](const ConfigSlotRange& range) {
+        return range.bus_type == "isa" && range.kind == SLOT_LOGICAL;
+    });
+    if (isa == ranges.end()) return;
     set<unsigned> used_slots;
     for (int i = 0; i < sys0->editor_child_count(); ++i)
     {
         unsigned bus, slot;
-        if (parse_isa_slot(sys0->editor_child(i)->get_myName(), bus, slot) && bus == 0)
+        if (parse_isa_slot(sys0->editor_child(i)->get_myName(), bus, slot) && bus == isa->bus)
             used_slots.insert(slot);
     }
     unsigned next_slot = 1;
     while (used_slots.count(next_slot)) ++next_slot;
     unsigned bus, slot;
     string location = card && parse_isa_slot(card->get_myName(), bus, slot)
-        ? card->get_myName() + 3 : "0." + to_string(next_slot);
+        ? card->get_myName() + 3 : to_string(isa->bus) + "." + to_string(next_slot);
     const string original_port = card ? card->get_text_value("io_port", editor.default_port) : editor.default_port;
     const string original_midi = is_mpu && card ? card->get_text_value("midi_out", "0") : "0";
     string port = original_port;

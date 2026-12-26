@@ -2945,8 +2945,12 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
     unsigned next_slot = 1;
     while (used_slots.count(next_slot)) ++next_slot;
     unsigned bus, slot;
-    string location = card && parse_isa_slot(card->get_myName(), bus, slot)
-        ? card->get_myName() + 3 : to_string(isa->bus) + "." + to_string(next_slot);
+    if (card && !parse_isa_slot(card->get_myName(), bus, slot))
+    {
+        show_text("Invalid ISA slot", card->get_myName());
+        return;
+    }
+    string location = card ? card->get_myName() + 3 : to_string(isa->bus) + "." + to_string(next_slot);
     const string original_port = card ? card->get_text_value("io_port", editor.default_port) : editor.default_port;
     const string original_midi = is_mpu && card ? card->get_text_value("midi_out", "0") : "0";
     string port = original_port;

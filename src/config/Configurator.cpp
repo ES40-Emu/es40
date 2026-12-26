@@ -1011,7 +1011,7 @@ bool CConfigurator::is_cpu_class(const char* value)
 }
 
 // A class that is also made as an ISA card is one when its name is an ISA slot.
-static bool is_isa_card(const classinfo& device, const char* name)
+bool is_isa_card(const classinfo& device, const char* name)
 {
 	return (device.flags & IS_ISA) || ((device.flags & ON_ISA) && !strncasecmp(name, "isa", 3));
 }

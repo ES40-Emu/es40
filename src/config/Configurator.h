@@ -166,6 +166,7 @@ struct classinfo
   bool is_system() const;
   bool is_display() const;
 };
+bool is_isa_card(const classinfo& device, const char* name);
 
 // Unknown IDs and names return c_none with null name and values.
 const classinfo& registered_class(int id);

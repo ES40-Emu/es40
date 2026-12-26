@@ -370,6 +370,27 @@ static const char *inspect_slot(classid board, const std::string& name, ConfigDe
         return nullptr;
     }
 
+    unsigned bus, slot;
+    const bool isa = is_isa_card(type, name.c_str());
+    if (isa || !name.compare(0, 3, "isa"))
+    {
+        const bool eisa = type.id == c_aha1742 || type.id == c_de422;
+        device.placement = eisa ? "EISA card" : "Logical ISA slot";
+        if (!isa) return "An ISA slot requires an ISA card";
+        if (!parse_isa_slot(name, bus, slot) || !config_slot(board, "isa", bus, slot))
+            return "Requires a logical slot on ISA bus 0";
+        if (eisa && !config_slot(board, "eisa", bus, slot)) return "Requires Jensen EISA slot 1-15";
+        if (type.id != c_cirrus) return nullptr;
+        for (const auto& setting : device.values)
+        {
+            if (strcasecmp(setting.first.c_str(), "model")) continue;
+            const char *model = setting.second.c_str();
+            if (!strcasecmp(model, "GD5401") || !strcasecmp(model, "GD5428") || !strcasecmp(model, "AVGA1"))
+                return nullptr;
+            break;
+        }
+        return "ISA Cirrus requires GD5401, GD5428 or AVGA1";
+    }
     if (type.id == c_hx || !name.compare(0, 2, "tc"))
     {
         device.placement = "TURBOchannel option";
@@ -439,6 +460,12 @@ static void inspect_board(ConfigMachineInfo& info)
         (limits.cxturbo ? " (includes onboard CXTurbo)" : ""));
     for (const auto& range : config_slot_ranges(board))
     {
+        if (range.bus_type == "isa" && range.kind == SLOT_LOGICAL)
+            lines.push_back("Logical ISA: isa" + std::to_string(range.bus) + ".N" +
+                (board == c_clipper ? std::string(" via ") + PCI_SLOT_ALI : ""));
+        if (range.bus_type == "eisa")
+            lines.push_back("EISA slot IDs: isa" + std::to_string(range.bus) + "." +
+                std::to_string(range.first) + "-" + std::to_string(range.last));
         if (range.bus_type == "xmi" && range.kind == SLOT_FIXED)
             lines.push_back(std::string("XMI: ") + range.fixed_name + " fixed for KDM70");
         if (range.bus_type == "tc")
@@ -447,6 +474,9 @@ static void inspect_board(ConfigMachineInfo& info)
     }
     for (auto& device : info.system.children)
     {
+        if (board == c_clipper && !device.slot_error && !strncasecmp(device.name.c_str(), "isa", 3) &&
+            (!occupied.count(PCI_SLOT_ALI) || occupied.at(PCI_SLOT_ALI)->slot_error))
+            device.slot_error = "ISA requires the ALi bridge at pci0.7";
         if (device.slot_error) lines.push_back(device.name + ": " + device.slot_error);
     }
 }
@@ -485,6 +515,7 @@ ConfigMachineInfo inspect_editor_board(CConfigurator *board)
         auto& device = info.system.children.emplace_back();
         device.name = child->get_myName();
         device.class_name = child->get_myValue();
+        if (const char *model = child->get_text_value("model")) device.values.emplace_back("model", model);
     }
     inspect_board(info);
     return info;

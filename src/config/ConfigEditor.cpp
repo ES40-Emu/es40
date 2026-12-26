@@ -2044,12 +2044,8 @@ void edit_ali(const char *title)
     FormValues_t preset;
     size_t idx;
 
-    c = sys0->find_child_myValue("ali");
-    if (!c && sys0->find_direct_child(PCI_SLOT_ALI))
-    {
-        show_text("Error", "Another device occupies the default ALi bridge slot at pci0.7.");
-        return;
-    }
+    if (!check_pci_slots({{PCI_SLOT_ALI, c_ali}, {PCI_SLOT_PMU, c_ali_pmu}, {PCI_SLOT_USB, c_ali_usb}})) return;
+    c = get_pcislot(PCI_SLOT_ALI);
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     char *p;
@@ -2070,15 +2066,15 @@ void edit_ali(const char *title)
      * whether the missing of their entries is intentional or not yet configured.
      */
     idx = fentry_index(entry, num_entries, "M7101 PMU enabled?");
-    preset[idx] = (char *)(c ? (sys0->find_child(PCI_SLOT_PMU) ? STR_YES : STR_NO) : entry[idx].preset);
+    preset[idx] = (char *)(c ? (get_pcislot(PCI_SLOT_PMU) ? STR_YES : STR_NO) : entry[idx].preset);
     idx = fentry_index(entry, num_entries, "USB controller enabled?");
-    preset[idx] = (char *)(c ? (sys0->find_child(PCI_SLOT_USB) ? STR_YES : STR_NO) : entry[idx].preset);
+    preset[idx] = (char *)(c ? (get_pcislot(PCI_SLOT_USB) ? STR_YES : STR_NO) : entry[idx].preset);
 
     auto check = [](FormEntry_t fields[], size_t count, FormValues_t values) {
         const bool pmu = !strcmp(values[fentry_index(fields, count, "M7101 PMU enabled?")], STR_NO) &&
-                         sys0->find_direct_child(PCI_SLOT_PMU);
+                         get_pcislot(PCI_SLOT_PMU);
         const bool usb = !strcmp(values[fentry_index(fields, count, "USB controller enabled?")], STR_NO) &&
-                         sys0->find_direct_child(PCI_SLOT_USB);
+                         get_pcislot(PCI_SLOT_USB);
         if (pmu && usb) return confirm_removal("M7101 PMU and USB controller");
         if (pmu) return confirm_removal("M7101 PMU");
         if (usb) return confirm_removal("USB controller");
@@ -2100,25 +2096,25 @@ void edit_ali(const char *title)
         idx = fentry_index(entry, num_entries, "M7101 PMU enabled?");
         if (!strcmp(values[idx], STR_YES))
         {
-            c = sys0->find_child(PCI_SLOT_PMU);
+            c = get_pcislot(PCI_SLOT_PMU);
             if (c == nullptr)
                 c = new CConfigurator(sys0, (char *)PCI_SLOT_PMU, (char *)"ali_pmu");
         }
         else
         {
-            sys0->remove_child(PCI_SLOT_PMU);
+            sys0->remove_child(get_pcislot(PCI_SLOT_PMU));
         }
 
         idx = fentry_index(entry, num_entries, "USB controller enabled?");
         if (!strcmp(values[idx], STR_YES))
         {
-            c = sys0->find_child(PCI_SLOT_USB);
+            c = get_pcislot(PCI_SLOT_USB);
             if (c == nullptr)
                 c = new CConfigurator(sys0, (char *)PCI_SLOT_USB, (char *)"ali_usb");
         }
         else
         {
-            sys0->remove_child(PCI_SLOT_USB);
+            sys0->remove_child(get_pcislot(PCI_SLOT_USB));
         }
 
         // Clean up
@@ -3342,7 +3338,7 @@ void edit_ide_settings(const char *title)
     FormValues_t preset;
     size_t idx;
 
-    c = sys0->find_child(PCI_SLOT_IDE);
+    c = get_pcislot(PCI_SLOT_IDE);
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     for (size_t i = 0; i < num_entries; ++i)
@@ -3358,7 +3354,7 @@ void edit_ide_settings(const char *title)
 
     if (values != NULL)
     {
-        c = edit_node(sys0, c, PCI_SLOT_IDE, "ali_ide");
+        if (!c) c = edit_node(sys0, nullptr, PCI_SLOT_IDE, "ali_ide");
         idx = fentry_index(entry, num_entries, "dma?");
         set_form_value(c, idx, entry[idx].name, values[idx]);
 
@@ -3378,7 +3374,7 @@ void edit_ide_disks(const char *title)
         {1, 0, "Secondary master"}, {1, 1, "Secondary slave"}};
     while (true)
     {
-        CConfigurator *c = sys0->find_direct_child(PCI_SLOT_IDE);
+        CConfigurator *c = get_pcislot(PCI_SLOT_IDE);
         const size_t sel = show_disk_menu(title, c, slots, false, "Remove all IDE drives",
             "Remove all drives from the IDE controller. Image files are kept.", MENU_3RD_LEVEL);
         if (sel > slots.size()) break;
@@ -3397,6 +3393,7 @@ void edit_ide_disks(const char *title)
 // Menu for IDE bus
 void edit_ide(const char *title)
 {
+    if (!check_pci_slots({{PCI_SLOT_IDE, c_ali_ide}})) return;
     MenuEntry_t entry[] = {
         {"Settings", "Edit the IDE controller settings.", edit_ide_settings},
         {"Configure drives", "Add or edit drives on the IDE controller.", edit_ide_disks}};

@@ -501,7 +501,7 @@ public:
 	void detach_input() { keyboard = nullptr; mouse = nullptr; system = nullptr; set_keyboard_capture(false); }
 	void request_shutdown();
 	void enable_suspend(const char* configuration)
-		{ if (manager_panel && outputs.size() == 1) suspend_config = configuration; }
+		{ if (manager_panel && outputs.size() <= 1) suspend_config = configuration; }
 	void request_suspend();
 	void suspend_result(const char* reason) noexcept
 		{ if (manager_panel) manager_panel->suspend.finish(reason); }
@@ -2088,7 +2088,8 @@ void win32_application::pump()
 		{
 			DWORD host_pid = 0;
 			GetWindowThreadProcessId(managed_host, &host_pid);
-			if (host_pid != manager_pid || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT)
+			if (host_pid != manager_pid || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT ||
+				(manager_stop && WaitForSingleObject(manager_stop, 0) == WAIT_OBJECT_0))
 				request_shutdown();
 		}
 		MSG msg;
@@ -2114,6 +2115,8 @@ void win32_application::pump()
 				if (system->get_run_state() == CSystem::RunState::Running)
 					InterlockedCompareExchange(&manager_panel->suspend.status,
 						suspend_config ? win32_suspend::ready : win32_suspend::unsupported, win32_suspend::checking);
+				// The per-launch panel also serves machines without a display.
+				request_suspend();
 				if (now >= next_thumbnail && !outputs.empty())
 				{
 					next_thumbnail = now + 250;
@@ -2155,9 +2158,11 @@ void win32_application::request_suspend()
 		win32_suspend::saving, win32_suspend::requested) != win32_suspend::requested) return;
 	try
 	{
-		if (!system || !suspend_config || input_paused || shutting_down || media.active() ||
+		if (media.active())
+			suspend_result("Close the media selector before suspending.");
+		else if (!system || !suspend_config || input_paused || shutting_down ||
 			!system->RequestSuspend(suspend_config))
-			suspend_result("Machine busy. Close the media selector and retry when running.");
+			suspend_result("Machine busy. Retry when the guest is running.");
 	}
 	catch (const std::exception& error) { suspend_result(error.what()); }
 #endif
@@ -3401,7 +3406,6 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		switch (wparam)
 		{
 		case win32_manager_shutdown: application.request_shutdown(); break;
-		case win32_manager_suspend: application.request_suspend(); break;
 		case win32_manager_capture:
 			SetFocus(hwnd);
 			application.set_mouse_capture(this);

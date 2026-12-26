@@ -128,6 +128,8 @@ public:
   CSerial(CConfigurator* cfg, CSystem* c, u16 number);
   CSerial(CConfigurator* cfg, CSystem* c, u16 number, std::function<void(bool)> irq);
   void configure_terminal(CConfigurator* cfg);
+  bool has_console_listener() const
+    { return port_number == 0 && !null_attach && listenPort > 0 && listenPort <= 65535; }
   void ResetPCI() override;
   void prepare_snapshot() override;
   void finalize_restore() noexcept override;

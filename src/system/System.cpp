@@ -2355,6 +2355,8 @@ void CSystem::RestoreOnce(std::unique_ptr<CResumeFile> file)
 		FAILURE(Runtime, "A saved session can only be resumed at startup");
 	if (myCfg->get_class_id() != c_clipper || !get_cpu_num())
 		FAILURE(Configuration, "Resume requires a Clipper with a configured CPU");
+	if (!has_vga_device() && !myCfg->supports_suspend())
+		FAILURE(Configuration, "Serial resume requires a supported ES40 with a serial0 listener");
 	if (!restore_state(file->get(), file->path(), true))
 		FAILURE(Runtime, std::string("Cannot resume saved session: ") + file->path());
 	pending_resume = std::move(file);

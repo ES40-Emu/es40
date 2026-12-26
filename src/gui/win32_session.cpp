@@ -400,14 +400,12 @@ bool win32_session::send(win32_manager_action action, LPARAM payload) const
 
 bool win32_session::request_suspend()
 {
-    if (!running() || stopping()) return false;
+    if (!running() || stopping() || WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT)
+        return false;
     auto& slot = impl->panel->suspend;
     const auto state = slot.read();
     if (state != win32_suspend::ready && state != win32_suspend::failed) return false;
-    if (InterlockedCompareExchange(&slot.status, win32_suspend::requested, state) != state) return false;
-    if (send(win32_manager_suspend)) return true;
-    InterlockedExchange(&slot.status, state);
-    return false;
+    return InterlockedCompareExchange(&slot.status, win32_suspend::requested, state) == state;
 }
 
 win32_suspend::state win32_session::suspend_state() const

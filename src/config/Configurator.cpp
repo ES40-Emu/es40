@@ -1904,11 +1904,12 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 #endif // !CONFIGURATION_ONLY
 }
 
-// Limit manager suspend to the tested single-CPU S3 configuration.
+#ifndef CONFIGURATION_ONLY
 bool CConfigurator::supports_suspend() const
 {
 	if (myClassId != c_clipper) return false;
 	int cpus = 0, displays = 0;
+	bool serial_console = false;
 	for (int i = 0; i < iNumChildren; ++i)
 	{
 		const auto* device = pChildren[i];
@@ -1916,7 +1917,12 @@ bool CConfigurator::supports_suspend() const
 		{
 		case c_ev68cb: ++cpus; break;
 		case c_s3: ++displays; break;
-		case c_ali: case c_ali_usb: case c_ali_pmu: case c_serial: break;
+		case c_serial:
+			// Omitted ports are synthesized with null_attach.
+			if (device->myDevice && static_cast<const CSerial*>(device->myDevice)->has_console_listener())
+				serial_console = true;
+			break;
+		case c_ali: case c_ali_usb: case c_ali_pmu: break;
 		case c_floppy: case c_ali_ide:
 			for (int j = 0; j < device->iNumChildren; ++j)
 				if (device->pChildren[j]->myClassId != c_file) return false;
@@ -1924,8 +1930,9 @@ bool CConfigurator::supports_suspend() const
 		default: return false;
 		}
 	}
-	return cpus == 1 && displays == 1;
+	return cpus == 1 && (displays == 1 || (displays == 0 && serial_console));
 }
+#endif
 
 CConfigurator *CConfigurator::find_direct_child(const char *name)
 {

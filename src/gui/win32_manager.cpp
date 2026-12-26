@@ -680,7 +680,7 @@ struct win32_manager_machine
     bool can_suspend() const
     {
         return (suspend == win32_suspend::ready || suspend == win32_suspend::failed) &&
-            session.running() && session.display() && !session.stopping() && !resuming && !saved;
+            session.running() && !session.stopping() && !resuming && !saved;
     }
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
@@ -715,7 +715,7 @@ struct win32_manager_machine
         {
             if (resuming) return L"Resuming";
             if (suspending()) return L"Suspending";
-            if (!session.display()) return L"Starting";
+            if (suspend == win32_suspend::checking) return L"Starting";
             if (image) *image = (int)manager_icon::running;
             return L"Running";
         }
@@ -1402,8 +1402,8 @@ class win32_manager_window
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
             if (item->suspend == win32_suspend::failed) text = item->failure;
             else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
-            else if (item->session.display() && item->suspend == win32_suspend::unsupported)
-                text += L"  |  Suspend requires a single-CPU ES40 with S3 graphics and standard file-backed drives.";
+            else if (item->session.running() && item->suspend == win32_suspend::unsupported)
+                text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
         if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
@@ -1930,16 +1930,18 @@ class win32_manager_window
                     }
                     changed = true;
                 }
-                else if (item->resuming && item->session.display() && !win32_saved_session(item->configuration))
+                const auto suspend_state = item->session.suspend_state();
+                if (item->resuming && suspend_state != win32_suspend::checking &&
+                    !win32_saved_session(item->configuration))
                 {
                     item->resuming = false;
                     item->saved = {};
                     changed = true;
                 }
-                const auto suspend_state = item->session.suspend_state();
                 if (item->session.running() && item->suspend != suspend_state)
                 {
                     item->suspend = suspend_state;
+                    item->waiting_port = -1;
                     if (suspend_state == win32_suspend::failed)
                     {
                         const string reason = item->session.suspend_error();
@@ -2029,7 +2031,7 @@ class win32_manager_window
                 }
                 return 0;
             case win32_manager_waiting:
-                if (item->session.running() && !item->session.stopping() && !item->session.display() &&
+                if (item->session.running() && !item->session.stopping() && item->suspend == win32_suspend::checking &&
                     (DWORD)lparam == item->session.process_id() && (wparam == (WPARAM)-1 || wparam <= 65535))
                 {
                     item->waiting_port = (int)wparam;

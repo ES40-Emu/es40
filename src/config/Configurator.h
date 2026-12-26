@@ -203,9 +203,10 @@ public:
   const char*     isa_card_config_error(const CConfigurator* card, const char* name, classid type, const char* io_port) const;
   const char*     isa_config_error() const;
   bool            win32_workstation_enabled() const;
-  bool            supports_suspend() const;
 
-#ifdef CONFIGURATION_ONLY
+#ifndef CONFIGURATION_ONLY
+  bool            supports_suspend() const;
+#else
   CConfigurator(class CConfigurator* parent, char* name, char* value);
   void set_myName(char *name) { myName = strdup(name); };
   void set_myValue(const char *value) { myValue = strdup(value); }

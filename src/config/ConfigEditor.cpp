@@ -3413,7 +3413,7 @@ void edit_ide(const char *title)
     show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL);
 }
 
-static string removal_label(CConfigurator *component)
+static string component_label(CConfigurator *component, bool with_class = true)
 {
     auto *parent = component->get_myParent();
     const char *name = component->get_myName();
@@ -3425,7 +3425,8 @@ static string removal_label(CConfigurator *component)
         ++count;
         if (sibling == component) position = count;
     }
-    string label = string(name) + "=" + component->get_myValue();
+    string label = name;
+    if (with_class) label += string("=") + component->get_myValue();
     if (count > 1) label += " (" + i2s(position) + " of " + i2s(count) + ")";
     return label;
 }
@@ -3451,7 +3452,7 @@ void remove_component_add_choice(
     }
     else
     {
-        text = indent + removal_label(c);
+        text = indent + component_label(c);
         rem_c = c;
     }
     choices.push_back({strdup(text.c_str()), "", NULL});
@@ -3484,10 +3485,181 @@ void remove_component(const char *title)
             string target;
             if (parent != sys0 && parent != theConfig)
                 target = string(parent->get_myName()) + " / ";
-            target += removal_label(component);
+            target += component_label(component);
             if (confirm_removal(target, component->editor_child_count() != 0))
                 parent->remove_child(component);
         }
+    }
+}
+
+/** Keep room for navigation on a 24-line terminal. **/
+static size_t advanced_menu(const string& title, const vector<string>& labels, size_t& first)
+{
+    constexpr size_t per_page = 12;
+    for (;;)
+    {
+        const size_t end = (std::min)(first + per_page, labels.size());
+        vector<MenuEntry_t> items;
+        for (size_t i = first; i < end; ++i)
+            items.push_back({labels[i].c_str(), labels[i].c_str(), nullptr});
+        if (first) items.push_back({"Previous page", "Show the previous entries.", nullptr});
+        if (end < labels.size()) items.push_back({"Next page", "Show the next entries.", nullptr});
+
+        string caption = short_menu_text(title, 58);
+        if (labels.size() > per_page)
+            caption += " (" + to_string(first / per_page + 1) + "/" +
+                       to_string((labels.size() + per_page - 1) / per_page) + ")";
+        const size_t sel = show_menu(caption.c_str(), items.data(), items.size(), MENU_2ND_LEVEL);
+        if (sel >= items.size()) return labels.size();
+        if (first + sel < end) return first + sel;
+        if (first && first + sel == end) first -= per_page;
+        else first = end;
+    }
+}
+
+struct AdvancedValue
+{
+    const char *name;
+    const char *value = nullptr;
+    const char *read_only = nullptr;
+    bool repeated = false;
+};
+
+/** Match the first occurrence just as the emulator does. **/
+static vector<AdvancedValue> advanced_values(CConfigurator *node)
+{
+    vector<AdvancedValue> values;
+    for (auto key = registered_class(node->get_myValue()).known_values; key && *key; ++key)
+        values.push_back({*key});
+
+    const size_t known = values.size();
+    for (int i = 0; i < node->editor_value_count(); ++i)
+    {
+        const char *name = node->editor_value_name(i);
+        const char *value = node->editor_value(i);
+        size_t key = 0;
+        while (key < known && strcasecmp(values[key].name, name)) ++key;
+        if (key == known)
+            values.push_back({name, value, "Unknown key."});
+        else if (values[key].value)
+        {
+            values[key].repeated = true;
+            values.push_back({name, value, "The first occurrence takes precedence."});
+        }
+        else
+        {
+            values[key] = {name, value};
+            if (strlen(value) > 32767) values[key].read_only = "Value too long for the editor.";
+        }
+    }
+    return values;
+}
+
+/** Check flags and CPU speeds before a dedicated editor reads them. **/
+static bool check_advanced_value(FormEntry_t entry[], size_t, FormValues_t values)
+{
+    if (!strcmp(values[1], "Remove") || (!changed_fields[0] && !changed_fields[1])) return true;
+    const char *name = entry[0].name;
+    const char *value = !strcmp(values[1], "Set empty") ? "" : values[0];
+    if (strpbrk(value, "\r\n"))
+        show_text("Error", "Enter a single line of text.");
+    else if (!strcasecmp(name, "speed") && (!isdigit((unsigned char)*value) || value[strspn(value, "0123456789KkMmGgTt")]))
+        show_text("Error", "Enter a CPU speed such as 150M.");
+    else
+    {
+        for (const char *flag : {"vga_console", "graphics.multihead", "cdrom", "read_only",
+                                 "offline", "rom.flash0.vpp", "rom.flash1.vpp"})
+            if (!strcasecmp(name, flag))
+            {
+                for (const char *word : {"yes", "no", "true", "false", "1", "0"})
+                    if (!strcasecmp(value, word)) return true;
+                show_text("Error", "Enter yes, no, true, false, 1 or 0.");
+                return false;
+            }
+        return true;
+    }
+    return false;
+}
+
+static void edit_advanced_value(CConfigurator *node, const AdvancedValue& key)
+{
+    if (key.read_only)
+    {
+        string text = string(key.read_only) + "\n\n\"" + key.value + "\"";
+        show_text(short_menu_text(key.name, 60).c_str(), text.c_str());
+        return;
+    }
+
+    vector<string> actions = {"Edit value", "Set empty"};
+    if (key.value && !key.repeated) actions.push_back("Remove");
+    FormEntry_t entry[] = {
+        {"Value", key.value, key.name, "Enter the value without surrounding quotes.", nullptr},
+        {"Action", actions.front().c_str(), nullptr,
+         "Set empty writes \"\". Remove deletes the key if it occurs only once.", nullptr, &actions}};
+    FormValues_t values = show_form(key.name, entry, nullptr, std::size(entry), check_advanced_value);
+    if (!values) return;
+
+    const bool empty = !strcmp(values[1], "Set empty");
+    if (!strcmp(values[1], "Remove"))
+        node->remove_value((char *)key.name);
+    else if (empty || changed_fields[0])
+    {
+        if (!key.value && node->editor_value_count() >= CFG_MAX_VALUES)
+            show_text("Error", "This block already has the maximum number of values.");
+        else
+            set_form_value(node, 0, key.name, empty ? "" : values[0], empty);
+    }
+    for (size_t i = 0; i < std::size(entry); ++i) free(values[i]);
+    free(values);
+}
+
+static void edit_advanced_block(CConfigurator *node, const string& title)
+{
+    size_t first = 0;
+    for (;;)
+    {
+        const auto keys = advanced_values(node);
+        if (keys.empty()) return show_text(title.c_str(), "This component has no settings.");
+        vector<string> labels;
+        for (const auto& key : keys)
+        {
+            string text = string(key.name) + " = ";
+            text += key.value ? string("\"") + key.value + "\"" : "<absent>";
+            const string tag = key.read_only ? " [read-only]" : key.repeated ? " [first]" : "";
+            labels.push_back(short_menu_text(text, 68 - tag.size()) + tag);
+        }
+        const size_t sel = advanced_menu(title, labels, first);
+        if (sel >= keys.size()) return;
+        edit_advanced_value(node, keys[sel]);
+    }
+}
+
+static void add_advanced_block(CConfigurator *node, const string& path,
+                               vector<CConfigurator *>& nodes, vector<string>& labels)
+{
+    nodes.push_back(node);
+    string label = path + component_label(node);
+    if (label.size() > 68) label = to_string(nodes.size()) + " ... / " + component_label(node);
+    labels.push_back(short_menu_text(label, 68));
+    const string prefix = path + component_label(node, false) + " / ";
+    for (int i = 0; i < node->editor_child_count(); ++i)
+        add_advanced_block(node->editor_child(i), prefix, nodes, labels);
+}
+
+static void edit_advanced(const char *title)
+{
+    vector<CConfigurator *> nodes;
+    vector<string> labels;
+    add_advanced_block(sys0, "", nodes, labels);
+    if (auto *gui = theConfig->find_direct_child("gui"))
+        add_advanced_block(gui, "", nodes, labels);
+
+    size_t first = 0;
+    for (;;)
+    {
+        const size_t sel = advanced_menu(title, labels, first);
+        if (sel >= nodes.size()) return;
+        edit_advanced_block(nodes[sel], labels[sel]);
     }
 }
 
@@ -3565,7 +3737,7 @@ static bool main_menu()
     const bool pelican = !strcasecmp(sys0->get_myValue(), "pelican");
     string gui_help = "Select 'null' for headless graphics without a window.";
     if (!clipper && !pelican)
-        gui_help = string("Only GUI settings can be edited for sys0 = ") + sys0->get_myValue() + ".\n" + gui_help;
+        gui_help += "\nUse Advanced values for board and device settings.";
 
     vector<MenuEntry_t> entry = {{"Edit GUI settings", gui_help.c_str(), edit_gui}};
     if (clipper)
@@ -3594,6 +3766,7 @@ static bool main_menu()
 
     if (registered_class(sys0->get_myValue()).is_system())
         entry.push_back({"Board limits", "Review processors, memory and configured displays.", show_board_limits});
+    entry.push_back({"Advanced values", "Edit known settings or inspect other values in existing blocks.", edit_advanced});
     return show_menu("Main menu", entry.data(), entry.size(), MENU_1ST_LEVEL) == MENU_SEL_EXIT;
 }
 

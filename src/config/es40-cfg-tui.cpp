@@ -217,35 +217,36 @@ void tui_text(const char *title, const char *text)
     if (text == NULL)
         return;
 
-    const char *helptext = "Any key to close";
-
-    int nLines = 1;
+    vector<string> lines;
     size_t nCols = 1;
-    char *linebuffer = strdup(text);
-    char *p, *q;
-
-    for (p = linebuffer; (q = strchr(p, '\n')) != NULL; p = q + 1)
+    const size_t width = (std::max)(1, scrw - 4);
+    do
     {
-        ++nLines;
-        *q = '\0';
-        set_min_width(&nCols, p);
-    }
-    set_min_width(&nCols, p);
+        size_t len = 0;
+        while (len < width && text[len] && text[len] != '\n') ++len;
+        lines.emplace_back(text, len);
+        set_min_width(&nCols, lines.back().c_str());
+        text += len;
+        if (*text == '\n') ++text;
+    } while (*text);
 
+    const int nLines = (std::min)(scrh - 2, (int)lines.size());
+    const int last = (int)lines.size() - nLines;
+    const char *helptext = last ? "PgUp/PgDn: scroll, other key: close" : "Any key to close";
     WINDOW *my_win = create_window(nLines, nCols, -1, -1, title, helptext);
     PANEL *my_panel = new_panel(my_win);
-
-    p = linebuffer;
-    for (int i = 1; i <= nLines; ++i)
+    int first = 0;
+    for (;;)
     {
-        mvwprintw(my_win, i, 1, "%s", p);
-        p += strlen(p) + 1; // Skip NUL terminating part
+        for (int i = 0; i < nLines; ++i)
+            mvwprintw(my_win, i + 1, 1, "%-*s", getmaxx(my_win) - 2, lines[first + i].c_str());
+        update_panels();
+        doupdate();
+        const int key = wgetch(my_win);
+        if (last && key == KEY_NPAGE) first = (std::min)(last, first + nLines);
+        else if (last && key == KEY_PPAGE) first = (std::max)(0, first - nLines);
+        else break;
     }
-
-    update_panels();
-    doupdate();
-
-    wgetch(my_win);
 
     // Clean up
     del_panel(my_panel);
@@ -254,8 +255,6 @@ void tui_text(const char *title, const char *text)
     delwin(my_win);
     update_panels();
     doupdate();
-
-    free(linebuffer);
 }
 
 static void show_help(const char *title)
@@ -476,6 +475,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     const int field_x = static_cast<int>(label_width);
     int nLines = 0;
     vector<FIELD *> native(count + 1, nullptr);
+    vector<string> initial(count);
     // NetBSD libform retains TYPE_ENUM pointers. Keep them alive through free_field().
     vector<vector<char *>> choices(count);
     for (size_t i = 0; i < count; ++i)
@@ -488,6 +488,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         set_max_field(f, (std::max)(256, (int)rule.value.size()));
         set_field_buffer(f, 0, rule.value.c_str());
         set_field_pad(f, ' ');
+        if (rule.type == EditorField::Type::Text) initial[i] = field_buffer(f, 0);
         switch (rule.type)
         {
         case EditorField::Type::Choice:
@@ -593,6 +594,8 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     if (apply)
         for (size_t i = 0; i < count; ++i)
         {
+            // Padding and trailing spaces are indistinguishable in a form buffer.
+            if (fields[i].type == EditorField::Type::Text && initial[i] == field_buffer(native[i], 0)) continue;
             fields[i].value = field_buffer(native[i], 0);
             while (!fields[i].value.empty() && fields[i].value.back() == ' ')
                 fields[i].value.pop_back();

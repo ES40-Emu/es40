@@ -779,7 +779,9 @@ static const char* const kv_clipper[] = {
   "arc_year_compat", "exit_on_pal_halt", "graphics.multihead", "qmp.port", "debug.stop_on_decode_conflict",
   "debug.shared_read_policy", "debug.shared_read_claimant", "framebuffer.path", 0 };
 static const char* const kv_jensen[] = {
-  "memory.bits", "rom.srom", "rom.flash0", "rom.flash1", "rom.toy", "time", "qmp.port", 0 };
+  "memory.bits", "rom.srom", "rom.flash0", "rom.flash1",
+  "rom.flash0.nvram", "rom.flash1.nvram", "rom.flash0.vpp", "rom.flash1.vpp",
+  "rom.toy", "time", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", "qmp.port", 0 };
 static const char* const kv_kn15[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", "qmp.port", 0 };
@@ -823,13 +825,13 @@ static const char* const kv_dec21143[] = {
 static const char* const kv_disk_file[] = {
   "file", "model_number", "serial_number", "serial_num", "rev_number",
   "rev_num", "read_only", "cdrom", "autocreate_size", "format",
-  "autocreate_format", "overlay_file", 0 };
+  "autocreate_format", "overlay_file", "offline", 0 };
 static const char* const kv_disk_device[] = {
   "device", "model_number", "serial_number", "serial_num", "rev_number",
-  "rev_num", "read_only", "cdrom", 0 };
+  "rev_num", "read_only", "cdrom", "offline", 0 };
 static const char* const kv_disk_ram[] = {
   "size", "file", "model_number", "serial_number", "serial_num", "rev_number",
-  "rev_num", "read_only", "cdrom", 0 };
+  "rev_num", "read_only", "cdrom", "offline", 0 };
 static const char* const kv_gui_sdl[] = {
   "keyboard.use_mapping", "keyboard.map", "mouse.speed", "mouse.invert_x",
   "mouse.invert_y", "mouse.absolute", "video.linear", "video.scale_ratio",

@@ -337,7 +337,7 @@ class Win32EditorUI final : public EditorUI
             }
             current.form_height = control * px(76) + px(12);
         }
-        description = add_control(window, L"EDIT", current.type == kind::text ? control_text(current.body.c_str()) : L"",
+        description = add_control(window, L"EDIT", L"",
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
         SendMessageW(description, EM_SETLIMITTEXT, 1024 * 1024, 0);
         add_control(window, L"BUTTON", current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
@@ -350,7 +350,10 @@ class Win32EditorUI final : public EditorUI
             add_control(window, L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
         }
         building = false;
-        layout(); update_description();
+        layout();
+        // Let the control reach its final width before wrapping long values.
+        if (current.type == kind::text) SetWindowTextW(description, control_text(current.body.c_str()).c_str());
+        else update_description();
         InvalidateRect(window, nullptr, TRUE);
         if (current.type == kind::menu) SetFocus(list);
         else if (current.type == kind::form && !current.inputs.empty())

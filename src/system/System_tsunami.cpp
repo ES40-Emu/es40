@@ -158,6 +158,7 @@ void Tsunami::reset_chipset()
 	state.tig.FwWrite = 0;
 	state.tig.HaltA = 0;
 	state.tig.HaltB = 0;
+	halt_button = HaltButton::released;
 	state.tig.ModInfo = 0;
 	memset(state.tig.ipcr, 0, sizeof(state.tig.ipcr));
 }
@@ -348,7 +349,7 @@ void Tsunami::write_unmapped(u64 a, int dsize, u64 data, CSystemComponent* sourc
 
 	if (a >= U64(0x0000080100000000) && a <= U64(0x000008013FFFFFFF))
 	{
-		tig_write((u32)a & 0x3FFFFFFF, (u8)data);
+		tig_write((u32)a & 0x3FFFFFFF, (u8)data, source);
 		return;
 	}
 
@@ -542,7 +543,7 @@ u64 Tsunami::read_unmapped(u64 a, int dsize, CSystemComponent* source)
 		return dchip_csr_read((u32)a & 0xFFFFFFF) * U64(0x0101010101010101);
 
 	if (a >= U64(0x0000080100000000) && a <= U64(0x000008013FFFFFFF))
-		return tig_read((u32)a & 0x3FFFFFFF);
+		return tig_read((u32)a & 0x3FFFFFFF, source);
 
 	if ((a >= U64(0x801fe000000) && a < U64(0x801ff000000))
 		|| (a >= U64(0x803fe000000) && a < U64(0x803ff000000)))

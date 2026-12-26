@@ -85,19 +85,25 @@
  * +-----------------+--------+
  * \endcode
  **/
-u8 Tsunami::tig_read(u32 a)
+u8 Tsunami::tig_read(u32 a, CSystemComponent* source)
 {
 	switch (a)
 	{
 	case 0x30000000:  // trr
 		return 0;
 	case 0x30000040:  // smir
+		// PAL checks for MP work before sampling the operator switch.
+		if (halt_button == HaltButton::acknowledged && source == get_cpu(0))
+		{
+			halt_button = HaltButton::released;
+			return state.tig.FwWrite | 0x02;
+		}
 		return state.tig.FwWrite;
 	case 0x30000100:  // mod_info
 		return state.tig.ModInfo;
 	case 0x300003c0:  // ttcr
 		return state.tig.HaltA;
-	case 0x30000440:  // clr_irq4: IRQ4 latch clear; our IRQ4 is level-driven
+	case 0x30000440:  // clr_irq4
 	case 0x30000480:  // clr_pwr_flt_det
 		return 0;
 	case 0x300005c0:  // ev6_halt
@@ -114,22 +120,38 @@ u8 Tsunami::tig_read(u32 a)
 	}
 }
 
+bool Tsunami::press_halt()
+{
+	if (!get_cpu_num() || halt_pending() || ((state.tig.HaltA | state.tig.HaltB) & 1))
+		return false;
+	halt_button = HaltButton::pressed;
+	tig_update_halt_lines(1);
+	return true;
+}
+
+void Tsunami::release_halt()
+{
+	std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
+	if (!halt_pending()) return;
+	halt_button = HaltButton::released;
+	tig_update_halt_lines(1);
+}
+
 /**
- * Drive the per-CPU EV6 halt-interrupt lines (IRQ4) from the TIG halt
- * registers. 
- * Level-triggered: bit n of (ttcr | ev6_halt) is CPU n's line.
+ * CPU 0 shares its IRQ4 line with the front panel.
  * PAL's CSERVE MP_WORK_REQUEST sets the target's bit (read or write) after
  * storing the work code in the target's impure area. 
  * Target's halt-interrupt handler XOR-clears its own bit to ack and deassert.
  **/
-void Tsunami::tig_update_halt_lines()
+void Tsunami::tig_update_halt_lines(int cpus)
 {
 	u8 lines = state.tig.HaltA | state.tig.HaltB;
-	for (int i = 0; i < get_cpu_num(); i++)
+	if (halt_button == HaltButton::pressed) lines |= 1;
+	for (int i = 0; i < cpus; i++)
 		get_cpu(i)->irq_h(4, (lines >> i) & 1, 0);
 }
 
-void Tsunami::tig_write(u32 a, u8 data)
+void Tsunami::tig_write(u32 a, u8 data, CSystemComponent* source)
 {
 	switch (a)
 	{
@@ -146,16 +168,22 @@ void Tsunami::tig_write(u32 a, u8 data)
 
 	case 0x300003c0:  // ttcr
 		state.tig.HaltA = data;
-		tig_update_halt_lines();
+		tig_update_halt_lines(get_cpu_num());
 		return;
 
-	case 0x30000440:  // clr_irq4: IRQ4 latch clear; our IRQ4 is level-driven
+	case 0x30000440:  // clr_irq4
+		if (halt_button == HaltButton::pressed && source == get_cpu(0))
+		{
+			halt_button = HaltButton::acknowledged;
+			tig_update_halt_lines(1);
+		}
+		return;
 	case 0x30000480:  // clr_pwr_flt_det
 		return;
 
 	case 0x300005c0:  // ev6_halt
 		state.tig.HaltB = data;
-		tig_update_halt_lines();
+		tig_update_halt_lines(get_cpu_num());
 		return;
 
 	case 0x30000600:  // srcr0

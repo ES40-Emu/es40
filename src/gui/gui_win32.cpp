@@ -93,6 +93,7 @@ struct IUnknown;
 #include "system/System_pelican.h"
 #include "system/System_ruby.h"
 #include "system/System_sandpiper.h"
+#include "system/System_tsunami.h"
 #include "keymap.h"
 #include "gui.h"
 #include "win32_hotkey.h"
@@ -503,6 +504,7 @@ public:
 	void enable_suspend(const char* configuration)
 		{ if (manager_panel && outputs.size() <= 1) suspend_config = configuration; }
 	void request_suspend();
+	void update_halt(ULONGLONG now);
 	void suspend_result(const char* reason) noexcept
 		{ if (manager_panel) manager_panel->suspend.finish(reason); }
 	void record_callback_error() noexcept;
@@ -571,6 +573,7 @@ private:
 	HANDLE manager_stop = nullptr;
 	win32_manager_panel::view manager_panel;
 	const char* suspend_config = nullptr;
+	ULONGLONG halt_deadline = 0;
 	std::atomic<bool> activity[win32_manager_activity::count]{};
 	int reported_port = -1;
 	DWORD manager_pid = 0;
@@ -2117,6 +2120,7 @@ void win32_application::pump()
 						suspend_config ? win32_suspend::ready : win32_suspend::unsupported, win32_suspend::checking);
 				// The per-launch panel also serves machines without a display.
 				request_suspend();
+				update_halt(now);
 				if (now >= next_thumbnail && !outputs.empty())
 				{
 					next_thumbnail = now + 250;
@@ -2166,6 +2170,39 @@ void win32_application::request_suspend()
 	}
 	catch (const std::exception& error) { suspend_result(error.what()); }
 #endif
+}
+
+void win32_application::update_halt(ULONGLONG now)
+{
+	auto* board = dynamic_cast<Tsunami*>(system);
+	if (!board || !board->get_cpu_num()) return;
+	auto& halt = manager_panel->halt;
+	const auto state = halt.read();
+	if (state == win32_halt::unsupported && board->get_run_state() == CSystem::RunState::Running)
+		InterlockedExchange(&halt.status, win32_halt::ready);
+	if (state != win32_halt::requested && state != win32_halt::pending) return;
+
+	// A device holding the bus can be waiting for the UI thread.
+	std::unique_lock<std::recursive_mutex> lock(board->get_device_bus_mutex(), std::try_to_lock);
+	const bool running = board->get_run_state() == CSystem::RunState::Running;
+	if (state == win32_halt::requested)
+	{
+		const bool pressed = lock && running && !input_paused && !shutting_down && !media.active() &&
+			!board->IsShutdownRequested() && !board->IsSystemResetRequested() && !board->IsResetInProgress() &&
+			board->press_halt();
+		halt_deadline = now + 1000;
+		InterlockedExchange(&halt.status, pressed ? win32_halt::pending : win32_halt::busy);
+	}
+	else if (!running) InterlockedExchange(&halt.status, win32_halt::busy);
+	else if (lock)
+	{
+		if (!board->halt_pending()) InterlockedExchange(&halt.status, win32_halt::ready);
+		else if (now >= halt_deadline)
+		{
+			board->release_halt();
+			InterlockedExchange(&halt.status, win32_halt::expired);
+		}
+	}
 }
 
 void win32_application::request_shutdown()

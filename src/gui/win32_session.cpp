@@ -398,6 +398,19 @@ bool win32_session::send(win32_manager_action action, LPARAM payload) const
     return PostMessageW(impl->display, win32_manager_command, action, payload) != 0;
 }
 
+win32_halt::state win32_session::halt_state() const
+{
+    return impl->panel ? impl->panel->halt.read() : win32_halt::unsupported;
+}
+
+bool win32_session::request_halt()
+{
+    const auto state = halt_state();
+    return win32_halt::available(state) && running() && !stopping() &&
+        WaitForSingleObject(impl->process.value, 0) == WAIT_TIMEOUT &&
+        InterlockedCompareExchange(&impl->panel->halt.status, win32_halt::requested, state) == state;
+}
+
 bool win32_session::can_suspend(win32_suspend::state expected) const
 {
     return (expected == win32_suspend::ready || expected == win32_suspend::failed) &&

@@ -62,7 +62,8 @@ enum win32_manager_control
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
-    manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend
+    manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
+    manager_halt
 };
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
@@ -671,6 +672,9 @@ struct win32_manager_machine
     bool save_screen = false;
     bool restart = false, completed = false, resuming = false;
     win32_suspend::state suspend = win32_suspend::unsupported;
+    win32_halt::state halt = win32_halt::unsupported;
+
+    bool halting() const { return halt == win32_halt::requested || halt == win32_halt::pending; }
 
     bool suspending() const
     {
@@ -680,7 +684,7 @@ struct win32_manager_machine
 
     bool can_suspend() const
     {
-        return !resuming && !saved && session.can_suspend(suspend);
+        return !halting() && !resuming && !saved && session.can_suspend(suspend);
     }
 
     bool request_suspend()
@@ -1321,6 +1325,12 @@ class win32_manager_window
         SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
     }
 
+    bool can_halt(const win32_manager_machine* item) const
+    {
+        return item && !closing && !item->resuming && !item->suspending() &&
+            item->session.running() && !item->session.stopping() && win32_halt::available(item->halt);
+    }
+
     void refresh()
     {
         if (!window) return;
@@ -1341,6 +1351,15 @@ class win32_manager_window
         enabled(manager_remove, item && !item->session.running() && !item->settings.running() && !closing);
         enabled(manager_start, available && !item->session.running() && !item->settings.running());
         enabled(manager_resume, recover);
+        if (HMENU machine = GetSubMenu(menu, 1))
+        {
+            const bool present = GetMenuState(machine, manager_halt, MF_BYCOMMAND) != UINT(-1);
+            const bool supported = item && item->halt != win32_halt::unsupported;
+            if (supported && !present)
+                InsertMenuW(machine, manager_restart, MF_BYCOMMAND | MF_STRING, manager_halt, L"Request &halt...");
+            if (!supported && present) RemoveMenu(machine, manager_halt, MF_BYCOMMAND);
+            enabled(manager_halt, can_halt(item));
+        }
         enabled(manager_suspend, item && item->can_suspend() && !closing);
         enabled(manager_discard, recover);
         enabled(manager_settings, available && !item->session.running());
@@ -1415,8 +1434,11 @@ class win32_manager_window
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (!item->failure.empty()) text = item->failure;
+            if (item->halting()) text = L"Waiting for firmware to acknowledge the Halt switch.";
+            else if (!item->failure.empty()) text = item->failure;
             else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
+            else if (can_halt(item) && item->halt == win32_halt::expired) text = L"No Halt acknowledgement. Check the firmware and console.";
+            else if (can_halt(item) && item->halt == win32_halt::busy) text = L"Machine busy. Retry Halt when the guest is running.";
             else if (item->session.running() && item->suspend == win32_suspend::unsupported)
                 text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
@@ -1713,6 +1735,23 @@ class win32_manager_window
     void start()
     { if (auto* item = selected()) start(*item); }
 
+    void request_halt()
+    {
+        auto* item = selected();
+        if (!can_halt(item)) return;
+        const auto log = item->log;
+        const wstring prompt = L"Request a hardware halt on " + item->display_name() +
+            L"?\n\nThis can interrupt the guest operating system. Unsaved data may be lost. "
+            L"The firmware determines whether the console returns.";
+        release_input();
+        if (MessageBoxW(window, prompt.c_str(), L"Request halt", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return;
+        if (selected() != item || !can_halt(item) || item->log != log) return;
+        if (!item->session.request_halt()) throw runtime_error("Unable to request halt.");
+        item->halt = win32_halt::requested;
+        refresh();
+    }
+
     void suspend()
     {
         auto* item = selected();
@@ -1905,6 +1944,7 @@ class win32_manager_window
             case manager_resume: if (auto* item = selected()) start(*item, true); break;
             case manager_discard: discard(); break;
             case manager_suspend: suspend(); break;
+            case manager_halt: request_halt(); break;
             case manager_stop: stop(); break;
             case manager_restart: stop(true); break;
             case manager_force_stop: force_stop(); break;
@@ -1999,6 +2039,12 @@ class win32_manager_window
                         try { start(*item); }
                         catch (const exception& error) { item->failure = manager_text(error.what()); }
                     }
+                    changed = true;
+                }
+                const auto halt = item->session.halt_state();
+                if (item->halt != halt)
+                {
+                    item->halt = halt;
                     changed = true;
                 }
                 const auto suspend_state = item->session.suspend_state();

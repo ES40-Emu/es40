@@ -458,6 +458,7 @@ protected:
   virtual void select_bus_master(CSystemComponent*) {}
   virtual void flush_boot_rom() {}
   virtual void reset_chipset() {}
+  virtual void release_halt() {}
   virtual void finish_board_restore() {}
   virtual bool lock_addresses_match(int cpuid, u64 locked, u64 address) const;
   bool cpu_lock_state(int cpuid, u64& address) const

@@ -65,6 +65,9 @@ public:
   void register_legacy_mem(CSystemComponent& device, int index, int bus, u32 address, u32 length) override;
 
   void clear_clock_int(int ProcNum);
+  bool press_halt();
+  bool halt_pending() const { return halt_button != HaltButton::released; }
+  void release_halt() override;
   void clear_ipi(int ProcNum);   // ack interprocessor interrupt: clear MISC<IPINTR>, drop b_irq<3>
   u64 get_c_misc() const { return state.cchip.misc; }
   u64 get_c_dir(int ProcNum) const { return state.cchip.drir & state.cchip.dim[ProcNum]; }
@@ -103,9 +106,11 @@ private:
   void pchip_config_write_abort(int num, u32 address);
   u8 dchip_csr_read(u32 address);
   void dchip_csr_write(u32 address, u8 data);
-  u8 tig_read(u32 address);
-  void tig_write(u32 address, u8 data);
-  void tig_update_halt_lines();
+  enum class HaltButton { released, pressed, acknowledged };
+  HaltButton halt_button = HaltButton::released;
+  u8 tig_read(u32 address, CSystemComponent* source);
+  void tig_write(u32 address, u8 data, CSystemComponent* source);
+  void tig_update_halt_lines(int cpus);
   void update_pchip_error_irqs();
   void recompute_device_irqs();
 

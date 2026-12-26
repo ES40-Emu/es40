@@ -68,6 +68,8 @@ public:
         const std::filesystem::path& log, HWND host, bool resume = false);
     bool attach_display(HWND display, DWORD announced_pid);
     bool send(win32_manager_action action, LPARAM payload = 0) const;
+    win32_halt::state halt_state() const;
+    bool request_halt();
     bool can_suspend(win32_suspend::state expected) const;
     bool request_suspend();
     win32_suspend::state suspend_state() const;

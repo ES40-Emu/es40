@@ -2055,6 +2055,11 @@ bool CSystem::stop_threads(bool suspend)
 		for (auto* component : acComponents)
 			if (component && !dynamic_cast<CAlphaCPU*>(component))
 				component->stop_threads();
+	if (get_run_state() != RunState::Prelaunch)
+	{
+		m_run_state.store(RunState::Paused, std::memory_order_release);
+		release_halt();
+	}
 #if !defined(IDB)
 	// A reset or serial menu also cancels a queued suspend.
 	std::lock_guard<std::mutex> lock(m_suspend_mutex);
@@ -2062,8 +2067,6 @@ bool CSystem::stop_threads(bool suspend)
 		bx_gui->suspend_result("Suspend cancelled while stopping the guest.");
 	m_suspend_file.clear();
 #endif
-	if (get_run_state() != RunState::Prelaunch)
-		m_run_state.store(RunState::Paused, std::memory_order_release);
 	printf("\n");
 	return idle;
 }

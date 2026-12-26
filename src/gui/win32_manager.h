@@ -78,6 +78,15 @@ struct win32_manager_thumbnail
     image frame;
 };
 
+struct win32_halt
+{
+    enum state : LONG { unsupported, ready, requested, pending, busy, expired };
+    LONG status;
+
+    state read() { return (state)InterlockedCompareExchange(&status, 0, 0); }
+    static bool available(state value) { return value == ready || value == busy || value == expired; }
+};
+
 struct win32_suspend
 {
     enum state : LONG { checking, ready, requested, saving, failed, published, unsupported };
@@ -126,6 +135,7 @@ struct win32_manager_panel
     HANDLE configuration_lock;
     bool resume;
     win32_suspend suspend;
+    win32_halt halt;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

@@ -86,6 +86,7 @@
 #define __CONFIGURATOR_H__
 
 #include <stdio.h>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -220,15 +221,18 @@ public:
   const char *editor_value(int i) const { return pValues[i].value; }
   void set_value(char* name, char* value);
   void remove_value(char *name);
-  void set_child(class CConfigurator *child);
   CConfigurator *find_child(const char *name);
   CConfigurator *find_child_myValue(const char *myValue);
   std::vector<CConfigurator *> find_children_myValue(const char *myValue);
   void remove_child(const char *name);
+  void remove_child(CConfigurator *child);
   void remove_all_children(void);
   void write_configuration(FILE *fp, int indent = 0);
 #endif
 private:
+#ifdef CONFIGURATION_ONLY
+  std::vector<std::unique_ptr<CConfigurator>> removed_children;
+#endif
   class CConfigurator* pParent;
   bool resume_startup = false;
   class CConfigurator* pChildren[CFG_MAX_CHILDREN];

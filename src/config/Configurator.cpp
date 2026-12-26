@@ -613,6 +613,8 @@ char* CConfigurator::strip_string(char* c)
  **/
 void CConfigurator::add_value(char* n, char* v)
 {
+	if (iNumValues >= CFG_MAX_VALUES)
+		FAILURE(Configuration, "Too many values in configuration block");
 	pValues[iNumValues].name = n;
 	pValues[iNumValues].value = v;
 	iNumValues++;
@@ -1968,10 +1970,12 @@ int CConfigurator::editor_display_count() const
    * and linking it to its parent.
    **/
 CConfigurator::CConfigurator(class CConfigurator* parent, char* name, char* value)
-: CConfigurator(parent, strdup(name), strdup(value), strdup(""), 0)
+: CConfigurator(parent, strdup(name), strdup(value), nullptr, 0)
 {
-	// Keep the device name and class normalized by the delegating constructor.
-	parent->set_child(this);
+	if (parent->iNumChildren >= CFG_MAX_CHILDREN)
+		FAILURE(Configuration, "No more children can be added");
+	// Each source block needs its own node, even when names repeat.
+	parent->pChildren[parent->iNumChildren++] = this;
 }
 
 /**
@@ -1990,38 +1994,15 @@ void CConfigurator::set_value(char *name, char *value)
 }
 
   /**
-   * Remove a value with the given name.
+   * Remove all values with the given name.
    **/
 void CConfigurator::remove_value(char *name)
 {
+	int kept = 0;
 	for (int i = 0; i < iNumValues; ++i)
-		if (!strcasecmp(pValues[i].name, name))
-		{
-			for (int j = i; j < iNumValues - 1; ++j)
-				pValues[j] = pValues[j + 1];
-			--iNumValues;
-		}
-}
-
-  /**
-   * Set a child in our list of children.
-   * If a child with this name does not exist, add it.
-   **/
-void CConfigurator::set_child(CConfigurator *child)
-{
-	if (child->pParent != this)
-		FAILURE(Configuration, "Child already has a parent");
-
-	for (int i = 0; i < iNumChildren; ++i)
-		if (!strcasecmp(pChildren[i]->myName, child->myName))
-		{
-			pChildren[i] = child;
-			return;
-		}
-
-	if (iNumChildren >= CFG_MAX_CHILDREN)
-		FAILURE(Configuration, "No more children can be added");
-	pChildren[iNumChildren++] = child;
+		if (strcasecmp(pValues[i].name, name))
+			pValues[kept++] = pValues[i];
+	iNumValues = kept;
 }
 
   /**
@@ -2067,17 +2048,26 @@ std::vector<CConfigurator *> CConfigurator::find_children_myValue(const char *my
 }
 
   /**
-   * Remove a child with the given name.
+   * Remove all children with the given name.
    **/
 void CConfigurator::remove_child(const char *name)
 {
-	for (int i = 0; i < iNumChildren; ++i)
+	for (int i = iNumChildren - 1; i >= 0; --i)
 		if (!strcasecmp(pChildren[i]->myName, name))
+			remove_child(pChildren[i]);
+}
+
+void CConfigurator::remove_child(CConfigurator *child)
+{
+	for (int i = 0; i < iNumChildren; ++i)
+		if (pChildren[i] == child)
 		{
-			pChildren[i]->remove_all_children();
+			// ConfigDocument uses node addresses to match the original blocks.
+			removed_children.emplace_back(child);
 			for (int j = i; j < iNumChildren - 1; ++j)
 				pChildren[j] = pChildren[j + 1];
-			--iNumChildren;
+			pChildren[--iNumChildren] = nullptr;
+			return;
 		}
 }
 
@@ -2086,9 +2076,8 @@ void CConfigurator::remove_child(const char *name)
    */
 void CConfigurator::remove_all_children(void)
 {
-	for (int i = 0; i < iNumChildren; ++i)
-		remove_child(pChildren[i]->myName);
-	iNumChildren = 0;
+	while (iNumChildren)
+		remove_child(pChildren[iNumChildren - 1]);
 }
 
   /**

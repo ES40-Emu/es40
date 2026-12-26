@@ -1005,7 +1005,7 @@ static bool remove_drives(CConfigurator *controller, const vector<DiskMenuSlot>&
         if (auto *disk = disk_in_slot(controller, slot)) drives.push_back(disk);
     if (drives.empty()) return true;
     if (!confirm_removal(target)) return false;
-    for (auto *disk : drives) controller->remove_child(disk->get_myName());
+    for (auto *disk : drives) controller->remove_child(disk);
     return true;
 }
 
@@ -1812,7 +1812,7 @@ static void edit_pelican_scsi(const char *title)
         if (!controller) controller = edit_node(sys0, nullptr, "scsi0", "tcds");
         edit_disk(title, controller, slots, sel);
     }
-    if (new_controller && controller && !controller->editor_child_count()) sys0->remove_child("scsi0");
+    if (new_controller && controller && !controller->editor_child_count()) sys0->remove_child(controller);
 }
 
 /**
@@ -1963,7 +1963,7 @@ void edit_ev68cb(const char *title)
             {
                 c = original_cpus[i];
                 if (c != nullptr)
-                    sys0->remove_child(c->get_myName());
+                    sys0->remove_child(c);
             }
         }
 
@@ -2171,7 +2171,7 @@ void edit_pcicard(
             add_children(c);
     }
     else if (is_new_card)
-        sys0->remove_child(PCI_SLOT_TEMP);
+        sys0->remove_child(c);
     free(preset);
 }
 
@@ -3288,7 +3288,7 @@ void edit_floppy(const char *title)
         const bool new_controller = !c;
         if (new_controller) c = new CConfigurator(sys0, (char *)"fdc0", (char *)"floppy");
         edit_disk(title, c, slots, sel);
-        if (new_controller && !c->editor_child_count()) sys0->remove_child("fdc0");
+        if (new_controller && !c->editor_child_count()) sys0->remove_child(c);
     }
 }
 
@@ -3357,7 +3357,7 @@ void edit_ide_disks(const char *title)
         const bool new_controller = !c;
         if (new_controller) c = new CConfigurator(sys0, (char *)PCI_SLOT_IDE, (char *)"ali_ide");
         edit_disk(title, c, slots, sel);
-        if (new_controller && !c->editor_child_count()) sys0->remove_child(PCI_SLOT_IDE);
+        if (new_controller && !c->editor_child_count()) sys0->remove_child(c);
     }
 }
 
@@ -3369,6 +3369,23 @@ void edit_ide(const char *title)
         {"Configure drives", "Add or edit drives on the IDE controller.", edit_ide_disks}};
 
     show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL);
+}
+
+static string removal_label(CConfigurator *component)
+{
+    auto *parent = component->get_myParent();
+    const char *name = component->get_myName();
+    int position = 0, count = 0;
+    for (int i = 0; i < parent->editor_child_count(); ++i)
+    {
+        auto *sibling = parent->editor_child(i);
+        if (strcasecmp(sibling->get_myName(), name)) continue;
+        ++count;
+        if (sibling == component) position = count;
+    }
+    string label = string(name) + "=" + component->get_myValue();
+    if (count > 1) label += " (" + i2s(position) + " of " + i2s(count) + ")";
+    return label;
 }
 
 /**
@@ -3392,7 +3409,7 @@ void remove_component_add_choice(
     }
     else
     {
-        text = indent + myName + "=" + c->get_myValue();
+        text = indent + removal_label(c);
         rem_c = c;
     }
     choices.push_back({strdup(text.c_str()), "", NULL});
@@ -3425,9 +3442,9 @@ void remove_component(const char *title)
             string target;
             if (parent != sys0 && parent != theConfig)
                 target = string(parent->get_myName()) + " / ";
-            target += string(component->get_myName()) + "=" + component->get_myValue();
+            target += removal_label(component);
             if (confirm_removal(target, component->editor_child_count() != 0))
-                parent->remove_child(component->get_myName());
+                parent->remove_child(component);
         }
     }
 }

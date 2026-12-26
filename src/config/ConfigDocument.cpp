@@ -451,7 +451,18 @@ struct ConfigDocument::Impl
                     if (!children.count(i) && child.original == node->editor_child(i)) { match = i; break; }
                 if (match < 0)
                     for (int i = 0; i < node->editor_child_count(); ++i)
-                        if (!children.count(i) && !original_children.count(node->editor_child(i)) && child.name.value == node->editor_child(i)->get_myName()) { match = i; break; }
+                    {
+                        auto *candidate = node->editor_child(i);
+                        if (strcasecmp(child.name.value.c_str(), candidate->get_myName())) continue;
+                        // Only a unique replacement can reuse a deleted block's position.
+                        if (match >= 0 || children.count(i) || original_children.count(candidate) ||
+                            child.name.value != candidate->get_myName())
+                        {
+                            match = -1;
+                            break;
+                        }
+                        match = i;
+                    }
                 if (match < 0) patches.push_back(removal(child));
                 else { children.insert(match); render(child, node->editor_child(match), patches); }
             }

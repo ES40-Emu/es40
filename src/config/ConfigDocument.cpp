@@ -29,6 +29,7 @@
 #include <fcntl.h>
 #include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <system_error>
 #ifdef _WIN32
@@ -301,6 +302,42 @@ static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
     return device;
 }
 
+static int pelican_memory(const char *pairs)
+{
+    std::istringstream input(pairs);
+    int total = 0, previous = 64;
+    for (int slot = 0; slot < 4; ++slot)
+    {
+        int mib;
+        if (!(input >> mib) || (mib != 16 && mib != 64) || mib > previous) return 0;
+        total += mib;
+        previous = mib;
+        input >> std::ws;
+        if (input.eof()) return total;
+        if (input.get() != ',') return 0;
+    }
+    return 0;
+}
+
+static std::string board_memory(const ConfigDeviceInfo& system, const ConfigBoardLimits& limits)
+{
+    const char *bits = nullptr, *pairs = nullptr;
+    for (const auto& setting : system.values)
+    {
+        if (!bits && !strcasecmp(setting.first.c_str(), "memory.bits")) bits = setting.second.c_str();
+        if (!pairs && !strcasecmp(setting.first.c_str(), "memory.pairs")) pairs = setting.second.c_str();
+    }
+    if (pairs && registered_class(system.class_name.c_str()).id == c_pelican)
+    {
+        if (bits) return "Choose either memory.pairs or memory.bits";
+        const int mib = pelican_memory(pairs);
+        return mib ? std::to_string(mib) + " MiB (SIMM pairs)" : "Invalid SIMM pairs";
+    }
+    const int value = limits.memory_bits(bits);
+    if (!value) return "Invalid memory.bits";
+    return std::to_string(1 << (value - 20)) + (bits ? " MiB" : " MiB (default)");
+}
+
 static void inspect_board(ConfigMachineInfo& info)
 {
     const auto board = registered_class(info.system.class_name.c_str()).id;
@@ -338,7 +375,12 @@ static void inspect_board(ConfigMachineInfo& info)
     const char *speed = board == c_ruby ? "Emulator EV4 default: " : "Emulator CPU default: ";
     lines.push_back(speed + std::to_string(limits.default_mhz) + " MHz");
     if (board == c_jensen) lines.push_back("DECpc AXP 150 hardware: 150 MHz, 16/32/64/80/128 MiB");
+    if (board == c_clipper) lines.push_back("ES40 hardware: up to 16 GiB (Model 1) or 32 GiB (Model 2)");
     if (board == c_ruby) lines.push_back("LSB: eight slots shared by CPUs and memory");
+    lines.push_back("Memory: " + board_memory(info.system, limits));
+    lines.push_back("Emulator memory options: " + std::to_string(1 << (limits.min_bits - 20)) + "-" +
+        std::to_string(1 << (limits.max_bits - 20)) + " MiB in powers of two");
+    if (board == c_pelican) lines.push_back("SIMM pairs: 1-4 of 64 or 16 MiB, largest first");
     lines.push_back("Configured displays: " + std::to_string(info.display_count) +
         (limits.cxturbo ? " (includes onboard CXTurbo)" : ""));
 }

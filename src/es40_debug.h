@@ -107,21 +107,21 @@
 #define FAILURE_1(cls, error_msg, a) \
   {                                  \
     char  what_msg[800];             \
-    sprintf(what_msg, error_msg, a); \
+    snprintf(what_msg, sizeof(what_msg), error_msg, a); \
     FAILURE(cls, what_msg);          \
   }
 
 #define FAILURE_2(cls, error_msg, a, b) \
   {                                     \
     char  what_msg[800];                \
-    sprintf(what_msg, error_msg, a, b); \
+    snprintf(what_msg, sizeof(what_msg), error_msg, a, b); \
     FAILURE(cls, what_msg);             \
   }
 
 #define FAILURE_3(cls, error_msg, a, b, c) \
   {                                        \
     char  what_msg[800];                   \
-    sprintf(what_msg, error_msg, a, b, c); \
+    snprintf(what_msg, sizeof(what_msg), error_msg, a, b, c); \
     FAILURE(cls, what_msg);                \
   }
 

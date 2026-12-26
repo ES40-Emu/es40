@@ -1410,6 +1410,7 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 		pcidev = slot;
 	}
 
+#ifndef CONFIGURATION_ONLY
 	// Warn about configuration values this device class does not read;
 	// they have no effect and should be removed from the config file.
 	if (device->known_values)
@@ -1433,6 +1434,7 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 					myName, myValue, pValues[v].name);
 		}
 	}
+#endif
 
 	if (myFlags & N_P)
 	{
@@ -2081,6 +2083,10 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 
 	if (myFlags & IS_CS)
 		((CSystem*)myDevice)->init();
+#else
+	// Check nested placement without creating devices or adding defaults.
+	for (int child = 0; child < iNumChildren; ++child)
+		pChildren[child]->initialize();
 #endif // !CONFIGURATION_ONLY
 }
 
@@ -2123,6 +2129,16 @@ CConfigurator *CConfigurator::find_direct_child(const char *name)
 }
 
 #ifdef CONFIGURATION_ONLY
+/** The draft owns its names and values. **/
+CConfigurator* CConfigurator::add_draft_child(char* name, char* value)
+{
+	if (iNumChildren >= CFG_MAX_CHILDREN)
+		FAILURE(Configuration, "No more children can be added");
+	auto* child = new CConfigurator(this, name, value, nullptr, 0);
+	pChildren[iNumChildren++] = child;
+	return child;
+}
+
   /**
    * Constructor
    * 

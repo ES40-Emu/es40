@@ -317,6 +317,7 @@ public:
   bool            supports_suspend() const;
 #else
   CConfigurator(class CConfigurator* parent, char* name, char* value);
+  CConfigurator *add_draft_child(char *name, char *value);
   void set_myName(char *name) { myName = strdup(name); };
   void set_myValue(const char *value) { myValue = strdup(value); }
   int editor_child_count() const { return iNumChildren; }

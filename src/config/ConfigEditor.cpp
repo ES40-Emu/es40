@@ -304,9 +304,8 @@ static bool same_file(const filesystem::path& first, const filesystem::path& sec
 }
 
 // A null destination selects stdout.
-static void write_configuration(const ConfigFileSnapshot *destination)
+static void write_configuration(const ConfigFileSnapshot *destination, const string& text)
 {
-    const auto text = configuration_document->render(theConfig);
     if (!destination)
     {
 #ifdef _WIN32
@@ -3671,23 +3670,28 @@ static void show_board_limits(const char *title)
     show_text(title, text.c_str());
 }
 
-static bool check_graphics()
+static bool check_graphics(CConfigurator& draft, unsigned displays)
 {
-    const auto displays = inspect_editor_board(sys0).display_count;
-    if (displays == 1 && config_board_limits(registered_class(sys0->get_myValue()).id).cxturbo) return true;
-    if (!displays)
+    auto *board = draft.find_direct_child("sys0");
+    auto *ali = board->find_child_myValue("ali");
+    const bool vga = ali && ali->get_bool_value("vga_console");
+    bool multihead;
+    try { multihead = board->get_bool_value("graphics.multihead", false); }
+    catch (const CConfigurationException&)
     {
-        CConfigurator *ali = sys0->find_child_myValue("ali");
-        if (ali && ali->get_bool_value("vga_console"))
-        {
-            show_text("Error", "Graphics console output is enabled in the ALI settings\n"
-                               "without a graphics card.");
-            return false;
-        }
-        return true;
+        show_text("Error", "Choose yes or no for graphics.multihead in Advanced values.");
+        return false;
     }
 
-    CConfigurator *gui = theConfig->find_direct_child("gui");
+    if (!displays && vga)
+    {
+        show_text("Error", "Graphics console output is enabled in the ALI settings\n"
+                           "without a graphics card.");
+        return false;
+    }
+    if (displays == 0 || (displays == 1 && config_board_limits(board->get_class_id()).cxturbo)) return true;
+
+    CConfigurator *gui = draft.find_direct_child("gui");
     if (!gui)
     {
         show_text("Error", "You configured a graphics card without configuring a GUI.");
@@ -3695,13 +3699,6 @@ static bool check_graphics()
     }
     if (displays == 1) return true;
 
-    bool multihead;
-    try { multihead = sys0->get_bool_value("graphics.multihead", false); }
-    catch (const CConfigurationException&)
-    {
-        show_text("Error", "Choose yes or no for Multihead graphics in Edit System settings.");
-        return false;
-    }
     const char *backend = gui->get_myValue();
     const bool single_display = !strcasecmp(backend, "X11") || !strcasecmp(backend, "null");
     if (multihead && !single_display) return true;
@@ -3709,7 +3706,7 @@ static bool check_graphics()
     const char *title = multihead ? "The configured GUI supports only one display" :
                                     "Multiple displays require multihead graphics";
     string help;
-    if (!multihead) help += "Enable Multihead graphics in Edit System settings.\n";
+    if (!multihead) help += "Enable graphics.multihead in Advanced values.\n";
     if (single_display) help += "Choose SDL or Native Windows in Edit GUI settings.\n";
     help += "Alternatively, configure only one graphics card.";
     MenuEntry_t entry[] = {
@@ -3718,16 +3715,53 @@ static bool check_graphics()
     return show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
-static bool validate_configuration()
+/** Use the parsed strings only for the lifetime of the placement check. **/
+static void add_draft_device(CConfigurator& parent, ConfigDeviceInfo& device, const string& prefix)
 {
-    if (!strcasecmp(sys0->get_myValue(), "pelican")) return check_graphics();
-    if (strcasecmp(sys0->get_myValue(), "clipper")) return true;
-    if (const char *error = theConfig->isa_config_error())
+    const string path = prefix + device.name;
+    if (device.slot_error) throw runtime_error(path + ": " + device.slot_error);
+
+    auto *node = parent.add_draft_child(device.name.data(), device.class_name.data());
+    for (auto& setting : device.values)
+        node->add_value(setting.first.data(), setting.second.data());
+    for (auto& child : device.children)
+        add_draft_device(*node, child, path + " / ");
+}
+
+/** Check the exact text that will be written, without changing the open document. **/
+static bool validate_configuration(string& text)
+{
+    try
     {
-        show_text("Error", error);
-        return false;
+        text = configuration_document->render(theConfig);
+        ConfigDeviceInfo gui;
+        auto info = inspect_editor_draft(text, gui);
+        const auto& board = registered_class(info.system.class_name.c_str());
+        if (board.id == c_none) return true;
+        if (!board.is_system()) throw runtime_error("sys0 must be a system board.");
+
+        char empty[] = "";
+        CConfigurator draft(nullptr, nullptr, nullptr, empty, 0, false);
+        add_draft_device(draft, info.system, "");
+        if (!gui.name.empty())
+        {
+            add_draft_device(draft, gui, "");
+            if (!draft.get_gui_name()) throw runtime_error("The gui block requires a GUI backend.");
+        }
+        draft.initialize();
+        return check_graphics(draft, info.display_count);
     }
-    return check_graphics();
+    catch (const CException& e)
+    {
+        const auto& message = e.message();
+        const auto line = message.rfind(", line ");
+        show_text("Error", message.substr(0, line == string::npos ? line : message.rfind(": ", line)).c_str());
+    }
+    catch (const std::exception& e)
+    {
+        show_text("Error", e.what());
+    }
+    return false;
 }
 
 static bool main_menu()
@@ -3813,10 +3847,11 @@ enum class SaveResult { Back, Quit, Saved };
 
 static SaveResult save_configuration(const char *filename)
 {
-    if (!validate_configuration()) return SaveResult::Back;
+    string text;
+    if (!validate_configuration(text)) return SaveResult::Back;
     if (!strcmp(filename, "-"))
     {
-        write_configuration(nullptr);
+        write_configuration(nullptr, text);
         return SaveResult::Saved;
     }
 
@@ -3832,7 +3867,7 @@ static SaveResult save_configuration(const char *filename)
     if (stale_input)
         throw runtime_error("Configuration changed on disk; reload it before saving: " + destination.path.string());
 
-    write_configuration(&destination);
+    write_configuration(&destination, text);
     return SaveResult::Saved;
 }
 

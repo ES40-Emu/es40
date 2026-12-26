@@ -425,8 +425,12 @@ static void inspect_drives(classid board, ConfigDeviceInfo& controller)
         if (id == c_aha1742 && type.id == c_floppy && !strcasecmp(drive.name.c_str(), "fdc0"))
         {
             for (const auto& setting : controller.values)
-                if (!strcasecmp(setting.first.c_str(), "floppy") && !strcasecmp(setting.second.c_str(), "disabled"))
-                    drive.slot_error = "AHA-1742A floppy controller is disabled";
+                if (!strcasecmp(setting.first.c_str(), "floppy"))
+                {
+                    if (!strcasecmp(setting.second.c_str(), "disabled"))
+                        drive.slot_error = "AHA-1742A floppy controller is disabled";
+                    break;
+                }
             if (floppy) floppy->slot_error = drive.slot_error = "Only one fdc0 is allowed";
             floppy = &drive;
             inspect_drives(board, drive);
@@ -554,6 +558,32 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
 }
 
 #ifdef CONFIGURATION_ONLY
+/** Inspect just the blocks managed by the editor. **/
+ConfigMachineInfo inspect_editor_draft(const std::string& text, ConfigDeviceInfo& gui)
+{
+    const auto root = ConfigDocumentParser(text).parse();
+    ConfigMachineInfo info;
+    gui = {};
+    for (const auto& entry : root.entries)
+    {
+        if (!entry.block) continue;
+        const char *name = entry.name.value.c_str();
+        if (!strcasecmp(name, "sys0"))
+        {
+            if (!info.system.name.empty()) throw std::runtime_error("Multiple sys0 blocks in configuration");
+            info.system = configured_device(entry);
+        }
+        else if (!strcasecmp(name, "gui"))
+        {
+            if (!gui.name.empty()) throw std::runtime_error("Multiple GUI blocks in configuration");
+            gui = configured_device(entry);
+        }
+    }
+    if (info.system.name.empty()) throw std::runtime_error("No sys0 block in configuration");
+    inspect_board(info);
+    return info;
+}
+
 ConfigMachineInfo inspect_editor_board(CConfigurator *board)
 {
     ConfigMachineInfo info;

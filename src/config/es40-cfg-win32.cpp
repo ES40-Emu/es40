@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 #include "ConfigEditor.h"
+#include "Win32EditorText.h"
 #include "Win32FileDialog.h"
 
 #if defined(_MSC_VER)
@@ -55,61 +56,11 @@ constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_field = 2000, id_browse = 4000;
 constexpr int pending_action = INT_MIN, help_action = 10;
 
-static std::wstring wide(const std::string& text)
-{
-    if (text.empty()) return {};
-    const int count = MultiByteToWideChar(CP_ACP, 0, text.data(), (int)text.size(), nullptr, 0);
-    if (!count) throw std::runtime_error("Unable to decode configuration text.");
-    std::wstring result(count, L'\0');
-    MultiByteToWideChar(CP_ACP, 0, text.data(), (int)text.size(), result.data(), count);
-    return result;
-}
-
-static std::string narrow(const std::wstring& text)
-{
-    if (text.empty()) return {};
-    const bool utf8 = GetACP() == CP_UTF8;
-    BOOL substituted = FALSE;
-    const DWORD flags = utf8 ? 0 : WC_NO_BEST_FIT_CHARS;
-    const int count = WideCharToMultiByte(CP_ACP, flags, text.data(), (int)text.size(), nullptr, 0,
-        nullptr, utf8 ? nullptr : &substituted);
-    if (!count || substituted) throw std::runtime_error("This value cannot be represented in the active Windows code page.");
-    std::string result(count, '\0');
-    if (!WideCharToMultiByte(CP_ACP, flags, text.data(), (int)text.size(), result.data(), count,
-        nullptr, utf8 ? nullptr : &substituted) || substituted)
-        throw std::runtime_error("This value cannot be represented in the active Windows code page.");
-    return result;
-}
-
-static std::wstring control_text(const char* source)
-{
-    const std::wstring text = wide(source ? source : "");
-    std::wstring result;
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        if (text[i] == L'\r')
-        { if (i + 1 < text.size() && text[i + 1] == L'\n') ++i; result += L"\r\n"; }
-        else if (text[i] == L'\n') result += L"\r\n";
-        else result += text[i];
-    }
-    return result;
-}
-
-static std::wstring window_text(HWND control)
-{
-    std::wstring text(GetWindowTextLengthW(control) + 1, L'\0');
-    GetWindowTextW(control, text.data(), (int)text.size());
-    text.resize(wcslen(text.c_str()));
-    return text;
-}
-
-static HWND combo_edit(HWND control)
-{
-    COMBOBOXINFO info = {sizeof(info)};
-    if (!GetComboBoxInfo(control, &info) || !info.hwndItem)
-        throw std::runtime_error("Unable to access the editable settings control.");
-    return info.hwndItem;
-}
+using win32_editor::combo_edit;
+using win32_editor::control_text;
+using win32_editor::narrow;
+using win32_editor::wide;
+using win32_editor::window_text;
 
 class Win32EditorUI final : public EditorUI
 {
@@ -382,9 +333,7 @@ class Win32EditorUI final : public EditorUI
             const auto path = win32_choose_editor_file(window, title, initial, allow_new);
             if (closed || path.empty()) return;
             const auto value = editor_file_selection(path, file);
-            narrow(value.native()); // Reject lossy conversions before replacing the draft.
-            SetWindowTextW(active->inputs[index], value.c_str());
-            SendMessageW(active->inputs[index], EM_SETSEL, 0, -1);
+            win32_editor::set_file_selection(active->inputs[index], value.native());
         }
         catch (const std::exception& error)
         {

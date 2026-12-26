@@ -79,7 +79,8 @@ endif
 AM_CPPFLAGS = -I$(top_srcdir)/src/emu
 
 # CPU headers are distributed with the emulator sources.
-noinst_HEADERS = config/ConfigEditor.h config/ConfigDocument.h config/Win32FileDialog.h \
+noinst_HEADERS = config/ConfigEditor.h config/ConfigDocument.h \
+       config/Win32EditorText.h config/Win32FileDialog.h \
        gui/ShmFramebuffer.h \
        CPU/AlphaCPU.h \
        base/HostWakeEvent.h \

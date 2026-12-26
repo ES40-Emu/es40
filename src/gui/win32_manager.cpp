@@ -456,6 +456,11 @@ static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, s
     if (model != type) inspector += L"\r\nModel: " + model;
     inspector += L"\r\nCategory: " + manager_text(device.category) +
         L"\r\nChild devices: " + to_wstring(device.children.size());
+    if (!device.unit_label.empty())
+    {
+        name += L"  " + manager_text(device.unit_label);
+        inspector += L"\r\nPosition: " + manager_text(device.unit_label);
+    }
     if (device.placement) inspector += L"\r\nPlacement: " + manager_text(device.placement);
     if (device.slot_error) inspector += L"\r\nSlot conflict: " + manager_text(device.slot_error);
     if (!device.values.empty()) inspector += L"\r\n";

@@ -412,6 +412,41 @@ static const char *inspect_slot(classid board, const std::string& name, ConfigDe
     return nullptr;
 }
 
+static void inspect_drives(classid board, ConfigDeviceInfo& controller)
+{
+    const auto id = registered_class(controller.class_name.c_str()).id;
+    auto slots = config_drive_slots(board, id);
+    if (slots.empty()) return;
+    ConfigDeviceInfo *floppy = nullptr;
+    for (size_t i = 0; i < controller.children.size(); ++i)
+    {
+        auto& drive = controller.children[i];
+        const auto& type = registered_class(drive.class_name.c_str());
+        if (id == c_aha1742 && type.id == c_floppy && !strcasecmp(drive.name.c_str(), "fdc0"))
+        {
+            for (const auto& setting : controller.values)
+                if (!strcasecmp(setting.first.c_str(), "floppy") && !strcasecmp(setting.second.c_str(), "disabled"))
+                    drive.slot_error = "AHA-1742A floppy controller is disabled";
+            if (floppy) floppy->slot_error = drive.slot_error = "Only one fdc0 is allowed";
+            floppy = &drive;
+            inspect_drives(board, drive);
+            continue;
+        }
+        auto *slot = config_drive_slot(slots, id, drive.name.c_str());
+        if (!slot)
+        {
+            drive.slot_error = "No such drive position on this controller";
+            continue;
+        }
+        drive.unit_label = slot->label;
+        if (slot->child >= 0)
+            controller.children[slot->child].slot_error = drive.slot_error = "Drive position used more than once";
+        else if (slot->host) drive.slot_error = "SCSI ID 7 is reserved for the host";
+        else if (!type.is_disk()) drive.slot_error = "This position requires a drive";
+        slot->child = static_cast<int>(i);
+    }
+}
+
 static void inspect_board(ConfigMachineInfo& info)
 {
     const auto board = registered_class(info.system.class_name.c_str()).id;
@@ -438,6 +473,7 @@ static void inspect_board(ConfigMachineInfo& info)
     {
         const auto name = config_slot_name(device.name);
         device.slot_error = inspect_slot(board, name, device);
+        inspect_drives(board, device);
         if (!device.placement && !device.slot_error) continue;
         auto& slot = occupied[name];
         if (slot) slot->slot_error = device.slot_error = "Slot used more than once";

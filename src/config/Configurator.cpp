@@ -970,6 +970,60 @@ std::string config_slot_name(std::string name)
 	return name;
 }
 
+std::vector<ConfigDriveSlot> config_drive_slots(classid board, classid controller)
+{
+	unsigned channels = 1, targets = 8;
+	switch (controller)
+	{
+	case c_ali_ide:
+		return {{0, 0, "Primary master"}, {0, 1, "Primary slave"},
+		        {1, 0, "Secondary master"}, {1, 1, "Secondary slave"}};
+	case c_floppy:
+		return {{0, 0, "Drive A", "SRM device: DVA0:"}, {0, 1, "Drive B", "SRM device: DVA1:"}};
+	case c_kdm70:
+		return {{0, 0, "Unit 0"}, {0, 1, "Unit 1"}};
+	case c_tcds:
+		if (board == c_sandpiper || board == c_flamingo) channels = 2;
+		else if (board != c_pelican) return {};
+		break;
+	case c_sym53c895:
+	case c_lsi53c1020: targets = 16; break;
+	case c_sym53c810:
+	case c_aha1742: break;
+	default: return {};
+	}
+
+	std::vector<ConfigDriveSlot> slots;
+	for (unsigned bus = 0; bus < channels; ++bus)
+		for (unsigned id = 0; id < targets; ++id)
+		{
+			// AHA-1742A does not register its initiator as a target.
+			ConfigDriveSlot slot{bus, id, "Target " + std::to_string(id)};
+			slot.host = id == 7 && controller != c_aha1742;
+			if (controller == c_tcds)
+			{
+				slot.label = (bus ? "DKB" : "DKA") + std::to_string(id * 100);
+				slot.details = "SCSI target " + std::to_string(id);
+			}
+			slots.push_back(slot);
+		}
+	return slots;
+}
+
+ConfigDriveSlot* config_drive_slot(std::vector<ConfigDriveSlot>& slots, classid controller, const char* name)
+{
+	unsigned bus, unit;
+	if (strncasecmp(name, "disk", 4) || !parse_bus_slot(name + 4, bus, unit)) return nullptr;
+	for (auto& slot : slots)
+	{
+		if (slot.bus != bus || slot.unit != unit) continue;
+		if ((controller == c_tcds || controller == c_kdm70) && strcasecmp(name, slot.name().c_str()))
+			return nullptr;
+		return &slot;
+	}
+	return nullptr;
+}
+
 int ConfigBoardLimits::memory_bits(const char* text) const
 {
 	if (!text) return default_bits;
@@ -987,6 +1041,11 @@ bool classinfo::is_display() const
 bool classinfo::is_pci() const
 {
 	return (flags & IS_PCI) != 0;
+}
+
+bool classinfo::is_disk() const
+{
+	return (flags & IS_DISK) != 0;
 }
 
 static const classinfo& config_class(const char* name)

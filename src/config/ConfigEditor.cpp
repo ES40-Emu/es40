@@ -672,37 +672,49 @@ static bool check_add_floppy_disks(FormEntry_t entry[], size_t num_entries, Form
     return check_disk_values(entry, num_entries, values, true);
 }
 
-struct DiskMenuSlot
+/**
+ * Match configured drives before offering empty positions or removals.
+ **/
+static vector<ConfigDriveSlot> disk_menu_slots(CConfigurator *controller, classid type)
 {
-    int bus, device;
-    string label;
-    string details = "";
-
-    string name() const { return "disk" + i2s(bus) + "." + i2s(device); }
-};
-
-static CConfigurator *disk_in_slot(CConfigurator *controller, const DiskMenuSlot& slot)
-{
-    if (!controller) return nullptr;
-    for (int i = 0; i < controller->editor_child_count(); ++i)
+    auto slots = config_drive_slots(registered_class(sys0->get_myValue()).id, type);
+    if (controller)
     {
-        CConfigurator *child = controller->editor_child(i);
-        const char *name = child->get_myName();
-        // The emulator interprets the bus and device as numbers, including leading zeroes.
-        int bus, device;
-        char extra;
-        if (!strncasecmp(name, "disk", 4) && sscanf(name + 4, "%d.%d%c", &bus, &device, &extra) == 2 &&
-            bus == slot.bus && device == slot.device)
-            return child;
+        for (int i = 0; i < controller->editor_child_count(); ++i)
+        {
+            auto *drive = controller->editor_child(i);
+            const char *name = drive->get_myName();
+            auto *slot = config_drive_slot(slots, type, name);
+            const char *error = nullptr;
+            if (!slot) error = "Invalid drive position";
+            else if (slot->child >= 0) error = "Duplicate drive position";
+            else if (!registered_class(drive->get_myValue()).is_disk()) error = "This position requires a drive";
+            else if (slot->host && type == c_tcds) error = "SCSI ID 7 is reserved for the host";
+            if (error)
+            {
+                show_text("Drive conflict", (string(name) + ": " + error).c_str());
+                return {};
+            }
+            slot->child = i;
+            if (slot->host) slot->label += " (host ID, move drive)";
+        }
     }
-    return nullptr;
+    slots.erase(remove_if(slots.begin(), slots.end(), [](const ConfigDriveSlot& slot) {
+        return slot.host && slot.child < 0;
+    }), slots.end());
+    return slots;
 }
 
-static void edit_disk(const char *title, CConfigurator *parent, const vector<DiskMenuSlot>& slots, size_t sel)
+static CConfigurator *disk_in_slot(CConfigurator *controller, const ConfigDriveSlot& slot)
 {
-    const DiskMenuSlot& current = slots[sel];
+    return slot.child < 0 ? nullptr : controller->editor_child(slot.child);
+}
+
+static void edit_disk(const char *title, CConfigurator *parent, const vector<ConfigDriveSlot>& slots, size_t sel)
+{
+    const ConfigDriveSlot& current = slots[sel];
     CConfigurator *c = disk_in_slot(parent, current);
-    const bool is_floppy = !strcasecmp(parent->get_myName(), "fdc0");
+    const bool is_floppy = registered_class(parent->get_myValue()).id == c_floppy;
     vector<FormEntry_t> entries = {
         {"Media", "Empty drive", NULL,
          "Empty drive: keep the drive attached with no disk inserted.\n"
@@ -781,6 +793,11 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
         for (const auto& slot : slots)
             if (&slot == &current || !disk_in_slot(parent, slot))
                 positions.push_back(slot.label);
+    if (current.host && positions.size() < 2)
+    {
+        show_text("Drive conflict", "No free target for the drive on host ID 7.");
+        return;
+    }
     if (positions.size() > 1)
         entries.insert(entries.begin(), {"Position", current.label.c_str(), NULL,
             "Move this drive to a free position on the same controller.\n"
@@ -857,8 +874,14 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Dis
     }
 
     const string subtitle = string(title) + ": " + current.label;
-    values = show_form(subtitle.c_str(), entry, preset, num_entries,
-                       is_floppy ? check_add_floppy_disks : check_add_disks);
+    FormCheckFuncPtr check = is_floppy ? check_add_floppy_disks : check_add_disks;
+    if (current.host)
+        check = [](FormEntry_t fields[], size_t count, FormValues_t values) {
+            if (changed_fields[fentry_index(fields, count, "Position")]) return check_add_disks(fields, count, values);
+            show_text("Drive conflict", "Move the drive off host ID 7 before saving.");
+            return false;
+        };
+    values = show_form(subtitle.c_str(), entry, preset, num_entries, check);
 
     free(preset);
     if (!values) return;
@@ -993,7 +1016,7 @@ static bool confirm_removal(const string& target, bool has_children = false)
     return show_menu(title.c_str(), entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
-static bool remove_drives(CConfigurator *controller, const vector<DiskMenuSlot>& slots, const char *target)
+static bool remove_drives(CConfigurator *controller, const vector<ConfigDriveSlot>& slots, const char *target)
 {
     vector<CConfigurator *> drives;
     for (const auto& slot : slots)
@@ -1047,7 +1070,7 @@ static string disk_menu_summary(CConfigurator *disk, bool floppy, size_t limit =
 }
 
 static size_t show_disk_menu(const char *title, CConfigurator *controller,
-                             const vector<DiskMenuSlot>& slots, bool floppy,
+                             const vector<ConfigDriveSlot>& slots, bool floppy,
                              const char *action, const char *action_help, int y, int x)
 {
     vector<string> labels, descriptions;
@@ -1076,23 +1099,19 @@ static size_t show_disk_menu(const char *title, CConfigurator *controller,
 }
 
 /**
- * Add SCSI disks (up to ID 'max_scsi_id') to the controller 'parent' of the configuration.
+ * Configure drives on the selected SCSI controller.
  **/
-void add_scsi_disks(const char *title, const int max_scsi_id, CConfigurator *parent)
+void add_scsi_disks(CConfigurator *parent)
 {
+    const auto type = registered_class(parent->get_myValue()).id;
     while (true)
     {
-        vector<DiskMenuSlot> slots;
-        for (int i = 0; i < max_scsi_id; ++i)
-        {
-            DiskMenuSlot slot{0, i, "Target " + i2s(i)};
-            // ID 7 belongs to the initiator. Allow an existing drive there to be moved off it.
-            if (i != 7 || disk_in_slot(parent, slot)) slots.push_back(slot);
-        }
-        const size_t sel = show_disk_menu(title, parent, slots, false,
+        const auto slots = disk_menu_slots(parent, type);
+        if (slots.empty()) return;
+        const size_t sel = show_disk_menu("Configure drives", parent, slots, false,
             "Done", "Finish configuring drives.", MENU_4TH_LEVEL);
         if (sel >= slots.size()) break;
-        edit_disk(title, parent, slots, sel);
+        edit_disk("Configure drives", parent, slots, sel);
     }
 }
 
@@ -1779,21 +1798,13 @@ static void edit_pelican_scsi(const char *title)
         return;
     }
 
-    vector<DiskMenuSlot> slots;
-    for (int target = 0; target < 7; ++target)
-        slots.push_back({0, target, "DKA" + i2s(target * 100), "SCSI target " + i2s(target)});
-
     while (true)
     {
-        vector<DiskMenuSlot> attached;
+        const auto slots = disk_menu_slots(controller, c_tcds);
+        if (slots.empty()) break;
+        vector<ConfigDriveSlot> attached;
         for (const auto& slot : slots)
-            if (controller && controller->find_direct_child(slot.name().c_str()))
-                attached.push_back(slot);
-        if (controller && controller->editor_child_count() != static_cast<int>(attached.size()))
-        {
-            show_text("Error", "Use each Pelican target disk0.0 through disk0.6 only once. ID 7 is the host.");
-            return;
-        }
+            if (slot.child >= 0) attached.push_back(slot);
 
         const size_t sel = show_disk_menu(title, controller, slots, false,
             attached.empty() ? "Done" : "Remove a drive...",
@@ -2627,11 +2638,6 @@ void edit_pci_dec21143(const char *title, CConfigurator *c)
     edit_pcicard(title, c, "dec21143", entry, std::size(entry), NULL, set_nic_values);
 }
 
-void add_pci_sym53c810_disks(CConfigurator *c)
-{
-    add_scsi_disks("Configure drives", 7, c);
-}
-
 // Menu for Symbios 53C810 SCSI PCI card
 void edit_pci_sym53c810(const char *title, CConfigurator *c)
 {
@@ -2642,7 +2648,7 @@ void edit_pci_sym53c810(const char *title, CConfigurator *c)
          validation_pcislot}
     };
 
-    edit_pcicard(title, c, "sym53c810", entry, std::size(entry), NULL, set_pcicard_values_default, add_pci_sym53c810_disks);
+    edit_pcicard(title, c, "sym53c810", entry, std::size(entry), NULL, set_pcicard_values_default, add_scsi_disks);
 }
 
 bool check_pci_lsi53c1020_settings(FormEntry_t entry[], size_t num_entries, FormValues_t values)
@@ -2693,11 +2699,6 @@ void set_pci_lsi53c1020_values(CConfigurator *c, FormEntry_t entry[], size_t num
         idx = fentry_index(entry, num_entries, "firmware file");
         set_form_value(c, idx, entry[idx].name, values[idx], true);
     }
-}
-
-void add_pci_lsi53c1020_disks(CConfigurator *c)
-{
-    add_scsi_disks("Configure drives", 16, c);
 }
 
 // Form for LSI 53c1020 SCSI PCI card settings
@@ -2763,7 +2764,7 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
     };
 
     edit_pcicard(title, c, "lsi53c1020", entry, std::size(entry),
-        check_pci_lsi53c1020_settings, set_pci_lsi53c1020_values, add_pci_lsi53c1020_disks);
+        check_pci_lsi53c1020_settings, set_pci_lsi53c1020_values, add_scsi_disks);
 }
 
 // Form for Ensoniq ES1370 PCI card
@@ -2818,9 +2819,9 @@ static const PciCardEditor pci_card_editors[] = {
     {c_cirrus, "Cirrus Logic / Acumos graphics card.", edit_pci_vga_cirrus},
     {c_dec21143, "DEC 21143 network interface card.", edit_pci_dec21143},
     {c_sym53c810, "Symbios 53C810 narrow SCSI controller (most tested/proven for OS boot/install).",
-     edit_pci_sym53c810, add_pci_sym53c810_disks},
+     edit_pci_sym53c810, add_scsi_disks},
     {c_lsi53c1020, "LSI 53C1020 Fusion-MPT Ultra320 SCSI controller (NOT SRM BOOT CAPABLE!).",
-     edit_pci_lsi53c1020, add_pci_lsi53c1020_disks},
+     edit_pci_lsi53c1020, add_scsi_disks},
     {c_es1370, "Ensoniq AudioPCI ES1370 sound card (works only with Windows NT 4.0 guest).", edit_pci_es1370},
     {c_es1371, "Ensoniq AudioPCI ES1371 sound card with an AC'97 codec (requires an ES1371 guest driver).", edit_pci_es1371}
 };
@@ -3298,12 +3299,24 @@ void edit_serial(const char *title)
 // Menu for floppy disks
 void edit_floppy(const char *title)
 {
-    const vector<DiskMenuSlot> slots = {
-        {0, 0, "Drive A", "SRM device: DVA0:"},
-        {0, 1, "Drive B", "SRM device: DVA1:"}};
     while (true)
     {
-        CConfigurator *c = sys0->find_direct_child("fdc0");
+        CConfigurator *c = nullptr;
+        for (int i = 0; i < sys0->editor_child_count(); ++i)
+        {
+            auto *child = sys0->editor_child(i);
+            const char *name = child->get_myName();
+            if (strncasecmp(name, "fdc0", 4) || string_view(name + 4).find_first_not_of('0') != string_view::npos)
+                continue;
+            if (c || registered_class(child->get_myValue()).id != c_floppy)
+            {
+                show_text("Drive conflict", "Expected one floppy controller at fdc0.");
+                return;
+            }
+            c = child;
+        }
+        const auto slots = disk_menu_slots(c, c_floppy);
+        if (slots.empty()) return;
         const size_t sel = show_disk_menu(title, c, slots, true, "Remove all floppy drives",
             "Remove all drives from the floppy controller. Image files are kept.\n"
             "The emulator supplies an empty drive A if it is not configured.\n"
@@ -3369,12 +3382,11 @@ void edit_ide_settings(const char *title)
 // Menu for IDE bus disks
 void edit_ide_disks(const char *title)
 {
-    const vector<DiskMenuSlot> slots = {
-        {0, 0, "Primary master"}, {0, 1, "Primary slave"},
-        {1, 0, "Secondary master"}, {1, 1, "Secondary slave"}};
     while (true)
     {
         CConfigurator *c = get_pcislot(PCI_SLOT_IDE);
+        const auto slots = disk_menu_slots(c, c_ali_ide);
+        if (slots.empty()) return;
         const size_t sel = show_disk_menu(title, c, slots, false, "Remove all IDE drives",
             "Remove all drives from the IDE controller. Image files are kept.", MENU_3RD_LEVEL);
         if (sel > slots.size()) break;

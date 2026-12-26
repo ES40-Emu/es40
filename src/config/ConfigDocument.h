@@ -41,7 +41,7 @@ std::string config_device_model(const char *name, const char *model);
 // Keep the configured spelling and order, including unregistered devices.
 struct ConfigDeviceInfo
 {
-    std::string name, class_name, model;
+    std::string name, class_name, model, unit_label;
     const char *category = nullptr;
     const char *placement = nullptr;
     const char *slot_error = nullptr;

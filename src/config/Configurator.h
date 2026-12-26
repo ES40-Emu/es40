@@ -166,6 +166,7 @@ struct classinfo
   bool is_system() const;
   bool is_display() const;
   bool is_pci() const;
+  bool is_disk() const;
 };
 bool is_isa_card(const classinfo& device, const char* name);
 
@@ -211,6 +212,29 @@ const ConfigSlotRange* config_slot(classid board, std::string_view type, unsigne
  * Normalize a slot name for comparison without changing the configuration.
  **/
 std::string config_slot_name(std::string name);
+
+/**
+ * One drive position and the index of its configured child, if occupied.
+ **/
+struct ConfigDriveSlot
+{
+  unsigned bus, unit;
+  std::string label, details = "";
+  bool host = false;
+  int child = -1;
+
+  std::string name() const { return "disk" + std::to_string(bus) + "." + std::to_string(unit); }
+};
+
+/**
+ * List the controller's wired positions, including reserved SCSI IDs.
+ **/
+std::vector<ConfigDriveSlot> config_drive_slots(classid board, classid controller);
+
+/**
+ * Match a drive name using the controller's addressing rules.
+ **/
+ConfigDriveSlot* config_drive_slot(std::vector<ConfigDriveSlot>& slots, classid controller, const char* name);
 
 struct ConfigBoardLimits
 {

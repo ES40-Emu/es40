@@ -2077,8 +2077,9 @@ void CS3Trio64::init()
 
 	// Legacy video address space: A0000 -> bffff
 	add_legacy_mem(4, 0xa0000, 128 * 1024);
-	if (chip == Chip::S3_86C928D)
-		add_legacy_mem(5, 0xc0000, 32 * 1024); // DB02-C §7, CR36.PD3.
+	const bool gxe = chip == Chip::S3_86C928D;
+	if (gxe)
+		add_legacy_mem(5, 0xc0000, gxe_rom_size);
 
 	// Default: no linear window until guest enables CR58 or ADVFUNC bit 4.
 	// Seed base/size from PCI config defaults; CR58/59 will override when written.
@@ -2090,22 +2091,22 @@ void CS3Trio64::init()
 	if (chip == Chip::Trio64)
 		ResetPCI();
 
-	/* The configuration file variable "rom" should point to a VGA BIOS
-	   image. If not, try "vgabios.bin". */
-	FILE* rom = fopen(myCfg->get_text_value("rom", "vgabios.bin"), "rb");
+	const char* path = myCfg->get_text_value("rom", "vgabios.bin");
+	FILE* rom = fopen(path, "rb");
 	if (!rom)
-	{
-		FAILURE_1(FileNotFound, "s3 rom file %s not found",
-			myCfg->get_text_value("rom", "vgabios.bin"));
-	}
+		FAILURE_2(FileNotFound, "%s ROM file %s not found", devid_string, path);
 
-	rom_max = (unsigned)fread(option_rom, 1, sizeof(option_rom), rom);
+	// A full GXE EPROM dump can be larger than the ISA ROM window.
+	rom_max = (unsigned)fread(option_rom, 1, gxe ? gxe_rom_size : sizeof(option_rom), rom);
+	const bool read_error = ferror(rom) != 0;
 	fclose(rom);
-	if (chip == Chip::S3_86C928D && rom_max >= 3 && option_rom[0] == 0x55 && option_rom[1] == 0xaa) {
+	if (gxe) {
+		if (read_error || rom_max < 3 || option_rom[0] != 0x55 || option_rom[1] != 0xaa || !option_rom[2])
+			FAILURE_1(Configuration, "Invalid Number Nine GXE option ROM: %s", path);
 		const unsigned length = option_rom[2] * 512u;
-		if (length > 0x8000 || length > rom_max)
-			FAILURE_2(Configuration, "Number Nine GXE option ROM declares %u bytes, %u accessible (86C928 sec. 12.3)",
-				length, std::min(rom_max, 0x8000u));
+		if (length > rom_max)
+			FAILURE_3(Configuration, "Number Nine GXE option ROM %s declares %u bytes, %u accessible (86C928 sec. 12.3)",
+				path, length, rom_max);
 	}
 
 	// Use VIDEO_RAM_SIZE (in bits) to size VRAM. With 22 this is 4 MB.
@@ -2747,11 +2748,11 @@ bool CS3Trio64::decodes_memory_access(int index, u64 address, int dsize,
 		const u32 phys = lfb_base + (u32)address;
 		const bool mmio = (s3.cr53 & 0x10) || (m_8514.ibm8514.advfunction_ctrl & 0x20);
 		return normal_access_enabled() && (vga.miscellaneous_output & 2) && lfb_active &&
-			address < lfb_size && !(phys >= 0xc0000 && phys < 0xc8000) &&
+			address < lfb_size && !(phys >= 0xc0000 && phys < 0xc0000 + gxe_rom_size) &&
 			!(mmio && phys >= 0xa0000 && phys < 0xb0000);
 	}
 	if (chip == Chip::S3_86C928D && index == 5)
-		return !write && address < 0x8000; // DB02-C §7, CR36 BIOS ROM decode.
+		return !write && address < gxe_rom_size;
 	if (index == 12 || index == 32)
 		return address == 0 && io_access_enabled(index == 12 ? 0x46e8U : 0x0102U, write);
 	// PCI 2.1 section 3.7.1: the first addressed byte selects the target.

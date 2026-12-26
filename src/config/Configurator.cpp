@@ -781,7 +781,7 @@ static const char* const kv_clipper[] = {
 static const char* const kv_jensen[] = {
   "memory.bits", "rom.srom", "rom.flash0", "rom.flash1",
   "rom.flash0.nvram", "rom.flash1.nvram", "rom.flash0.vpp", "rom.flash1.vpp",
-  "rom.toy", "time", "qmp.port", 0 };
+  "rom.toy", "time", "graphics.multihead", "framebuffer.path", "qmp.port", 0 };
 static const char* const kv_pelican[] = {
   "memory.bits", "memory.pairs", "boot.direct_srm", "jumper.w2", "rom.srom", "rom.flash0", "rom.flash1", "rom.flash2", "rom.flash3", "rom.toy", "graphics.multihead", "framebuffer.path", "qmp.port", 0 };
 static const char* const kv_kn15[] = { "memory.bits", "boot.direct_srm", "switch.s3", "rom.srom", "rom.flash0", "rom.flash2", "rom.toy", "graphics.multihead", "framebuffer.path", "qmp.port", 0 };

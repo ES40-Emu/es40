@@ -103,28 +103,38 @@ struct CShmFramebuffer::Impl
             fail("export requires a little-endian host");
         if (!path || !*path) fail("empty path");
         std::uint64_t size = 0;
+        bool created = false;
 #if defined(_WIN32)
         // Allow readers while excluding other writers.
         file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
-            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
         if (file == INVALID_HANDLE_VALUE) system_fail("open (path must be writable and have no other writer)");
-        LARGE_INTEGER length;
-        if (!GetFileSizeEx(file, &length)) system_fail("get size");
-        size = static_cast<std::uint64_t>(length.QuadPart);
+        created = GetLastError() != ERROR_ALREADY_EXISTS;
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (GetFileType(file) != FILE_TYPE_DISK || !GetFileInformationByHandle(file, &info) ||
+            (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+            info.nNumberOfLinks != 1)
+            fail("path must name a regular file with a single link");
+        size = (std::uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
 #elif defined(ES40_SHM_POSIX)
-        file = ::open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        const int flags = O_RDWR | O_CLOEXEC | O_NOFOLLOW;
+        file = ::open(path, flags | O_CREAT | O_EXCL, 0600);
+        created = file >= 0;
+        if (!created && errno == EEXIST) file = ::open(path, flags);
         if (file < 0) system_fail("open");
         if (flock(file, LOCK_EX | LOCK_NB) != 0) system_fail("lock (another writer may be using this path)");
         struct stat info;
         if (fstat(file, &info) != 0) system_fail("stat");
-        if (!S_ISREG(info.st_mode)) fail("path must name a regular file");
+        if (!S_ISREG(info.st_mode) || info.st_nlink != 1)
+            fail("path must name a regular file with a single link");
         size = static_cast<std::uint64_t>(info.st_size);
 #else
         fail("export is not supported on this host");
 #endif
-        if (size != 0 && size < capacity)
-            fail("existing file is too small; use a new path or remove it after stopping its readers");
-        if (size == 0)
+        // Only allocate files created by this publisher.
+        if (!created && size != capacity)
+            fail("existing file has the wrong size for an IFB1 framebuffer");
+        if (created)
         {
 #if defined(_WIN32)
             LARGE_INTEGER length;
@@ -146,7 +156,7 @@ struct CShmFramebuffer::Impl
         view = static_cast<unsigned char*>(mapped);
 #endif
         auto* header = reinterpret_cast<std::uint32_t*>(view);
-        if (size != 0 && (header[0] != magic || header[1] != 1 || header[5] != 32))
+        if (!created && (header[0] != magic || header[1] != 1 || header[5] != 32))
             fail("existing file is not an IFB1 v1 framebuffer");
         // Preserve the sequence across producer restarts.
         std::memcpy(&sequence, view + 24, sizeof(sequence));

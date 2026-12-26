@@ -115,6 +115,7 @@ public:
   virtual void  stop_threads() override;
 protected:
   enum class Chip { Trio64, S3_86C928D };
+  static constexpr u32 gxe_rom_size = 32u << 10; // DB02-C §7, CR36.PD3.
   // ISA GXE Level 12: the Bt485 scans VRAM, the drawing engine also has
   // off-screen DRAM (GXE928.ASM, GXE_IS_NORMAL and DB02-C §12.5).
   static constexpr u32 gxe_vram_size = 2u << 20;

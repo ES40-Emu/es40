@@ -62,24 +62,281 @@ using win32_editor::narrow;
 using win32_editor::wide;
 using win32_editor::window_text;
 
+static HWND create_control(HFONT font, HWND parent, const wchar_t* type, const std::wstring& text, DWORD style, int id, DWORD extended = 0)
+{
+    HWND control = CreateWindowExW(extended, type, text.c_str(), WS_CHILD | WS_VISIBLE | style,
+        0, 0, 1, 1, parent, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
+    if (!control) throw std::runtime_error("Unable to create a native settings control.");
+    SendMessageW(control, WM_SETFONT, (WPARAM)font, TRUE);
+    return control;
+}
+
+/** The host owns the viewport and its child controls. **/
+class Win32Form
+{
+    struct form_row { HWND label, input, browse; int top; };
+    const FormEntry_t* entries;
+    std::vector<EditorField>& fields;
+    std::vector<std::wstring> drafts;
+    std::vector<form_row> rows;
+    HWND viewport = nullptr, description = nullptr;
+    size_t current = 0;
+    int dpi, offset = 0;
+
+    int px(int value) const { return MulDiv(value, dpi, 96); }
+    int height() const { return (int)rows.size() * px(76) + px(12); }
+
+    std::wstring value(size_t index) const
+    {
+        const HWND input = rows[index].input;
+        return window_text(fields[index].type == EditorField::Type::EditableChoice ? combo_edit(input) : input);
+    }
+
+    void reveal_field(size_t index)
+    {
+        current = index;
+        RECT bounds; GetClientRect(viewport, &bounds);
+        const int top = rows[index].top, bottom = top + px(58);
+        if (top < offset) offset = top;
+        else if (bottom > offset + bounds.bottom) offset = bottom - bounds.bottom;
+        layout();
+        SetWindowTextW(description, control_text(entries[index].description).c_str());
+    }
+
+    void layout()
+    {
+        RECT bounds; GetClientRect(viewport, &bounds);
+        const int total = height();
+        const int maximum = std::max(0, total - (int)bounds.bottom);
+        offset = std::max(0, std::min(offset, maximum));
+        SCROLLINFO scroll = { sizeof(scroll), SIF_RANGE | SIF_PAGE | SIF_POS };
+        scroll.nMin = 0; scroll.nMax = std::max(0, total - 1);
+        scroll.nPage = (UINT)bounds.bottom; scroll.nPos = offset;
+        SetScrollInfo(viewport, SB_VERT, &scroll, TRUE);
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            const auto& row = rows[i];
+            const int top = row.top - offset;
+            MoveWindow(row.label, px(12), top, std::max(1, (int)bounds.right - px(28)), px(22), TRUE);
+            const auto& field = fields[i];
+            const bool choice = field.is_choice();
+            HWND edit = field.type == EditorField::Type::EditableChoice ? combo_edit(row.input) : nullptr;
+            const std::wstring draft = edit ? window_text(edit) : L"";
+            DWORD start = 0, end = 0;
+            if (edit) SendMessageW(edit, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
+            int width = (int)bounds.right - px(28);
+            if (HWND browse = row.browse)
+            {
+                width -= px(108);
+                MoveWindow(browse, px(20) + width, top + px(26), px(100), px(28), TRUE);
+            }
+            MoveWindow(row.input, px(12), top + px(26), std::max(1, width), choice ? px(280) : px(28), TRUE);
+            // Resizing a combo can replace typed text with a case-insensitive match.
+            if (edit && window_text(edit) != draft)
+            {
+                SetWindowTextW(edit, draft.c_str());
+                SendMessageW(edit, EM_SETSEL, start, end);
+            }
+        }
+    }
+
+    void browse_file(size_t index)
+    {
+        HWND window = GetParent(viewport);
+        try
+        {
+            const auto file = fields[index].file;
+            const bool allow_new = editor_file_can_create(file, entries, fields.size(),
+                [&](size_t i) { return narrow(value(i)); });
+            const auto initial = editor_file_location(value(index));
+            const auto title = L"Choose " + wide(entries[index].label);
+            const auto path = win32_choose_editor_file(window, title, initial, allow_new);
+            if (path.empty()) return;
+            const auto selection = editor_file_selection(path, file);
+            win32_editor::set_file_selection(rows[index].input, selection.native());
+        }
+        catch (const std::exception& error)
+        {
+            MessageBoxW(window, wide(error.what()).c_str(), L"Choose file", MB_OK | MB_ICONWARNING);
+        }
+        SetFocus(rows[index].input);
+    }
+
+public:
+    Win32Form(const FormEntry_t* entries, std::vector<EditorField>& fields, int dpi)
+        : entries(entries), fields(fields), dpi(dpi)
+    {
+        for (const auto& field : fields) drafts.push_back(wide(field.value));
+    }
+
+    void create(HWND parent, HWND help, HFONT font)
+    {
+        viewport = parent;
+        description = help;
+        rows.clear();
+        for (size_t i = 0; i < fields.size(); ++i)
+        {
+            const int control = (int)i;
+            const auto& field = fields[i];
+            std::wstring label = wide(entries[i].label ? entries[i].label : "");
+            if (field.type == EditorField::Type::Integer || field.type == EditorField::Type::Number)
+            {
+                std::wostringstream range;
+                range << L"  (" << field.minimum << L" to " << field.maximum << L")";
+                label += range.str();
+            }
+            HWND caption = create_control(font, viewport, L"STATIC", label, SS_LEFT, 3000 + control);
+            const bool choice = field.is_choice();
+            const DWORD combo_style = field.is_editable() ? CBS_DROPDOWN | CBS_AUTOHSCROLL : CBS_DROPDOWNLIST;
+            HWND input = create_control(font, viewport, choice ? L"COMBOBOX" : L"EDIT", choice ? L"" : drafts[i],
+                WS_TABSTOP | (choice ? combo_style | CBS_HASSTRINGS | WS_VSCROLL : ES_AUTOHSCROLL), id_field + control,
+                choice ? 0 : WS_EX_CLIENTEDGE);
+            if (choice)
+            {
+                for (const auto& option : field.choices)
+                { const std::wstring text = wide(option); SendMessageW(input, CB_ADDSTRING, 0, (LPARAM)text.c_str()); }
+                if (field.is_editable())
+                {
+                    SendMessageW(input, CB_LIMITTEXT, 32767, 0);
+                    // Use the edit child to preserve the exact spelling.
+                    SetWindowTextW(combo_edit(input), drafts[i].c_str());
+                }
+                else
+                {
+                    LRESULT selected = SendMessageW(input, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)drafts[i].c_str());
+                    if (selected == CB_ERR)
+                        selected = SendMessageW(input, CB_ADDSTRING, 0, (LPARAM)drafts[i].c_str());
+                    SendMessageW(input, CB_SETCURSEL, selected, 0);
+                }
+                SendMessageW(input, CB_SETMINVISIBLE, 12, 0);
+            }
+            else SendMessageW(input, EM_SETLIMITTEXT, 32767, 0);
+            HWND browse = nullptr;
+            if (field.file != EditorField::File::None)
+                browse = create_control(font, viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + control);
+            rows.push_back({caption, input, browse, px(10) + control * px(76)});
+        }
+    }
+
+    void scroll(int request)
+    {
+        RECT bounds; GetClientRect(viewport, &bounds);
+        SCROLLINFO info = { sizeof(info), SIF_TRACKPOS };
+        switch (request)
+        {
+        case SB_LINEUP: offset -= px(38); break;
+        case SB_LINEDOWN: offset += px(38); break;
+        case SB_PAGEUP: offset -= bounds.bottom; break;
+        case SB_PAGEDOWN: offset += bounds.bottom; break;
+        case SB_TOP: offset = 0; break;
+        case SB_BOTTOM: offset = height(); break;
+        case SB_THUMBTRACK: case SB_THUMBPOSITION:
+            if (GetScrollInfo(viewport, SB_VERT, &info)) offset = info.nTrackPos;
+            break;
+        default: return;
+        }
+        layout();
+    }
+
+    void wheel(int delta)
+    {
+        offset -= delta * px(76) / WHEEL_DELTA;
+        layout();
+    }
+
+    void resize()
+    {
+        if (IsChild(viewport, GetFocus())) reveal_field(current);
+        else layout();
+    }
+
+    void focus()
+    {
+        reveal_field(current);
+        SetFocus(rows[current].input);
+    }
+
+    bool empty() const { return rows.empty(); }
+    const FormEntry_t& selected() const { return entries[current]; }
+
+    bool dropdown_open() const
+    {
+        return !rows.empty() && fields[current].is_choice() &&
+            SendMessageW(rows[current].input, CB_GETDROPPEDSTATE, 0, 0);
+    }
+
+    bool input_focused() const
+    {
+        if (rows.empty()) return false;
+        HWND input = rows[current].input;
+        return GetFocus() == input || IsChild(input, GetFocus());
+    }
+
+    void command(int id, int notification)
+    {
+        const bool browse = id >= id_browse;
+        const size_t index = id - (browse ? id_browse : id_field);
+        if (index >= rows.size()) return;
+        if (browse)
+        {
+            if (notification == BN_SETFOCUS) reveal_field(index);
+            if (notification == BN_CLICKED && rows[index].browse) browse_file(index);
+        }
+        else if (notification == (fields[index].is_choice() ? CBN_SETFOCUS : EN_SETFOCUS))
+            reveal_field(index);
+    }
+
+    bool browse_current()
+    {
+        if (rows.empty() || !rows[current].browse || GetFocus() != rows[current].input) return false;
+        browse_file(current);
+        return true;
+    }
+
+    // Help temporarily replaces the form and destroys its controls.
+    void save_drafts()
+    {
+        for (size_t i = 0; i < rows.size(); ++i) drafts[i] = value(i);
+        rows.clear();
+        viewport = description = nullptr;
+    }
+
+    /** Publish the draft only after every field validates. **/
+    bool collect()
+    {
+        auto proposal = fields;
+        for (size_t i = 0; i < proposal.size(); ++i)
+        {
+            try
+            {
+                proposal[i].value = narrow(value(i));
+                if (!validate_editor_field(proposal[i]))
+                    throw std::runtime_error(std::string("Invalid value for ") + entries[i].label + ". Check the field help and permitted values.");
+            }
+            catch (const std::exception& error)
+            {
+                reveal_field(i); SetFocus(rows[i].input);
+                MessageBoxW(GetParent(viewport), wide(error.what()).c_str(), L"Invalid setting", MB_OK | MB_ICONWARNING);
+                SetFocus(rows[i].input); return false;
+            }
+        }
+        fields = std::move(proposal);
+        return true;
+    }
+};
+
 class Win32EditorUI final : public EditorUI
 {
     enum class kind { menu, form, text };
-    struct form_row { HWND label, browse; int top; };
     struct page
     {
         kind type = kind::menu;
         std::string title, body;
         MenuEntry_t* menu_entries = nullptr;
-        FormEntry_t* form_entries = nullptr;
-        std::vector<EditorField>* fields = nullptr;
+        Win32Form* surface = nullptr;
         std::vector<size_t> menu_indices;
         size_t menu_current = 0;
-        std::vector<std::wstring> drafts;
-        std::vector<form_row> rows;
-        std::vector<HWND> inputs;
-        size_t current = 0;
-        int form_height = 0, scroll = 0, action = pending_action;
+        int action = pending_action;
         bool main_menu = false;
     };
     HWND owner = nullptr, window = nullptr, viewport = nullptr, list = nullptr;
@@ -107,13 +364,10 @@ class Win32EditorUI final : public EditorUI
         catch (...) { ui->failure = std::current_exception(); return 0; }
     }
 
-    HWND add_control(HWND parent, const wchar_t* type, const std::wstring& text, DWORD style, int id, DWORD extended = 0)
+    HWND add_control(const wchar_t* type, const std::wstring& text, DWORD style, int id, DWORD extended = 0)
     {
-        HWND control = CreateWindowExW(extended, type, text.c_str(), WS_CHILD | WS_VISIBLE | style,
-            0, 0, 1, 1, parent, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
-        if (!control) throw std::runtime_error("Unable to create a native settings control.");
-        SendMessageW(control, WM_SETFONT, (WPARAM)font, TRUE);
-        if (parent == window) controls.push_back(control);
+        HWND control = create_control(font, window, type, text, style, id, extended);
+        controls.push_back(control);
         return control;
     }
 
@@ -132,64 +386,7 @@ class Win32EditorUI final : public EditorUI
         const char* body = "";
         if (active->type == kind::menu && !active->menu_indices.empty())
             body = active->menu_entries[active->menu_indices[active->menu_current]].description;
-        else if (active->type == kind::form && active->fields && !active->fields->empty())
-            body = active->form_entries[active->current].description;
         SetWindowTextW(description, control_text(body).c_str());
-    }
-
-    void form_layout()
-    {
-        if (!active || !viewport || active->type != kind::form) return;
-        RECT bounds; GetClientRect(viewport, &bounds);
-        const int total = active->form_height;
-        const int maximum = std::max(0, total - (int)bounds.bottom);
-        active->scroll = std::max(0, std::min(active->scroll, maximum));
-        SCROLLINFO scroll = { sizeof(scroll), SIF_RANGE | SIF_PAGE | SIF_POS };
-        scroll.nMin = 0; scroll.nMax = std::max(0, total - 1);
-        scroll.nPage = (UINT)bounds.bottom; scroll.nPos = active->scroll;
-        SetScrollInfo(viewport, SB_VERT, &scroll, TRUE);
-        for (size_t i = 0; i < active->inputs.size(); ++i)
-        {
-            const auto& row = active->rows[i];
-            const int top = row.top - active->scroll;
-            MoveWindow(row.label, px(12), top, std::max(1, (int)bounds.right - px(28)), px(22), TRUE);
-            const auto& field = (*active->fields)[i];
-            const bool choice = field.is_choice();
-            HWND edit = field.type == EditorField::Type::EditableChoice ? combo_edit(active->inputs[i]) : nullptr;
-            const std::wstring draft = edit ? window_text(edit) : L"";
-            DWORD start = 0, end = 0;
-            if (edit) SendMessageW(edit, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
-            int width = (int)bounds.right - px(28);
-            if (HWND browse = row.browse)
-            {
-                width -= px(108);
-                MoveWindow(browse, px(20) + width, top + px(26), px(100), px(28), TRUE);
-            }
-            MoveWindow(active->inputs[i], px(12), top + px(26), std::max(1, width), choice ? px(280) : px(28), TRUE);
-            // Resizing a combo can replace typed text with a case-insensitive match.
-            if (edit && window_text(edit) != draft)
-            {
-                SetWindowTextW(edit, draft.c_str());
-                SendMessageW(edit, EM_SETSEL, start, end);
-            }
-        }
-    }
-
-    void reveal_field(size_t index)
-    {
-        if (!active || !viewport || index >= active->inputs.size()) return;
-        active->current = index;
-        RECT bounds; GetClientRect(viewport, &bounds);
-        const int top = active->rows[index].top, bottom = top + px(58);
-        if (top < active->scroll) active->scroll = top;
-        else if (bottom > active->scroll + bounds.bottom) active->scroll = bottom - bounds.bottom;
-        form_layout(); update_description();
-    }
-
-    void scroll_form(int delta)
-    {
-        if (!active || active->type != kind::form) return;
-        active->scroll += delta; form_layout();
     }
 
     void layout()
@@ -214,19 +411,17 @@ class Win32EditorUI final : public EditorUI
         if (HWND button = GetDlgItem(window, IDCANCEL)) MoveWindow(button, margin + px(144), bottom + px(8), px(152), px(32), TRUE);
         if (HWND button = GetDlgItem(window, id_help)) MoveWindow(button, margin + px(308), bottom + px(8), px(116), px(32), TRUE);
         if (HWND button = GetDlgItem(window, id_quit)) MoveWindow(button, width - margin - px(132), bottom + px(8), px(132), px(32), TRUE);
-        form_layout();
     }
 
     void build_page(page& current)
     {
         building = true;
-        current.inputs.clear(); current.rows.clear();
-        heading = add_control(window, L"STATIC", L"Machine settings", SS_LEFT, 101);
+        heading = add_control(L"STATIC", L"Machine settings", SS_LEFT, 101);
         SendMessageW(heading, WM_SETFONT, (WPARAM)title_font, TRUE);
-        subtitle = add_control(window, L"STATIC", wide(current.title), SS_LEFT, 102);
+        subtitle = add_control(L"STATIC", wide(current.title), SS_LEFT, 102);
         if (current.type == kind::menu)
         {
-            list = add_control(window, L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP,
+            list = add_control(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP,
                 id_menu, WS_EX_CLIENTEDGE);
             for (size_t index : current.menu_indices)
             {
@@ -243,126 +438,30 @@ class Win32EditorUI final : public EditorUI
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), this);
             if (!viewport) throw std::runtime_error("Unable to create the settings form.");
             controls.push_back(viewport);
-            int control = 0;
-            for (size_t i = 0; i < current.fields->size(); ++i, ++control)
-            {
-                const auto& field = (*current.fields)[i];
-                std::wstring label = wide(current.form_entries[i].label ? current.form_entries[i].label : "");
-                if (field.type == EditorField::Type::Integer || field.type == EditorField::Type::Number)
-                {
-                    std::wostringstream range;
-                    range << L"  (" << field.minimum << L" to " << field.maximum << L")";
-                    label += range.str();
-                }
-                HWND caption = add_control(viewport, L"STATIC", label, SS_LEFT, 3000 + control);
-                const bool choice = field.is_choice();
-                const DWORD combo_style = field.is_editable() ? CBS_DROPDOWN | CBS_AUTOHSCROLL : CBS_DROPDOWNLIST;
-                HWND input = add_control(viewport, choice ? L"COMBOBOX" : L"EDIT", choice ? L"" : current.drafts[i],
-                    WS_TABSTOP | (choice ? combo_style | CBS_HASSTRINGS | WS_VSCROLL : ES_AUTOHSCROLL), id_field + control,
-                    choice ? 0 : WS_EX_CLIENTEDGE);
-                current.inputs.push_back(input);
-                if (choice)
-                {
-                    for (const auto& option : field.choices)
-                    { const std::wstring text = wide(option); SendMessageW(input, CB_ADDSTRING, 0, (LPARAM)text.c_str()); }
-                    if (field.is_editable())
-                    {
-                        SendMessageW(input, CB_LIMITTEXT, 32767, 0);
-                        // Use the edit child to preserve the exact spelling.
-                        SetWindowTextW(combo_edit(input), current.drafts[i].c_str());
-                    }
-                    else
-                    {
-                        LRESULT selected = SendMessageW(input, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)current.drafts[i].c_str());
-                        if (selected == CB_ERR)
-                            selected = SendMessageW(input, CB_ADDSTRING, 0, (LPARAM)current.drafts[i].c_str());
-                        SendMessageW(input, CB_SETCURSEL, selected, 0);
-                    }
-                    SendMessageW(input, CB_SETMINVISIBLE, 12, 0);
-                }
-                else SendMessageW(input, EM_SETLIMITTEXT, 32767, 0);
-                HWND browse = nullptr;
-                if (field.file != EditorField::File::None)
-                    browse = add_control(viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + control);
-                current.rows.push_back({caption, browse, px(10) + control * px(76)});
-            }
-            current.form_height = control * px(76) + px(12);
         }
-        description = add_control(window, L"EDIT", L"",
+        description = add_control(L"EDIT", L"",
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
         SendMessageW(description, EM_SETLIMITTEXT, 1024 * 1024, 0);
-        add_control(window, L"BUTTON", current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
+        if (current.surface) current.surface->create(viewport, description, font);
+        add_control(L"BUTTON", current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
             WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
         if (current.type != kind::text)
         {
-            add_control(window, L"BUTTON", current.type == kind::form ? L"&Cancel" : current.main_menu ? L"&Save and close" : L"&Back",
+            add_control(L"BUTTON", current.type == kind::form ? L"&Cancel" : current.main_menu ? L"&Save and close" : L"&Back",
                 WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
-            add_control(window, L"BUTTON", L"&Help (F1)", WS_TABSTOP | BS_PUSHBUTTON, id_help);
-            add_control(window, L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
+            add_control(L"BUTTON", L"&Help (F1)", WS_TABSTOP | BS_PUSHBUTTON, id_help);
+            add_control(L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
         }
         building = false;
         layout();
         // Let the control reach its final width before wrapping long values.
         if (current.type == kind::text) SetWindowTextW(description, control_text(current.body.c_str()).c_str());
-        else update_description();
+        else if (current.type == kind::menu) update_description();
         InvalidateRect(window, nullptr, TRUE);
         if (current.type == kind::menu) SetFocus(list);
-        else if (current.type == kind::form && !current.inputs.empty())
-        { reveal_field(current.current); SetFocus(current.inputs[current.current]); }
+        else if (current.surface && !current.surface->empty()) current.surface->focus();
         else SetFocus(GetDlgItem(window, IDOK));
         UpdateWindow(window);
-    }
-
-    void save_editable_drafts()
-    {
-        if (!active || active->type != kind::form) return;
-        for (size_t i = 0; i < active->inputs.size(); ++i)
-            if ((*active->fields)[i].type == EditorField::Type::EditableChoice)
-                active->drafts[i] = window_text(combo_edit(active->inputs[i]));
-    }
-
-    void browse_file(size_t index)
-    {
-        try
-        {
-            const auto file = (*active->fields)[index].file;
-            const bool allow_new = editor_file_can_create(file, active->form_entries, active->drafts.size(),
-                [&](size_t i) { return narrow(active->drafts[i]); });
-            const auto initial = editor_file_location(active->drafts[index]);
-            const auto title = L"Choose " + wide(active->form_entries[index].label);
-            const auto path = win32_choose_editor_file(window, title, initial, allow_new);
-            if (closed || path.empty()) return;
-            const auto value = editor_file_selection(path, file);
-            win32_editor::set_file_selection(active->inputs[index], value.native());
-        }
-        catch (const std::exception& error)
-        {
-            MessageBoxW(window, wide(error.what()).c_str(), L"Choose file", MB_OK | MB_ICONWARNING);
-        }
-        if (!closed) SetFocus(active->inputs[index]);
-    }
-
-    void apply_form()
-    {
-        if (!active || !active->fields) return;
-        save_editable_drafts();
-        auto proposal = *active->fields;
-        for (size_t i = 0; i < proposal.size(); ++i)
-        {
-            try
-            {
-                proposal[i].value = narrow(active->drafts[i]);
-                if (!validate_editor_field(proposal[i]))
-                    throw std::runtime_error(std::string("Invalid value for ") + active->form_entries[i].label + ". Check the field help and permitted values.");
-            }
-            catch (const std::exception& error)
-            {
-                reveal_field(i); SetFocus(active->inputs[i]);
-                MessageBoxW(window, wide(error.what()).c_str(), L"Invalid setting", MB_OK | MB_ICONWARNING);
-                SetFocus(active->inputs[i]); return;
-            }
-        }
-        *active->fields = std::move(proposal); active->action = IDOK;
     }
 
     LRESULT event(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
@@ -371,12 +470,8 @@ class Win32EditorUI final : public EditorUI
         {
         case WM_CLOSE: closed = true; return 0;
         case WM_SIZE:
-            if (hwnd == window)
-            {
-                layout();
-                if (!building && viewport && IsChild(viewport, GetFocus())) reveal_field(active->current);
-            }
-            else if (hwnd == viewport) form_layout();
+            if (hwnd == window) layout();
+            else if (hwnd == viewport && active && active->surface && !building) active->surface->resize();
             return 0;
         case WM_GETMINMAXINFO:
             if (hwnd == window) reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = { px(780), px(600) };
@@ -385,38 +480,9 @@ class Win32EditorUI final : public EditorUI
         {
             if (!active || building) return 0;
             const int id = LOWORD(wparam), notification = HIWORD(wparam);
-            if (active->type == kind::form && id >= id_browse)
+            if (active->surface && id >= id_field)
             {
-                const size_t index = id - id_browse;
-                if (index >= active->inputs.size()) return 0;
-                if (notification == BN_SETFOCUS) reveal_field(index);
-                if (notification == BN_CLICKED) browse_file(index);
-                return 0;
-            }
-            if (active->type == kind::form && id >= id_field)
-            {
-                const size_t index = id - id_field;
-                if (index >= active->drafts.size()) return 0;
-                const auto& field = (*active->fields)[index];
-                const bool choice = field.is_choice();
-                if (notification == (choice ? CBN_SELCHANGE : EN_CHANGE))
-                {
-                    if (choice)
-                    {
-                        const LRESULT selected = SendMessageW((HWND)lparam, CB_GETCURSEL, 0, 0);
-                        const LRESULT length = SendMessageW((HWND)lparam, CB_GETLBTEXTLEN, selected, 0);
-                        if (selected != CB_ERR && length != CB_ERR)
-                        {
-                            std::wstring value((size_t)length + 1, L'\0');
-                            SendMessageW((HWND)lparam, CB_GETLBTEXT, selected, (LPARAM)value.data());
-                            value.resize((size_t)length); active->drafts[index] = std::move(value);
-                        }
-                    }
-                    else active->drafts[index] = window_text((HWND)lparam);
-                }
-                else if (choice && field.is_editable() && notification == CBN_EDITCHANGE)
-                    active->drafts[index] = window_text((HWND)lparam);
-                if (notification == (choice ? CBN_SETFOCUS : EN_SETFOCUS)) reveal_field(index);
+                active->surface->command(id, notification);
                 return 0;
             }
             if (id == id_menu)
@@ -432,32 +498,18 @@ class Win32EditorUI final : public EditorUI
             if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
             if (id == IDOK)
             {
-                if (active->type == kind::form) apply_form(); else active->action = IDOK;
+                if (!active->surface || active->surface->collect()) active->action = IDOK;
                 return 0;
             }
             break;
         }
         case WM_VSCROLL:
-            if (hwnd == viewport && active)
-            {
-                RECT bounds; GetClientRect(viewport, &bounds);
-                switch (LOWORD(wparam))
-                {
-                case SB_LINEUP: scroll_form(-px(38)); break;
-                case SB_LINEDOWN: scroll_form(px(38)); break;
-                case SB_PAGEUP: scroll_form(-bounds.bottom); break;
-                case SB_PAGEDOWN: scroll_form(bounds.bottom); break;
-                case SB_TOP: active->scroll = 0; form_layout(); break;
-                case SB_BOTTOM: active->scroll = INT_MAX / 2; form_layout(); break;
-                case SB_THUMBTRACK: case SB_THUMBPOSITION:
-                { SCROLLINFO scroll = {sizeof(scroll), SIF_TRACKPOS}; GetScrollInfo(viewport, SB_VERT, &scroll); active->scroll = scroll.nTrackPos; form_layout(); break; }
-                }
-                return 0;
-            }
+            if (hwnd == viewport && active && active->surface)
+            { active->surface->scroll(LOWORD(wparam)); return 0; }
             break;
         case WM_MOUSEWHEEL:
-            if (active && active->type == kind::form)
-            { scroll_form(-GET_WHEEL_DELTA_WPARAM(wparam) * px(76) / WHEEL_DELTA); return 0; }
+            if (active && active->surface)
+            { active->surface->wheel(GET_WHEEL_DELTA_WPARAM(wparam)); return 0; }
             break;
         case WM_CTLCOLORSTATIC:
             if ((HWND)lparam == heading || (HWND)lparam == subtitle)
@@ -482,28 +534,21 @@ class Win32EditorUI final : public EditorUI
                 if (result <= 0) { closed = true; break; }
                 if (message.message == WM_KEYDOWN && (message.hwnd == window || IsChild(window, message.hwnd)))
                 {
-                    const bool has_field = current.type == kind::form && current.current < current.inputs.size();
-                    const bool dropdown = has_field && (*current.fields)[current.current].is_choice() &&
-                        SendMessageW(current.inputs[current.current], CB_GETDROPPEDSTATE, 0, 0);
+                    const bool dropdown = current.surface && current.surface->dropdown_open();
                     if (message.wParam == VK_F1 && current.type != kind::text) { current.action = help_action; continue; }
                     if (message.wParam == VK_F2) { SendMessageW(window, WM_COMMAND, current.type == kind::menu ? IDCANCEL : IDOK, 0); continue; }
                     if (message.wParam == VK_F3) { closed = true; continue; }
-                    if (message.wParam == VK_F4 && has_field &&
-                        GetFocus() == current.inputs[current.current] &&
-                        (*current.fields)[current.current].file != EditorField::File::None)
-                    { browse_file(current.current); continue; }
+                    if (message.wParam == VK_F4 && current.surface && current.surface->browse_current()) continue;
                     if (message.wParam == VK_ESCAPE && !dropdown)
                     { current.action = current.type == kind::menu && current.main_menu ? id_quit : IDCANCEL; continue; }
                     if (message.wParam == VK_RETURN && !dropdown && GetFocus() == list)
                     { current.action = IDOK; continue; }
-                    if (message.wParam == VK_RETURN && !dropdown && current.type == kind::form &&
-                        std::any_of(current.inputs.begin(), current.inputs.end(), [](HWND input)
-                        { return input == GetFocus() || IsChild(input, GetFocus()); }))
+                    if (message.wParam == VK_RETURN && !dropdown && current.surface && current.surface->input_focused())
                     { SendMessageW(window, WM_COMMAND, IDOK, 0); continue; }
                 }
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
             }
-            save_editable_drafts();
+            if (current.surface && current.action == help_action) current.surface->save_drafts();
         }
         catch (...) { active = nullptr; destroy_controls(); throw; }
         active = nullptr; destroy_controls();
@@ -572,13 +617,16 @@ public:
     bool form(const char* title, FormEntry_t entries[], std::vector<EditorField>& fields) override
     {
         page current; current.type = kind::form; current.title = title ? title : "Settings";
-        current.form_entries = entries; current.fields = &fields;
-        for (const auto& field : fields) current.drafts.push_back(wide(field.value));
+        Win32Form surface(entries, fields, dpi);
+        current.surface = &surface;
         for (;;)
         {
             const int action = run_page(current);
             if (action == help_action)
-            { if (!fields.empty()) text(entries[current.current].label, entries[current.current].description); continue; }
+            {
+                if (!fields.empty()) text(surface.selected().label, surface.selected().description);
+                continue;
+            }
             return action == IDOK;
         }
     }

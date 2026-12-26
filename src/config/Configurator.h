@@ -169,6 +169,29 @@ struct classinfo
 const classinfo& registered_class(int id);
 const classinfo& registered_class(const char* name);
 
+struct ConfigBoardLimits
+{
+  classid cpu;
+  int max_cpus, default_mhz;
+  int min_bits, max_bits, default_bits;
+  bool cxturbo;
+  classid alternate_cpu = c_none;
+};
+
+constexpr ConfigBoardLimits config_board_limits(classid board)
+{
+  switch (board)
+  {
+  case c_clipper:   return {c_ev68cb, 4, 500, 22, 35, 27, false};
+  case c_jensen:    return {c_ev4,    1, 500, 24, 27, 27, false};
+  case c_pelican:   return {c_ev4,    1, 150, 24, 28, 25, true};
+  case c_sandpiper: return {c_ev4,    1, 133, 25, 29, 25, false};
+  case c_flamingo:  return {c_ev4,    1, 150, 25, 30, 25, true};
+  case c_ruby:      return {c_ev4,    6, 182, 26, 31, 26, false, c_ev6v};
+  default:          return {};
+  }
+}
+
 class CConfigurator
 {
 public:

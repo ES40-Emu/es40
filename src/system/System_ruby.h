@@ -29,6 +29,7 @@
 #define ES40_SYSTEM_RUBY_H
 
 #include "System.h"
+#include "config/Configurator.h"
 #include <array>
 #include <vector>
 
@@ -36,8 +37,7 @@ class Ruby final : public CSystem
 {
 public:
   explicit Ruby(CConfigurator* cfg);
-  static constexpr int module_slots = 6;
-  int cpu_slots() const noexcept override { return module_slots; }
+  static constexpr int module_slots = config_board_limits(c_ruby).max_cpus;
   // Caller holds the device bus mutex. Return the populated LSB slot mask.
   u8 read_module_leds(std::array<u8, module_slots>& values) const;
   // Sample and request the primary console halt under the device bus mutex.

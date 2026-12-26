@@ -662,6 +662,11 @@ void CSystem::ram_mapping_changed()
 		acCPUs[0]->refresh_ram_mapping();
 }
 
+int CSystem::cpu_slots() const noexcept
+{
+	return config_board_limits(myCfg->get_class_id()).max_cpus;
+}
+
 /**
  * Register a device as being a CPU. Return the CPU number.
  **/

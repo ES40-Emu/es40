@@ -1107,6 +1107,21 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 				board_devices.push_back(entry);
 		}
 
+	if (myClassId == c_clipper || myClassId == c_jensen)
+	{
+		const auto limits = config_board_limits(myClassId);
+		int cpus = 0;
+		for (auto* child : board_devices) {
+			if (!is_cpu_class(child->myValue)) continue;
+			if (config_class(child->myValue).id != limits.cpu)
+				FAILURE_2(Configuration, "Class %s is unavailable on %s", child->myValue, myValue);
+			++cpus;
+		}
+		if (myClassId == c_jensen && cpus != limits.max_cpus)
+			FAILURE(Configuration, "Jensen requires one EV4 CPU");
+		if (!cpus || cpus > limits.max_cpus)
+			FAILURE(Configuration, "Clipper requires one to four EV68CB CPUs");
+	}
 	if (myClassId == c_sandpiper || myClassId == c_flamingo)
 	{
 		const char* board = myClassId == c_sandpiper ? "Sandpiper" : "Flamingo";
@@ -1155,7 +1170,7 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 				FAILURE_1(Configuration, "Class %s is unavailable on Ruby", child->myValue);
 			}
 		}
-		if (!cpus || cpus > 6 || ports > 1)
+		if (!cpus || cpus > unsigned(config_board_limits(c_ruby).max_cpus) || ports > 1)
 			FAILURE(Configuration, "Ruby requires one to six CPUs and at most one onboard.scc0.a");
 		auto* first = find_direct_child("cpu0");
 		for (unsigned i = 0; i < cpus; ++i) {

@@ -292,7 +292,7 @@ public:
   int           RegisterComponent(CSystemComponent* component);
   void          UnregisterComponent(CSystemComponent* component);
   static constexpr int kMaxCPUs = 6;
-  virtual int cpu_slots() const noexcept { return 4; }
+  int cpu_slots() const noexcept;
   virtual bool cpu_starts_at_reset(int cpu) const noexcept { return cpu == 0; }
   int           RegisterCPU(class CAlphaCPU* cpu);
   void          register_isa_bus(unsigned bus, CISABus& owner);

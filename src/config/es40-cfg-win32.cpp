@@ -632,14 +632,13 @@ public:
     }
 };
 
-// The backend can fail before EditorUI::initialize (e.g. parsing an invalid
-// input). Capture both streams so a CREATE_NO_WINDOW helper still explains it.
+// Capture startup errors, leaving stdout available for configuration output.
 class Win32EditorDiagnostics
 {
     FILE* file = nullptr;
     int output = -1, error = -1;
 public:
-    Win32EditorDiagnostics()
+    explicit Win32EditorDiagnostics(bool capture_stdout)
     {
         // MSVC tmpfile can use the drive root, which ordinary users cannot
         // write. Use the user's temporary directory and delete-on-close.
@@ -659,7 +658,7 @@ public:
         if (_fileno(stdout) < 0) freopen_s(&reopened, "NUL", "w", stdout);
         if (_fileno(stderr) < 0) freopen_s(&reopened, "NUL", "w", stderr);
         fflush(stdout); fflush(stderr);
-        if (_fileno(stdout) >= 0) output = _dup(_fileno(stdout));
+        if (capture_stdout && _fileno(stdout) >= 0) output = _dup(_fileno(stdout));
         if (_fileno(stderr) >= 0) error = _dup(_fileno(stderr));
         if (output >= 0) _dup2(_fileno(file), _fileno(stdout));
         if (error >= 0) _dup2(_fileno(file), _fileno(stderr));
@@ -716,7 +715,7 @@ int main(int, char**)
         backend_arguments.push_back(nullptr);
         int result; std::string diagnostics;
         {
-            Win32EditorDiagnostics capture;
+            Win32EditorDiagnostics capture(values.size() != 3 || values[2] != "-");
             Win32EditorUI ui(owner, values.size() > 1 ? wide(values[1]) : L"es40.cfg");
             result = run_config_editor((int)values.size(), backend_arguments.data(), ui);
             if (result) diagnostics = capture.contents();

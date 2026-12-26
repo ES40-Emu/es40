@@ -70,7 +70,7 @@ private:
 // A snapshot also serves as an optimistic concurrency check at save time.
 struct ConfigFileSnapshot
 {
-    std::filesystem::path path;
+    std::filesystem::path requested_path, path;
     bool exists = false;
     std::string text;
 };

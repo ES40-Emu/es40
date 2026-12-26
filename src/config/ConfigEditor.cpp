@@ -82,7 +82,7 @@ const int MAX_PCI_SLOT[MAX_PCI_BUS] = {4, 6};
 
 static EditorUI *editor_ui;
 static std::unique_ptr<ConfigDocument> configuration_document;
-static std::optional<ConfigFileSnapshot> input_snapshot, output_snapshot;
+static std::optional<ConfigFileSnapshot> input_snapshot;
 static std::filesystem::path configuration_directory;
 static std::vector<bool> changed_fields;
 static std::set<CConfigurator *> existing_form_nodes;
@@ -303,14 +303,19 @@ void read_configuration(const char *filename)
     theConfig = configuration_document->configuration();
 }
 
-/**
- * Patch the original document, retaining comments and unedited source bytes.
- * Existing files are backed up and replaced atomically by the shared save layer.
- */
-void write_configuration(const char *filename)
+static bool same_file(const filesystem::path& first, const filesystem::path& second)
+{
+    std::error_code ignored;
+    if (first == second || filesystem::equivalent(first, second, ignored)) return true;
+    return first.filename() == second.filename() &&
+           filesystem::equivalent(first.parent_path(), second.parent_path(), ignored);
+}
+
+// A null destination selects stdout.
+static void write_configuration(const ConfigFileSnapshot *destination)
 {
     const auto text = configuration_document->render(theConfig);
-    if (!strcmp(filename, "-"))
+    if (!destination)
     {
 #ifdef _WIN32
         const int mode = _setmode(_fileno(stdout), _O_BINARY);
@@ -323,19 +328,14 @@ void write_configuration(const char *filename)
         if (failed) FAILURE(Configuration, "failed to write configuration to stdout");
         return;
     }
-    auto destination = output_snapshot ? *output_snapshot : read_config_file(filename, true);
-    // Saving back to the loaded file must also detect changes made while editing.
-    if (input_snapshot)
+    if (input_snapshot && destination->exists && text != destination->text)
     {
-        std::error_code ignored;
-        if (input_snapshot->path == destination.path ||
-            (destination.exists && std::filesystem::equivalent(input_snapshot->path, destination.path, ignored)))
-        {
-            destination.exists = input_snapshot->exists;
-            destination.text = input_snapshot->text;
-        }
+        auto backup = destination->path;
+        backup += ".bak";
+        if (same_file(backup, input_snapshot->path) || same_file(backup, input_snapshot->requested_path))
+            throw runtime_error("The backup would replace the input configuration. Choose another output file.");
     }
-    save_config_file(destination, text);
+    save_config_file(*destination, text);
 }
 
 // Keep extra attributes and nested blocks when editing an existing device.
@@ -3495,12 +3495,18 @@ static bool check_graphics()
     return show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
-/**
- * Main menu
- *
- * Returns true is results are to be saved.
- **/
-bool main_menu(void)
+static bool validate_configuration()
+{
+    if (strcasecmp(sys0->get_myValue(), "clipper")) return true;
+    if (const char *error = theConfig->isa_config_error())
+    {
+        show_text("Error", error);
+        return false;
+    }
+    return check_graphics();
+}
+
+static bool main_menu()
 {
     // Editor documents populate sys0 without initializing the emulated hardware.
     const bool clipper = !strcasecmp(sys0->get_myValue(), "clipper");
@@ -3533,27 +3539,8 @@ bool main_menu(void)
             {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu},
             {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }
-    bool save_results;
 
-    bool check_failed;
-    do
-    {
-        const size_t sel = show_menu("Main menu", entry.data(), entry.size(), MENU_1ST_LEVEL);
-
-        check_failed = false;
-        save_results = sel == MENU_SEL_EXIT;
-        if (save_results && clipper)
-        {
-            if (const char *error = theConfig->isa_config_error())
-            {
-                show_text("Error", error);
-                check_failed = true;
-            }
-            else if (!check_graphics()) check_failed = true;
-        }
-    } while (check_failed);
-
-    return save_results;
+    return show_menu("Main menu", entry.data(), entry.size(), MENU_1ST_LEVEL) == MENU_SEL_EXIT;
 }
 
 enum OverwriteChoice
@@ -3563,18 +3550,8 @@ enum OverwriteChoice
     OVERWRITE_QUIT  // leave without writing
 };
 
-/**
- * Ask before replacing an existing output file.
- * A missing file or stdout ("-") needs no confirmation.
- **/
-OverwriteChoice confirm_overwrite(const char *filename)
+static OverwriteChoice confirm_overwrite(const char *filename)
 {
-    if (!strcmp(filename, "-"))
-        return OVERWRITE_YES;
-
-    output_snapshot = read_config_file(filename, true);
-    if (!output_snapshot->exists) return OVERWRITE_YES;
-
     string title = string(filename) + " exists. Overwrite?";
     MenuEntry_t entry[] = {
         {"No", "Return to the main menu without writing the file.", NULL},
@@ -3595,10 +3572,47 @@ OverwriteChoice confirm_overwrite(const char *filename)
     }
 }
 
+static bool input_changed(const ConfigFileSnapshot& destination)
+{
+    if (!input_snapshot) return false;
+    const auto& input = *input_snapshot;
+    if (same_file(input.path, destination.path))
+        return !destination.exists || destination.text != input.text;
+    // The original filename may now point to another file.
+    return same_file(input.requested_path, destination.requested_path);
+}
+
+enum class SaveResult { Back, Quit, Saved };
+
+static SaveResult save_configuration(const char *filename)
+{
+    if (!validate_configuration()) return SaveResult::Back;
+    if (!strcmp(filename, "-"))
+    {
+        write_configuration(nullptr);
+        return SaveResult::Saved;
+    }
+
+    const auto destination = read_config_file(filename, true);
+    const bool stale_input = input_changed(destination);
+    if (destination.exists)
+    {
+        const auto choice = confirm_overwrite(filename);
+        if (choice == OVERWRITE_BACK) return SaveResult::Back;
+        if (choice == OVERWRITE_QUIT) return SaveResult::Quit;
+    }
+
+    if (stale_input)
+        throw runtime_error("Configuration changed on disk; reload it before saving: " + destination.path.string());
+
+    write_configuration(&destination);
+    return SaveResult::Saved;
+}
+
 int run_config_editor(int argc, char **argv, EditorUI& ui)
 {
     editor_ui = &ui;
-    configuration_document.reset(); input_snapshot.reset(); output_snapshot.reset();
+    configuration_document.reset(); input_snapshot.reset();
     const char *out_filename = NULL;
     const char *in_filename = NULL;
 
@@ -3630,7 +3644,7 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
         catch (CException &e)
         {
             // Don't fall back to a fresh configuration: saving it would overwrite the file.
-            printf("Failure reading %s: %s\n", in_filename, e.displayText().c_str());
+            fprintf(stderr, "Failure reading %s: %s\n", in_filename, e.displayText().c_str());
             return 1;
         }
         catch (const std::exception& e)
@@ -3680,14 +3694,7 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
         ui.banner();
 
         while (main_menu())
-        {
-            OverwriteChoice choice = confirm_overwrite(out_filename);
-            if (choice == OVERWRITE_YES)
-                write_configuration(out_filename);
-            if (choice != OVERWRITE_BACK)
-                break;
-            // Back: edits kept and the file untouched.
-        }
+            if (save_configuration(out_filename) != SaveResult::Back) break;
     }
     catch (const EditorClosed&) {}
     catch (CException &e)

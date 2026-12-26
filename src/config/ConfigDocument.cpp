@@ -337,13 +337,15 @@ struct ConfigDocumentTemporaryFile
         if (fclose(closing)) throw std::runtime_error("Failed closing temporary configuration file");
     }
 };
-static void replace_file(const fs::path& from, const fs::path& to)
+static void publish_file(const fs::path& from, const fs::path& to, bool replace)
 {
 #ifdef _WIN32
-    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!MoveFileExW(from.c_str(), to.c_str(), flags))
         throw std::system_error(GetLastError(), std::system_category(), "Could not replace " + to.string());
 #else
-    fs::rename(from, to);
+    if (replace) fs::rename(from, to);
+    else fs::create_hard_link(from, to); // Fail if another writer created the file.
 #endif
 }
 
@@ -539,14 +541,19 @@ std::string ConfigDocument::render(CConfigurator *configuration) const
 ConfigFileSnapshot read_config_file(const fs::path& filename, bool allow_missing)
 {
     ConfigFileSnapshot result;
-    result.path = fs::absolute(filename).lexically_normal();
+    result.requested_path = fs::absolute(filename);
+    result.path = result.requested_path;
     std::error_code error;
     const auto status = fs::status(result.path, error);
     if (error && error != std::errc::no_such_file_or_directory) throw fs::filesystem_error("Cannot inspect configuration", result.path, error);
     if (!fs::exists(status))
     {
         if (fs::is_symlink(fs::symlink_status(result.path))) throw std::runtime_error("Configuration symlink has no target");
-        if (allow_missing) return result;
+        if (allow_missing)
+        {
+            result.path = fs::weakly_canonical(result.path);
+            return result;
+        }
         throw std::runtime_error("Configuration file does not exist: " + filename.string());
     }
     if (!fs::is_regular_file(status)) throw std::runtime_error("Configuration is not a regular file: " + filename.string());
@@ -563,29 +570,29 @@ ConfigFileSnapshot read_config_file(const fs::path& filename, bool allow_missing
 
 void save_config_file(const ConfigFileSnapshot& expected, const std::string& text)
 {
-    auto current = read_config_file(expected.path, true);
     auto unchanged = [&]()
     {
-        auto state = read_config_file(expected.path, true);
-        if (state.exists != expected.exists || state.text != expected.text)
+        const auto state = read_config_file(expected.requested_path, true);
+        if (state.path != expected.path || state.exists != expected.exists || state.text != expected.text)
             throw std::runtime_error("Configuration changed on disk; reload it before saving: " + expected.path.string());
     };
     unchanged();
-    if (current.exists && current.text == text) return;
-    if (current.exists && (fs::status(current.path).permissions() & (fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write)) == fs::perms::none)
-        throw std::runtime_error("Configuration is read-only: " + current.path.string());
+    if (expected.exists && expected.text == text) return;
+    const auto permissions = expected.exists ? fs::status(expected.path).permissions() : fs::perms::unknown;
+    if (expected.exists && (permissions & (fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write)) == fs::perms::none)
+        throw std::runtime_error("Configuration is read-only: " + expected.path.string());
     ConfigDocumentTemporaryFile output(expected.path); output.write(text);
     fs::path backup = expected.path; backup += ".bak";
-    if (current.exists)
+    if (expected.exists)
     {
-        fs::permissions(output.path, fs::status(current.path).permissions());
-        ConfigDocumentTemporaryFile copy(backup); copy.write(current.text);
-        fs::permissions(copy.path, fs::status(current.path).permissions());
+        fs::permissions(output.path, permissions);
+        ConfigDocumentTemporaryFile copy(backup); copy.write(expected.text);
+        fs::permissions(copy.path, permissions);
         unchanged();
-        replace_file(copy.path, backup);
+        publish_file(copy.path, backup, true);
     }
     unchanged();
-    replace_file(output.path, expected.path);
+    publish_file(output.path, expected.path, expected.exists);
 #ifndef _WIN32
     // Flush the directory entry after the atomic rename where supported.
     int directory = open(expected.path.parent_path().c_str(), O_RDONLY);

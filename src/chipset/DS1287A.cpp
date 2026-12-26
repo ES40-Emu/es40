@@ -201,7 +201,7 @@ void DS1287A::load_battery(const std::string& path)
   if (path.empty())
     return;
   battery_path = std::filesystem::absolute(path).string();
-  std::unique_ptr<FILE, decltype(&fclose)> file(fopen(battery_path.c_str(), "rb"), &fclose);
+  std::unique_ptr<FILE, int (*)(FILE*)> file(fopen(battery_path.c_str(), "rb"), &fclose);
   if (!file) {
     if (errno != ENOENT)
       FAILURE(IO, "Cannot open DS1287A battery image: " + battery_path);

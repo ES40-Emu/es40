@@ -292,7 +292,7 @@ void VL82C106::load_battery()
   battery_path = std::filesystem::absolute(path, error).string();
   if (error)
     FAILURE(Configuration, "Cannot resolve Jensen RTC battery image: " + path + ": " + error.message());
-  std::unique_ptr<FILE, decltype(&fclose)> file(fopen(battery_path.c_str(), "rb"), &fclose);
+  std::unique_ptr<FILE, int (*)(FILE*)> file(fopen(battery_path.c_str(), "rb"), &fclose);
   if (!file) {
     if (errno != ENOENT)
       FAILURE(IO, "Cannot open Jensen RTC battery image: " + battery_path);

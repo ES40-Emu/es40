@@ -624,6 +624,11 @@ if (NOT ES40_DISABLE_SDL)
         src/gui/sdl_media.h
         )
 
+    if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        enable_language(OBJC)
+        list(APPEND ES40_SOURCES src/gui/sdl_macos.m)
+        list(APPEND ES40_LIBRARIES $<LINK_LIBRARY:FRAMEWORK,Foundation>)
+    endif()
 endif()
 
 if (HAVE_X11)

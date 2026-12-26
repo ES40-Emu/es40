@@ -459,6 +459,10 @@ es40_SOURCES = chipset/AliM1543C.cpp \
 	gui/sdl_media.h \
 	base/Exception.cpp
 
+if MACOS_SDL
+es40_SOURCES += gui/sdl_macos.m
+endif
+
 if ES40_WINDOWS
 es40_SOURCES += audio/MPU401.cpp
 noinst_HEADERS += audio/MPU401.h

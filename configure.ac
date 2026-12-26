@@ -63,6 +63,7 @@ AC_DEFINE_UNQUOTED([ES40_GIT_COMMIT], ["$ES40_GIT_COMMIT"],
 # Checks for programs.
 AC_PROG_CXX
 AC_PROG_CC
+AC_PROG_OBJC([clang gcc])
 AC_PROG_RANLIB
 
 # Allow enabling JIT for builds.
@@ -333,17 +334,22 @@ AC_ARG_ENABLE([sdl],
   [],
   [enable_sdl=yes])
 
+macos_sdl=no
 AS_IF([test "x$enable_sdl" != "xno"], [
   PKG_CHECK_MODULES([SDL],[sdl3 >= 3.2.0],
     [
       AC_DEFINE([HAVE_SDL],[1],[Use SDL])
       CXXFLAGS="$CXXFLAGS $SDL_CFLAGS -DHAVE_SDL"
       LIBS="$LIBS $SDL_LIBS"
+      case "$host_os" in
+        darwin*) macos_sdl=yes; LIBS="$LIBS -framework Foundation" ;;
+      esac
     ],
     [
       AC_MSG_FAILURE([sdl3 >= 3.2.0 is required unless --disable-sdl is used])
     ])
 ])
+AM_CONDITIONAL([MACOS_SDL], [test "x$macos_sdl" = "xyes"])
 
 AM_CONDITIONAL([ENABLE_ASMJIT], [test "x$enable_asmjit" = "xyes"])
 

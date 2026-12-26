@@ -403,7 +403,7 @@ void bx_sdl_gui_c::detach_guest_input()
 	on_main_thread([] { sdl_guest_keyboard = NULL; sdl_guest_mouse = NULL; });
 }
 
-void bx_sdl_gui_c::main_thread_pump()
+static void sdl_pump_events()
 {
 	// Collect OS events into SDL's queue and dispatch whatever the GUI thread
 	// posted with on_main_thread(). handle_events() drains the queue itself,
@@ -421,6 +421,20 @@ void bx_sdl_gui_c::main_thread_pump()
 		if (SDL_WaitEventTimeout(NULL, sdl_pump_idle_ms))
 			SDL_Delay(1);  // queue not drained yet; let the GUI thread catch up
 	}
+}
+
+#if defined(SDL_PLATFORM_MACOS)
+extern "C" void es40_macos_run_activity(void (*run)(void));
+#endif
+
+void bx_sdl_gui_c::main_thread_pump()
+{
+#if defined(SDL_PLATFORM_MACOS)
+	// One activity covers all SDL windows.
+	es40_macos_run_activity(sdl_pump_events);
+#else
+	sdl_pump_events();
+#endif
 }
 
 void bx_sdl_gui_c::main_thread_stop()

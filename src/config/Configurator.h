@@ -165,6 +165,7 @@ struct classinfo
 
   bool is_system() const;
   bool is_display() const;
+  bool is_pci() const;
 };
 bool is_isa_card(const classinfo& device, const char* name);
 

@@ -30,6 +30,7 @@
 #include "ConfigEditor.h"
 #include "ConfigDocument.h"
 #include "ISASlot.h"
+#include <initializer_list>
 #include <algorithm>
 #include <iterator>
 #include <optional>
@@ -1999,6 +2000,24 @@ void validation_ali_console(EditorField *field)
     editor_choices(field, choices);
 }
 
+static bool check_pci_slots(initializer_list<pair<const char *, classid>> fixed = {})
+{
+    const auto info = inspect_editor_board(sys0);
+    for (const auto& device : info.system.children)
+    {
+        if (!device.slot_error) continue;
+        const auto name = config_slot_name(device.name);
+        const auto& type = registered_class(device.class_name.c_str());
+        bool affected = fixed.size() == 0 && name.compare(0, 3, "pci") == 0;
+        for (const auto& [address, id] : fixed)
+            if (type.id == id || name == address) affected = true;
+        if (!affected) continue;
+        show_text("PCI slot conflict", (device.name + ": " + device.slot_error).c_str());
+        return false;
+    }
+    return true;
+}
+
 // Form for ALI 1543
 void edit_ali(const char *title)
 {
@@ -2869,6 +2888,7 @@ static void add_pci_card()
 // List each add-in card directly; onboard devices have their own main-menu editors.
 void edit_pci(const char *title)
 {
+    if (!check_pci_slots()) return;
     const auto board = registered_class(sys0->get_myValue()).id;
     while (true)
     {

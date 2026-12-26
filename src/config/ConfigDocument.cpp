@@ -391,6 +391,15 @@ static const char *inspect_slot(classid board, const std::string& name, ConfigDe
         }
         return "ISA Cirrus requires GD5401, GD5428 or AVGA1";
     }
+    if (type.is_pci() || !name.compare(0, 3, "pci"))
+    {
+        device.placement = "PCI add-in card";
+        if (!type.is_pci()) return "A PCI slot requires a PCI card";
+        const auto *position = !name.compare(0, 3, "pci") && parse_bus_slot(std::string_view(name).substr(3), bus, slot)
+            ? config_slot(board, "pci", bus, slot) : nullptr;
+        if (!position || position->kind != SLOT_EXPANSION)
+            return "Outside the PCI add-in slots on this board";
+    }
     if (type.id == c_hx || !name.compare(0, 2, "tc"))
     {
         device.placement = "TURBOchannel option";
@@ -460,6 +469,12 @@ static void inspect_board(ConfigMachineInfo& info)
         (limits.cxturbo ? " (includes onboard CXTurbo)" : ""));
     for (const auto& range : config_slot_ranges(board))
     {
+        if (range.bus_type == "pci" && range.kind == SLOT_EXPANSION)
+        {
+            auto label = "PCI: pci" + std::to_string(range.bus) + "." + std::to_string(range.first);
+            if (range.first != range.last) label += "-" + std::to_string(range.last);
+            lines.push_back(label);
+        }
         if (range.bus_type == "isa" && range.kind == SLOT_LOGICAL)
             lines.push_back("Logical ISA: isa" + std::to_string(range.bus) + ".N" +
                 (board == c_clipper ? std::string(" via ") + PCI_SLOT_ALI : ""));

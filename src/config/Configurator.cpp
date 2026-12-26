@@ -984,6 +984,11 @@ bool classinfo::is_display() const
 	return (flags & ON_GUI) != 0;
 }
 
+bool classinfo::is_pci() const
+{
+	return (flags & IS_PCI) != 0;
+}
+
 static const classinfo& config_class(const char* name)
 {
 	if (name)

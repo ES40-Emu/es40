@@ -114,26 +114,27 @@ static filesystem::path manager_choose_file(HWND owner, const wchar_t* title, co
     return {};
 }
 
-static int manager_new_choice(HWND owner, const wchar_t* instruction, const wchar_t* first,
-    const wchar_t* second, const wchar_t* fallback)
+static int manager_choice(HWND owner, const wchar_t* title, const wchar_t* instruction,
+    const wchar_t* first, const wchar_t* second, const wchar_t* fallback, int default_button = IDYES)
 {
     const TASKDIALOG_BUTTON buttons[] = { { IDYES, first }, { IDNO, second } };
     TASKDIALOGCONFIG dialog = { sizeof(dialog) };
     dialog.hwndParent = owner;
-    dialog.pszWindowTitle = L"New machine";
+    dialog.pszWindowTitle = title;
     dialog.pszMainInstruction = instruction;
     dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
     dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     dialog.cButtons = _countof(buttons);
     dialog.pButtons = buttons;
-    dialog.nDefaultButton = IDYES;
+    dialog.nDefaultButton = default_button;
 
     // Builds without a Common Controls 6 manifest may lack task dialogs.
     const auto show = reinterpret_cast<decltype(&TaskDialogIndirect)>(
         GetProcAddress(GetModuleHandleW(L"comctl32.dll"), "TaskDialogIndirect"));
     int choice = IDCANCEL;
     if (!show || FAILED(show(&dialog, &choice, nullptr, nullptr)))
-        choice = MessageBoxW(owner, fallback, dialog.pszWindowTitle, MB_YESNOCANCEL | MB_ICONQUESTION);
+        choice = MessageBoxW(owner, fallback, title, MB_YESNOCANCEL | MB_ICONQUESTION |
+            (default_button == IDCANCEL ? MB_DEFBUTTON3 : MB_DEFBUTTON1));
     return choice;
 }
 
@@ -148,7 +149,7 @@ static const manager_graphics* manager_choose_graphics(HWND owner)
 {
     static constexpr manager_graphics s3 = { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS" };
     static constexpr manager_graphics vga = { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA" };
-    const int choice = manager_new_choice(owner, L"Choose a graphics card",
+    const int choice = manager_choice(owner, L"New machine", L"Choose a graphics card",
         L"S3 Trio64\nUse an S3 Trio64 video BIOS.",
         L"Generic PCI VGA\nUse the open-source VGABIOS for standard VGA modes.",
         L"Use S3 Trio64 graphics?\n\nChoose Yes for S3 Trio64 or No for Generic PCI VGA with VGABIOS.");
@@ -679,8 +680,19 @@ struct win32_manager_machine
 
     bool can_suspend() const
     {
-        return (suspend == win32_suspend::ready || suspend == win32_suspend::failed) &&
-            session.running() && !session.stopping() && !resuming && !saved;
+        return !resuming && !saved && session.can_suspend(suspend);
+    }
+
+    bool request_suspend()
+    {
+        if (!session.request_suspend())
+        {
+            failure = L"Unable to request suspend. Check the session log.";
+            return false;
+        }
+        failure.clear();
+        suspend = win32_suspend::requested;
+        return true;
     }
 
     ~win32_manager_machine() { if (IsWindow(host)) DestroyWindow(host); }
@@ -717,6 +729,7 @@ struct win32_manager_machine
             if (suspending()) return L"Suspending";
             if (suspend == win32_suspend::checking) return L"Starting";
             if (image) *image = (int)manager_icon::running;
+            if (!failure.empty()) return L"Suspend failed";
             return L"Running";
         }
         if (saved) return saved.error ? L"Check failed" : L"Saved session";
@@ -749,7 +762,9 @@ class win32_manager_window
     int selection = -1, page = 0, dpi = 96;
     unsigned sequence = 0;
     DWORD screen_id = 0, latest_copy = 0, clipboard_sequence = 0;
-    bool closing = false, changing_selection = false, preview_dirty = true;
+    enum close_action { close_none, close_stop, close_suspend };
+    close_action closing = close_none;
+    bool close_prompt = false, changing_selection = false, preview_dirty = true;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
 
@@ -1400,13 +1415,14 @@ class win32_manager_window
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
-            if (item->suspend == win32_suspend::failed) text = item->failure;
+            if (!item->failure.empty()) text = item->failure;
             else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
             else if (item->session.running() && item->suspend == win32_suspend::unsupported)
                 text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
-        if (closing) text = L"Stopping before close. Machine > Force Stop remains available.";
+        if (closing == close_suspend) text = L"Suspending all running machines before close.";
+        if (closing == close_stop) text = L"Stopping before close. Machine > Force Stop remains available.";
         update_activity();
         SendMessageW(status, SB_SETTEXTW, 0, (LPARAM)text.c_str());
     }
@@ -1560,7 +1576,7 @@ class win32_manager_window
         if (configuration.empty() || closing || !IsWindow(window)) return;
         manager_config_bytes(configuration.wstring());
         manager_require_new_paths(configuration);
-        const int source = manager_new_choice(window, L"Choose the system firmware",
+        const int source = manager_choice(window, L"New machine", L"Choose the system firmware",
             L"SRM firmware (cl67srmrom.exe)\nStart with blank flash and load SRM from the selected file.",
             L"Programmed flash (flash.rom)\nCopy a raw 2 MiB ES40 flash image for this machine. No separate SRM file is needed.",
             L"Use a separate SRM file (cl67srmrom.exe)?\n\n"
@@ -1702,10 +1718,7 @@ class win32_manager_window
         auto* item = selected();
         if (!item || !item->can_suspend() || closing) return;
         win32_saved_session(item->configuration).require_clear();
-        if (!item->session.request_suspend())
-            throw runtime_error("Unable to request suspend.");
-        item->failure.clear();
-        item->suspend = win32_suspend::requested;
+        item->request_suspend();
         refresh();
     }
 
@@ -1747,10 +1760,33 @@ class win32_manager_window
         refresh(); update_output();
     }
 
-    void close()
+    vector<filesystem::path> running_logs() const
+    {
+        vector<filesystem::path> logs;
+        for (const auto& item : machines)
+            if (item->session.running()) logs.push_back(item->log);
+        return logs;
+    }
+
+    bool can_suspend_all()
     {
         for (const auto& item : machines)
         {
+            if (!item->session.running()) continue;
+            item->saved = win32_saved_session(item->configuration);
+            if (!item->can_suspend()) return false;
+        }
+        return true;
+    }
+
+    void close()
+    {
+        if (close_prompt || closing == close_suspend) return;
+        close_prompt = true;
+        struct prompt_guard { bool& active; ~prompt_guard() { active = false; } } guard{close_prompt};
+        for (const auto& item : machines)
+        {
+            if (item->suspending()) return;
             if (!item->settings.running()) continue;
             release_input();
             MessageBoxW(window, L"Save or cancel the open machine settings before closing " ES40_MANAGER_NAME L".",
@@ -1767,10 +1803,41 @@ class win32_manager_window
                 for (const auto& item : machines) item->session.force_stop();
             return;
         }
-        if (MessageBoxW(window, L"Stop all running machines and close " ES40_MANAGER_NAME L"?",
-            L"Close " ES40_MANAGER_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
-        closing = true;
-        for (const auto& item : machines) { item->restart = false; item->session.stop(); }
+        const auto logs = running_logs();
+        close_action action = close_stop;
+        if (can_suspend_all())
+        {
+            const int choice = manager_choice(window, L"Close " ES40_MANAGER_NAME,
+                L"What should happen to the running machines?",
+                L"Suspend and close\nSave each machine so you can resume it later.",
+                L"Stop and close\nEnd emulation without saving. Unsaved guest data may be lost.",
+                L"How should the running machines close?\n\nYes saves each machine.\n"
+                L"No stops all machines without saving.\nCancel keeps them running.", IDCANCEL);
+            if (choice != IDYES && choice != IDNO) return;
+            if (choice == IDYES) action = close_suspend;
+        }
+        else if (MessageBoxW(window, L"Some machines cannot suspend.\n\nStop all running machines and close? "
+            L"Unsaved guest data may be lost.", L"Close " ES40_MANAGER_NAME,
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+
+        // A launch can end or restart while the dialog pumps messages.
+        if (!window) return;
+        if (logs != running_logs() || any_of(machines.begin(), machines.end(),
+            [](const auto& item) { return item->settings.running() || item->suspending(); }) ||
+            (action == close_suspend && !can_suspend_all()))
+        {
+            refresh();
+            report("Machine state changed. Review the machines and try closing again.");
+            return;
+        }
+        closing = action;
+        for (const auto& item : machines)
+        {
+            if (!item->session.running()) continue;
+            item->restart = false;
+            if (action == close_stop) item->session.stop();
+            else if (!item->request_suspend()) closing = close_none;
+        }
         refresh();
     }
 
@@ -1900,6 +1967,7 @@ class win32_manager_window
             bool changed = false;
             for (const auto& item : machines)
             {
+                const bool stopping = item->session.stopping();
                 if (item->session.poll())
                 {
                     item->saved = win32_saved_session(item->configuration);
@@ -1910,12 +1978,15 @@ class win32_manager_window
                     item->width = item->height = 0;
                     const bool restart = item->restart;
                     item->restart = false;
-                    if (item->suspend == win32_suspend::failed) item->failure.clear();
+                    if (stopping) item->failure.clear();
                     if (item->suspending())
                     {
                         if (item->session.suspend_state() != win32_suspend::published ||
                             item->session.exit_code() || !item->saved.recoverable())
+                        {
                             item->failure = L"Suspend did not complete. Check the session log.";
+                            if (closing == close_suspend) closing = close_none;
+                        }
                     }
                     else if (item->resuming && (item->saved || item->session.exit_code()))
                         item->failure = manager_resume_failure(item->log);
@@ -1944,6 +2015,7 @@ class win32_manager_window
                     item->waiting_port = -1;
                     if (suspend_state == win32_suspend::failed)
                     {
+                        if (closing == close_suspend) closing = close_none;
                         const string reason = item->session.suspend_error();
                         // Keep the source location in the log.
                         const auto line = reason.rfind(", line ");
@@ -1982,7 +2054,8 @@ class win32_manager_window
         }
         case WM_CLOSE: close(); return 0;
         case WM_QUERYENDSESSION:
-            for (const auto& item : machines) if (item->settings.running()) return FALSE;
+            if (close_prompt) return FALSE;
+            for (const auto& item : machines) if (item->settings.running() || item->suspending()) return FALSE;
             for (const auto& item : machines) { item->restart = false; item->session.stop(); }
             return TRUE;
         case WM_DESTROY:

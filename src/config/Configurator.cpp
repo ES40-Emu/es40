@@ -916,7 +916,7 @@ static ConfigSlotRange fixed_slot(const char* name, classid device)
 	unsigned bus, slot;
 	if (pos == address.npos || !parse_bus_slot(address.substr(pos), bus, slot))
 		FAILURE_1(Configuration, "Invalid fixed slot %s", name);
-	return {address.substr(0, pos), bus, SLOT_FIXED, slot, slot, device};
+	return {address.substr(0, pos), bus, SLOT_FIXED, slot, slot, device, name};
 }
 
 const std::vector<ConfigSlotRange>& config_slot_ranges(classid board)

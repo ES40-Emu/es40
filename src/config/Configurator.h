@@ -192,6 +192,7 @@ struct ConfigSlotRange
   SlotKind kind;
   unsigned first = 0, last = 0;
   classid device = c_none;
+  const char* fixed_name = nullptr;
 };
 
 /**

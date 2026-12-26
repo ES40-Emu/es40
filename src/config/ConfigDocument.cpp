@@ -24,9 +24,11 @@
 #include "StdAfx.h"
 #include "ConfigDocument.h"
 #include "Configurator.h"
+#include "ISASlot.h"
 #include <algorithm>
 #include <cstring>
 #include <fcntl.h>
+#include <map>
 #include <random>
 #include <set>
 #include <sstream>
@@ -338,6 +340,48 @@ static std::string board_memory(const ConfigDeviceInfo& system, const ConfigBoar
     return std::to_string(1 << (value - 20)) + (bits ? " MiB" : " MiB (default)");
 }
 
+static const char *inspect_slot(classid board, const std::string& name, ConfigDeviceInfo& device)
+{
+    const auto& type = registered_class(device.class_name.c_str());
+    for (const auto& range : config_slot_ranges(board))
+    {
+        if (range.kind != SLOT_FIXED) continue;
+        if (type.id != range.device && name != range.fixed_name) continue;
+        device.placement = range.bus_type == "xmi" ? "Fixed XMI slot" : "Fixed onboard device";
+        if (name != range.fixed_name) return "Device belongs in a different fixed position";
+        if (type.id != range.device) return "Position reserved for another device";
+        return nullptr;
+    }
+    if (type.id == c_ali || type.id == c_ali_ide || type.id == c_ali_pmu ||
+        type.id == c_ali_usb || type.id == c_kdm70)
+        return "Position unavailable on this board";
+
+    const bool lance = board == c_pelican || board == c_sandpiper;
+    const struct { const char *name; classid id; bool available; } onboard[] = {
+        {"scsi0", c_tcds, lance || board == c_flamingo}, {"onboard.net0", c_lance, lance}
+    };
+    for (const auto& position : onboard)
+    {
+        if (type.id != position.id && name != position.name) continue;
+        device.placement = "Fixed onboard device";
+        if (!position.available) return "Position unavailable on this board";
+        if (name != position.name) return "Device belongs in a different fixed position";
+        if (type.id != position.id) return "Position reserved for another device";
+        return nullptr;
+    }
+
+    if (type.id == c_hx || !name.compare(0, 2, "tc"))
+    {
+        device.placement = "TURBOchannel option";
+        if (type.id != c_hx) return "TURBOchannel requires an HX card";
+        if (name.size() != 3 || name.compare(0, 2, "tc") || name[2] < '0' || name[2] > '9' ||
+            !config_slot(board, "tc", 0, name[2] - '0'))
+            return "No such TURBOchannel option slot on this board";
+    }
+    if (!name.compare(0, 3, "xmi")) return "Only Ruby xmi0.4 accepts a KDM70";
+    return nullptr;
+}
+
 static void inspect_board(ConfigMachineInfo& info)
 {
     const auto board = registered_class(info.system.class_name.c_str()).id;
@@ -359,6 +403,16 @@ static void inspect_board(ConfigMachineInfo& info)
                 if (!strcasecmp(device.name.c_str(), ("cpu" + std::to_string(slot)).c_str())) slots.insert(slot);
     }
     if (!limits.max_cpus) return;
+    std::map<std::string, ConfigDeviceInfo *> occupied;
+    for (auto& device : info.system.children)
+    {
+        const auto name = config_slot_name(device.name);
+        device.slot_error = inspect_slot(board, name, device);
+        if (!device.placement && !device.slot_error) continue;
+        auto& slot = occupied[name];
+        if (slot) slot->slot_error = device.slot_error = "Slot used more than once";
+        slot = &device;
+    }
     auto& lines = info.board_details;
     std::string cpus = "1";
     if (limits.max_cpus > 1) cpus += "-" + std::to_string(limits.max_cpus);
@@ -383,6 +437,18 @@ static void inspect_board(ConfigMachineInfo& info)
     if (board == c_pelican) lines.push_back("SIMM pairs: 1-4 of 64 or 16 MiB, largest first");
     lines.push_back("Configured displays: " + std::to_string(info.display_count) +
         (limits.cxturbo ? " (includes onboard CXTurbo)" : ""));
+    for (const auto& range : config_slot_ranges(board))
+    {
+        if (range.bus_type == "xmi" && range.kind == SLOT_FIXED)
+            lines.push_back(std::string("XMI: ") + range.fixed_name + " fixed for KDM70");
+        if (range.bus_type == "tc")
+            lines.push_back("TURBOchannel: tc" + std::to_string(range.first) + "-tc" +
+                std::to_string(range.last) + " for HX");
+    }
+    for (auto& device : info.system.children)
+    {
+        if (device.slot_error) lines.push_back(device.name + ": " + device.slot_error);
+    }
 }
 
 ConfigMachineInfo inspect_machine_config(const std::string& source)

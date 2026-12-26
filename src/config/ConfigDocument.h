@@ -43,6 +43,8 @@ struct ConfigDeviceInfo
 {
     std::string name, class_name, model;
     const char *category = nullptr;
+    const char *placement = nullptr;
+    const char *slot_error = nullptr;
     unsigned occurrence = 1; // Among siblings with the same name.
     std::vector<std::pair<std::string, std::string>> values;
     std::vector<ConfigDeviceInfo> children;

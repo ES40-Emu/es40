@@ -406,13 +406,10 @@ char *find_first_free_pcislot(void)
  * Return the name of the config object in PCI slot "<bus>.<slot>",
  * or "-" if there's no object in that slot.
  */
-char *device_in_pcislot(int bus, int slot)
+static string device_in_pcislot(int bus, int slot)
 {
     CConfigurator *c = get_pcislot(bus, slot);
-    if (c == nullptr)
-        return (char *)"-";
-    else
-        return c->get_myValue();
+    return c ? config_device_model(c->get_myValue(), c->get_text_value("model")) : "-";
 }
 
 /**
@@ -2783,47 +2780,42 @@ void edit_pci_es1371(const char *title, CConfigurator *c)
 
 struct PciCardEditor
 {
-    const char *type;
-    const char *label;
+    classid id;
     const char *description;
     void (*settings)(const char *, CConfigurator *);
     void (*drives)(CConfigurator *) = nullptr;
 };
 
 static const PciCardEditor pci_card_editors[] = {
-    {"s3", "S3 Trio64 VGA", "S3 Trio64 graphics card.", edit_pci_vga_s3},
-    {"vga", "Generic PCI VGA", "Standard VGA with firmware from the VGABIOS project.", edit_pci_vga_generic},
-    {"gloria", "ELSA GLoria Synergy VGA", "ELSA GLoria Synergy (Permedia 2) graphics card.", edit_pci_vga_gloria},
-    {"radeon", "ATI Radeon 7500 VGA", "ATI Radeon 7500 (RV200) graphics card.", edit_pci_vga_radeon},
-    {"powerstorm", "Digital PowerStorm 300/350 VGA", "Digital PowerStorm 300/350 (REALimage 2100) graphics card.", edit_pci_vga_powerstorm},
-    {"cirrus", "Cirrus Logic / Acumos VGA", "Cirrus Logic / Acumos graphics card.", edit_pci_vga_cirrus},
-    {"dec21143", "DEC 21143 NIC", "DEC 21143 network interface card.", edit_pci_dec21143},
-    {"sym53c810", "Symbios 53C810 SCSI", "Symbios 53C810 narrow SCSI controller (most tested/proven for OS boot/install).",
+    {c_s3, "S3 Trio64 graphics card.", edit_pci_vga_s3},
+    {c_vga, "Standard VGA with firmware from the VGABIOS project.", edit_pci_vga_generic},
+    {c_gloria, "ELSA GLoria Synergy (Permedia 2) graphics card.", edit_pci_vga_gloria},
+    {c_radeon, "ATI Radeon 7500 (RV200) graphics card.", edit_pci_vga_radeon},
+    {c_powerstorm, "Digital PowerStorm 300/350 (REALimage 2100) graphics card.", edit_pci_vga_powerstorm},
+    {c_cirrus, "Cirrus Logic / Acumos graphics card.", edit_pci_vga_cirrus},
+    {c_dec21143, "DEC 21143 network interface card.", edit_pci_dec21143},
+    {c_sym53c810, "Symbios 53C810 narrow SCSI controller (most tested/proven for OS boot/install).",
      edit_pci_sym53c810, add_pci_sym53c810_disks},
-    {"lsi53c1020", "LSI 53C1020 SCSI", "LSI 53C1020 Fusion-MPT Ultra320 SCSI controller (NOT SRM BOOT CAPABLE!).",
+    {c_lsi53c1020, "LSI 53C1020 Fusion-MPT Ultra320 SCSI controller (NOT SRM BOOT CAPABLE!).",
      edit_pci_lsi53c1020, add_pci_lsi53c1020_disks},
-    {"es1370", "Ensoniq ES1370 Audio", "Ensoniq AudioPCI ES1370 sound card (works only with Windows NT 4.0 guest).", edit_pci_es1370},
-    {"es1371", "Ensoniq ES1371 Audio", "Ensoniq AudioPCI ES1371 sound card with an AC'97 codec (requires an ES1371 guest driver).", edit_pci_es1371}
+    {c_es1370, "Ensoniq AudioPCI ES1370 sound card (works only with Windows NT 4.0 guest).", edit_pci_es1370},
+    {c_es1371, "Ensoniq AudioPCI ES1371 sound card with an AC'97 codec (requires an ES1371 guest driver).", edit_pci_es1371}
 };
 
 static const PciCardEditor *pci_card_editor(CConfigurator *card)
 {
+    const auto id = registered_class(card->get_myValue()).id;
     for (const auto& editor : pci_card_editors)
-        if (!strcasecmp(card->get_myValue(), editor.type)) return &editor;
+        if (editor.id == id) return &editor;
     return nullptr;
 }
 
 static string pci_card_menu_label(CConfigurator *card)
 {
     const PciCardEditor *editor = pci_card_editor(card);
-    string model = editor ? editor->label : card->get_myValue();
-    if (!strcasecmp(card->get_myValue(), "sym53c895")) model = "Symbios 53C895 SCSI";
-    if (!strcasecmp(card->get_myValue(), "powerstorm"))
-        model = string("Digital PowerStorm ") + card->get_text_value("model", "300") + " VGA";
-    if (!strcasecmp(card->get_myValue(), "cirrus"))
-        model = string("Cirrus / Acumos ") + card->get_text_value("model", "GD5430") + " VGA";
-    if (!editor) model += " (no editor)";
-    return short_menu_text(string(card->get_myName()) + ": " + model, 68);
+    string model = config_device_model(card->get_myValue(), card->get_text_value("model"));
+    const string suffix = editor ? "" : " (no editor)";
+    return short_menu_text(string(card->get_myName()) + ": " + model, 68 - suffix.size()) + suffix;
 }
 
 static void edit_existing_pci_card(CConfigurator *card)
@@ -2858,11 +2850,11 @@ static void add_pci_card()
 {
     vector<MenuEntry_t> entry;
     for (const auto& editor : pci_card_editors)
-        entry.push_back({editor.label, editor.description, NULL});
+        entry.push_back({config_class_label(editor.id).model, editor.description, NULL});
     const size_t sel = show_menu("Add card", entry.data(), entry.size(), MENU_3RD_LEVEL);
     if (sel >= entry.size()) return;
     const auto& editor = pci_card_editors[sel];
-    const string title = string("Add ") + editor.label;
+    const string title = string("Add ") + entry[sel].text;
     editor.settings(title.c_str(), nullptr);
 }
 

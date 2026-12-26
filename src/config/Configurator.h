@@ -151,14 +151,28 @@ typedef enum
   c_hx,
   c_ruby,
   c_ev6v,
-  c_kdm70
+  c_kdm70,
+  c_count
 } classid;
+
+struct classinfo
+{
+  const char* name;
+  classid id;
+  int flags;
+  const char* const* known_values;
+
+  bool is_system() const;
+};
+
+// Unknown IDs and names return c_none with null name and values.
+const classinfo& registered_class(int id);
+const classinfo& registered_class(const char* name);
 
 class CConfigurator
 {
 public:
   const char* get_gui_name() const;
-  static const char* system_model(const char* value);
   static bool is_cpu_class(const char* value);
   std::string get_device_path() const
   {

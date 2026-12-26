@@ -451,7 +451,10 @@ static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, s
     if (preview.paths.size() + line.size() > manager_preview_limit) return false;
     preview.paths += line;
 
-    wstring inspector = L"Configured path: " + path + L"\r\nClass: " + type +
+    const wstring model = manager_text(device.model);
+    wstring inspector = L"Configured path: " + path + L"\r\nClass: " + type;
+    if (model != type) inspector += L"\r\nModel: " + model;
+    inspector += L"\r\nCategory: " + manager_text(device.category) +
         L"\r\nChild devices: " + to_wstring(device.children.size());
     if (!device.values.empty()) inspector += L"\r\n";
     for (const auto& value : device.values)
@@ -465,7 +468,7 @@ static bool manager_device_paths(const ConfigDeviceInfo& device, wstring path, s
         inspector += setting;
     }
     auto& rows = preview.hardware;
-    rows.push_back({ parent, name + L"  (" + type + L")", move(inspector) });
+    rows.push_back({ parent, name + L"  (" + model + L")", move(inspector) });
     const size_t current = rows.size();
     map<wstring, size_t> buses;
     for (const auto& child : device.children)

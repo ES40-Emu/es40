@@ -213,15 +213,80 @@ public:
     }
 };
 
+static constexpr struct { classid id; ConfigClassLabel label; } class_labels[] = {
+    {c_clipper, {"AlphaServer ES40 (Clipper)", "System"}},
+    {c_jensen, {"DECpc AXP 150 (Jensen)", "System"}},
+    {c_pelican, {"DEC 3000 Model 300 (Pelican)", "System"}},
+    {c_sandpiper, {"DEC 3000 Model 400/400S (Sandpiper)", "System"}},
+    {c_flamingo, {"DEC 3000 Model 500/500S (Flamingo)", "System"}},
+    {c_ruby, {"DEC 7000/10000 AXP (Ruby)", "System"}},
+    {c_ev68cb, {"Alpha 21264 (EV68CB)", "Processor"}},
+    {c_ev4, {"DECchip 21064 (EV4)", "Processor"}},
+    {c_ev6v, {"EV6V (KA7AA)", "Processor"}},
+    {c_s3, {"S3 Trio64 VGA", "Display"}},
+    {c_vga, {"Generic PCI VGA", "Display"}},
+    {c_gloria, {"ELSA GLoria Synergy VGA", "Display"}},
+    {c_radeon, {"ATI Radeon 7500 VGA", "Display"}},
+    {c_powerstorm, {"Digital PowerStorm 300/350 VGA", "Display"}},
+    {c_cirrus, {"Cirrus Logic / Acumos VGA", "Display"}},
+    {c_number9_gxe, {"Number Nine GXE", "Display"}},
+    {c_hx, {"HX (PMAGB-BA)", "Display"}},
+    {c_ali_ide, {"ALi M1543C IDE", "Storage controller"}},
+    {c_floppy, {"Floppy controller", "Storage controller"}},
+    {c_sym53c810, {"Symbios 53C810 SCSI", "Storage controller"}},
+    {c_sym53c895, {"Symbios 53C895 SCSI", "Storage controller"}},
+    {c_lsi53c1020, {"LSI 53C1020 SCSI", "Storage controller"}},
+    {c_aha1742, {"Adaptec AHA-1742A SCSI", "Storage controller"}},
+    {c_tcds, {"TCDS SCSI", "Storage controller"}},
+    {c_kdm70, {"KDM70 disk controller", "Storage controller"}},
+    {c_file, {"Disk image", "Drive"}},
+    {c_device, {"Host device", "Drive"}},
+    {c_ramdisk, {"RAM disk", "Drive"}},
+    {c_dec21143, {"DEC 21143 NIC", "Network"}},
+    {c_de422, {"DEC DE422 Ethernet", "Network"}},
+    {c_lance, {"LANCE Ethernet", "Network"}},
+    {c_es1370, {"Ensoniq ES1370 Audio", "Audio"}},
+    {c_es1371, {"Ensoniq ES1371 Audio", "Audio"}},
+    {c_wss, {"Windows Sound System", "Audio"}},
+    {c_mpu401, {"MPU-401 MIDI", "Audio"}},
+    {c_serial, {"Serial port", "Serial"}},
+    {c_ali, {"ALi M1543C bridge", "Chipset"}},
+    {c_ali_usb, {"ALi M1543C USB", "Chipset"}},
+    {c_ali_pmu, {"ALi M7101 power management", "Chipset"}},
+    {c_gui_null, {"No display window", "GUI"}},
+    {c_sdl, {"SDL", "GUI"}},
+    {c_win32, {"Native Windows", "GUI"}},
+    {c_x11, {"X11", "GUI"}},
+};
+static_assert(std::size(class_labels) == c_count - 1);
+
+ConfigClassLabel config_class_label(int id)
+{
+    for (const auto& entry : class_labels)
+        if (static_cast<int>(entry.id) == id) return entry.label;
+    return {nullptr, "Unknown"};
+}
+
+std::string config_device_model(const char *name, const char *model)
+{
+    const auto id = registered_class(name).id;
+    if (id == c_powerstorm) return std::string("Digital PowerStorm ") + (model ? model : "300") + " VGA";
+    if (id == c_cirrus) return std::string("Cirrus / Acumos ") + (model ? model : "GD5430") + " VGA";
+    const char *label = config_class_label(id).model;
+    return label ? label : (name ? name : "");
+}
+
 static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
 {
     ConfigDeviceInfo device;
     device.name = entry.name.value;
     device.class_name = entry.value.value;
+    const char *model = nullptr;
     for (const auto& child : entry.entries)
     {
         if (!child.block)
         {
+            if (!model && !strcasecmp(child.name.value.c_str(), "model")) model = child.value.value.c_str();
             device.values.emplace_back(child.name.value, child.value.value);
             continue;
         }
@@ -231,6 +296,8 @@ static ConfigDeviceInfo configured_device(const ConfigDocumentEntry& entry)
                 ++next.occurrence;
         device.children.push_back(std::move(next));
     }
+    device.model = config_device_model(device.class_name.c_str(), model);
+    device.category = config_class_label(registered_class(device.class_name.c_str()).id).category;
     return device;
 }
 
@@ -242,7 +309,8 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
     for (const auto& entry : root.entries)
     {
         if (!entry.block) continue;
-        const char *model = CConfigurator::system_model(entry.value.value.c_str());
+        const auto& type = registered_class(entry.value.value.c_str());
+        const char *model = type.is_system() ? config_class_label(type.id).model : nullptr;
         if (!model && strcasecmp(entry.name.value.c_str(), "sys0")) continue;
         if (system) throw std::runtime_error("Multiple system blocks in configuration");
         system = &entry;

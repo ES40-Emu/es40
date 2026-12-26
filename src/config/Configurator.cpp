@@ -768,14 +768,6 @@ u64 CConfigurator::get_num_value(const char* n, bool decimal, u64 def)
 #define N_P       2048  // no parent
 #define ON_ISA    4096  // also made as an ISA card; it is one when named isa<bus>.<slot>
 #define IS_TC     8192
-struct classinfo
-{
-	const char* name;
-	classid id;
-	int     flags;
-	const char* const* known_values;  // values the class reads; others warn
-	const char* model = nullptr;      // display name for system classes
-};
 
 // Configuration values each device class actually reads. Anything else found
 // in a device's config section is ignored by the code, so initialize() warns
@@ -859,13 +851,13 @@ static const char* const kv_gui_win32[] = {
 static const char* const kv_mpu401[] = { "io_port", "midi_out", 0 };
 static const char* const kv_wss[] = { "io_port", 0 };
 
-classinfo classes[] = {
-  {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper, "AlphaServer ES40 (Clipper)"},
-  {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen, "DECpc AXP 150 (Jensen)"},
-  {"pelican", c_pelican, N_P | IS_CS, kv_pelican, "DEC 3000 Model 300 (Pelican)"},
-  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_kn15, "DEC 3000 Model 400/400S (Sandpiper)"},
-  {"flamingo", c_flamingo, N_P | IS_CS, kv_kn15, "DEC 3000 Model 500/500S (Flamingo)"},
-  {"ruby", c_ruby, N_P | IS_CS, kv_ruby, "DEC 7000/10000 AXP (Ruby)"},
+static constexpr classinfo classes[] = {
+  {"clipper", c_clipper, N_P | IS_CS | HAS_PCI, kv_clipper},
+  {"jensen", c_jensen, N_P | IS_CS | HAS_ISA, kv_jensen},
+  {"pelican", c_pelican, N_P | IS_CS, kv_pelican},
+  {"sandpiper", c_sandpiper, N_P | IS_CS, kv_kn15},
+  {"flamingo", c_flamingo, N_P | IS_CS, kv_kn15},
+  {"ruby", c_ruby, N_P | IS_CS, kv_ruby},
   {"lance", c_lance, ON_CS, kv_lance_network},
   {"ev68cb", c_ev68cb, ON_CS, kv_alpha_cpu},
   {"ev6v", c_ev6v, ON_CS, kv_alpha_cpu},
@@ -903,20 +895,34 @@ classinfo classes[] = {
   {"de422", c_de422, IS_ISA | ON_CS, kv_lance_network},
   {"es1370", c_es1370, IS_PCI, kv_es1370},
   {"es1371", c_es1371, IS_PCI, kv_es1371},
-  {0, c_none, 0, 0}
 };
+
+static constexpr classinfo unknown_class{};
+static_assert(std::size(classes) == c_count - 1);
+
+bool classinfo::is_system() const
+{
+	return (flags & IS_CS) != 0;
+}
 
 static const classinfo& config_class(const char* name)
 {
-	int i = 0;
-	while (classes[i].name && (!name || strcasecmp(name, classes[i].name))) ++i;
-	return classes[i];
+	if (name)
+		for (const auto& entry : classes)
+			if (!strcasecmp(name, entry.name)) return entry;
+	return unknown_class;
 }
 
-const char* CConfigurator::system_model(const char* value)
+const classinfo& registered_class(int id)
 {
-	// Match the legacy system name without rewriting the configuration.
-	return config_class(value && !strcasecmp(value, "tsunami") ? "clipper" : value).model;
+	for (const auto& entry : classes)
+		if (static_cast<int>(entry.id) == id) return entry;
+	return unknown_class;
+}
+
+const classinfo& registered_class(const char* name)
+{
+	return config_class(name && !strcasecmp(name, "tsunami") ? "clipper" : name);
 }
 
 bool CConfigurator::is_cpu_class(const char* value)

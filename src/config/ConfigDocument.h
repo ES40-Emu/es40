@@ -31,10 +31,18 @@
 
 class CConfigurator;
 
+struct ConfigClassLabel
+{
+    const char *model, *category;
+};
+ConfigClassLabel config_class_label(int id);
+std::string config_device_model(const char *name, const char *model);
+
 // Keep the configured spelling and order, including unregistered devices.
 struct ConfigDeviceInfo
 {
-    std::string name, class_name;
+    std::string name, class_name, model;
+    const char *category = nullptr;
     unsigned occurrence = 1; // Among siblings with the same name.
     std::vector<std::pair<std::string, std::string>> values;
     std::vector<ConfigDeviceInfo> children;

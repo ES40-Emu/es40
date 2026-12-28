@@ -67,6 +67,7 @@ public:
         const std::filesystem::path& configuration,
         const std::filesystem::path& log, HWND host, bool resume = false);
     bool attach_display(HWND display, DWORD announced_pid);
+    LONG controls() const;
     bool send(win32_manager_action action, LPARAM payload = 0) const;
     win32_halt::state halt_state() const;
     bool request_halt();

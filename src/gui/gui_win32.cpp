@@ -499,8 +499,12 @@ public:
 	void poll_input(unsigned current_key_scan = 512);
 	void pause_input();
 	void resume_input() { input_paused = false; release_grabbed_keys(); set_keyboard_capture(capture_owner != nullptr); }
-	void detach_input() { keyboard = nullptr; mouse = nullptr; system = nullptr; set_keyboard_capture(false); }
+	void detach_input() { keyboard = nullptr; mouse = nullptr; system = nullptr; publish_controls(); set_keyboard_capture(false); }
 	void request_shutdown();
+	LONG guest_controls() const;
+	void publish_controls();
+	bool has_keyboard() const { return keyboard != nullptr; }
+	void toggle_media(HWND parent);
 	void enable_suspend(const char* configuration)
 		{ if (manager_panel && outputs.size() <= 1) suspend_config = configuration; }
 	void request_suspend();
@@ -1042,7 +1046,7 @@ static const u32 win32_to_bx_key[2][0x100] =
 
 win32_application::win32_application(CConfigurator* cfg)
 	: media([this](UINT msg, WPARAM key, LPARAM flags) { return media_key_event(msg, key, flags); },
-		[this] { release_media_input(); }, [this] { if (system) system->RequestSystemReset(); }),
+		[this] { release_media_input(); }),
 	  cfg(cfg), shared_keymap(new bx_keymap_c(cfg)) {}
 
 win32_application::~win32_application()
@@ -2120,6 +2124,7 @@ void win32_application::pump()
 						suspend_config ? win32_suspend::ready : win32_suspend::unsupported, win32_suspend::checking);
 				// The per-launch panel also serves machines without a display.
 				request_suspend();
+				publish_controls();
 				update_halt(now);
 				if (now >= next_thumbnail && !outputs.empty())
 				{
@@ -2230,7 +2235,50 @@ void win32_application::update_halt(ULONGLONG now)
 
 void win32_application::request_shutdown()
 {
-	if (system) system->RequestShutdown();
+	if (system && !system->IsShutdownRequested()) system->RequestShutdown();
+}
+
+LONG win32_application::guest_controls() const
+{
+	if (!system || input_paused || shutting_down || !media.can_toggle() ||
+		system->get_run_state() != CSystem::RunState::Running ||
+		system->IsShutdownRequested() || system->IsSystemResetRequested() || system->IsResetInProgress())
+		return 0;
+	if (manager_panel)
+	{
+		const auto state = manager_panel->suspend.read();
+		if (state == win32_suspend::requested || state == win32_suspend::saving || state == win32_suspend::published)
+			return 0;
+	}
+
+	LONG controls = win32_manager_panel::media_ready;
+	// Only the normal CPU loop services host reset requests.
+	if (system->get_cpu_num()) controls |= win32_manager_panel::reset_ready;
+	if (!media.active())
+	{
+		if (keyboard) controls |= win32_manager_panel::keyboard_ready;
+		if (!outputs.empty() && (keyboard || mouse)) controls |= win32_manager_panel::capture_ready;
+	}
+	return controls;
+}
+
+void win32_application::publish_controls()
+{
+	if (manager_panel) InterlockedExchange(&manager_panel->controls, guest_controls());
+}
+
+void win32_application::toggle_media(HWND parent)
+{
+	const LONG controls = guest_controls();
+	if (!(controls & win32_manager_panel::media_ready)) return;
+	release_media_input();
+	std::function<void()> reset;
+	if (controls & win32_manager_panel::reset_ready)
+		reset = [this] {
+			if (guest_controls() & win32_manager_panel::reset_ready) system->RequestSystemReset();
+		};
+	media.toggle(parent, std::move(reset));
+	publish_controls();
 }
 
 void win32_application::record_callback_error() noexcept
@@ -2308,6 +2356,8 @@ void win32_application::pause_input()
 
 void win32_application::release_media_input()
 {
+	// The file dialog runs its own message loop before the next panel update.
+	publish_controls();
 	release_input_session();
 	std::fill_n(swallowed_hotkey_keys, 512, true);
 }
@@ -2341,8 +2391,7 @@ bool win32_application::media_key_event(UINT msg, WPARAM wparam, LPARAM lparam, 
 	{
 		if (!(lparam & (1L << 30)))
 		{
-			release_media_input();
-			media.toggle(media.parent());
+			toggle_media(media.parent());
 		}
 		return true;
 	}
@@ -2537,7 +2586,7 @@ void win32_application::suppress_hotkey_keys(unsigned scan, unsigned modifiers,
 
 void win32_application::send_ctrl_alt_delete()
 {
-	if (!keyboard || input_paused) return;
+	if (!(guest_controls() & win32_manager_panel::keyboard_ready)) return;
 	const u32 sequence[] = {
 		BX_KEY_CTRL_L, BX_KEY_ALT_L, BX_KEY_DELETE,
 		BX_KEY_DELETE | BX_KEY_RELEASED, BX_KEY_ALT_L | BX_KEY_RELEASED,
@@ -2747,7 +2796,7 @@ void bx_win32_gui_c::update_title()
 		append_hint(application.hotkey_mouse_capture, "releases mouse");
 	}
 	append_hint(application.hotkey_media, "media");
-	append_hint(application.hotkey_ctrl_alt_delete, "sends C+A+Del");
+	if (application.has_keyboard()) append_hint(application.hotkey_ctrl_alt_delete, "sends C+A+Del");
 	append_hint(application.hotkey_reset_window, "resets window");
 	SetWindowText(window, title.c_str());
 }
@@ -3452,8 +3501,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		{
 			if (!(lparam & (1L << 30)))
 			{
-				application.release_media_input();
-				application.media.toggle(hwnd);
+				application.toggle_media(hwnd);
 			}
 			return 0;
 		}
@@ -3465,21 +3513,24 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		if (!application.manager_host()) return 0;
 		switch (wparam)
 		{
-		case win32_manager_shutdown: application.request_shutdown(); break;
+		case win32_manager_shutdown:
+			application.request_shutdown();
+			application.media.close();
+			break;
 		case win32_manager_capture:
+			if (!(application.guest_controls() & win32_manager_panel::capture_ready)) break;
 			SetFocus(hwnd);
 			application.set_mouse_capture(this);
 			break;
 		case win32_manager_release: application.release_input_session(); break;
 		case win32_manager_ctrl_alt_delete:
+			if (!(application.guest_controls() & win32_manager_panel::keyboard_ready)) break;
 			application.release_input_session();
 			application.send_ctrl_alt_delete();
 			break;
 		case win32_manager_media:
-			if (application.input_paused) break;
-			application.release_media_input();
 			// The selector restores focus to its owner. Keep it off a hidden command window.
-			application.media.toggle(embedded_host && !application.output_count() ? embedded_host : hwnd);
+			application.toggle_media(embedded_host && !application.output_count() ? embedded_host : hwnd);
 			break;
 		case win32_manager_fullscreen: toggle_fullscreen(); break;
 		case win32_manager_reset_size: reset_window_size(); break;
@@ -3626,7 +3677,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		const unsigned scan = HIWORD(lparam) & 0x1ff;
 		const unsigned key = win32_host_hotkey_key(wparam, scan);
 		const unsigned modifiers = application.keyboard_modifiers();
-		if (application.hotkey_ctrl_alt_delete.matches(key, modifiers))
+		if (application.has_keyboard() && application.hotkey_ctrl_alt_delete.matches(key, modifiers))
 		{
 			if (!(lparam & (1L << 30)))
 			{

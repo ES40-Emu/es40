@@ -136,6 +136,8 @@ struct win32_manager_panel
     bool resume;
     win32_suspend suspend;
     win32_halt halt;
+    enum { media_ready = 1, keyboard_ready = 2, capture_ready = 4, reset_ready = 8 };
+    LONG controls;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

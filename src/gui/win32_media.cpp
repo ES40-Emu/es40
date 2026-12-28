@@ -103,7 +103,8 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
         default: return 0;
         }
     }
-    int selection_count() const { return item_count() + (page == mode::devices ? 1 : 0); }
+    bool show_reset() const { return page == mode::devices && reset; }
+    int selection_count() const { return item_count() + (show_reset() ? 1 : 0); }
 
     void close_popup(bool restore_focus = true)
     {
@@ -391,7 +392,7 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
     int hit(int x, int y) const
     {
         POINT point = { x, y };
-        if (page == mode::devices && PtInRect(&reset_button, point)) return item_count();
+        if (show_reset() && PtInRect(&reset_button, point)) return item_count();
         for (size_t i = 0; i < rows.size(); ++i)
             if (PtInRect(&rows[i], point)) return first_visible + (int)i;
         return -1;
@@ -489,7 +490,7 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
             }
         }
         RECT footer = { 20, height - footer_height, width - 20, height };
-        if (page == mode::devices)
+        if (show_reset())
         {
             bool active = selected == item_count();
             FillRect(dc, &reset_button, GetSysColorBrush(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
@@ -596,12 +597,11 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
 
 win32_media_selector::win32_media_selector(
     std::function<bool(UINT, WPARAM, LPARAM)> key_handler,
-    std::function<void()> release_input, std::function<void()> reset)
+    std::function<void()> release_input)
     : impl(std::make_shared<state>())
 {
     impl->key_handler = std::move(key_handler);
     impl->release_input = std::move(release_input);
-    impl->reset = std::move(reset);
 }
 
 win32_media_selector::~win32_media_selector() { shutdown(); }
@@ -614,19 +614,21 @@ void win32_media_selector::shutdown() noexcept
 }
 void win32_media_selector::close() { impl->close(); }
 bool win32_media_selector::active() const { return impl->window || impl->dialog_open; }
+bool win32_media_selector::can_toggle() const { return !impl->stopping && !impl->dialog_open; }
 HWND win32_media_selector::parent() const { return impl->parent; }
 void win32_media_selector::reconcile_input()
 {
     if (!pointer_down()) impl->swallow_pointer = false;
 }
 
-void win32_media_selector::toggle(HWND parent)
+void win32_media_selector::toggle(HWND parent, std::function<void()> reset)
 {
-    if (impl->stopping || impl->dialog_open) return;
+    if (!can_toggle()) return;
     if (impl->window) { impl->close_popup(); return; }
     try
     {
         impl->parent = parent;
+        impl->reset = std::move(reset);
         impl->devices = disk_file_removable_media();
         impl->page = state::mode::devices;
         impl->selected = impl->device_selection = impl->first_visible = 0;

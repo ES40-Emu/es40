@@ -386,8 +386,12 @@ bool win32_session::attach_display(HWND display, DWORD announced_pid)
         !GetWindowThreadProcessId(display, &pid) || pid != impl->pid ||
         WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT) return false;
     impl->display = display;
-    if (impl->stopping) stop();
     return true;
+}
+
+LONG win32_session::controls() const
+{
+    return impl->panel ? InterlockedCompareExchange(&impl->panel->controls, 0, 0) : 0;
 }
 
 bool win32_session::send(win32_manager_action action, LPARAM payload) const
@@ -501,13 +505,14 @@ bool win32_session::read_thumbnail(LONG id, win32_manager_thumbnail::image& imag
 
 void win32_session::stop()
 {
-    if (!running()) return;
+    if (!running() || stopping()) return;
     if (!SetEvent(impl->stop_request.value) && !impl->display)
         session_error("Unable to signal the starting machine");
     watch_thumbnail(0);
     cancel_screen();
     impl->stopping = true;
     send(win32_manager_release);
+    // A modal file dialog can dispatch messages while the main pump is blocked.
     send(win32_manager_shutdown);
 }
 
@@ -527,7 +532,6 @@ bool win32_session::poll()
     if (status == WAIT_FAILED) session_error("Unable to check the virtual machine");
     if (status == WAIT_TIMEOUT)
     {
-        if (impl->stopping) send(win32_manager_shutdown);
         impl->panel->read(impl->reading);
         return false;
     }

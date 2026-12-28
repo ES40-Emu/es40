@@ -36,14 +36,14 @@ class win32_media_selector
 {
 public:
     win32_media_selector(std::function<bool(UINT, WPARAM, LPARAM)> key_handler,
-                         std::function<void()> release_input,
-                         std::function<void()> reset);
+                         std::function<void()> release_input);
     ~win32_media_selector();
-    void toggle(HWND parent);
+    void toggle(HWND parent, std::function<void()> reset);
     void close();
     void shutdown() noexcept;
     void reconcile_input();
     bool active() const;
+    bool can_toggle() const;
     HWND parent() const;
     bool filter_message(UINT, WPARAM, LPARAM);
 private:

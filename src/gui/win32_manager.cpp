@@ -1430,6 +1430,7 @@ struct win32_manager_machine
     unsigned width = 0, height = 0;
     int waiting_port = -1;
     int output_count = -1; // Unknown until the running child reports its bindings.
+    LONG last_controls = 0;
     ULONGLONG screen_until = 0;
     const wchar_t* screen_status = nullptr;
     bool save_screen = false;
@@ -1542,12 +1543,26 @@ class win32_manager_window
     void release_input()
     { for (const auto& item : machines) item->session.send(win32_manager_release); }
 
+    bool console_ready(const win32_manager_machine* item) const
+    {
+        return item && item->session.running() && item->session.display() &&
+            !item->session.stopping() && !item->suspending() && !closing;
+    }
+
+    bool graphics_ready() const
+    {
+        const auto* item = selected();
+        return console_ready(item) && item->output_count > 0;
+    }
+
     bool command_ready(win32_manager_action action) const
     {
         const auto* item = selected();
-        if (!item || !item->session.running() || !item->session.display() || item->session.stopping() || item->suspending() || closing)
-            return false;
-        if (action == win32_manager_media || action == win32_manager_ctrl_alt_delete) return true;
+        if (!console_ready(item)) return false;
+        if (action == win32_manager_media) return item->session.controls() & win32_manager_panel::media_ready;
+        if (action == win32_manager_ctrl_alt_delete) return item->session.controls() & win32_manager_panel::keyboard_ready;
+        if (action == win32_manager_capture || action == win32_manager_release)
+            return item->output_count > 0 && (item->session.controls() & win32_manager_panel::capture_ready);
         if (action == win32_manager_show_displays) return item->output_count > 1;
         if (action == win32_manager_copy_screen && item->session.screen_pending()) return false;
         return item->output_count > 0;
@@ -1785,7 +1800,7 @@ class win32_manager_window
     void watch_thumbnail(bool visible)
     {
         auto* item = selected();
-        const DWORD pid = visible && !IsIconic(window) && command_ready(win32_manager_capture) ?
+        const DWORD pid = visible && !IsIconic(window) && graphics_ready() ?
             item->session.process_id() : 0;
         if (pid == thumbnail_pid) return;
         if (pid)
@@ -1941,7 +1956,7 @@ class win32_manager_window
         if (page != 1) return;
         if (preview_dirty) rebuild_hardware();
         // Display #0 is a runtime binding. Onboard graphics may have no device row.
-        const bool graphics = command_ready(win32_manager_capture);
+        const bool graphics = graphics_ready();
         if (graphics && !console_node && !config_preview.tree.rows.empty())
         {
             TVINSERTSTRUCTW insert = {};
@@ -2116,8 +2131,10 @@ class win32_manager_window
         enabled(manager_displays, command_ready(win32_manager_show_displays));
         enabled(manager_copy_screen, command_ready(win32_manager_copy_screen));
         enabled(manager_save_screen, command_ready(win32_manager_copy_screen));
-        const bool graphics = command_ready(win32_manager_capture);
-        for (int id : {manager_capture, manager_release, manager_fullscreen, manager_fit}) enabled(id, graphics);
+        enabled(manager_capture, command_ready(win32_manager_capture));
+        enabled(manager_release, command_ready(win32_manager_release));
+        enabled(manager_fullscreen, command_ready(win32_manager_fullscreen));
+        enabled(manager_fit, command_ready(win32_manager_reset_size));
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
@@ -2438,6 +2455,7 @@ class win32_manager_window
         item.completed = false;
         item.waiting_port = -1;
         item.output_count = -1;
+        item.last_controls = 0;
         item.width = item.height = 0;
         try
         {
@@ -2773,6 +2791,12 @@ class win32_manager_window
                         try { start(*item); }
                         catch (const exception& error) { item->failure = win32_config_text(error.what()); }
                     }
+                    changed = true;
+                }
+                const LONG controls = item->session.controls();
+                if (item->last_controls != controls)
+                {
+                    item->last_controls = controls;
                     changed = true;
                 }
                 const auto halt = item->session.halt_state();

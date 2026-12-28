@@ -811,10 +811,17 @@ public:
         if (!draft.cpu_error.empty())
             hardware.rows.front().inspector.insert(0, wide(draft.cpu_error) + L"\r\n\r\n");
         if (draft.invalid_system) selected_node = 1;
+        if (draft.serial_keys.empty()) return;
         for (size_t i = 0; i < draft.serial.size(); ++i)
         {
-            if (draft.serial[i] == SIZE_MAX) continue;
-            const size_t node = hardware.children.at(draft.serial[i]);
+            size_t node;
+            if (draft.serial[i] == SIZE_MAX)
+            {
+                hardware.rows.push_back({1, L"serial" + std::to_wstring(i) + L"  (Default)",
+                    L"Change a setting to add this port to the configuration."});
+                node = hardware.rows.size();
+            }
+            else node = hardware.children.at(draft.serial[i]);
             current.sections.push_back({node, i * SerialForm::Count, SerialForm::Count, L"Serial settings"});
             if (draft.invalid_port == i) selected_node = node;
         }
@@ -912,7 +919,7 @@ int main(int, char**)
         int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (!argv) throw std::runtime_error("Unable to read the editor command line.");
         struct argument_guard { LPWSTR* values; ~argument_guard() { LocalFree(values); } } arguments{argv};
-        bool machine = false;
+        bool machine = true;
         std::vector<std::string> values{narrow(argv[0])};
         for (int i = 1; i < argc; ++i)
         {
@@ -929,12 +936,18 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Use Add on the system or a controller to choose a free position. Remove detaches a card or drive and its children after confirmation. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner,
+                    L"es40-cfg-win32.exe [--machine | --menus] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n"
+                    L"The hardware tree is the default (--machine). Use --menus for the classic editor.\n\n"
+                    L"Select a device to edit it, or Host for window and input settings. Add and Remove change the draft. "
+                    L"F2 in the tree saves all changes. Esc in the tree cancels them.\n\n"
+                    L"With no paths, open es40.cfg or start a new configuration. Omit OUTPUT to edit INPUT in place.",
+                    L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));
         }
-        if (values.size() > 3) throw std::runtime_error("Usage: es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]");
+        if (values.size() > 3) throw std::runtime_error("Usage: es40-cfg-win32.exe [--machine | --menus] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]");
         std::vector<char*> backend_arguments;
         for (auto& value : values) backend_arguments.push_back(value.data());
         backend_arguments.push_back(nullptr);

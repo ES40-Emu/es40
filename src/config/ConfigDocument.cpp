@@ -536,6 +536,22 @@ static void inspect_board(ConfigMachineInfo& info)
     }
 }
 
+/** Show Clipper's built-in IDE controller even when the file omits its settings. **/
+void ConfigMachineInfo::include_onboard_ide()
+{
+    if (registered_class(system.class_name.c_str()).id != c_clipper) return;
+    for (const auto& child : system.children)
+        if (registered_class(child.class_name.c_str()).id == c_ali_ide &&
+            config_slot_name(child.name) == PCI_SLOT_IDE) return;
+
+    auto& ide = system.children.emplace_back();
+    ide.name = PCI_SLOT_IDE;
+    ide.class_name = registered_class(c_ali_ide).name;
+    ide.model = config_class_label(c_ali_ide).model;
+    ide.category = config_class_label(c_ali_ide).category;
+    ide.placement = "Fixed onboard device (default)";
+}
+
 ConfigMachineInfo inspect_machine_config(const std::string& source)
 {
     const auto root = ConfigDocumentParser(source).parse();
@@ -554,6 +570,7 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
     if (!system) throw std::runtime_error("No system block in configuration");
     info.system = configured_device(*system);
     inspect_board(info);
+    info.include_onboard_ide();
     return info;
 }
 

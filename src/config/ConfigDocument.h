@@ -57,6 +57,7 @@ struct ConfigMachineInfo
     const char *model = nullptr;
     unsigned cpu_count = 0, display_count = 0;
     std::vector<std::string> board_details;
+    void include_onboard_ide();
 };
 ConfigMachineInfo inspect_machine_config(const std::string& source);
 

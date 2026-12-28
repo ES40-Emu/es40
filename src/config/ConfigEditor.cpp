@@ -3087,11 +3087,10 @@ SerialForm::SerialForm(CConfigurator& board) : board(board)
 }
 
 /** Prepare both ports before changing the configuration. **/
-string SerialForm::validate(const Values& values, size_t *invalid_port)
+string SerialForm::validate(const Values& values, int children, size_t *invalid_port)
 {
     changes = {};
     decltype(changes) pending;
-    int children = board.editor_child_count();
     for (size_t i = 0; i < rows.size(); ++i)
     {
         if (invalid_port) *invalid_port = i;
@@ -3444,19 +3443,26 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
                    : editor_ui->form(title, entries.data(), fields))
     {
         if (machine) machine->invalid_system = machine->invalid_cpu = false;
+        int children = sys0->editor_child_count();
+        if (machine && machine->cpu_fields)
+        {
+            if (!processors.prepare(entries.data() + cpu_first, fields.data() + cpu_first))
+            {
+                machine->invalid_port = SIZE_MAX;
+                machine->invalid_cpu = true;
+                continue;
+            }
+            // CPU and serial changes share the same child limit.
+            children += (int)processors.wanted - (int)processors.cpus.size();
+        }
         if (form)
         {
             SerialForm::Values values;
             size_t index = 0;
             for (auto& line : values)
                 for (auto& value : line) value = fields[index++].value;
-            const string error = form->validate(values, machine ? &machine->invalid_port : nullptr);
+            const string error = form->validate(values, children, machine ? &machine->invalid_port : nullptr);
             if (!error.empty()) { show_text("Error", error.c_str()); continue; }
-        }
-        if (machine && machine->cpu_fields && !processors.prepare(entries.data() + cpu_first, fields.data() + cpu_first))
-        {
-            machine->invalid_cpu = true;
-            continue;
         }
         if (!system.entries.empty() && !apply_system(system, fields.data() + system_first, initial))
         {
@@ -3919,8 +3925,8 @@ static bool check_graphics(CConfigurator& draft, unsigned displays)
     const char *title = multihead ? "The configured GUI supports only one display" :
                                     "Multiple displays require multihead graphics";
     string help;
-    if (!multihead) help += "Enable graphics.multihead in Advanced values.\n";
-    if (single_display) help += "Choose SDL or Native Windows in Edit GUI settings.\n";
+    if (!multihead) help += "Enable multihead graphics (graphics.multihead).\n";
+    if (single_display) help += "Choose SDL or Native Windows as the display backend.\n";
     help += "Alternatively, configure only one graphics card.";
     MenuEntry_t entry[] = {
         {"Return to editing", help.c_str(), NULL},
@@ -4172,6 +4178,7 @@ ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDevi
 {
     auto info = inspect_editor_draft(configuration_document->render(theConfig), gui, &others);
     match_children(info.system, sys0);
+    info.include_onboard_ide();
     return std::move(info.system);
 }
 
@@ -4190,7 +4197,7 @@ void EditorMachine::apply(const function<void()>& action, vector<size_t>& path)
     };
     for (auto& slot : cpu_slots) rebind(slot);
     for (auto& port : serial) rebind(port);
-    if (!path.empty()) rebind(path.front());
+    if (!path.empty() && path.front() < before.size()) rebind(path.front());
 }
 
 static void add_drive(CConfigurator *controller, const vector<ConfigDriveSlot>& slots)
@@ -4235,10 +4242,6 @@ static function<void()> system_add_action(classid board)
     {
         if (!bridge)
             offer("ALi bridge", "Configure the ISA bridge.", [] { edit_ali("ALi bridge"); });
-        if (!get_pcislot(PCI_SLOT_IDE))
-            offer("IDE drive", "Select a position on the onboard IDE controller.", [] {
-                if (check_pci_slots({{PCI_SLOT_IDE, c_ali_ide}})) add_first_drive(PCI_SLOT_IDE, c_ali_ide);
-            });
         bool floppy = false;
         for (int i = 0; i < sys0->editor_child_count(); ++i)
             if (is_fdc0(sys0->editor_child(i)->get_myName())) floppy = true;
@@ -4272,6 +4275,13 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
     if (path.empty() && !root) return {};
     const auto board = registered_class(sys0->get_myValue()).id;
     if (!config_board_limits(board).max_cpus) return {};
+    // The implicit IDE row follows the configured children until its first edit.
+    if (board == c_clipper && path.size() == 1 && path.front() == (size_t)sys0->editor_child_count())
+    {
+        if (path.front() >= CFG_MAX_CHILDREN || get_pcislot(PCI_SLOT_IDE) || sys0->find_child_myValue("ali_ide"))
+            return {};
+        return {[] { edit_ide_settings(PCI_SLOT_IDE, nullptr); }, {}, [] { add_first_drive(PCI_SLOT_IDE, c_ali_ide); }};
+    }
     auto *node = sys0;
     string title = root ? sys0->get_myName() : "";
     for (size_t index : path)
@@ -4323,7 +4333,8 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
         else if (type.id == c_serial) keys = serial_keys;
         else if (CConfigurator::is_cpu_class(node->get_myValue()))
         {
-            keys = cpu_keys;
+            // The shared processor form is based on cpu0. Other CPUs can override it.
+            if (!cpu_slots.empty() && path.front() == cpu_slots.front()) keys = cpu_keys;
 #ifdef ES40_JIT
             keys.emplace_back("palcode.vms.nohle");
 #endif

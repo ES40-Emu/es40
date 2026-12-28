@@ -84,7 +84,7 @@ public:
     explicit SerialForm(CConfigurator& board);
     const auto& lines() const { return rows; }
     const auto& child_indices() const { return children; }
-    std::string validate(const Values& values, size_t *invalid_port = nullptr);
+    std::string validate(const Values& values, int children, size_t *invalid_port = nullptr);
     void apply();
 
 private:

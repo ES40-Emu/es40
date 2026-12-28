@@ -32,11 +32,22 @@ Select Start to run a machine with display #0 inside the manager.
 Additional displays open separately.
 `es40.exe --run es40.cfg` bypasses the manager even when enabled.
 
+On Windows, **Machine settings** in the manager and `es40-cfg-win32.exe`
+open the hardware tree by default. Select a device to edit it, or expand
+**Host** for keyboard, mouse and video settings. In the tree, **F2** saves
+the draft and **Esc** cancels it. On Clipper, the built-in IDE controller
+appears at `pci0.15` even when its block is omitted.
+
+Use `es40-cfg-win32.exe [--machine | --menus] [INPUT] [OUTPUT]`.
+`--menus` opens the classic menus, and `--machine` explicitly selects the tree.
+Omit OUTPUT to edit INPUT in place. With no paths, the editor opens
+`es40.cfg` if present or starts a new configuration.
+
 The native Windows display defaults to `video.renderer = auto;`. Each
 display tries Direct3D 11 hardware first, then WARP (software), then GDI.
 This also applies to existing machines with no renderer setting.
 
-To override the default, choose **Native Windows** → **Edit video settings**
+To override the default, choose **Host** → **Video**
 or set `video.renderer` inside `gui = win32`. Choose `gdi` to bypass Direct3D.
 An explicit `hardware` or `warp` choice falls back directly to GDI on failure.
 Check `Renderer=` in the console or session log. A fallback affects only that

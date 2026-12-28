@@ -490,7 +490,9 @@ public:
 	bx_win32_gui_c& display_for_output(const std::string&, unsigned);
 	const bx_win32_gui_c* find_display_for_output(const std::string&, unsigned) const;
 	void connect_manager();
+	bool manager_stopped() const;
 	void startup_wait(int port);
+	int startup_choice(const std::string& question, const std::vector<std::string>& choices);
 	void initialize();
 	void pump();
 	void stop();
@@ -707,6 +709,8 @@ public:
 	void main_thread_pump() override { application.pump(); }
 	void main_thread_stop() override { application.stop(); }
 	void startup_wait(int port) override { application.startup_wait(port); }
+	int startup_choice(const std::string& question, const std::vector<std::string>& choices) override
+		{ return application.startup_choice(question, choices); }
 	void enable_suspend(const char* configuration) override { application.enable_suspend(configuration); }
 	void suspend_result(const char* reason) noexcept override { application.suspend_result(reason); }
 	void pause_guest_input() override
@@ -1101,7 +1105,7 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 	if (bx_gui || win32_app)
 		FAILURE(Configuration, "A GUI application is already installed");
 	auto app = std::make_unique<win32_application>(cfg);
-	// Serial devices can wait for a client before main_thread_init().
+	// Devices may wait for input before main_thread_init().
 	app->connect_manager();
 	auto& initial_display = app->create_display();
 	win32_app = std::move(app);
@@ -1694,14 +1698,113 @@ void win32_application::connect_manager()
 	}
 }
 
+bool win32_application::manager_stopped() const
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId(managed_host, &pid);
+	return pid != manager_pid || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT ||
+		(manager_stop && WaitForSingleObject(manager_stop, 0) != WAIT_TIMEOUT);
+}
+
 void win32_application::startup_wait(int port)
 {
 	if (!managed_host) return;
-	if ((manager_stop && WaitForSingleObject(manager_stop, 0) == WAIT_OBJECT_0) ||
-		WaitForSingleObject(manager_process, 0) == WAIT_OBJECT_0)
-		FAILURE(Graceful, "Startup cancelled");
+	if (manager_stopped()) FAILURE(Graceful, "Startup cancelled");
 	if (port != reported_port && PostMessage(managed_host, win32_manager_waiting, port, GetCurrentProcessId()))
 		reported_port = port;
+}
+
+struct win32_startup_question
+{
+	win32_application& app;
+	const std::string& question;
+	const std::vector<std::string>& choices;
+	ULONGLONG deadline = GetTickCount64() + 5 * 60 * 1000;
+
+	static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		auto* self = reinterpret_cast<win32_startup_question*>(GetWindowLongPtrW(window, DWLP_USER));
+		if (message == WM_INITDIALOG)
+		{
+			self = reinterpret_cast<win32_startup_question*>(lparam);
+			SetWindowLongPtrW(window, DWLP_USER, lparam);
+			if (!self->initialize(window)) EndDialog(window, -1);
+			return TRUE;
+		}
+		if (!self) return FALSE;
+		if (message == WM_TIMER)
+		{
+			if (self->app.manager_stopped() || GetTickCount64() >= self->deadline)
+				EndDialog(window, IDCANCEL);
+			return TRUE;
+		}
+		if (message != WM_COMMAND) return FALSE;
+		const int id = LOWORD(wparam);
+		const auto index = SendDlgItemMessageW(window, 100, LB_GETCURSEL, 0, 0);
+		const bool selected = (size_t)index < self->choices.size();
+		if (id == IDCANCEL) EndDialog(window, IDCANCEL);
+		else if (id == 100 && HIWORD(wparam) == LBN_SELCHANGE) EnableWindow(GetDlgItem(window, IDOK), selected);
+		else if (selected && (id == IDOK || (id == 100 && HIWORD(wparam) == LBN_DBLCLK)))
+			EndDialog(window, 100 + index);
+		return TRUE;
+	}
+
+	bool initialize(HWND window)
+	{
+		wchar_t title[512] = {};
+		if (GetWindowTextW(app.manager_host(), title, _countof(title))) SetWindowTextW(window, title);
+		else SetWindowTextW(window, L"ES40");
+		const auto add = [&](int id, const char* type, const char* text, DWORD style, RECT rect) {
+			MapDialogRect(window, &rect);
+			HWND control = CreateWindowExA(0, type, text, WS_CHILD | WS_VISIBLE | style,
+				rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, window,
+				(HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
+			if (control) SendMessageW(control, WM_SETFONT, SendMessageW(window, WM_GETFONT, 0, 0), FALSE);
+			return control;
+		};
+		if (!add(-1, "STATIC", question.c_str(), SS_NOPREFIX, {10, 8, 390, 38})) return false;
+		HWND list = add(100, "LISTBOX", "", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
+			LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, {10, 40, 390, 148});
+		if (!list || !add(IDOK, "BUTTON", "OK", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_DISABLED, {274, 156, 330, 172}) ||
+			!add(IDCANCEL, "BUTTON", "Cancel", WS_TABSTOP, {334, 156, 390, 172})) return false;
+		for (const auto& choice : choices)
+			if (SendMessageA(list, LB_ADDSTRING, 0, (LPARAM)choice.c_str()) < 0) return false;
+
+		HDC dc = GetDC(list);
+		if (!dc) return false;
+		HGDIOBJ old = SelectObject(dc, (HFONT)SendMessageW(list, WM_GETFONT, 0, 0));
+		LONG width = 0;
+		for (const auto& choice : choices)
+		{
+			SIZE size{};
+			if (GetTextExtentPoint32A(dc, choice.c_str(), (int)choice.size(), &size))
+				width = (std::max)(width, size.cx);
+		}
+		SelectObject(dc, old);
+		ReleaseDC(list, dc);
+		SendMessageW(list, LB_SETHORIZONTALEXTENT, width + 8, 0);
+		return SetTimer(window, 1, 150, nullptr) != 0;
+	}
+};
+
+int win32_application::startup_choice(const std::string& question, const std::vector<std::string>& choices)
+{
+	if (!managed_host || choices.empty()) return -1;
+	startup_wait(win32_manager_choice);
+	win32_startup_question prompt{ *this, question, choices };
+	const struct alignas(DWORD) {
+		DLGTEMPLATE dialog;
+		WORD menu, window_class, title, points;
+		wchar_t font[LF_FACESIZE];
+	} page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
+		0, 0, 0, 0, 400, 180 }, 0, 0, 0, 9, L"Segoe UI" };
+	// Leave the manager enabled so Stop can interrupt startup.
+	const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, nullptr,
+		win32_startup_question::procedure, (LPARAM)&prompt);
+	startup_wait(-1);
+	if (result == -1) FAILURE(Win32, "Unable to show the startup question");
+	if (result == IDCANCEL) FAILURE(Graceful, "Startup cancelled");
+	return (int)result - 100;
 }
 
 void win32_application::invoke(std::function<void()> fn)
@@ -2091,14 +2194,7 @@ void win32_application::pump()
 	std::vector<CDPR::OcpChange> changes;
 	while (running.load(std::memory_order_acquire))
 	{
-		if (managed_host)
-		{
-			DWORD host_pid = 0;
-			GetWindowThreadProcessId(managed_host, &host_pid);
-			if (host_pid != manager_pid || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT ||
-				(manager_stop && WaitForSingleObject(manager_stop, 0) == WAIT_OBJECT_0))
-				request_shutdown();
-		}
+		if (managed_host && manager_stopped()) request_shutdown();
 		MSG msg;
 		while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
 		{

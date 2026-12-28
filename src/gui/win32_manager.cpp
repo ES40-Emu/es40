@@ -2307,7 +2307,7 @@ class win32_manager_window
         auto item = make_unique<win32_manager_machine>();
         item->owner = this; item->configuration = configuration;
         item->reload_enclosure();
-        item->host = CreateWindowExW(0, win32_manager_host_class, L"", WS_CHILD | WS_TABSTOP |
+        item->host = CreateWindowExW(0, win32_manager_host_class, item->display_name().c_str(), WS_CHILD | WS_TABSTOP |
             WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), item.get());
         if (!item->host) throw runtime_error("Unable to create the console host.");
         machines.reserve(machines.size() + 1);
@@ -2909,7 +2909,7 @@ class win32_manager_window
                 return 0;
             case win32_manager_waiting:
                 if (item->session.running() && !item->session.stopping() && item->suspend == win32_suspend::checking &&
-                    (DWORD)lparam == item->session.process_id() && (wparam == (WPARAM)-1 || wparam <= 65535))
+                    (DWORD)lparam == item->session.process_id() && (wparam == (WPARAM)-1 || wparam <= win32_manager_choice))
                 {
                     item->waiting_port = (int)wparam;
                     self->refresh();
@@ -2964,6 +2964,8 @@ class win32_manager_window
                 wstring text;
                 if (item->session.stopping())
                     text = item->restart ? L"Restarting machine..." : L"Stopping machine...";
+                else if (item->waiting_port == win32_manager_choice)
+                    text = L"Waiting for a network adapter choice.\nChoose an adapter or select Stop.";
                 else if (item->waiting_port >= 0)
                 {
                     text = L"Waiting for a terminal";

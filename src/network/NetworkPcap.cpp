@@ -32,6 +32,7 @@
 
 #include "NetworkPcap.h"
 #include "config/Configurator.h"
+#include "gui/gui.h"
 #include <memory>
 #include <string>
 
@@ -95,7 +96,7 @@ static int (*f_pcap_compile)(void *, void *, const char *, int, bpf_u_int32);
 static int (*f_pcap_setfilter)(void *, void *);
 static const unsigned char *(*f_pcap_next)(void *, void *);
 static int (*f_pcap_sendpacket)(void *, const unsigned char *, int);
-static void (*f_pcap_close)(void *);
+static void (*f_pcap_close)(pcap_t *);
 static int (*f_pcap_setnonblock)(void *, int, char *);
 static int (*f_pcap_set_immediate_mode)(void *, int);
 static int (*f_pcap_set_promisc)(void *, int);
@@ -138,7 +139,7 @@ CNetworkPcap::CNetworkPcap() : fp(nullptr), opened(false), linktype(-1),
 		f_pcap_setfilter   = (int (*)(void *, void *))GetProcAddress(libhandle, "pcap_setfilter");
 		f_pcap_next        = (const unsigned char *(*)(void *, void *))GetProcAddress(libhandle, "pcap_next");
 		f_pcap_sendpacket  = (int (*)(void *, const unsigned char *, int))GetProcAddress(libhandle, "pcap_sendpacket");
-		f_pcap_close       = (void (*)(void *))GetProcAddress(libhandle, "pcap_close");
+		f_pcap_close       = (void (*)(pcap_t *))GetProcAddress(libhandle, "pcap_close");
 		f_pcap_setnonblock = (int (*)(void *, int, char *))GetProcAddress(libhandle, "pcap_setnonblock");
 		f_pcap_set_immediate_mode = (int (*)(void *, int))GetProcAddress(libhandle, "pcap_set_immediate_mode");
 		f_pcap_set_promisc = (int (*)(void *, int))GetProcAddress(libhandle, "pcap_set_promisc");
@@ -181,18 +182,23 @@ CNetworkPcap::~CNetworkPcap()
 	close();
 }
 
+static pcap_t* pcap_open_adapter(const char* devid_string, const char* adapter, int& linktype);
+
 bool CNetworkPcap::init(const char *devid_string, CConfigurator *cfg)
 {
-	pcap_if_t *alldevs = nullptr;
-	pcap_if_t *d;
-	unsigned int inum;
-	unsigned int i = 0;
-	char errbuf[PCAP_ERRBUF_SIZE];
-
 	std::string selected_adapter;
 	const char *adapter = cfg->get_text_value("adapter");
 	const bool from_menu = !adapter || !adapter[0] || !strcasecmp(adapter, "list");
-	if (from_menu) {
+	if (!from_menu)
+		fp = pcap_open_adapter(devid_string, adapter, linktype);
+
+	for (bool retry = false; from_menu; retry = true) {
+		pcap_if_t *alldevs = nullptr;
+		pcap_if_t *d;
+		unsigned int inum;
+		unsigned int i = 0;
+		char errbuf[PCAP_ERRBUF_SIZE];
+
 		printf("\n%s: Choose a network adapter to connect to:\n", devid_string);
 		if (pcap_findalldevs(&alldevs, errbuf) == -1) {
 			printf("%s: Error enumerating network adapters: %s\n", devid_string, errbuf);
@@ -221,15 +227,26 @@ bool CNetworkPcap::init(const char *devid_string, CConfigurator *cfg)
 			return false;
 		}
 
-		if (i == 1)
+		if (i == 1 && !retry)
 			inum = 1;
-		else {
-			if (!pcap_stdin_available()) {
+		else if (!pcap_stdin_available()) {
+			std::vector<std::string> choices;
+			for (d = alldevs; d; d = d->next) {
+				std::string label = d->description ? d->description : "";
+				if (d->flags & PCAP_IF_LOOPBACK) label += " [loopback]";
+				if (!label.empty()) label += "  ";
+				choices.push_back(label + d->name);
+			}
+			const int choice = bx_gui ? bx_gui->startup_choice(
+				std::string("Choose a network adapter for ") + devid_string, choices) : -1;
+			if (choice < 0 || (unsigned int)choice >= i) {
 				printf("%s: Cannot select a network adapter without input. "
 				       "Set adapter to a host interface name in the configuration.\n",
 				       devid_string);
 				return false;
 			}
+			inum = (unsigned int)choice + 1;
+		} else {
 			for (;;) {
 				char input_buf[64];
 				int  parsed;
@@ -262,8 +279,58 @@ bool CNetworkPcap::init(const char *devid_string, CConfigurator *cfg)
 		// Keep the selected name after releasing the list.
 		selected_adapter = d->name;
 		adapter = selected_adapter.c_str();
+		adapter_list.reset();
+
+		// Close the candidate on cancellation, failure or rescan.
+		std::unique_ptr<pcap_t, void (*)(pcap_t*)> candidate(
+			pcap_open_adapter(devid_string, adapter, linktype), pcap_close);
+		if (!candidate) return false;
+		if (linktype != DLT_EN10MB) {
+			if (!pcap_stdin_available()) {
+				const int choice = bx_gui ? bx_gui->startup_choice(
+					selected_adapter + " is not an Ethernet adapter.\n"
+					"Receive filtering will be disabled. Use this adapter only for testing.",
+					{"Choose another adapter", "Use this adapter anyway"}) : -1;
+				if (choice == 0) continue;
+				if (choice != 1) {
+					printf("%s: Cannot confirm non-Ethernet adapter %s without input. "
+					       "Choose an Ethernet adapter or set adapter explicitly in the configuration.\n",
+					       devid_string, adapter);
+					return false;
+				}
+			} else {
+				for (;;) {
+					char answer[16];
+					printf("%%NIC-Q-NONETH: Use this adapter anyway? (y/n): ");
+					fflush(stdout);
+					if (fgets(answer, sizeof(answer), stdin) == NULL) {
+						printf("%s: Unexpected end of input; not using %s\n",
+							devid_string, adapter);
+						return false;
+					}
+					if (answer[0] == 'y' || answer[0] == 'Y')
+						break;
+					if (answer[0] == 'n' || answer[0] == 'N') {
+						printf("%s: Not using %s\n", devid_string, adapter);
+						return false;
+					}
+				}
+			}
+		}
+		fp = candidate.release();
+		break;
 	}
 
+	if (!fp) return false;
+	opened = true;
+	printf("%s: Using pcap adapter %s\n", devid_string, adapter);
+	return true;
+}
+
+static pcap_t* pcap_open_adapter(const char* devid_string, const char* adapter, int& linktype)
+{
+	char errbuf[PCAP_ERRBUF_SIZE];
+	pcap_t* fp;
 #if defined(WIN32)
 	// Opening with pcap_open on Windows allows specification of
 	// PCAP_OPENFLAG_NOCAPTURE_LOCAL, which stops the pcap device from seeing
@@ -297,14 +364,13 @@ bool CNetworkPcap::init(const char *devid_string, CConfigurator *cfg)
 		printf("%s: Check the adapter name; adapter = \"list\" lists available interfaces.\n",
 		       devid_string);
 		pcap_access_hint(devid_string);
-		return false;
+		return nullptr;
 	}
 
 	if (pcap_setnonblock(fp, 1, errbuf) == PCAP_ERROR) {
 		printf("%s: Error setting adapter %s non-blocking:\n %s\n", devid_string, adapter, errbuf);
 		pcap_close(fp);
-		fp = nullptr;
-		return false;
+		return nullptr;
 	}
 
 	/* Loopback, VPN and other IP-only capture sources carry no ethernet
@@ -319,43 +385,8 @@ bool CNetworkPcap::init(const char *devid_string, CConfigurator *cfg)
 		       "receive filtering is disabled. Testing use only; pick a "
 		       "physical or bridged ethernet adapter for real networking."
 		       "\n", devid_string);
-
-		/* Warn on non-ethernet adapter */
-		if (from_menu) {
-			if (!pcap_stdin_available()) {
-				printf("%s: Cannot confirm non-Ethernet adapter %s without input. "
-				       "Choose an Ethernet adapter or set adapter explicitly in the configuration.\n",
-				       devid_string, adapter);
-				pcap_close(fp);
-				fp = nullptr;
-				return false;
-			}
-			for (;;) {
-				char answer[16];
-				printf("%%NIC-Q-NONETH: Use this adapter anyway? (y/n): ");
-				fflush(stdout);
-				if (fgets(answer, sizeof(answer), stdin) == NULL) {
-					printf("%s: Unexpected end of input; not using %s\n",
-						devid_string, adapter);
-					pcap_close(fp);
-					fp = nullptr;
-					return false;
-				}
-				if (answer[0] == 'y' || answer[0] == 'Y')
-					break;
-				if (answer[0] == 'n' || answer[0] == 'N') {
-					printf("%s: Not using %s\n", devid_string, adapter);
-					pcap_close(fp);
-					fp = nullptr;
-					return false;
-				}
-			}
-		}
 	}
-
-	opened = true;
-	printf("%s: Using pcap adapter %s\n", devid_string, adapter);
-	return true;
+	return fp;
 }
 
 int CNetworkPcap::send(const u8 *data, int len)

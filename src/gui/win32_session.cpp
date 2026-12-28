@@ -389,6 +389,20 @@ bool win32_session::attach_display(HWND display, DWORD announced_pid)
     return true;
 }
 
+std::wstring win32_session::serial_hint(int port) const
+{
+    wstring hint;
+    if (!impl->panel || stopping()) return hint;
+    for (auto& endpoint : impl->panel->serial)
+    {
+        const LONG bound = InterlockedCompareExchange(&endpoint.port, 0, 0);
+        if (!bound || (port >= 0 && bound != port)) continue;
+        if (!hint.empty()) hint += L", ";
+        hint += endpoint.hint;
+    }
+    return hint;
+}
+
 LONG win32_session::controls() const
 {
     return impl->panel ? InterlockedCompareExchange(&impl->panel->controls, 0, 0) : 0;

@@ -165,6 +165,8 @@ public:
   // Startup waits end with -1. A choice returns its index or -1 if unavailable.
   virtual int                   startup_choice(const std::string&, const std::vector<std::string>&) { return -1; }
   virtual void                  startup_wait(int) {}
+  virtual bool                  managed() const { return false; }
+  virtual void                  serial_listening(const std::string&, int, bool) {}
   virtual void                  enable_suspend(const char*) {}
   virtual void                  suspend_result(const char*) noexcept {}
   // Synchronous input barriers; neither operation changes guest state.

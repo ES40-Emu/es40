@@ -217,6 +217,7 @@
 #include "Serial.h"
 #include "system/System.h"
 #include "chipset/AliM1543C.h"
+#include "gui/gui.h"
 
 #include "network/lockstep.h"
 #include <algorithm>
@@ -323,7 +324,9 @@ void CSerial::init()
 	}
 
 	skip_telnet_setup = port_number == 1; // Only serial1 is the kgdb-default port, not SCC1-B.
-	open(terminal_config, devid_string, !onboard);
+	const auto* board = terminal_config->get_myParent();
+	const bool graphics = board && bx_gui && bx_gui->managed() && board->has_graphics_console();
+	open(terminal_config, devid_string, !onboard && !graphics);
 
 #if defined(IDB) && defined(LS_MASTER)
 	struct sockaddr_in  dest_addr;

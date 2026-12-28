@@ -146,6 +146,8 @@ void SerialListener::open(CConfigurator* config, const char* name, bool wait_def
 			address = NULL;
 			printf("%s: Listening on [%s]:%d.\n", label, host.c_str(), listenPort);
 		}
+		if (bx_gui && !listenAddresses.empty())
+			bx_gui->serial_listening(listenAddresses.front(), listenPort, raw_mode);
 		if (wait_for_connection)
 		{
 			printf("%s: Waiting for connection on port %d.\n", label, listenPort);

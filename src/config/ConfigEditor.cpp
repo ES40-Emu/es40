@@ -3083,12 +3083,20 @@ SerialForm::SerialForm(CConfigurator& board) : board(board)
             "For wildcards, use localhost (IPv4) or [::1] (IPv6).\n"
             "Bracket IPv6 URL hosts, e.g. telnet://[::1]:21264.",
             NULL);
-        add(Wait, "wait_for_connection", STR_YES,
-            "Wait for a client before starting the emulator (default: yes).\n"
-            "Choose no for unattended startup or a graphical console.\n"
-            "Clients can still connect later; output while disconnected is discarded.\n"
-            "The client program still launches. Ignored when disabled or null_attach is enabled.",
-            validation_yes_no);
+        add(Wait, "wait_for_connection", "default",
+            "Default waits for a client unless the manager starts a graphics console.\n"
+            "Yes waits before startup. No allows a later connection.\n"
+            "Output is discarded while disconnected. The client program still runs.",
+            [](EditorField *field) {
+                const char *choices[] = {"default", STR_NO, STR_YES, nullptr};
+                editor_choices(field, choices);
+            });
+        auto& wait = rows[i][Wait];
+        if (node && node->get_text_value(wait.key.c_str()))
+        {
+            try { wait.field.value = node->get_bool_value(wait.key.c_str()) ? STR_YES : STR_NO; }
+            catch (const CConfigurationException&) { throw runtime_error("Invalid value for " + wait.label + "."); }
+        }
     }
 }
 
@@ -3144,6 +3152,7 @@ string SerialForm::validate(const Values& values, int children, size_t *invalid_
             set(Port);
             set(ListenAddress);
             set(RawMode);
+            if (draft[Wait] == "default") draft[Wait].clear();
             set(Wait);
             if (!draft[Program].empty())
             {

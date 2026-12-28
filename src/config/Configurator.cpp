@@ -2091,6 +2091,33 @@ void CConfigurator::initialize(bool resume, CSuspendMedia* media)
 }
 
 #ifndef CONFIGURATION_ONLY
+/** Confirm Clipper's console selection before the devices finish initialization. **/
+bool CConfigurator::has_graphics_console() const
+{
+	if (myClassId != c_clipper) return false;
+	bool graphics = false;
+	CConfigurator* card = nullptr;
+	for (int i = 0; i < iNumChildren; ++i)
+	{
+		auto* device = pChildren[i];
+		if (device->myClassId == c_ali && !strcasecmp(device->myName, PCI_SLOT_ALI))
+			graphics = device->get_bool_value("vga_console");
+		if (!(device->myFlags & ON_GUI)) continue;
+		if (card || !device->myDevice || strncasecmp(device->myName, "pci0.", 5)) return false;
+		card = device;
+	}
+	if (!graphics || !card) return false;
+	switch (card->myClassId)
+	{
+	case c_vga: case c_s3: case c_cirrus: return true;
+	case c_powerstorm:
+		if (!card->get_bool_value("vga_enabled", true)) return false;
+		[[fallthrough]];
+	case c_gloria: case c_radeon: return *card->get_text_value("rom", "") != 0;
+	default: return false;
+	}
+}
+
 bool CConfigurator::supports_suspend() const
 {
 	if (myClassId != c_clipper) return false;

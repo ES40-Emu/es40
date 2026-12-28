@@ -492,6 +492,7 @@ public:
 	void connect_manager();
 	bool manager_stopped() const;
 	void startup_wait(int port);
+	void serial_listening(const std::string& host, int port, bool raw);
 	int startup_choice(const std::string& question, const std::vector<std::string>& choices);
 	void initialize();
 	void pump();
@@ -709,6 +710,9 @@ public:
 	void main_thread_pump() override { application.pump(); }
 	void main_thread_stop() override { application.stop(); }
 	void startup_wait(int port) override { application.startup_wait(port); }
+	bool managed() const override { return application.manager_host() != nullptr; }
+	void serial_listening(const std::string& host, int port, bool raw) override
+		{ application.serial_listening(host, port, raw); }
 	int startup_choice(const std::string& question, const std::vector<std::string>& choices) override
 		{ return application.startup_choice(question, choices); }
 	void enable_suspend(const char* configuration) override { application.enable_suspend(configuration); }
@@ -1704,6 +1708,20 @@ bool win32_application::manager_stopped() const
 	GetWindowThreadProcessId(managed_host, &pid);
 	return pid != manager_pid || WaitForSingleObject(manager_process, 0) != WAIT_TIMEOUT ||
 		(manager_stop && WaitForSingleObject(manager_stop, 0) != WAIT_TIMEOUT);
+}
+
+void win32_application::serial_listening(const std::string& host, int port, bool raw)
+{
+	if (!manager_panel || port <= 0 || port > 65535) return;
+	for (auto& endpoint : manager_panel->serial)
+	{
+		if (endpoint.port) continue;
+		std::string address = host == "0.0.0.0" ? "127.0.0.1" : host == "::" ? "::1" : host;
+		if (address.find(':') != std::string::npos) address = "[" + address + "]";
+		swprintf_s(endpoint.hint, L"%ls %hs:%d", raw ? L"Raw TCP" : L"Telnet", address.c_str(), port);
+		InterlockedExchange(&endpoint.port, port);
+		break;
+	}
 }
 
 void win32_application::startup_wait(int port)

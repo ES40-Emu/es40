@@ -314,6 +314,7 @@ public:
   bool            win32_workstation_enabled() const;
 
 #ifndef CONFIGURATION_ONLY
+  bool            has_graphics_console() const;
   bool            supports_suspend() const;
 #else
   CConfigurator(class CConfigurator* parent, char* name, char* value);

@@ -139,6 +139,8 @@ struct win32_manager_panel
     win32_halt halt;
     enum { media_ready = 1, keyboard_ready = 2, capture_ready = 4, reset_ready = 8 };
     LONG controls;
+    // Publish each bound endpoint once per launch, with the port written last.
+    struct { LONG port; wchar_t hint[96]; } serial[2];
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

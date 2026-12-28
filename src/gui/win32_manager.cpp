@@ -2190,6 +2190,8 @@ class win32_manager_window
         if (const auto* item = selected())
         {
             text = item->display_name() + L"  |  " + item->state();
+            const auto serial = item->session.serial_hint(item->waiting_port);
+            if (!serial.empty()) text += L"  |  " + serial;
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->width && item->height)
                 text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
@@ -2971,9 +2973,15 @@ class win32_manager_window
                     text = L"Waiting for a terminal";
                     if (item->waiting_port) text += L" on port " + to_wstring(item->waiting_port);
                     text += L".\nConnect a terminal to continue, or select Stop.";
+                    const auto serial = item->session.serial_hint(item->waiting_port);
+                    if (!serial.empty()) text += L"\n" + serial;
                 }
                 else if (item->output_count == 0)
+                {
                     text = L"This machine is running without a graphics output.";
+                    const auto serial = item->session.serial_hint();
+                    if (!serial.empty()) text += L"\n" + serial;
+                }
                 else if (item->session.running())
                     text = L"Starting machine...";
                 else if (item->saved)

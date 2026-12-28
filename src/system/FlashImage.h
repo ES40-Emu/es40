@@ -108,6 +108,13 @@ namespace es40_flash
     return bytes;
   }
 
+  /** All HX variants identify as PMAGB-BA (EK-TRBOC-MG, p. 5-2; EK-TCAAD-FS, Fig. 3-1). **/
+  inline bool is_hx_rom(const std::uint8_t* image, std::size_t size)
+  {
+    return size == 128 * 1024 && !std::memcmp(image + 0xf8, "\x01\x04\x10\x01\x55\x00\xaa\xff", 8) &&
+      !std::memcmp(image + 0x108, "DEC     PMAGB-BATCF0", 20);
+  }
+
   struct Dec3000Firmware
   {
     static constexpr std::size_t chip_size = 256 * 1024;

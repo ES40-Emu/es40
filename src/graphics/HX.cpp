@@ -27,8 +27,8 @@
 
 #include "StdAfx.h"
 #include "graphics/HX.h"
+#include "system/FlashImage.h"
 #include <chrono>
-#include <cstring>
 #include <fstream>
 #include <thread>
 
@@ -61,9 +61,7 @@ void HX::init()
       !file.seekg(0).read(reinterpret_cast<char*>(rom.data()), rom.size()))
     FAILURE_1(Configuration, "HX requires a raw 128 KiB option ROM: %s", path);
 
-  // All HX variants identify as PMAGB-BA (EK-TRBOC-MG, p. 5-2; EK-TCAAD-FS, Fig. 3-1).
-  if (std::memcmp(&rom[0xf8], "\x01\x04\x10\x01\x55\x00\xaa\xff", 8) ||
-      std::memcmp(&rom[0x108], "DEC     PMAGB-BATCF0", 20))
+  if (!es40_flash::is_hx_rom(rom.data(), rom.size()))
     FAILURE_1(Configuration, "Not a DEC PMAGB-BA TURBOchannel ROM: %s", path);
   printf("%s: DEC PMAGB-BA %.8s TCF0\n", devid_string, reinterpret_cast<const char*>(&rom[0x100]));
 

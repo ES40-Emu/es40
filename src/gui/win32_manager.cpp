@@ -167,6 +167,7 @@ struct manager_machine_settings
 {
     classid board;
     int memory_bits, processors = 1, disk_gib = 2, serial_port = 0;
+    unsigned tc_slot = 0;
     wstring boot_rom, feprom, flash0, flash2;
 };
 
@@ -190,21 +191,35 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         L"gui = win32 { video.linear = true; }\r\n";
     const wstring memory = L"  memory.bits = " + to_wstring(settings.memory_bits) + L";\r\n";
     const wstring toy = L"  rom.toy = " + quote(files.toy) + L";\r\n";
-    const bool pelican = settings.board == c_pelican;
+    const bool sandpiper = settings.board == c_sandpiper;
+    const bool dec3000 = sandpiper || settings.board == c_pelican;
     const wstring disk = settings.disk_gib ?
-        wstring(pelican ? L"    disk0.3" : L"    disk0.0") + L" = file { file = " + quote(files.disk) +
+        wstring(dec3000 ? L"    disk0.3" : L"    disk0.0") + L" = file { file = " + quote(files.disk) +
             L"; autocreate_size = " + to_wstring(settings.disk_gib) + L"G; }\r\n" : L"";
-    if (pelican)
+    if (dec3000)
     {
         const wstring boot = settings.boot_rom.empty() ? L"  boot.direct_srm = true;\r\n" :
             L"  rom.srom = " + quote(settings.boot_rom) + L";\r\n";
-        const wstring console = settings.serial_port ?
-            L"  jumper.w2 = serial;\r\n  onboard.scc0.b = serial { port = " + to_wstring(settings.serial_port) +
-            L"; listen_address = \"127.0.0.1\"; }\r\n" : L"  jumper.w2 = graphics;\r\n";
-        return header + L"sys0 = pelican\r\n{\r\n" + memory + boot +
+        wstring console;
+        if (sandpiper)
+        {
+            if (settings.serial_port) console = L"  switch.s3 = down;\r\n";
+            else
+            {
+                if (!config_slot(settings.board, "tc", 0, settings.tc_slot)) throw runtime_error("Invalid HX slot.");
+                console = L"  switch.s3 = up;\r\n  tc" + to_wstring(settings.tc_slot) +
+                    L" = hx { rom = " + quote(video_rom) + L"; }\r\n";
+            }
+        }
+        else console = settings.serial_port ? L"  jumper.w2 = serial;\r\n" : L"  jumper.w2 = graphics;\r\n";
+        if (settings.serial_port)
+            console += wstring(sandpiper ? L"  onboard.scc1.b" : L"  onboard.scc0.b") + L" = serial { port = " +
+                to_wstring(settings.serial_port) + L"; listen_address = \"127.0.0.1\"; }\r\n";
+        const auto speed = config_board_limits(settings.board).default_mhz;
+        return header + (sandpiper ? L"sys0 = sandpiper" : L"sys0 = pelican") + L"\r\n{\r\n" + memory + boot +
             L"  rom.flash0 = " + quote(settings.flash0) + L";\r\n"
             L"  rom.flash2 = " + quote(settings.flash2) + L";\r\n" + toy +
-            L"  cpu0 = ev4 { speed = 150M; }\r\n" + console +
+            L"  cpu0 = ev4 { speed = " + to_wstring(speed) + L"M; }\r\n" + console +
             L"  scsi0 = tcds\r\n  {\r\n" + disk +
             L"    disk0.4 = file { cdrom = true; }\r\n  }\r\n}\r\n";
     }
@@ -265,7 +280,8 @@ struct manager_new_machine_dialog
 {
     enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
         processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, scsi,
-        srom, srom_browse, srom_label, card_label, rom_label, console_group };
+        srom, srom_browse, srom_label, card_label, rom_label, console_group,
+        slot, eprom, eprom_browse, eprom_label, port_label, slot_label };
     static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
 
     struct adapter
@@ -285,8 +301,9 @@ struct manager_new_machine_dialog
         vector<adapter> cards;
         int selected = 0;
         wstring firmware_path, second_path;
+        bool cold = false;
     };
-    profile models[3] = {
+    profile models[4] = {
         { L"AlphaServer ES40 (Clipper)", {c_clipper, 29}, {
             { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
                 L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
@@ -306,6 +323,12 @@ struct manager_new_machine_dialog
                 L"Onboard TCDS uses SCSI IDs 3 for the hard disk, 4 for the CD-ROM and 7 for the host.", 0 },
             { nullptr, L"Serial (SCC0-B)", nullptr,
                 L"Connect via Telnet to 127.0.0.1 on this port. Onboard CXTurbo remains available.", 0 }
+        } },
+        { L"DEC 3000 Model 400/400S (Sandpiper)", {c_sandpiper, config_board_limits(c_sandpiper).default_bits}, {
+            { nullptr, L"Serial (SCC1-B, S3 down)", nullptr,
+                L"Sandpiper starts without waiting. Connect via Telnet to 127.0.0.1 on this port.", 0 },
+            { L"hx", L"HX (PMAGB-BA, S3 up)", L"Choose the HX (PMAGB-BA) option ROM",
+                L"Use the 128 KiB PMAGB-BA option ROM for the selected TURBOchannel slot.", 0 }
         } }
     };
 
@@ -313,13 +336,15 @@ struct manager_new_machine_dialog
     vector<filesystem::path> library;
     filesystem::path configuration, video_rom;
     string flash_image;
-    bool programmed = false, cold = false;
+    bool programmed = false;
     wstring flash_path;
     int focus = model;
 
     bool clipper() const { return current->settings.board == c_clipper; }
     bool jensen() const { return current->settings.board == c_jensen; }
     bool pelican() const { return current->settings.board == c_pelican; }
+    bool sandpiper() const { return current->settings.board == c_sandpiper; }
+    bool dec3000() const { return pelican() || sandpiper(); }
     wstring& firmware_path() { return clipper() && programmed ? flash_path : current->firmware_path; }
     adapter& graphics() { return current->cards[current->selected]; }
     bool serial() { return !graphics().device; }
@@ -354,20 +379,35 @@ struct manager_new_machine_dialog
     {
         const auto filled = [&](int id) { return GetWindowTextLengthW(GetDlgItem(window, id)) > 0; };
         const bool console = serial() ? filled(port) : pelican() || filled(rom);
-        const bool boot = filled(firmware) && (clipper() || filled(feprom)) && (!pelican() || !cold || filled(srom));
+        const bool boot = filled(firmware) && (clipper() || filled(feprom)) && (!current->cold || filled(sandpiper() ? eprom : srom));
         EnableWindow(GetDlgItem(window, IDOK), filled(config) && boot && console);
     }
 
-    void display_pelican_boot(HWND window)
+    void display_boot(HWND window)
     {
-        SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (PELI_IO)" : L"&I/O flash 0 (PELI_IO I21F)");
-        SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (PELI_SYS)" : L"S&ystem flash 2 (PELI_SYS S889)");
+        const bool cold = current->cold;
+        if (sandpiper())
+        {
+            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (SAND_IO)" : L"&I/O flash 0 (SAND_IO I21F)");
+            SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (SAND_SYS)" : L"S&ystem flash 2 (SAND_SYS S887)");
+        }
+        else if (pelican())
+        {
+            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (PELI_IO)" : L"&I/O flash 0 (PELI_IO I21F)");
+            SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (PELI_SYS)" : L"S&ystem flash 2 (PELI_SYS S889)");
+        }
         for (int id : {srom_label, srom, srom_browse}) EnableWindow(GetDlgItem(window, id), cold);
+        const bool prom = sandpiper() && cold;
+        for (int id : {eprom_label, eprom, eprom_browse}) ShowWindow(GetDlgItem(window, id), prom ? SW_SHOW : SW_HIDE);
+        ShowWindow(GetDlgItem(window, hint), prom ? SW_HIDE : SW_SHOW);
         enable_create(window);
     }
 
     void display_card(HWND window)
     {
+        const bool hx = sandpiper() && !serial();
+        for (int id : {slot_label, slot}) ShowWindow(GetDlgItem(window, id), hx ? SW_SHOW : SW_HIDE);
+        for (int id : {port_label, port}) ShowWindow(GetDlgItem(window, id), hx ? SW_HIDE : SW_SHOW);
         SetDlgItemTextW(window, hint, graphics().help);
         EnableWindow(GetDlgItem(window, port), serial());
         EnableWindow(GetDlgItem(window, rom), !serial() && !pelican());
@@ -392,12 +432,11 @@ struct manager_new_machine_dialog
         for (int id : {feprom_label, feprom, feprom_browse}) show(id, !clipper());
         for (int id : {rom_label, rom, browse}) show(id, !pelican());
         for (int id : {srom_label, srom, srom_browse}) show(id, pelican());
-        SetDlgItemTextW(window, console_group, pelican() ? L"Console and boot" : L"Console");
-        SetDlgItemTextW(window, card_label, pelican() ? L"W&2 console" : L"&Graphics card");
-        if (pelican())
+        SetDlgItemTextW(window, console_group, dec3000() ? L"Console and boot" : L"Console");
+        SetDlgItemTextW(window, card_label, sandpiper() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
+        if (dec3000())
         {
-            choices(window, source, 2, cold, [](int i) { return i ? L"Cold boot (SROM)" : L"Direct SRM (V7.0)"; });
-            display_pelican_boot(window);
+            choices(window, source, 2, current->cold, [](int i) { return i ? L"Cold boot (SROM)" : L"Direct SRM (V7.0)"; });
         }
         else
         {
@@ -405,6 +444,7 @@ struct manager_new_machine_dialog
             SetDlgItemTextW(window, firmware_label, jensen() ? L"CPU serial ROM (SROM) &image" : L"Firmware &image");
             SetDlgItemTextW(window, feprom_label, L"&FEPROM1 console image (1 MiB)");
         }
+        display_boot(window);
         SetDlgItemTextW(window, feprom, current->second_path.c_str());
         SetDlgItemTextW(window, firmware, firmware_path().c_str());
         choices(window, processors, limits.max_cpus, settings.processors - 1,
@@ -466,9 +506,13 @@ struct manager_new_machine_dialog
 
         control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 196, 304, 100);
         combo(card, L"", 18, 209, 186, card_label);
-        control(L"STATIC", L"Telnet por&t", SS_LEFT, -1, 214, 209, 88, 10);
+        control(L"STATIC", L"Telnet por&t", SS_LEFT, port_label, 214, 209, 88, 10);
         control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 221, 88, 14, WS_EX_CLIENTEDGE);
-        file_row(L"Video &ROM", rom, L"&Browse...", browse, 241, rom_label);
+        combo(slot, L"&TC slot", 214, 209, 88, slot_label);
+        if (const auto* tc = config_slot(c_sandpiper, "tc", 0, 0))
+            choices(window, slot, tc->last + 1, 0, [](int i) { return L"tc" + to_wstring(i); });
+        file_row(L"Video &ROM", rom, L"&Browse...", browse, 237, rom_label);
+        file_row(L"400/400S CP&U EPROM (64 KiB)", eprom, L"C&hoose...", eprom_browse, 265, eprom_label);
         file_row(L"M300 CPU S&ROM (8 KiB, cold boot only)", srom, L"&Browse...", srom_browse, 241, srom_label);
         control(L"STATIC", L"", SS_LEFT, hint, 18, 272, 284, 20);
         control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 304, 54, 16);
@@ -491,9 +535,9 @@ struct manager_new_machine_dialog
             throw runtime_error("The Jensen firmware image is unreadable or blank.");
     }
 
-    void check_pelican_firmware(HWND window)
+    void check_dec3000_firmware(HWND window)
     {
-        const auto read = [&](int field, wstring& name, size_t size, const char* message)
+        const auto read = [&](int field, wstring& name, size_t size, const string& message)
         {
             focus = field;
             const auto value = win32_editor::window_text(GetDlgItem(window, field));
@@ -510,17 +554,34 @@ struct manager_new_machine_dialog
         };
 
         auto& settings = current->settings;
-        const auto& board = es40_flash::pelican;
+        const auto& board = sandpiper() ? es40_flash::sandpiper : es40_flash::pelican;
+        const string prefix = string("Choose a readable 256 KiB ") + board.board;
+        const bool cold = current->cold;
         board.body_length(0, read(firmware, settings.flash0, board.chip_size,
-            "Choose a readable 256 KiB Pelican I/O image (PELI_IO) for rom.flash0."), !cold);
+            prefix + " I/O image (" + string(board.io_module, 7) + ") for rom.flash0."), !cold);
         board.body_length(2, read(feprom, settings.flash2, board.chip_size,
-            "Choose a readable 256 KiB Pelican system image (PELI_SYS) for rom.flash2."), !cold);
+            prefix + " system image (" + board.system_module + ") for rom.flash2."), !cold);
         settings.boot_rom.clear();
-        if (cold)
+        if (cold && sandpiper())
+        {
+            const auto bytes = read(eprom, settings.boot_rom, 65536, "Cold boot requires the 64 KiB 400/400S CPU EPROM.");
+            // The 400/400S reads only D0 of the parallel EPROM.
+            if (all_of(bytes.begin(), bytes.end(), [&](u8 b) { return (b & 1) == (bytes.front() & 1); }))
+                throw runtime_error("The 400/400S CPU EPROM has no serial data on D0.");
+        }
+        else if (cold)
         {
             const auto bytes = read(srom, settings.boot_rom, 8192, "Cold boot requires the 8 KiB M300 CPU SROM.");
             if (all_of(bytes.begin(), bytes.end(), [&](u8 b) { return b == bytes.front(); }))
                 throw runtime_error("The M300 CPU SROM is blank.");
+        }
+        if (sandpiper() && !serial())
+        {
+            wstring path;
+            const auto bytes = read(rom, path, 128 * 1024, "Choose a readable 128 KiB HX (PMAGB-BA) option ROM.");
+            if (!es40_flash::is_hx_rom(bytes.data(), bytes.size()))
+                throw runtime_error("The HX card requires a DEC PMAGB-BA TURBOchannel ROM.");
+            video_rom = path;
         }
     }
 
@@ -531,7 +592,7 @@ struct manager_new_machine_dialog
         {
             focus = field;
             const auto path = manager_choose_file(window, title, filter, field == config,
-                pelican() ? L"Pelican.cfg" : jensen() ? L"Jensen.cfg" : L"AlphaServer.cfg");
+                sandpiper() ? L"Sandpiper.cfg" : pelican() ? L"Pelican.cfg" : jensen() ? L"Jensen.cfg" : L"AlphaServer.cfg");
             if (!path.empty() && IsWindow(window)) SetDlgItemTextW(window, field, path.c_str());
         };
 
@@ -554,10 +615,10 @@ struct manager_new_machine_dialog
             current = &models[index(model)];
             display_model(window);
         }
-        else if (id == source && event == CBN_SELCHANGE && pelican())
+        else if (id == source && event == CBN_SELCHANGE && dec3000())
         {
-            cold = index(source) == 1;
-            display_pelican_boot(window);
+            current->cold = index(source) == 1;
+            display_boot(window);
         }
         else if (id == source && event == CBN_SELCHANGE)
         {
@@ -576,6 +637,12 @@ struct manager_new_machine_dialog
             enable_create(window);
         else if (id == config_browse)
             choose(config, L"New machine - choose its configuration file", manager_config_filter);
+        else if (id == firmware_browse && sandpiper())
+            choose(firmware, L"Choose the Sandpiper I/O flash (SAND_IO)", manager_rom_filter);
+        else if (id == feprom_browse && sandpiper())
+            choose(feprom, L"Choose the Sandpiper system flash (SAND_SYS)", manager_rom_filter);
+        else if (id == eprom_browse)
+            choose(eprom, L"Choose the Sandpiper 400/400S CPU EPROM", manager_rom_filter);
         else if (id == firmware_browse && pelican())
             choose(firmware, L"Choose the Pelican I/O flash (PELI_IO)", manager_rom_filter);
         else if (id == feprom_browse && pelican())
@@ -591,7 +658,8 @@ struct manager_new_machine_dialog
         else if (id == firmware_browse)
             choose(firmware, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
         else if (id == browse && graphics().prompt)
-            choose(rom, graphics().prompt, manager_rom_filter);
+            choose(rom, graphics().prompt, sandpiper() ?
+                L"HX option ROM (*.img;*.rom;*.bin)\0*.img;*.rom;*.bin\0All files\0*.*\0" : manager_rom_filter);
         else if (id == IDOK)
         {
             focus = config;
@@ -610,7 +678,11 @@ struct manager_new_machine_dialog
             manager_require_new_paths(configuration, files.companions(settings.disk_gib != 0));
 
             flash_image.clear();
-            if (pelican()) check_pelican_firmware(window);
+            if (dec3000())
+            {
+                check_dec3000_firmware(window);
+                if (sandpiper() && !serial()) settings.tc_slot = index(slot);
+            }
             else
             {
                 focus = firmware;
@@ -642,7 +714,7 @@ struct manager_new_machine_dialog
                     throw runtime_error("Enter a Telnet port from 1 to 65535.");
                 settings.serial_port = console_port((int)number);
             }
-            if (serial() || pelican())
+            if (serial() || dec3000())
             {
                 EndDialog(window, IDOK);
                 return;

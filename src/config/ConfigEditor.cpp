@@ -442,8 +442,8 @@ void validation_optional_datetime(EditorField *field)
     // see form_field_validation(3X) manpage
     editor_pattern(field,
                    "^ *"
-                   "([0-8]{4}-[0-8]{2}-[0-8]{2})?"
-                   "( [0-8]{2}:[0-8]{2}:[0-8]{2})?"
+                   "([0-9]{4}-[0-9]{2}-[0-9]{2})?"
+                   "( [0-9]{2}:[0-9]{2}:[0-9]{2})?"
                    " *$");
 }
 
@@ -1466,35 +1466,41 @@ void edit_gui(const char *title)
  * Clipper system settings configuration
  **/
 
-void validation_clipper_memory(EditorField *field)
+static void validation_clipper_memory(EditorField *field)
 {
-    char *choices[HI_MEM_BITS + 1 - LOW_MEM_BITS + 1];
-
+    const int bits = clipper_limits.memory_bits(sys0->get_text_value("memory.bits"));
+    field->value = bits ? memory_bits2size(bits) : "Invalid memory.bits";
+    field->type = EditorField::Type::Choice;
     for (int i = LOW_MEM_BITS; i <= HI_MEM_BITS; ++i)
-        choices[i - LOW_MEM_BITS] = strdup(memory_bits2size(i).c_str());
-    choices[HI_MEM_BITS + 1 - LOW_MEM_BITS] = NULL;
-
-    editor_choices(field, choices);
-
-    for (int i = LOW_MEM_BITS; i <= HI_MEM_BITS; ++i)
-        free(choices[i - LOW_MEM_BITS]);
+        field->choices.push_back(memory_bits2size(i));
 }
 
-bool check_clipper(FormEntry_t entry[], size_t num_entries, FormValues_t values)
+struct SystemChanges
 {
-    const size_t srm = fentry_index(entry, num_entries, "rom.srm file");
-    const size_t flash = fentry_index(entry, num_entries, "rom.flash file");
-    if (values[srm][0]) return true;
-    if (!values[flash][0])
+    vector<bool> changed;
+    vector<const char *> remove;
+    vector<pair<const char *, string>> write;
+};
+
+struct SystemForm
+{
+    vector<FormEntry_t> entries;
+    bool (*prepare)(const vector<FormEntry_t>&, FormValues_t, SystemChanges&) = nullptr;
+};
+
+static bool check_clipper(const char *srm, const char *flash, bool changed)
+{
+    if (*srm) return true;
+    if (!*flash)
     {
         show_text("Error", "Specify an SRM file or a programmed ES40 flash image.");
         return false;
     }
 
     // Check a new flash-only selection, but allow unrelated edits while the image is offline.
-    if (changed_fields[srm] || changed_fields[flash])
+    if (changed)
     {
-        try { es40_flash::read_programmed_image(configuration_directory / values[flash]); }
+        try { es40_flash::read_programmed_image(configuration_directory / flash); }
         catch (const std::exception& e)
         {
             show_text("Error", e.what());
@@ -1504,11 +1510,10 @@ bool check_clipper(FormEntry_t entry[], size_t num_entries, FormValues_t values)
     return true;
 }
 
-// Form for Clipper
-void edit_clipper(const char *title)
+static SystemForm clipper_form()
 {
-    const auto default_memory = memory_bits2size(clipper_limits.default_bits);
-    FormEntry_t entry[] = {
+    enum { srm, flash, dpr, toy, memory, date };
+    vector<FormEntry_t> entry = {
         {"rom.srm file",
 #if defined(_WIN32)
          "rom\\cl67srmrom.exe",
@@ -1558,7 +1563,7 @@ void edit_clipper(const char *title)
          "across emulator restarts, like the battery-backed\n"
          "CMOS on real hardware.",
          validation_output_file},
-        {"memory size", default_memory.c_str(), NULL, // "memory.bits"
+        {"memory size", "", "memory.bits",
          "Amount of RAM memory.\n"
          "Your system should have enough free memory\n"
          "to emulate the amount you choose here.",
@@ -1584,57 +1589,24 @@ void edit_clipper(const char *title)
         {"Exit on PAL_halt?", STR_NO, "exit_on_pal_halt",
          "Should the VM power off on the guest's request?",
          validation_yes_no}};
-    const size_t num_entries = std::size(entry);
-    FormValues_t preset;
-    size_t idx;
-
-    preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-
-    const size_t srm = fentry_index(entry, num_entries, "rom.srm file");
-    const size_t flash = fentry_index(entry, num_entries, "rom.flash file");
     if (*sys0->get_text_value("rom.flash", "")) entry[srm].preset = "";
-
-    idx = fentry_index(entry, num_entries, "memory size");
-    string memory_size; // keeps the memory size preset alive until show_form() returns
-    for (size_t i = 0; i < num_entries; ++i)
-    {
-        char *p;
-        if (i == idx && (p = sys0->get_text_value("memory.bits", NULL)))
+    if (!sys0->get_text_value("memory.bits"))
+        entry[memory].description = "Using the board default. Only a size change adds memory.bits.";
+    auto prepare = [](const vector<FormEntry_t>& fields, FormValues_t values, SystemChanges& edits) {
+        if (!check_clipper(values[srm], values[flash], edits.changed[srm] || edits.changed[flash])) return false;
+        if (edits.changed[srm] && !*values[srm] && !sys0->get_text_value("rom.flash"))
+            edits.changed[flash] = true;
+        for (size_t i = 0; i < fields.size(); ++i)
         {
-            const int bits = clipper_limits.memory_bits(p);
-            memory_size = bits ? memory_bits2size(bits) : "Invalid memory.bits";
-            preset[i] = (char *)memory_size.c_str();
+            if (!edits.changed[i]) continue;
+            if ((i == srm || i == date) && !*values[i])
+                edits.remove.push_back(fields[i].name);
+            else
+                edits.write.emplace_back(fields[i].name, i == memory ? i2s(memory_size2bits(values[i])) : values[i]);
         }
-        else if (entry[i].name != NULL && (p = sys0->get_text_value(entry[i].name)) != NULL)
-            preset[i] = p;
-        else
-            preset[i] = (char *)entry[i].preset;
-    }
-
-    FormValues_t values = show_form(title, entry, preset, num_entries, check_clipper);
-
-    if (values != NULL)
-    {
-        idx = fentry_index(entry, num_entries, "memory size");
-        set_form_value(sys0, idx, "memory.bits", i2s(memory_size2bits(values[idx])).c_str());
-
-        // Persist the displayed flash path when dropping SRM, even if it was a preset.
-        const bool use_flash_preset = changed_fields[srm] && !values[srm][0] && !sys0->get_text_value("rom.flash");
-
-        for (size_t i = 0; i < num_entries; ++i)
-            if (entry[i].name != NULL)
-            {
-                if ((i == srm || !strcmp(entry[i].name, "time")) && !values[i][0])
-                { if (changed_fields[i]) sys0->remove_value((char *)entry[i].name); }
-                else set_form_value(sys0, i, entry[i].name, values[i], i == flash && use_flash_preset);
-            }
-
-        // Clean up
-        for (size_t i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
-    }
-    free(preset);
+        return true;
+    };
+    return {std::move(entry), prepare};
 }
 
 static void validation_cpu_speed(EditorField *field)
@@ -1661,6 +1633,8 @@ static void validation_pelican_pairs(EditorField *field)
         const int bits = pelican_limits.memory_bits(sys0->get_text_value("memory.bits"));
         field->value = bits ? layouts[bits - pelican_limits.min_bits] : "Invalid memory.bits";
     }
+    else if (sys0->get_text_value("memory.bits"))
+        field->value = "Conflicting memory.pairs and memory.bits";
     else
         field->value = regex_replace(field->value, regex("[[:space:]]+"), "");
 }
@@ -1671,10 +1645,10 @@ static void validation_pelican_w2(EditorField *field)
     editor_choices(field, choices);
 }
 
-static void edit_pelican(const char *title)
+static SystemForm pelican_form()
 {
-    enum { direct, srom, flash0, flash1, flash2, flash3, toy, pairs, w2 };
-    FormEntry_t entry[] = {
+    enum { direct, srom, flash0, flash1, flash2, flash3, toy, pairs };
+    vector<FormEntry_t> entry = {
         {"Direct SRM boot?", STR_NO, "boot.direct_srm",
          "Bypass the M300 SROM for V7.0 I21F/S889 only.\n"
          "Selecting yes removes rom.srom.", validation_yes_no},
@@ -1693,14 +1667,19 @@ static void edit_pelican(const char *title)
         {"Multihead graphics?", STR_NO, "graphics.multihead",
          "Allow additional displays alongside the onboard CXTurbo. W2 selects the console.", validation_yes_no}};
 
-    auto check = [](FormEntry_t fields[], size_t, FormValues_t values) {
+    if (!sys0->get_text_value("memory.pairs"))
+        entry[pairs].description = sys0->get_text_value("memory.bits")
+            ? "Layout from memory.bits. Changing the pairs replaces it with memory.pairs."
+            : "Using the board default. Only a layout change adds memory.pairs.";
+
+    auto prepare = [](const vector<FormEntry_t>& fields, FormValues_t values, SystemChanges& edits) {
         const bool bypass = !strcmp(values[direct], STR_YES);
         if (!bypass && !*values[srom])
         {
             show_text("Error", "Cold boot requires the M300 CPU SROM.");
             return false;
         }
-        if (bypass && *values[srom] && (!changed_fields[direct] || changed_fields[srom]))
+        if (bypass && *values[srom] && (!edits.changed[direct] || edits.changed[srom]))
         {
             show_text("Error", "Disable direct SRM boot to use the CPU SROM.");
             return false;
@@ -1720,7 +1699,7 @@ static void edit_pelican(const char *title)
         {
             const bool boot_flash = bypass && (index == flash0 || index == flash2);
             if (!*values[index] || (bypass && index == srom)) continue;
-            if (!changed_fields[index] && !(boot_flash && changed_fields[direct])) continue;
+            if (!edits.changed[index] && !(boot_flash && edits.changed[direct])) continue;
             ifstream image(configuration_directory / values[index], ios::binary | ios::ate);
             if (!image || image.tellg() != (index == srom ? 8 : 256) * 1024)
             {
@@ -1742,27 +1721,22 @@ static void edit_pelican(const char *title)
                 }
             }
         }
+
+        if (edits.changed[pairs]) edits.remove.push_back("memory.bits");
+        for (size_t i = 0; i < fields.size(); ++i)
+        {
+            if (i == srom && bypass)
+                edits.remove.push_back(fields[i].name);
+            else if (!edits.changed[i]) continue;
+            else if (i >= flash0 && i <= flash3 && !*values[i])
+                edits.remove.push_back(fields[i].name);
+            else
+                edits.write.emplace_back(fields[i].name, values[i]);
+        }
         return true;
     };
 
-    char *preset[std::size(entry)];
-    for (size_t index = 0; index < std::size(entry); ++index)
-        preset[index] = sys0->get_text_value(entry[index].name);
-    FormValues_t values = show_form(title, entry, preset, std::size(entry), check);
-    if (!values) return;
-
-    if (changed_fields[pairs]) sys0->remove_value((char *)"memory.bits");
-    const bool bypass = !strcmp(values[direct], STR_YES);
-    for (size_t index = 0; index < std::size(entry); ++index)
-    {
-        if ((index == srom && bypass) ||
-            (index >= flash0 && index <= flash3 && changed_fields[index] && !*values[index]))
-            sys0->remove_value((char *)entry[index].name);
-        else
-            set_form_value(sys0, index, entry[index].name, values[index]);
-        free(values[index]);
-    }
-    free(values);
+    return {std::move(entry), prepare};
 }
 
 static void edit_pelican_cpu(const char *title)
@@ -3239,12 +3213,59 @@ void SerialForm::apply()
     children = updated.children;
 }
 
-static bool edit_serial_ports(const char *title, EditorMachine *machine)
+/** Check both firmware and capacity before changing any system settings. **/
+static bool apply_system(const SystemForm& system, vector<EditorField>& fields, const vector<string>& initial)
+{
+    const size_t count = system.entries.size();
+    const size_t first = fields.size() - count;
+    vector<char *> values(count);
+    SystemChanges edits;
+    for (size_t i = 0; i < count; ++i)
+    {
+        auto& field = fields[first + i];
+        if (!validate_editor_field(field))
+        {
+            const string error = string("Invalid value for ") + system.entries[i].label + ".";
+            show_text("Error", error.c_str());
+            return false;
+        }
+        values[i] = field.value.data();
+        edits.changed.push_back(field.type == EditorField::Type::Choice
+            ? strcasecmp(field.value.c_str(), initial[i].c_str()) != 0 : field.value != initial[i]);
+    }
+    if (!system.prepare(system.entries, values.data(), edits)) return false;
+
+    int total = sys0->editor_value_count();
+    for (const char *key : edits.remove)
+    {
+        int matches = 0;
+        for (int i = 0; i < sys0->editor_value_count(); ++i)
+            if (!strcasecmp(sys0->editor_value_name(i), key)) ++matches;
+        if (matches > 1)
+        {
+            show_text("Error", (string("Cannot remove repeated setting ") + key + ".").c_str());
+            return false;
+        }
+        total -= matches;
+    }
+    for (const auto& item : edits.write)
+        if (!sys0->get_text_value(item.first)) ++total;
+    if (total > CFG_MAX_VALUES)
+    {
+        show_text("Error", "sys0 already has the maximum number of settings.");
+        return false;
+    }
+    for (const char *key : edits.remove) sys0->remove_value((char *)key);
+    for (const auto& [key, value] : edits.write) sys0->set_value(strdup(key), strdup(value.c_str()));
+    return true;
+}
+
+static bool edit_settings(const char *title, EditorMachine *machine, SystemForm system = {})
 {
     optional<SerialForm> form;
     vector<FormEntry_t> entries;
     vector<EditorField> fields;
-    if (!strcasecmp(sys0->get_myValue(), "clipper"))
+    if ((machine || system.entries.empty()) && !strcasecmp(sys0->get_myValue(), "clipper"))
     {
         try { form.emplace(*sys0); }
         catch (const runtime_error& error)
@@ -3264,25 +3285,54 @@ static bool edit_serial_ports(const char *title, EditorMachine *machine)
             }
     }
 
+    vector<string> initial;
+    for (const auto& entry : system.entries)
+    {
+        entries.push_back(entry);
+        fields.push_back(prepare_editor_field(entry, sys0->get_text_value(entry.name)));
+        initial.push_back(fields.back().value);
+    }
+    if (machine) machine->system_fields = system.entries.size();
     while (machine ? editor_ui->machine(*machine, entries.data(), fields)
                    : editor_ui->form(title, entries.data(), fields))
     {
-        if (!form) return true;
-        SerialForm::Values values;
-        size_t index = 0;
-        for (auto& line : values)
-            for (auto& value : line) value = fields[index++].value;
-        const string error = form->validate(values, machine ? &machine->invalid_port : nullptr);
-        if (error.empty()) { form->apply(); return true; }
-        show_text("Error", error.c_str());
+        if (machine) machine->invalid_system = false;
+        if (form)
+        {
+            SerialForm::Values values;
+            size_t index = 0;
+            for (auto& line : values)
+                for (auto& value : line) value = fields[index++].value;
+            const string error = form->validate(values, machine ? &machine->invalid_port : nullptr);
+            if (!error.empty()) { show_text("Error", error.c_str()); continue; }
+        }
+        if (!system.entries.empty() && !apply_system(system, fields, initial))
+        {
+            if (machine) machine->invalid_system = true;
+            continue;
+        }
+        if (form) form->apply();
+        return true;
     }
     return false;
 }
 
 void edit_serial(const char *title)
 {
-    try { edit_serial_ports(title, nullptr); }
+    try { edit_settings(title, nullptr); }
     catch (const runtime_error& error) { show_text("Error", error.what()); }
+}
+
+static SystemForm system_form()
+{
+    if (!strcasecmp(sys0->get_myValue(), "clipper")) return clipper_form();
+    if (!strcasecmp(sys0->get_myValue(), "pelican")) return pelican_form();
+    return {};
+}
+
+static void edit_system(const char *title)
+{
+    edit_settings(title, nullptr, system_form());
 }
 
 /**
@@ -3762,7 +3812,7 @@ static bool edit_machine()
 {
     EditorMachine machine;
     machine.source = configuration_document->render(theConfig);
-    return edit_serial_ports(nullptr, &machine);
+    return edit_settings(nullptr, &machine, system_form());
 }
 
 static bool main_menu()
@@ -3778,7 +3828,7 @@ static bool main_menu()
     if (clipper)
     {
         entry.insert(entry.end(), {
-            {"Edit System settings", "Configure firmware, memory, time and multihead graphics.", edit_clipper},
+            {"Edit System settings", "Configure firmware, memory, time and multihead graphics.", edit_system},
             {"Edit CPU settings", "", edit_ev68cb},
             {"Edit ALI 1543 settings", "", edit_ali},
             {"Edit PCI devices", "", edit_pci},
@@ -3794,7 +3844,7 @@ static bool main_menu()
     else if (pelican)
     {
         entry.insert(entry.end(), {
-            {"Edit System settings", "Configure DEC 3000-300 firmware, SIMM pairs and W2 console.", edit_pelican},
+            {"Edit System settings", "Configure DEC 3000-300 firmware, SIMM pairs and W2 console.", edit_system},
             {"Edit CPU settings", "Configure the single DECchip 21064 (EV4).", edit_pelican_cpu},
             {"Edit SCSI devices", "Configure drives on the onboard TCDS. Target 7 is reserved for the host.", edit_pelican_scsi}});
     }

@@ -100,6 +100,8 @@ struct EditorMachine
     std::string source, serial_error;
     std::array<size_t, 2> serial{SIZE_MAX, SIZE_MAX};
     size_t invalid_port = SIZE_MAX;
+    size_t system_fields = 0;
+    bool invalid_system = false;
 };
 
 // Menu actions are outside the range of valid entry indices.

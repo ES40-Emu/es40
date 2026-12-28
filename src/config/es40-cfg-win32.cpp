@@ -350,6 +350,11 @@ public:
 class Win32EditorUI final : public EditorUI
 {
     enum class kind { menu, form, text };
+    struct section
+    {
+        size_t node, first, count;
+        const wchar_t* title;
+    };
     struct page
     {
         kind type = kind::menu;
@@ -357,7 +362,13 @@ class Win32EditorUI final : public EditorUI
         MenuEntry_t* menu_entries = nullptr;
         Win32Form* surface = nullptr;
         const Win32HardwareTree* hardware = nullptr;
-        std::array<size_t, 2> ports{};
+        std::vector<section> sections;
+        const section* settings(size_t node) const
+        {
+            for (const auto& item : sections)
+                if (item.node == node) return &item;
+            return nullptr;
+        }
         std::vector<size_t> menu_indices;
         size_t menu_current = 0;
         int action = pending_action;
@@ -412,14 +423,12 @@ class Win32EditorUI final : public EditorUI
     {
         selected_node = index;
         const auto& row = active->hardware->rows.at(index - 1);
-        const auto& ports = active->ports;
-        const auto port = std::find(ports.begin(), ports.end(), index);
-        const bool editable = port != ports.end();
-        SetWindowTextW(subtitle, (row.label + (editable ? L"  -  Serial settings" : L"  -  Read-only")).c_str());
-        if (viewport) ShowWindow(viewport, editable ? SW_SHOWNA : SW_HIDE);
+        const auto* settings = active->settings(index);
+        SetWindowTextW(subtitle, (row.label + L"  -  " + (settings ? settings->title : L"Read-only")).c_str());
+        if (viewport) ShowWindow(viewport, settings ? SW_SHOWNA : SW_HIDE);
         layout();
-        if (editable)
-            active->surface->show_rows((port - ports.begin()) * SerialForm::Count, SerialForm::Count, row.inspector);
+        if (settings)
+            active->surface->show_rows(settings->first, settings->count, row.inspector);
         else SetWindowTextW(description, row.inspector.c_str());
     }
 
@@ -564,8 +573,9 @@ class Win32EditorUI final : public EditorUI
             {
                 auto reveal = [&](size_t field)
                 {
-                    if (tree)
-                        TreeView_SelectItem(tree, nodes.at(active->ports.at(field / SerialForm::Count)));
+                    for (const auto& item : active->sections)
+                        if (field >= item.first && field < item.first + item.count)
+                            TreeView_SelectItem(tree, nodes.at(item.node));
                 };
                 if (!active->surface || active->surface->collect(reveal)) active->action = IDOK;
                 return 0;
@@ -707,10 +717,16 @@ public:
             hardware.rows.front().inspector += L"\r\n\r\nSerial settings unavailable. " + wide(draft.serial_error);
 
         page current; current.type = kind::form; current.hardware = &hardware;
+        if (draft.system_fields)
+            current.sections.push_back({1, fields.size() - draft.system_fields, draft.system_fields, L"System settings"});
+        if (draft.invalid_system) selected_node = 1;
         for (size_t i = 0; i < draft.serial.size(); ++i)
-            if (draft.serial[i] != SIZE_MAX) current.ports[i] = hardware.children.at(draft.serial[i]);
-        if (draft.invalid_port < current.ports.size() && current.ports[draft.invalid_port])
-            selected_node = current.ports[draft.invalid_port];
+        {
+            if (draft.serial[i] == SIZE_MAX) continue;
+            const size_t node = hardware.children.at(draft.serial[i]);
+            current.sections.push_back({node, i * SerialForm::Count, SerialForm::Count, L"Serial settings"});
+            if (draft.invalid_port == i) selected_node = node;
+        }
         return run_form(current, entries, fields);
     }
 
@@ -730,8 +746,8 @@ private:
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (current.hardware && std::find(current.ports.begin(), current.ports.end(), selected_node) == current.ports.end())
-                    text("Machine settings", "This item is read-only. Select a Clipper serial port to edit it.\nF2 saves the configuration. Escape cancels all changes.");
+                if (current.hardware && !current.settings(selected_node))
+                    text("Machine settings", "This item is read-only. Select the system or a supported serial port to edit settings.\nF2 saves the configuration. Escape cancels all changes.");
                 else if (!fields.empty()) text(surface.selected().label, surface.selected().description);
                 continue;
             }
@@ -815,7 +831,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine shows the hardware tree and edits Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits Clipper and Pelican system settings and Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));

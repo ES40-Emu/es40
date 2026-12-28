@@ -132,6 +132,13 @@ static int manager_choice(HWND owner, const wchar_t* title, const wchar_t* instr
     return choice;
 }
 
+static wstring manager_machine_name(const filesystem::path& configuration)
+{
+    if (!_wcsicmp(configuration.extension().c_str(), L".cfg"))
+        return configuration.stem().wstring();
+    return configuration.filename().wstring();
+}
+
 struct manager_companion
 {
     wstring name;
@@ -140,9 +147,11 @@ struct manager_companion
 
 struct manager_machine_files
 {
-    manager_machine_files(const wstring& base, classid board)
-        : disk(base + L".img"), toy(base + L"-toy.rom")
+    manager_machine_files(const filesystem::path& configuration, classid board)
     {
+        const auto base = manager_machine_name(configuration);
+        disk = base + L".img";
+        toy = base + L"-toy.rom";
         if (board == c_clipper)
         {
             flash = base + L"-flash.rom";
@@ -298,6 +307,8 @@ static string manager_config_bytes(const wstring& text)
 }
 
 static void manager_require_new_paths(const filesystem::path& configuration, const vector<manager_companion>& companions);
+static void manager_check_library_paths(const filesystem::path& configuration,
+    const vector<manager_companion>& companions, const vector<filesystem::path>& library);
 
 struct manager_new_machine_dialog
 {
@@ -770,8 +781,12 @@ struct manager_new_machine_dialog
             auto& settings = current->settings;
             settings.disk_gib = disks[index(disk)];
             settings.serial_port = 0;
-            const manager_machine_files files(configuration.stem().wstring(), settings.board);
-            manager_require_new_paths(configuration, files.companions(settings.disk_gib != 0));
+            if (settings.disk_gib && !_wcsicmp(configuration.extension().c_str(), L".img"))
+                throw runtime_error("The configuration filename conflicts with its disk or state files. Choose a .cfg filename.");
+            const manager_machine_files files(configuration, settings.board);
+            const auto companions = files.companions(settings.disk_gib != 0);
+            manager_require_new_paths(configuration, companions);
+            manager_check_library_paths(configuration, companions, library);
 
             flash_image.clear();
             if (dec3000() || ruby()) check_board_firmware(window);
@@ -989,7 +1004,7 @@ static void manager_stage_file(manager_pending_file& temporary, const filesystem
 }
 
 static void manager_write_configuration(const filesystem::path& configuration, const string& bytes,
-    const vector<manager_companion>& companions = {})
+    const vector<manager_companion>& companions)
 {
     win32_configuration_lock lock(configuration);
     win32_saved_session(configuration).require_clear();
@@ -1133,6 +1148,23 @@ struct manager_config_preview
     wstring details, text;
     Win32HardwareTree tree;
     vector<int> serial_ports;
+    vector<filesystem::path> companions;
+
+    void collect_companions(const ConfigDeviceInfo& device)
+    {
+        const auto& type = registered_class(device.class_name.c_str());
+        for (const auto& [key, value] : device.values)
+        {
+            if (value.empty()) continue;
+            const auto is = [&](const char* name) { return !_stricmp(key.c_str(), name); };
+            if ((type.is_system() && (is("rom.toy") || is("rom.flash") || is("rom.dpr") ||
+                is("rom.flash0.nvram") || is("rom.flash1.nvram") || is("rom.eeprom.nvram") || is("framebuffer.path"))) ||
+                (type.id == c_file && (is("file") || is("overlay_file"))) ||
+                (type.id == c_lsi53c1020 && is("flash")))
+                companions.emplace_back(win32_editor::wide(value));
+        }
+        for (const auto& child : device.children) collect_companions(child);
+    }
 };
 
 static manager_config_preview manager_configuration_preview(const filesystem::path& path, bool enclosure_only = false)
@@ -1161,6 +1193,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
         const auto info = inspect_machine_config(bytes);
         preview.enclosure = manager_enclosure(info);
+        preview.collect_companions(info.system);
         for (const auto& device : info.system.children)
         {
             if (_stricmp(device.class_name.c_str(), "serial")) continue;
@@ -1211,6 +1244,31 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     }
     if (read > manager_preview_limit) text += L"\r\n[Configuration preview truncated]";
     return preview;
+}
+
+/** A listed machine may not have created its disk or state files yet. **/
+static void manager_check_library_paths(const filesystem::path& configuration,
+    const vector<manager_companion>& companions, const vector<filesystem::path>& library)
+{
+    vector<filesystem::path> targets = {configuration, configuration.wstring() + L".suspend"};
+    for (const auto& file : companions) targets.push_back(configuration.parent_path() / file.name);
+    for (const auto& path : library)
+    {
+        const auto check = [&](const filesystem::path& existing) {
+            const auto name = existing.filename();
+            for (const auto& target : targets)
+            {
+                if (CompareStringOrdinal(name.c_str(), -1, target.filename().c_str(), -1, TRUE) != CSTR_EQUAL) continue;
+                if (win32_library_same_configuration(target, existing))
+                    throw runtime_error("Another machine uses this path. Choose a different filename or folder.\n\n" +
+                        target.string() + "\nMachine: " + path.string());
+            }
+        };
+        check(path);
+        check(path.wstring() + L".suspend");
+        const auto preview = manager_configuration_preview(path, true);
+        for (const auto& file : preview.companions) check(path.parent_path() / file);
+    }
 }
 
 /** Probe the same loopback endpoint again on Create. Only the guest keeps it bound. **/
@@ -1414,9 +1472,7 @@ struct win32_manager_machine
 
     wstring display_name() const
     {
-        if (_wcsicmp(configuration.extension().c_str(), L".cfg") == 0)
-            return configuration.stem().wstring();
-        return configuration.filename().wstring();
+        return manager_machine_name(configuration);
     }
 
     void reload_enclosure()
@@ -2258,11 +2314,23 @@ class win32_manager_window
         rebuild_library(); select(selection);
     }
 
-    bool add_created_configuration(const filesystem::path& configuration, const wchar_t* title)
+    bool create_configuration(const filesystem::path& configuration, const wchar_t* title,
+        const string& bytes, const vector<manager_companion>& companions = {})
     {
-        try { add_configuration(configuration); return true; }
+        bool created = false;
+        try
+        {
+            win32_library_update(store, configuration, true, [&](const auto& library) {
+                manager_check_library_paths(configuration, companions, library);
+                manager_write_configuration(configuration, bytes, companions);
+                created = true;
+            });
+            add_configuration(configuration, false);
+            return true;
+        }
         catch (const exception& error)
         {
+            if (!created) throw;
             const wstring message = L"The configuration was created at:\r\n" + configuration.wstring() +
                 L"\r\n\r\nUnable to finish adding it to the library. Use Add to select it.\r\n\r\n" + win32_config_text(error.what());
             MessageBoxW(window, message.c_str(), title, MB_OK | MB_ICONERROR);
@@ -2287,12 +2355,11 @@ class win32_manager_window
         if (!dialog.show(window) || closing || !IsWindow(window)) return;
         const auto& configuration = dialog.configuration;
         const auto& settings = dialog.current->settings;
-        const manager_machine_files files(configuration.stem().wstring(), settings.board);
+        const manager_machine_files files(configuration, settings.board);
         const auto& graphics = dialog.graphics();
         const auto text = manager_machine_configuration(files, graphics.device, dialog.video_rom.wstring(), settings);
-        manager_write_configuration(configuration, manager_config_bytes(text),
-            files.companions(settings.disk_gib != 0, dialog.flash_image));
-        if (!add_created_configuration(configuration, L"New machine")) return;
+        if (!create_configuration(configuration, L"New machine", manager_config_bytes(text),
+            files.companions(settings.disk_gib != 0, dialog.flash_image))) return;
         wstring message = L"Machine created: " + to_wstring(settings.processors) +
             (settings.processors == 1 ? L" CPU, " : L" CPUs, ") + manager_memory_size(settings.memory_bits) +
             L" RAM, " + (dialog.serial() ? L"serial console" : graphics.name) + L".\n";
@@ -2326,8 +2393,7 @@ class win32_manager_window
             L"Copy configuration", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
         if (closing || !IsWindow(window)) return;
         win32_saved_session(source).require_clear();
-        manager_write_configuration(configuration, manager_read_configuration(source));
-        add_created_configuration(configuration, L"Copy configuration");
+        create_configuration(configuration, L"Copy configuration", manager_read_configuration(source));
     }
 
     void discard()

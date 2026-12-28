@@ -138,7 +138,8 @@ vector<filesystem::path> win32_library_load(const filesystem::path& store)
     return entries;
 }
 
-void win32_library_update(const filesystem::path& store, const filesystem::path& configuration, bool add)
+void win32_library_update(const filesystem::path& store, const filesystem::path& configuration, bool add,
+    const function<void(const vector<filesystem::path>&)>& create)
 {
     const filesystem::path directory = library_absolute(store);
     const filesystem::path target = library_absolute(configuration);
@@ -157,6 +158,8 @@ void win32_library_update(const filesystem::path& store, const filesystem::path&
     } lock{mutex.value};
 
     vector<filesystem::path> entries = win32_library_load(directory);
+    // Check and publish new files under the same lock as their library entry.
+    if (add && create) create(entries);
     const auto matches = [&](const auto& entry) { return win32_library_same_configuration(entry, target); };
     if (!add) entries.erase(remove_if(entries.begin(), entries.end(), matches), entries.end());
     else if (none_of(entries.begin(), entries.end(), matches)) entries.push_back(target);

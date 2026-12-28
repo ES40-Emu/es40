@@ -44,6 +44,7 @@ struct Win32HardwareTree
     {
         size_t parent; // One-based, zero for roots.
         std::wstring label, inspector;
+        std::vector<size_t> device; // Child indices from sys0, excluding display groups.
     };
     std::vector<Row> rows;
     std::vector<size_t> children; // Row numbers in original sys0 child order.
@@ -73,7 +74,7 @@ struct Win32HardwareTree
     }
 
     bool append(const ConfigDeviceInfo& device, std::wstring path = {}, size_t parent = 0,
-                const std::vector<size_t>& cpu_slots = {})
+                const std::vector<size_t>& cpu_slots = {}, std::vector<size_t> indices = {})
     {
         std::wstring name = win32_config_text(device.name);
         if (device.occurrence > 1) name += L" [" + std::to_wstring(device.occurrence) + L"]";
@@ -109,7 +110,7 @@ struct Win32HardwareTree
             }
             inspector += setting;
         }
-        rows.push_back({ parent, name + L"  (" + model + L")", std::move(inspector) });
+        rows.push_back({ parent, name + L"  (" + model + L")", std::move(inspector), std::move(indices) });
         const size_t current = rows.size();
         if (current == 1) children.resize(device.children.size());
         if (!cpu_slots.empty())
@@ -151,7 +152,13 @@ struct Win32HardwareTree
             }
             const size_t index = rows.size();
             if (current == 1) children[i] = index + 1;
-            if (!append(child, path, target)) return false;
+            std::vector<size_t> next;
+            if (!child.slot_error && (current == 1 || !rows[current - 1].device.empty()))
+            {
+                next = rows[current - 1].device;
+                next.push_back(i);
+            }
+            if (!append(child, path, target, {}, std::move(next))) return false;
             if (target != current) rows[target - 1].inspector += L"\r\n" + rows[index].label;
         }
         return true;

@@ -683,6 +683,8 @@ static vector<ConfigDriveSlot> disk_menu_slots(CConfigurator *controller, classi
         {
             auto *drive = controller->editor_child(i);
             const char *name = drive->get_myName();
+            if (type == c_aha1742 && !strcasecmp(name, "fdc0") &&
+                registered_class(drive->get_myValue()).id == c_floppy) continue;
             auto *slot = config_drive_slot(slots, type, name);
             const char *error = nullptr;
             if (!slot) error = "Invalid drive position";
@@ -3551,7 +3553,7 @@ void edit_floppy(const char *title)
  **/
 
 // Form for IDE bus settings
-void edit_ide_settings(const char *title)
+static void edit_ide_settings(const char *title, CConfigurator *c)
 {
     FormEntry_t entry[] = {
         {"dma?", STR_YES, "dma",
@@ -3559,11 +3561,9 @@ void edit_ide_settings(const char *title)
          "IDE controller. Set to false to force PIO-only operation.",
          validation_yes_no}};
     const size_t num_entries = std::size(entry);
-    CConfigurator *c;
     FormValues_t preset;
     size_t idx;
 
-    c = get_pcislot(PCI_SLOT_IDE);
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 
     for (size_t i = 0; i < num_entries; ++i)
@@ -3619,7 +3619,8 @@ void edit_ide(const char *title)
 {
     if (!check_pci_slots({{PCI_SLOT_IDE, c_ali_ide}})) return;
     MenuEntry_t entry[] = {
-        {"Settings", "Edit the IDE controller settings.", edit_ide_settings},
+        {"Settings", "Edit the IDE controller settings.",
+         [](const char *label) { edit_ide_settings(label, get_pcislot(PCI_SLOT_IDE)); }},
         {"Configure drives", "Add or edit drives on the IDE controller.", edit_ide_disks}};
 
     show_menu(title, entry, std::size(entry), MENU_2ND_LEVEL);
@@ -3977,10 +3978,79 @@ static bool validate_configuration(string& text)
     return false;
 }
 
+ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDeviceInfo>& others) const
+{
+    auto info = inspect_editor_draft(configuration_document->render(theConfig), gui, &others);
+    // After a cancelled overwrite, a re-added CPU can render in its original position.
+    auto& children = info.system.children;
+    if (children.size() != (size_t)sys0->editor_child_count()) throw runtime_error("Unexpected system device count.");
+    for (size_t i = 0; i < children.size(); ++i)
+    {
+        auto *node = sys0->editor_child((int)i);
+        auto first = children.begin() + i;
+        auto match = find_if(first, children.end(), [node](const ConfigDeviceInfo& child) {
+            return child.name == node->get_myName() && child.class_name == node->get_myValue();
+        });
+        if (match == children.end()) throw runtime_error("Configuration source and device model disagree");
+        if (match != first) rotate(first, match, match + 1);
+    }
+    return std::move(info.system);
+}
+
+/** Resolve a configured device by its full path, including nested floppy controllers. **/
+EditorActions EditorMachine::actions(const vector<size_t>& path) const
+{
+    if (path.empty()) return {};
+    const auto board = registered_class(sys0->get_myValue()).id;
+    if (!config_board_limits(board).max_cpus) return {};
+    auto *node = sys0;
+    string title;
+    for (size_t index : path)
+    {
+        if (index >= (size_t)node->editor_child_count()) return {};
+        node = node->editor_child((int)index);
+        if (!title.empty()) title += " / ";
+        title += node->get_myName();
+    }
+
+    EditorActions result;
+    const auto& type = registered_class(node->get_myValue());
+    if (type.is_disk())
+    {
+        auto *controller = node->get_myParent();
+        const auto id = registered_class(controller->get_myValue()).id;
+        if (path.size() != 2 && !(path.size() == 3 && id == c_floppy &&
+            registered_class(controller->get_myParent()->get_myValue()).id == c_aha1742)) return {};
+        auto slots = config_drive_slots(board, id);
+        if (!config_drive_slot(slots, id, node->get_myName())) return {};
+        result.edit = [=] {
+            const auto positions = disk_menu_slots(controller, id);
+            for (size_t i = 0; i < positions.size(); ++i)
+                if (disk_in_slot(controller, positions[i]) == node)
+                    return edit_disk(title.c_str(), controller, positions, i);
+        };
+    }
+    else if (path.size() == 1)
+    {
+        if (type.id == c_ali_ide)
+            result.edit = [=] { edit_ide_settings(title.c_str(), node); };
+        else if (const auto *card = pci_card_editor(node); card && card->drives)
+            result.edit = [=] { card->settings(title.c_str(), node); };
+        else if (type.id != c_aha1742) return {};
+    }
+    else return {};
+    if (result.edit)
+        result.edit = [node, edit = result.edit] {
+            try { node->edit_values(edit); }
+            catch (const CException& e) { show_text("Device settings", e.message().c_str()); }
+        };
+    result.advanced = [=] { edit_advanced_block(node, title); };
+    return result;
+}
+
 static bool edit_machine()
 {
     EditorMachine machine;
-    machine.source = configuration_document->render(theConfig);
     return edit_settings(nullptr, &machine, system_form());
 }
 

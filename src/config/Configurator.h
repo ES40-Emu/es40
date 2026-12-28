@@ -325,6 +325,23 @@ public:
   int editor_value_count() const { return iNumValues; }
   const char *editor_value_name(int i) const { return pValues[i].name; }
   const char *editor_value(int i) const { return pValues[i].value; }
+  /** Roll back a device form if one of its settings exceeds the block limit. **/
+  template<class Edit> void edit_values(Edit edit)
+  {
+    char *name = myName, *value = myValue;
+    const int count = iNumValues;
+    SCfg_Value saved[CFG_MAX_VALUES];
+    for (int i = 0; i < count; ++i) saved[i] = pValues[i];
+    try { edit(); }
+    catch (...)
+    {
+      myName = name;
+      myValue = value;
+      iNumValues = count;
+      for (int i = 0; i < count; ++i) pValues[i] = saved[i];
+      throw;
+    }
+  }
   void set_value(char* name, char* value);
   void remove_value(char *name);
   CConfigurator *find_child(const char *name);

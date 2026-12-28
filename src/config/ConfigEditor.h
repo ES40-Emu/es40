@@ -95,9 +95,17 @@ private:
     std::array<std::vector<std::pair<std::string, std::string>>, 2> changes;
 };
 
+struct EditorActions
+{
+    std::function<void()> edit, advanced;
+};
+
+struct ConfigDeviceInfo;
 struct EditorMachine
 {
-    std::string source, serial_error;
+    ConfigDeviceInfo inspect(ConfigDeviceInfo& gui, std::vector<ConfigDeviceInfo>& others) const;
+    EditorActions actions(const std::vector<size_t>& path) const;
+    std::string serial_error;
     std::array<size_t, 2> serial{SIZE_MAX, SIZE_MAX};
     size_t invalid_port = SIZE_MAX;
     size_t system_fields = 0;

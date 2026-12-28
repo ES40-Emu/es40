@@ -146,6 +146,34 @@ static const manager_graphics* manager_choose_graphics(HWND owner)
     return nullptr;
 }
 
+/** An empty SRM path selects the machine's programmed flash copy. **/
+static wstring manager_clipper_configuration(const wstring& base, const wstring& srm_file,
+    const wchar_t* device, const wstring& video_rom)
+{
+    const auto quote = [](const wstring& value)
+    {
+        wstring result = L"\"";
+        for (wchar_t c : value) { if (c == L'"') result += L'"'; result += c; }
+        return result + L'"';
+    };
+    const wstring srm = srm_file.empty() ? L"" : L"  rom.srm = " + quote(srm_file) + L";\r\n";
+    return L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n"
+        L"gui = win32 { video.linear = true; }\r\n"
+        L"sys0 = clipper\r\n{\r\n"
+        L"  memory.bits = 29;\r\n" + srm +
+        L"  rom.flash = " + quote(base + manager_flash_suffix) + L";\r\n"
+        L"  rom.dpr = " + quote(base + L"-dpr.rom") + L";\r\n"
+        L"  rom.toy = " + quote(base + L"-toy.rom") + L";\r\n"
+        L"  cpu0 = ev68cb { speed = 500M; }\r\n"
+        L"  pci0.7 = ali { vga_console = true; }\r\n"
+        L"  pci0.19 = ali_usb {}\r\n"
+        L"  pci0.17 = ali_pmu {}\r\n"
+        L"  pci0.2 = " + device + L" { rom = " + quote(video_rom) + L"; }\r\n"
+        L"  pci0.15 = ali_ide\r\n  {\r\n"
+        L"    disk0.0 = file { file = " + quote(base + L".img") + L"; autocreate_size = 2G; }\r\n"
+        L"    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+}
+
 static string manager_config_bytes(const wstring& text)
 {
     if (text.empty()) return {};
@@ -1508,30 +1536,14 @@ class win32_manager_window
         if (video_rom.empty() || closing || !IsWindow(window)) return;
         if ((!programmed && !filesystem::is_regular_file(firmware)) || !filesystem::is_regular_file(video_rom))
             throw runtime_error("A selected firmware image is no longer available.");
-        const auto quote = [](const wstring& value)
-        {
-            wstring result = L"\"";
-            for (wchar_t c : value) { if (c == L'"') result += L'"'; result += c; }
-            return result + L'"';
-        };
         const wstring base = configuration.stem().wstring();
-        const wstring flash_name = base + manager_flash_suffix;
-        const wstring srm = programmed ? L"" : L"  rom.srm = " + quote(firmware.wstring()) + L";\r\n";
-        const wstring text = L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n"
-            L"gui = win32 { video.linear = true; }\r\n"
-            L"sys0 = clipper\r\n{\r\n  memory.bits = 29;\r\n" + srm +
-            L"  rom.flash = " + quote(flash_name) + L";\r\n  rom.dpr = " + quote(base + L"-dpr.rom") +
-            L";\r\n  rom.toy = " + quote(base + L"-toy.rom") +
-            L";\r\n  cpu0 = ev68cb { speed = 500M; }\r\n"
-            L"  pci0.7 = ali { vga_console = true; }\r\n  pci0.19 = ali_usb {}\r\n  pci0.17 = ali_pmu {}\r\n"
-            L"  pci0.2 = " + graphics->device + L" { rom = " + quote(video_rom.wstring()) + L"; }\r\n"
-            L"  pci0.15 = ali_ide\r\n  {\r\n    disk0.0 = file { file = " + quote(base + L".img") +
-            L"; autocreate_size = 2G; }\r\n    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+        const auto text = manager_clipper_configuration(base, programmed ? L"" : firmware.wstring(),
+            graphics->device, video_rom.wstring());
         manager_write_configuration(configuration, manager_config_bytes(text), true, flash_image);
         if (!add_created_configuration(configuration, L"New machine")) return;
         wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
             L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
-        if (programmed) message += L"Programmed flash copied to " + flash_name + L".\n\n";
+        if (programmed) message += L"Programmed flash copied to " + base + manager_flash_suffix + L".\n\n";
         message += L"The disk is created on first start. Use Settings to change the hardware.";
         MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }

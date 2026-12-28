@@ -74,8 +74,7 @@ public:
 
   void load_firmware(char* system_ram, char* io_ram) const
   {
-    static constexpr Dec3000Firmware firmware{ "Flamingo", "FLAM_SYS", 0x885, "FLAM_IO " };
-    firmware.load(sys_rom, io_rom, system_ram, io_ram);
+    dec3000_load_firmware(es40_flash::flamingo, sys_rom, io_rom, system_ram, io_ram);
   }
 
   std::string snapshot_identity() const override

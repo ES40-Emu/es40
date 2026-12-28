@@ -64,8 +64,7 @@ SandpiperIOCTL::SandpiperIOCTL(CConfigurator* cfg, TurboChannel::Slot slot) : De
 
 void SandpiperIOCTL::load_firmware(char* system_ram, char* io_ram) const
 {
-  static constexpr Dec3000Firmware firmware{ "Sandpiper", "SAND_SYS", 0x887, "SAND_IO " };
-  firmware.load(chips[1], chips[0], system_ram, io_ram);
+  dec3000_load_firmware(es40_flash::sandpiper, chips[1], chips[0], system_ram, io_ram);
 }
 
 std::string SandpiperIOCTL::snapshot_identity() const

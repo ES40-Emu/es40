@@ -1697,7 +1697,10 @@ static SystemForm pelican_form()
             if (!*values[index] || (bypass && index == srom)) continue;
             if (!edits.changed[index] && !(boot_flash && edits.changed[direct])) continue;
             ifstream image(configuration_directory / values[index], ios::binary | ios::ate);
-            if (!image || image.tellg() != (index == srom ? 8 : 256) * 1024)
+            const size_t size = index == srom ? 8192 : es40_flash::Dec3000Firmware::chip_size;
+            vector<u8> bytes(size);
+            if (!image || image.tellg() != streamoff(size) ||
+                !image.seekg(0).read(reinterpret_cast<char *>(bytes.data()), size))
             {
                 string error = string(fields[index].label) + " requires a readable raw " +
                     (index == srom ? "8 KiB" : "256 KiB") + " image.";
@@ -1706,13 +1709,10 @@ static SystemForm pelican_form()
             }
             if (boot_flash)
             {
-                // Check the V7 module and ROM object edit for EV4 pass 3 (EK-D3SYS-PM, §13.3).
-                u8 header[0x40];
-                const char *expected = index == flash0 ? "V7.0    DEC     PELI_IO " : "V7.0    DEC     PELI_SYS";
-                if (!image.seekg(0).read(reinterpret_cast<char *>(header), sizeof(header)) ||
-                    memcmp(header + 8, expected, 24) || get_le32(header + 0x3c) != (index == flash0 ? 0x21fU : 0x889U))
+                try { es40_flash::pelican.body_length(index - flash0, bytes); }
+                catch (const runtime_error& error)
                 {
-                    show_text("Error", "Direct SRM boot requires V7.0 PELI_IO I21F and PELI_SYS S889.");
+                    show_text("Error", error.what());
                     return false;
                 }
             }

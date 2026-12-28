@@ -29,6 +29,7 @@
 #define ES40_IOCTL_FLASH_H
 
 #include "chipset/Intel28F020.h"
+#include "system/FlashImage.h"
 #include <optional>
 
 class IOCTLFlash
@@ -44,15 +45,8 @@ private:
   Intel28F020 chip;
 };
 
-struct Dec3000Firmware
-{
-  const char* board;
-  const char* system_module;
-  u32 system_edit;
-  const char* io_module;
-
-  void load(const std::optional<IOCTLFlash>& sys_chip, const std::optional<IOCTLFlash>& io_chip,
-            char* system_ram, char* io_ram) const;
-};
+void dec3000_load_firmware(const es40_flash::Dec3000Firmware& firmware,
+                           const std::optional<IOCTLFlash>& sys_chip, const std::optional<IOCTLFlash>& io_chip,
+                           char* system_ram, char* io_ram);
 
 #endif

@@ -88,8 +88,7 @@ std::string PelicanIOCTL::snapshot_identity() const
 
 void PelicanIOCTL::load_firmware(char* system_ram, char* io_ram) const
 {
-  static constexpr Dec3000Firmware firmware{ "Pelican", "PELI_SYS", 0x889, "PELI_IO " };
-  firmware.load(chips[2], chips[0], system_ram, io_ram);
+  dec3000_load_firmware(es40_flash::pelican, chips[2], chips[0], system_ram, io_ram);
 }
 
 unsigned PelicanIOCTL::selected_bank() const noexcept

@@ -60,9 +60,6 @@ static constexpr auto pelican_limits = config_board_limits(c_pelican);
 static constexpr int MAX_CPUS = clipper_limits.max_cpus;
 static constexpr int LOW_MEM_BITS = clipper_limits.min_bits, HI_MEM_BITS = clipper_limits.max_bits;
 
-// Placeholder for a new PCI card.
-#define PCI_SLOT_TEMP "pci99.99"
-
 // Forms: Strings for negative and affirmative answer
 #define STR_NO "no"   // "no" , "false", "0"
 #define STR_YES "yes" // "yes", "true" , "1"
@@ -355,6 +352,12 @@ static void write_configuration(const ConfigFileSnapshot *destination, const str
     save_config_file(*destination, text);
 }
 
+/** Build new devices outside the live child list until all fields have been checked. **/
+static unique_ptr<CConfigurator> new_device(CConfigurator *parent, const string& name, const char *type)
+{
+    return make_unique<CConfigurator>(parent, strdup(name.c_str()), strdup(type), nullptr, 0);
+}
+
 // Keep extra attributes and nested blocks when editing an existing device.
 static CConfigurator *edit_node(CConfigurator *parent, CConfigurator *node,
                                 const std::string& name, const char *type)
@@ -418,17 +421,12 @@ bool is_pcislot_free(int bus, int slot)
     return (get_pcislot(bus, slot) == nullptr);
 }
 
-/**
- * Return the first PCI slot "<bus>.<slot>" which does not have a config object.
- *
- * The calling procedure is responsible for freeing up the storage of the return value.
- */
-char *find_first_free_pcislot(void)
+/** First vacant PCI add-in position in board order. **/
+static string find_first_free_pcislot()
 {
     for (const auto& [bus, slot] : expansion_slots("pci"))
-        if (is_pcislot_free(bus, slot))
-            return strdup(pcislot_str(bus, slot).c_str());
-    return NULL;
+        if (is_pcislot_free(bus, slot)) return pcislot_str(bus, slot);
+    return {};
 }
 
 /**
@@ -692,9 +690,10 @@ static bool check_add_floppy_disks(FormEntry_t entry[], size_t num_entries, Form
 /**
  * Match configured drives before offering empty positions or removals.
  **/
-static vector<ConfigDriveSlot> disk_menu_slots(CConfigurator *controller, classid type)
+static vector<ConfigDriveSlot> disk_menu_slots(CConfigurator *controller, classid type, bool vacant_only = false)
 {
     auto slots = config_drive_slots(registered_class(sys0->get_myValue()).id, type);
+    if (slots.empty()) return {};
     if (controller)
     {
         for (int i = 0; i < controller->editor_child_count(); ++i)
@@ -708,18 +707,18 @@ static vector<ConfigDriveSlot> disk_menu_slots(CConfigurator *controller, classi
             if (!slot) error = "Invalid drive position";
             else if (slot->child >= 0) error = "Duplicate drive position";
             else if (!registered_class(drive->get_myValue()).is_disk()) error = "This position requires a drive";
-            else if (slot->host && type == c_tcds) error = "SCSI ID 7 is reserved for the host";
+            else if (slot->host && (type == c_tcds || vacant_only)) error = "SCSI ID 7 is reserved for the host";
             if (error)
             {
-                show_text("Drive conflict", (string(name) + ": " + error).c_str());
+                if (!vacant_only) show_text("Drive conflict", (string(name) + ": " + error).c_str());
                 return {};
             }
             slot->child = i;
             if (slot->host) slot->label += " (host ID, move drive)";
         }
     }
-    slots.erase(remove_if(slots.begin(), slots.end(), [](const ConfigDriveSlot& slot) {
-        return slot.host && slot.child < 0;
+    slots.erase(remove_if(slots.begin(), slots.end(), [vacant_only](const ConfigDriveSlot& slot) {
+        return slot.child < 0 ? slot.host : vacant_only;
     }), slots.end());
     return slots;
 }
@@ -916,7 +915,8 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
     }
     disk_type = values[fentry_index(entry, num_entries, "Type")];
     const bool type_changed = c && strcasecmp(c->get_myValue(), disk_type);
-    c = edit_node(parent, c, disk_name, disk_type);
+    auto added = c ? nullptr : new_device(parent, disk_name, disk_type);
+    c = added ? added.get() : edit_node(parent, c, disk_name, disk_type);
     if (!move_only)
     {
         bool is_ramdisk = !strcasecmp(disk_type, "ramdisk");
@@ -1011,6 +1011,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
     for (size_t i = 0; i < num_entries; ++i)
         free(values[i]);
     free(values);
+    if (added) parent->attach_child(std::move(added));
 }
 
 static string short_menu_text(string text, size_t limit)
@@ -1113,7 +1114,7 @@ static size_t show_disk_menu(const char *title, CConfigurator *controller,
     vector<MenuEntry_t> entry;
     for (size_t i = 0; i < slots.size(); ++i)
         entry.push_back({labels[i].c_str(), descriptions[i].c_str(), NULL});
-    entry.push_back({action, action_help, NULL});
+    if (action) entry.push_back({action, action_help, NULL});
     return show_menu(title, entry.data(), entry.size(), y, x);
 }
 
@@ -2068,16 +2069,8 @@ void edit_ali(const char *title)
     {
         const bool pmu = !strcmp(values[fentry_index(entry, num_entries, "M7101 PMU enabled?")], STR_YES);
         const bool usb = !strcmp(values[fentry_index(entry, num_entries, "USB controller enabled?")], STR_YES);
-        auto remove_disabled = [&] {
-            if (!pmu) sys0->remove_child(get_pcislot(PCI_SLOT_PMU));
-            if (!usb) sys0->remove_child(get_pcislot(PCI_SLOT_USB));
-        };
-        const bool adding = !c;
-        if (adding)
-        {
-            remove_disabled();
-            c = new CConfigurator(sys0, (char *)PCI_SLOT_ALI, (char *)"ali");
-        }
+        auto added = c ? nullptr : new_device(sys0, PCI_SLOT_ALI, "ali");
+        if (added) c = added.get();
 
         idx = fentry_index(entry, num_entries, "Console Output");
         set_form_value(c, idx, entry[idx].name, !strcmp(values[idx], "graphics") ? STR_YES : STR_NO);
@@ -2086,7 +2079,9 @@ void edit_ali(const char *title)
         if (strcmp(values[idx], "")) set_form_value(c, idx, entry[idx].name, values[idx]);
         else if (changed_fields[idx]) c->remove_value((char *)entry[idx].name);
 
-        if (!adding) remove_disabled();
+        if (!pmu) sys0->remove_child(get_pcislot(PCI_SLOT_PMU));
+        if (!usb) sys0->remove_child(get_pcislot(PCI_SLOT_USB));
+        if (added) sys0->attach_child(std::move(added));
         if (pmu && !get_pcislot(PCI_SLOT_PMU))
             new CConfigurator(sys0, (char *)PCI_SLOT_PMU, (char *)"ali_pmu");
         if (usb && !get_pcislot(PCI_SLOT_USB))
@@ -2111,9 +2106,11 @@ void set_pcicard_values_default(CConfigurator *c, FormEntry_t entry[], size_t nu
     if (strcasecmp(c->get_myName(), name.c_str())) c->set_myName((char*)name.c_str());
 
     for (size_t i = 0; i < num_entries; ++i)
-        if (i != idx && entry[i].name != NULL)
+        if (i != idx && entry[i].name && (values[i][0] || changed_fields[i]))
             set_form_value(c, i, entry[i].name, values[i]);
 }
+
+static void check_display_rom(CConfigurator *node);
 
 void edit_pcicard(
     const char *title,
@@ -2131,15 +2128,12 @@ void edit_pcicard(
     string slot;
     if (is_new_card)
     {
-        char *free_slot = find_first_free_pcislot();
-        if (free_slot == NULL)
+        slot = find_first_free_pcislot();
+        if (slot.empty())
         {
             show_text(title, "No free PCI slots");
             return;
         }
-        slot = free_slot;
-        free(free_slot);
-        c = new CConfigurator(sys0, (char *)PCI_SLOT_TEMP, (char *)type);
     }
     else
         slot = c->get_myName() + strlen("pci");
@@ -2157,20 +2151,21 @@ void edit_pcicard(
     }
 
     FormValues_t values = show_form(title, entry, preset, num_entries, check_values);
-    if (values != NULL)
-    {
-        set_values(c, entry, num_entries, values);
-
-        for (size_t i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
-
-        if (is_new_card && add_children != NULL)
-            add_children(c);
-    }
-    else if (is_new_card)
-        sys0->remove_child(c);
     free(preset);
+    if (!values) return;
+
+    auto added = c ? nullptr : new_device(sys0, string("pci") + values[idx], type);
+    if (added) c = added.get();
+    set_values(c, entry, num_entries, values);
+    for (size_t i = 0; i < num_entries; ++i) free(values[i]);
+    free(values);
+
+    if (added)
+    {
+        if (editor_ui->machine && registered_class(type).is_display()) check_display_rom(c);
+        sys0->attach_child(std::move(added));
+        if (add_children && !editor_ui->machine) add_children(c);
+    }
 }
 
 void show_pcislots(const char *title)
@@ -2439,18 +2434,6 @@ void validation_pci_dec21143_queue(EditorField *field)
     editor_number(field, EditorField::Type::Integer, 1, 1, INT_MAX);
 }
 
-static void set_nic_values(CConfigurator *c, FormEntry_t entry[], size_t num_entries, FormValues_t values)
-{
-    const bool is_new_card = !strcmp(c->get_myName(), PCI_SLOT_TEMP);
-    set_pcicard_values_default(c, entry, num_entries, values);
-    // New cards must save the backend even when the default is unchanged.
-    if (is_new_card && !c->get_text_value("type"))
-    {
-        const size_t idx = fentry_index(entry, num_entries, "type");
-        set_form_value(c, idx, "type", values[idx], true);
-    }
-}
-
 /** Share the backend fields with Jensen EISA and onboard LANCE Ethernet. **/
 static void edit_network(const char *title, CConfigurator *c)
 {
@@ -2577,7 +2560,7 @@ static void edit_network(const char *title, CConfigurator *c)
 
     const auto& nic = registered_class(c ? c->get_myValue() : "dec21143");
     if (nic.id == c_dec21143)
-        return edit_pcicard(title, c, "dec21143", entry, std::size(entry), check_network_mac, set_nic_values);
+        return edit_pcicard(title, c, "dec21143", entry, std::size(entry), check_network_mac);
 
     // Keep the onboard and EISA cards in place and omit PCI-only settings.
     vector<FormEntry_t> fields;
@@ -2957,9 +2940,11 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
         }
         const bool write_port = !card || port != original_port;
         const bool write_midi = is_mpu && (!card || midi != original_midi);
-        card = edit_node(sys0, card, name, editor.type);
+        auto added = card ? nullptr : new_device(sys0, name, editor.type);
+        card = added ? added.get() : edit_node(sys0, card, name, editor.type);
         if (write_port) card->set_value((char *)"io_port", strdup(port.c_str()));
         if (write_midi) card->set_value((char *)"midi_out", strdup(midi.c_str()));
+        if (added) sys0->attach_child(std::move(added));
         return;
     }
 }
@@ -3507,6 +3492,11 @@ static void edit_system(const char *title)
  * Floppy configuration
  **/
 
+static bool is_fdc0(const char *name)
+{
+    return !strncasecmp(name, "fdc0", 4) && string_view(name + 4).find_first_not_of('0') == string_view::npos;
+}
+
 // Menu for floppy disks
 void edit_floppy(const char *title)
 {
@@ -3516,9 +3506,7 @@ void edit_floppy(const char *title)
         for (int i = 0; i < sys0->editor_child_count(); ++i)
         {
             auto *child = sys0->editor_child(i);
-            const char *name = child->get_myName();
-            if (strncasecmp(name, "fdc0", 4) || string_view(name + 4).find_first_not_of('0') != string_view::npos)
-                continue;
+            if (!is_fdc0(child->get_myName())) continue;
             if (c || registered_class(child->get_myValue()).id != c_floppy)
             {
                 show_text("Drive conflict", "Expected one floppy controller at fdc0.");
@@ -4156,7 +4144,7 @@ vector<HostSection> EditorMachine::host() const
         for (const auto& item : gui_sections)
         {
             auto edit = [item] { item.select_callback(item.text); };
-            sections.push_back({item.text, item.description, {checked_action(gui, edit), {}}});
+            sections.push_back({item.text, item.description, {checked_action(gui, edit), {}, {}}});
         }
 #endif
     return sections;
@@ -4197,6 +4185,69 @@ void EditorMachine::apply(const function<void()>& action, vector<size_t>& path)
     for (auto& slot : cpu_slots) rebind(slot);
     for (auto& port : serial) rebind(port);
     if (!path.empty()) rebind(path.front());
+}
+
+static void add_drive(CConfigurator *controller, const vector<ConfigDriveSlot>& slots)
+{
+    const string title = string("Add drive to ") + controller->get_myName();
+    const auto sel = show_disk_menu(title.c_str(), controller, slots, false, nullptr, nullptr, MENU_3RD_LEVEL);
+    if (sel < slots.size()) edit_disk(title.c_str(), controller, slots, sel);
+}
+
+/** Keep implicit controllers out of the file until their first drive is accepted. **/
+static void add_first_drive(const char *name, classid type)
+{
+    auto controller = new_device(sys0, name, registered_class(type).name);
+    add_drive(controller.get(), disk_menu_slots(nullptr, type));
+    if (controller->editor_child_count()) sys0->attach_child(std::move(controller));
+}
+
+static function<void()> system_add_action(classid board)
+{
+    vector<MenuEntry_t> items;
+    vector<function<void()>> actions;
+    auto offer = [&](const char *label, const char *help, function<void()> action) {
+        items.push_back({label, help, nullptr});
+        actions.push_back(std::move(action));
+    };
+    if (!find_first_free_pcislot().empty())
+        for (const auto& card : pci_card_editors)
+            offer(config_class_label(card.id).model, card.description, [card] {
+                if (check_pci_slots())
+                    card.settings(config_class_label(card.id).model, nullptr);
+            });
+    auto *bridge = get_pcislot(PCI_SLOT_ALI);
+    const auto *isa = config_slot(board, "isa", 0, 0);
+    if (isa && isa->kind == SLOT_LOGICAL &&
+        (board != c_clipper || (bridge && registered_class(bridge->get_myValue()).id == c_ali)))
+        for (const auto& card : isa_card_editors)
+            offer(card.label, "Add a card at a free logical ISA position.", [card, board] {
+                if (board != c_clipper || check_pci_slots({{PCI_SLOT_ALI, c_ali}})) edit_isa_card(nullptr, card);
+            });
+
+    if (board == c_clipper)
+    {
+        if (!bridge)
+            offer("ALi bridge", "Configure the ISA bridge.", [] { edit_ali("ALi bridge"); });
+        if (!get_pcislot(PCI_SLOT_IDE))
+            offer("IDE drive", "Select a position on the onboard IDE controller.", [] {
+                if (check_pci_slots({{PCI_SLOT_IDE, c_ali_ide}})) add_first_drive(PCI_SLOT_IDE, c_ali_ide);
+            });
+        bool floppy = false;
+        for (int i = 0; i < sys0->editor_child_count(); ++i)
+            if (is_fdc0(sys0->editor_child(i)->get_myName())) floppy = true;
+        if (!floppy)
+            offer("Floppy drive", "Configure drive A or B.", [] { add_first_drive("fdc0", c_floppy); });
+    }
+    if (!config_drive_slots(board, c_tcds).empty() && !sys0->find_direct_child("scsi0") &&
+        sys0->find_children_myValue("tcds").empty())
+        offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
+
+    if (items.empty()) return {};
+    return [items, actions]() mutable {
+        const auto sel = show_menu("Add device", items.data(), items.size(), MENU_2ND_LEVEL);
+        if (sel < actions.size()) actions[sel]();
+    };
 }
 
 /** Resolve a configured device by its full path, excluding display groups. **/
@@ -4263,7 +4314,18 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
         }
         result.advanced = [=] { edit_advanced_block(node, title, keys); };
     }
-    return {checked_action(node, result.edit), checked_action(node, result.advanced)};
+    if (node->editor_child_count() < CFG_MAX_CHILDREN)
+    {
+        if (root) result.add = system_add_action(board);
+        else if ((path.size() == 1 && (type.id != c_floppy || board == c_clipper)) ||
+                 (path.size() == 2 && type.id == c_floppy &&
+                  registered_class(node->get_myParent()->get_myValue()).id == c_aha1742))
+        {
+            const auto slots = disk_menu_slots(node, type.id, true);
+            if (!slots.empty()) result.add = [=] { add_drive(node, slots); };
+        }
+    }
+    return {checked_action(node, result.edit), checked_action(node, result.advanced), checked_action(node, result.add)};
 }
 
 static bool edit_machine()

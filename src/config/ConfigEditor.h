@@ -97,7 +97,7 @@ private:
 
 struct EditorActions
 {
-    std::function<void()> edit, advanced;
+    std::function<void()> edit, advanced, add;
 };
 
 struct HostSection

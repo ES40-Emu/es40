@@ -56,7 +56,7 @@ constexpr wchar_t editor_window_class[] = L"ES40.ConfigEditor.Win32";
 constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 // Stable control IDs also permit testing the real frontend with Win32 messages.
 constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_tree = 1101, id_field = 2000, id_browse = 4000;
-constexpr int id_edit = 1005, id_advanced = 1006;
+constexpr int id_edit = 1005, id_advanced = 1006, id_add = 1007;
 constexpr int pending_action = INT_MIN, help_action = 10;
 
 using win32_editor::combo_edit;
@@ -432,9 +432,10 @@ class Win32EditorUI final : public EditorUI
         const auto host = active->host.find(index);
         active->actions = host != active->host.end() ? host->second : active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
+        ShowWindow(GetDlgItem(window, id_add), actions.add ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
-        const auto label = settings ? settings->title : actions.edit || actions.advanced ? L"Settings" : L"Read-only";
+        const auto label = settings ? settings->title : actions.edit || actions.advanced || actions.add ? L"Settings" : L"Read-only";
         SetWindowTextW(subtitle, (row.label + L"  -  " + label).c_str());
         if (viewport) ShowWindow(viewport, settings ? SW_SHOWNA : SW_HIDE);
         layout();
@@ -471,12 +472,17 @@ class Win32EditorUI final : public EditorUI
             top += content_height + px(10);
         }
         MoveWindow(description, left, top, content_width, std::max(px(60), bottom - px(16) - top), TRUE);
-        if (HWND button = GetDlgItem(window, IDOK)) MoveWindow(button, margin, bottom + px(8), px(132), px(32), TRUE);
-        if (HWND button = GetDlgItem(window, IDCANCEL)) MoveWindow(button, margin + px(144), bottom + px(8), px(152), px(32), TRUE);
-        if (HWND button = GetDlgItem(window, id_help)) MoveWindow(button, margin + px(308), bottom + px(8), px(116), px(32), TRUE);
-        if (HWND button = GetDlgItem(window, id_edit)) MoveWindow(button, width - margin - px(256), bottom + px(8), px(112), px(32), TRUE);
-        if (HWND button = GetDlgItem(window, id_advanced)) MoveWindow(button, width - margin - px(132), bottom + px(8), px(132), px(32), TRUE);
-        if (HWND button = GetDlgItem(window, id_quit)) MoveWindow(button, width - margin - px(132), bottom + px(8), px(132), px(32), TRUE);
+        const int first = tree ? 108 : 144, second = tree ? 128 : 164;
+        auto button = [&](int id, int x, int w) {
+            if (HWND control = GetDlgItem(window, id)) MoveWindow(control, x, bottom + px(8), px(w), px(32), TRUE);
+        };
+        button(IDOK, margin, first - 12);
+        button(IDCANCEL, margin + px(first), second - 12);
+        button(id_help, margin + px(first + second), 116);
+        button(id_add, width - margin - px(348), 90);
+        button(id_edit, width - margin - px(246), 102);
+        button(id_advanced, width - margin - px(132), 132);
+        button(id_quit, width - margin - px(132), 132);
     }
 
     void build_page(page& current)
@@ -502,6 +508,7 @@ class Win32EditorUI final : public EditorUI
         {
             tree = add_control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASBUTTONS | TVS_HASLINES |
                 TVS_LINESATROOT | TVS_SHOWSELALWAYS, id_tree, WS_EX_CLIENTEDGE);
+            add_control(L"BUTTON", L"A&dd...", WS_TABSTOP | BS_PUSHBUTTON, id_add);
             add_control(L"BUTTON", L"&Edit...", WS_TABSTOP | BS_PUSHBUTTON, id_edit);
             add_control(L"BUTTON", L"&Advanced...", WS_TABSTOP | BS_PUSHBUTTON, id_advanced);
             nodes = current.hardware->populate(tree);
@@ -583,7 +590,8 @@ class Win32EditorUI final : public EditorUI
             }
             if (id == id_quit) { closed = true; return 0; }
             if (id == id_help) { active->action = help_action; return 0; }
-            if ((id == id_edit && active->actions.edit) || (id == id_advanced && active->actions.advanced))
+            if ((id == id_add && active->actions.add) || (id == id_edit && active->actions.edit) ||
+                (id == id_advanced && active->actions.advanced))
             { active->action = id; return 0; }
             if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
             if (id == IDOK)
@@ -642,6 +650,7 @@ class Win32EditorUI final : public EditorUI
                         if (IsWindowVisible(viewport)) current.surface->focus();
                         else if (current.actions.edit) current.action = id_edit;
                         else if (current.actions.advanced) current.action = id_advanced;
+                        else if (current.actions.add) current.action = id_add;
                         else SetFocus(description);
                         continue;
                     }
@@ -652,7 +661,8 @@ class Win32EditorUI final : public EditorUI
                 }
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
             }
-            if (current.surface && (current.action == help_action || current.action == id_edit || current.action == id_advanced))
+            if (current.surface && (current.action == help_action || current.action == id_add ||
+                                    current.action == id_edit || current.action == id_advanced))
                 current.surface->save_drafts();
         }
         catch (...) { active = nullptr; destroy_controls(); throw; }
@@ -737,7 +747,8 @@ public:
             const int action = run_form(current);
             if (action == IDOK || action == IDCANCEL) return action == IDOK;
             path = hardware.rows.at(selected_node - 1).device;
-            draft.apply(action == id_edit ? current.actions.edit : current.actions.advanced, path);
+            const auto& actions = current.actions;
+            draft.apply(action == id_add ? actions.add : action == id_edit ? actions.edit : actions.advanced, path);
         }
     }
 
@@ -812,7 +823,9 @@ private:
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (!current.settings(selected_node) && (current.actions.edit || current.actions.advanced))
+                if (current.actions.add && !current.settings(selected_node))
+                    text("Add device", "Add lists devices for the system or free positions on a controller. Apply updates the draft. F2 in the tree saves all changes.");
+                else if (!current.settings(selected_node) && (current.actions.edit || current.actions.advanced))
                     text("Machine settings", "Enter opens this device. Apply returns to the tree. F2 in the tree saves all changes. Escape in the tree cancels them.");
                 else if (current.hardware && !current.settings(selected_node))
                     text("Machine settings", "This item is read-only. Select an editable device to change settings.\nF2 saves the configuration. Escape cancels all changes.");
@@ -900,7 +913,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Use Add on the system or a controller to choose a free position. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));

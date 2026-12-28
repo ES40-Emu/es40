@@ -2132,11 +2132,17 @@ CConfigurator *CConfigurator::find_direct_child(const char *name)
 /** The draft owns its names and values. **/
 CConfigurator* CConfigurator::add_draft_child(char* name, char* value)
 {
+	return attach_child(std::make_unique<CConfigurator>(this, name, value, nullptr, 0));
+}
+
+/** Publish a completed editor block only if its parent still has room. **/
+CConfigurator* CConfigurator::attach_child(std::unique_ptr<CConfigurator> child)
+{
 	if (iNumChildren >= CFG_MAX_CHILDREN)
 		FAILURE(Configuration, "No more children can be added");
-	auto* child = new CConfigurator(this, name, value, nullptr, 0);
-	pChildren[iNumChildren++] = child;
-	return child;
+	auto* node = child.release();
+	pChildren[iNumChildren++] = node;
+	return node;
 }
 
   /**

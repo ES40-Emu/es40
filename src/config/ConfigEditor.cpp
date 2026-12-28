@@ -72,7 +72,6 @@ static constexpr int LOW_MEM_BITS = clipper_limits.min_bits, HI_MEM_BITS = clipp
 
 static EditorUI *editor_ui;
 static std::unique_ptr<ConfigDocument> configuration_document;
-static std::optional<ConfigFileSnapshot> input_snapshot;
 static std::filesystem::path configuration_directory;
 static std::vector<bool> changed_fields;
 static std::set<CConfigurator *> existing_form_nodes;
@@ -308,14 +307,19 @@ string memory_bits2size(int mem_bits)
     return (i2s(1 << j) + unit);
 }
 
-/**
- * Read theConfig from a file named 'filename'.
- */
-void read_configuration(const char *filename)
+static void initialize_configuration(const ConfigFileSnapshot& input)
 {
-    input_snapshot = read_config_file(filename);
-    configuration_document.reset(new ConfigDocument(input_snapshot->text));
-    theConfig = configuration_document->configuration();
+    if (input.exists)
+    {
+        configuration_document.reset(new ConfigDocument(input.text));
+        theConfig = configuration_document->configuration();
+        return;
+    }
+
+    char minimal_config[] = "sys0 = clipper { cpu0 = ev68cb {} }";
+    theConfig = new CConfigurator(nullptr, NULL, NULL, minimal_config, strlen(minimal_config));
+    configuration_document.reset(new ConfigDocument(""));
+    configuration_document->bind(theConfig);
 }
 
 static bool same_file(const filesystem::path& first, const filesystem::path& second)
@@ -327,7 +331,8 @@ static bool same_file(const filesystem::path& first, const filesystem::path& sec
 }
 
 // A null destination selects stdout.
-static void write_configuration(const ConfigFileSnapshot *destination, const string& text)
+static void write_configuration(const ConfigFileSnapshot& input, const ConfigFileSnapshot *destination,
+                                const string& text)
 {
     if (!destination)
     {
@@ -342,11 +347,11 @@ static void write_configuration(const ConfigFileSnapshot *destination, const str
         if (failed) FAILURE(Configuration, "failed to write configuration to stdout");
         return;
     }
-    if (input_snapshot && destination->exists && text != destination->text)
+    if (input.exists && destination->exists && text != destination->text)
     {
         auto backup = destination->path;
         backup += ".bak";
-        if (same_file(backup, input_snapshot->path) || same_file(backup, input_snapshot->requested_path))
+        if (same_file(backup, input.path) || same_file(backup, input.requested_path))
             throw runtime_error("The backup would replace the input configuration. Choose another output file.");
     }
     save_config_file(*destination, text);
@@ -4437,10 +4442,8 @@ static OverwriteChoice confirm_overwrite(const char *filename)
     }
 }
 
-static bool input_changed(const ConfigFileSnapshot& destination)
+static bool input_changed(const ConfigFileSnapshot& input, const ConfigFileSnapshot& destination)
 {
-    if (!input_snapshot) return false;
-    const auto& input = *input_snapshot;
     if (same_file(input.path, destination.path))
         return !destination.exists || destination.text != input.text;
     // The original filename may now point to another file.
@@ -4449,18 +4452,34 @@ static bool input_changed(const ConfigFileSnapshot& destination)
 
 enum class SaveResult { Back, Quit, Saved };
 
-static SaveResult save_configuration(const char *filename)
+static SaveResult save_configuration(const ConfigFileSnapshot& input, const char *filename)
 {
     string text;
     if (!validate_configuration(text)) return SaveResult::Back;
     if (!strcmp(filename, "-"))
     {
-        write_configuration(nullptr, text);
+        write_configuration(input, nullptr, text);
         return SaveResult::Saved;
     }
 
+    // A new draft may only create a file. Keep the original missing-file
+    // snapshot so the final publish also refuses a concurrent creation.
+    if (!input.exists)
+    {
+        try
+        {
+            save_config_file(input, text);
+            return SaveResult::Saved;
+        }
+        catch (const std::exception& e)
+        {
+            show_text("Cannot save new configuration", e.what());
+            return SaveResult::Back;
+        }
+    }
+
     const auto destination = read_config_file(filename, true);
-    const bool stale_input = input_changed(destination);
+    const bool stale_input = input_changed(input, destination);
     if (destination.exists)
     {
         const auto choice = confirm_overwrite(filename);
@@ -4471,60 +4490,42 @@ static SaveResult save_configuration(const char *filename)
     if (stale_input)
         throw runtime_error("Configuration changed on disk; reload it before saving: " + destination.path.string());
 
-    write_configuration(&destination, text);
+    write_configuration(input, &destination, text);
     return SaveResult::Saved;
 }
 
 int run_config_editor(int argc, char **argv, EditorUI& ui)
 {
     editor_ui = &ui;
-    configuration_document.reset(); input_snapshot.reset();
-    const char *out_filename = NULL;
-    const char *in_filename = NULL;
-
-    if (argc >= 2 && argv[1][0] != '\0')
+    configuration_document.reset();
+    const bool implicit_input = argc < 2 || argv[1][0] == '\0';
+    const char *in_filename = implicit_input ? "es40.cfg" : argv[1];
+    if (!strcmp(in_filename, "-h") || !strcmp(in_filename, "-?") || !strcmp(in_filename, "--help"))
     {
-        if (!strcmp(argv[1], "-h") || !strcmp(argv[1], "-?") || !strcmp(argv[1], "--help"))
-        {
-            printf("Usage: %s [input-filename] [output-filename]\n"
-                   "Without input-filename, es40.cfg in the current directory is read if present.\n"
-                   "output-filename defaults to the input file, or es40.cfg for a new configuration.\n",
-                   argv[0]);
-            return 0;
-        }
-        in_filename = argv[1];
-    }
-    else if (FILE *existing = fopen("es40.cfg", "rb"))
-    {
-        // No input file given: edit the es40.cfg in the current directory.
-        fclose(existing);
-        in_filename = "es40.cfg";
+        printf("Usage: %s [input-filename] [output-filename]\n"
+               "Without input-filename, es40.cfg in the current directory is read if present.\n"
+               "output-filename defaults to the input file, or es40.cfg for a new configuration.\n",
+               argv[0]);
+        return 0;
     }
 
-    if (in_filename != NULL)
+    ConfigFileSnapshot input;
+    try
     {
-        try
-        {
-            read_configuration(in_filename); // initializes theConfig
-        }
-        catch (CException &e)
-        {
-            // Don't fall back to a fresh configuration: saving it would overwrite the file.
-            fprintf(stderr, "Failure reading %s: %s\n", in_filename, e.displayText().c_str());
-            return 1;
-        }
-        catch (const std::exception& e)
-        {
-            fprintf(stderr, "Failure reading %s: %s\n", in_filename, e.what());
-            return 1;
-        }
+        // Only an absent implicit es40.cfg starts a new draft. A sharing
+        // violation or any other read error must stop before the editor opens.
+        input = read_config_file(in_filename, implicit_input);
+        initialize_configuration(input);
     }
-    else
+    catch (CException &e)
     {
-        char minimal_config[] = "sys0 = clipper { cpu0 = ev68cb {} }";
-        theConfig = new CConfigurator(nullptr, NULL, NULL, minimal_config, strlen(minimal_config));
-        configuration_document.reset(new ConfigDocument(""));
-        configuration_document->bind(theConfig);
+        fprintf(stderr, "Failure reading %s: %s\n", in_filename, e.displayText().c_str());
+        return 1;
+    }
+    catch (const std::exception& e)
+    {
+        fprintf(stderr, "Failure reading %s: %s\n", in_filename, e.what());
+        return 1;
     }
     sys0 = theConfig->find_direct_child("sys0");
     if (sys0 == nullptr)
@@ -4534,18 +4535,13 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
         return 1;
     }
 
-    if (argc >= 3)
+    const char *out_filename = argc >= 3 ? argv[2] : in_filename;
+    if (out_filename[0] == '\0')
     {
-        if (argv[2][0] == '\0')
-        {
-            fprintf(stderr, "Output filename is empty.\n");
-            delete theConfig; theConfig = sys0 = nullptr;
-            return 1;
-        }
-        out_filename = argv[2];
+        fprintf(stderr, "Output filename is empty.\n");
+        delete theConfig; theConfig = sys0 = nullptr;
+        return 1;
     }
-    else
-        out_filename = in_filename ? in_filename : "es40.cfg";
 
     bool initialized = false;
     int result = 0;
@@ -4553,14 +4549,21 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
     {
         configuration_directory = !strcmp(out_filename, "-") ? filesystem::current_path() :
             filesystem::absolute(out_filename).lexically_normal().parent_path();
-        if (input_snapshot)
-            configuration_document->migrate_legacy_sys0(*input_snapshot);
+        if (input.exists)
+            configuration_document->migrate_legacy_sys0(input);
+        else if (argc >= 3 && strcmp(out_filename, "-"))
+        {
+            // An empty input argument can specify a separate output path.
+            input = read_config_file(out_filename, true);
+            if (input.exists)
+                throw runtime_error("A new draft cannot replace the existing file " + input.path.string());
+        }
         initialized = true;
         ui.initialize();
         ui.banner();
 
         while (ui.machine ? edit_machine() : main_menu())
-            if (save_configuration(out_filename) != SaveResult::Back) break;
+            if (save_configuration(input, out_filename) != SaveResult::Back) break;
     }
     catch (const EditorClosed&) {}
     catch (CException &e)

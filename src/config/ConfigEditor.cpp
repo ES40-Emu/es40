@@ -2604,65 +2604,16 @@ void edit_pci_sym53c810(const char *title, CConfigurator *c)
     edit_pcicard(title, c, "sym53c810", entry, std::size(entry), NULL, set_pcicard_values_default, add_scsi_disks);
 }
 
-bool check_pci_lsi53c1020_settings(FormEntry_t entry[], size_t num_entries, FormValues_t values)
-{
-    if (!strcmp(values[fentry_index(entry, num_entries, "persistant flash?")], STR_YES) &&
-        !strcmp(values[fentry_index(entry, num_entries, "flash file")], ""))
-    {
-        show_text("Error", "No flash filename has been specified.");
-        return false;
-    }
-
-    if (!strcmp(values[fentry_index(entry, num_entries, "initial LSI BIOS and IOC firmware images?")], STR_YES))
-    {
-        if (!strcmp(values[fentry_index(entry, num_entries, "rom file")], ""))
-        {
-            show_text("Error", "No ROM filename has been specified.");
-            return false;
-        }
-
-        if (!strcmp(values[fentry_index(entry, num_entries, "firmware file")], ""))
-        {
-            show_text("Error", "No firmware filename has been specified.");
-            return false;
-        }
-    }
-    return true;
-}
-
-void set_pci_lsi53c1020_values(CConfigurator *c, FormEntry_t entry[], size_t num_entries, FormValues_t values)
-{
-    size_t idx = fentry_index(entry, num_entries, "PCI slot");
-    const string name = string("pci") + values[idx];
-    if (strcasecmp(c->get_myName(), name.c_str())) c->set_myName((char *)name.c_str());
-
-    idx = fentry_index(entry, num_entries, "persistant flash?");
-    if (!strcmp(values[idx], STR_YES))
-    {
-        idx = fentry_index(entry, num_entries, "flash file");
-        set_form_value(c, idx, entry[idx].name, values[idx], true);
-    }
-
-    idx = fentry_index(entry, num_entries, "initial LSI BIOS and IOC firmware images?");
-    if (!strcmp(values[idx], STR_YES))
-    {
-        idx = fentry_index(entry, num_entries, "rom file");
-        set_form_value(c, idx, entry[idx].name, values[idx], true);
-
-        idx = fentry_index(entry, num_entries, "firmware file");
-        set_form_value(c, idx, entry[idx].name, values[idx], true);
-    }
-}
-
 // Form for LSI 53c1020 SCSI PCI card settings
 void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
 {
+    enum { slot, persist, flash, images, rom, firmware };
     FormEntry_t entry[] = {
         {"PCI slot", NULL, NULL,
          "Which PCI slot should the LSI 53C1020 Fusion-MPT Ultra320 SCSI controller be on?\n"
          "The card's current slot and free PCI slots are listed.",
          validation_pcislot},
-        {"persistant flash?", STR_NO, NULL,
+        {"persistent flash?", STR_NO, NULL,
          "Do you want the LSI card flash to persist between emulator runs?\n"
          "The optional backing file is a raw 512 KiB image of the card's flash.\n"
          "If it does not exist, ES40 creates it when possible. Without a flash backing\n"
@@ -2681,10 +2632,9 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
          "Use a different 512 KiB backing file for each emulated controller.\n"
          "An existing image always takes precedence over seed files.",
          validation_output_file},
-        {"initial LSI BIOS and IOC firmware images?", STR_NO, NULL,
-         "These files seed the card only when no persistent flash imagehas been loaded.\n"
-         "They are not reapplied on later starts, so changes made by firmware or\n"
-         "an operating system remain intact. The behavioral controller starts without either seed.",
+        {"initial BIOS or IOC firmware?", STR_NO, NULL,
+         "Use a BIOS ROM, IOC firmware, or both when no flash image has been loaded.\n"
+         "Leave either filename blank to use only the other image.",
          validation_yes_no},
         {"rom file",
 #if defined(_WIN32)
@@ -2716,8 +2666,59 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
          validation_file}
     };
 
-    edit_pcicard(title, c, "lsi53c1020", entry, std::size(entry),
-        check_pci_lsi53c1020_settings, set_pci_lsi53c1020_values, add_scsi_disks);
+    if (c && *c->get_text_value("flash", ""))
+        entry[persist].preset = STR_YES;
+    if (c && (*c->get_text_value("rom", "") || *c->get_text_value("firmware", "")))
+    {
+        entry[images].preset = STR_YES;
+        // Use only the configured images when either path is present.
+        entry[rom].preset = entry[firmware].preset = "";
+    }
+
+    auto check = [](FormEntry_t[], size_t, FormValues_t values) {
+        const bool persistent = !strcmp(values[persist], STR_YES);
+        const bool initial = !strcmp(values[images], STR_YES);
+        if (persistent && !*values[flash])
+        {
+            show_text("Error", "No flash filename has been specified.");
+            return false;
+        }
+        if (!persistent && changed_fields[flash] && *values[flash])
+        {
+            show_text("Error", "Turn on persistent flash to use this flash file.");
+            return false;
+        }
+        if (initial && !*values[rom] && !*values[firmware])
+        {
+            show_text("Error", "Specify a BIOS ROM, IOC firmware, or both.");
+            return false;
+        }
+        if (!initial && ((changed_fields[rom] && *values[rom]) || (changed_fields[firmware] && *values[firmware])))
+        {
+            show_text("Error", "Turn on initial images to use the BIOS ROM or IOC firmware.");
+            return false;
+        }
+        return true;
+    };
+
+    auto apply = [](CConfigurator *card, FormEntry_t fields[], size_t, FormValues_t values) {
+        const string name = string("pci") + values[slot];
+        if (strcasecmp(card->get_myName(), name.c_str())) card->set_myName((char *)name.c_str());
+
+        const struct { size_t file, enabled; } paths[] = {
+            {flash, persist}, {rom, images}, {firmware, images}
+        };
+        // Free space before adding paths to a full controller block.
+        for (const auto& [file, enabled] : paths)
+            if ((changed_fields[enabled] && !strcmp(values[enabled], STR_NO)) ||
+                (changed_fields[file] && !*values[file]))
+                card->remove_value((char *)fields[file].name);
+        for (const auto& [file, enabled] : paths)
+            if (!strcmp(values[enabled], STR_YES) && *values[file])
+                set_form_value(card, file, fields[file].name, values[file], changed_fields[enabled]);
+    };
+
+    edit_pcicard(title, c, "lsi53c1020", entry, std::size(entry), check, apply, add_scsi_disks);
 }
 
 static const FormEntry_t audio_latency = {

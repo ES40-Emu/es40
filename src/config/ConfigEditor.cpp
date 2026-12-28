@@ -42,6 +42,7 @@
 #include "Configurator.h"
 #include "gui/win32_hotkey.h"
 #include "io/SerialListenAddress.h"
+#include "network/DecStationRom.h"
 #include "network/NetworkBackend.h"
 #include "system/FlashImage.h"
 #include <cmath>
@@ -485,14 +486,6 @@ std::filesystem::path editor_file_selection(const std::filesystem::path& path, E
         if (!relative.empty() && *relative.begin() != "..") return relative;
     }
     return absolute;
-}
-
-void validation_mac(EditorField *field)
-{
-    editor_pattern(field,
-                   "^ *"
-                   "[0-9A-Fa-f]{2}(-[0-9A-Fa-f]{2}){5}"
-                   " *$");
 }
 
 void validation_pcislot(EditorField *field)
@@ -2393,15 +2386,13 @@ void edit_pci_vga_cirrus(const char *title, CConfigurator *c)
     edit_pcicard(title, c, "cirrus", entry, std::size(entry), check_pci_vga_cirrus);
 }
 
-void validation_pci_dec21143_type(EditorField *field)
+static vector<string> network_types(string& error)
 {
-    vector<const char *> choices;
-
-#ifdef HAVE_PCAP
+    vector<string> choices;
+#if defined(HAVE_PCAP) && defined(_WIN32)
+    if (load_npcap(error)) choices.push_back("pcap");
+#elif defined(HAVE_PCAP)
     choices.push_back("pcap");
-#else
-    // Keep an existing pcap backend editable without silently replacing it.
-    if (!strcasecmp(field->value.c_str(), "pcap")) choices.push_back("pcap");
 #endif
 #ifdef HAVE_TAP_NET
     choices.push_back("tap");
@@ -2413,46 +2404,34 @@ void validation_pci_dec21143_type(EditorField *field)
     choices.push_back("slirp");
 #endif
     choices.push_back("disconnect");
-    choices.push_back(NULL);
-
-    editor_choices(field, choices.data());
+    return choices;
 }
 
-void validation_pci_dec21143_adapter(EditorField *field)
-{
-    vector<const char *> choices;
-
-    choices.push_back("list");
-
 #ifdef HAVE_PCAP
-    /* Get a list of network interfaces and
-     * add them to the list.
-     */
+static void network_adapters(EditorField *field)
+{
+    field->type = EditorField::Type::EditableChoice;
+    field->choices.emplace_back("list");
     pcap_if_t *alldevs = nullptr;
-    pcap_if_t *d;
     char errbuf[PCAP_ERRBUF_SIZE];
 
     if (pcap_findalldevs(&alldevs, errbuf) == -1)
-    {
-        /* No devices to add. */
-        string msg = "Error in pcap_findalldevs:\n" + string(errbuf);
-        show_text("Error", msg.c_str());
-    }
-    else
-    {
-        for (d = alldevs; d; d = d->next)
-            choices.push_back(d->name);
-    }
-#endif
-    choices.push_back(NULL);
+        return show_text("Cannot list network adapters", errbuf);
 
-    editor_choices(field, choices.data());
-#ifdef HAVE_PCAP
-#ifdef HAVE_TAP_NET
-    field->type = EditorField::Type::EditableChoice;
-#endif
+    // Npcap descriptions can repeat. Store the interface ID.
+    for (auto *d = alldevs; d; d = d->next)
+        field->choices.emplace_back(d->name);
     if (alldevs) pcap_freealldevs(alldevs);
+}
 #endif
+
+static bool check_network_mac(FormEntry_t entry[], size_t count, FormValues_t values)
+{
+    const auto index = fentry_index(entry, count, "mac");
+    DecStationRom rom;
+    if (!changed_fields[index] || build_dec_station_rom(rom, {}, values[index])) return true;
+    show_text("Invalid MAC address", "Enter six hexadecimal pairs separated by dashes, colons or dots.");
+    return false;
 }
 
 void validation_pci_dec21143_queue(EditorField *field)
@@ -2464,8 +2443,7 @@ static void set_nic_values(CConfigurator *c, FormEntry_t entry[], size_t num_ent
 {
     const bool is_new_card = !strcmp(c->get_myName(), PCI_SLOT_TEMP);
     set_pcicard_values_default(c, entry, num_entries, values);
-    // New PCI cards are already in the model when the form snapshots it, so
-    // an unchanged backend default otherwise goes unwritten.
+    // New cards must save the backend even when the default is unchanged.
     if (is_new_card && !c->get_text_value("type"))
     {
         const size_t idx = fentry_index(entry, num_entries, "type");
@@ -2473,30 +2451,26 @@ static void set_nic_values(CConfigurator *c, FormEntry_t entry[], size_t num_ent
     }
 }
 
-// Form for DEC21143 PCI NIC
-void edit_pci_dec21143(const char *title, CConfigurator *c)
+/** Share the backend fields with Jensen EISA and onboard LANCE Ethernet. **/
+static void edit_network(const char *title, CConfigurator *c)
 {
-#if defined(_WIN32) && defined(HAVE_PCAP)
-    // Preparing the adapter field calls the delay-loaded pcap_findalldevs.
     string error;
-    if (!load_npcap(error))
+    auto types = network_types(error);
+    const char *backend = error.empty() ? CNetworkBackend::default_type : "disconnect";
+    if (c) backend = c->get_text_value("type", CNetworkBackend::default_type);
+    const bool unavailable = none_of(types.begin(), types.end(), [backend](const string& type) {
+        return !strcasecmp(backend, type.c_str());
+    });
+    string help;
+    if (unavailable)
     {
-        show_text("Cannot list network adapters", error.c_str());
-        return;
+        types.emplace_back(backend);
+        help = "The configured backend is unavailable here. Keep it or choose another.\n";
     }
-#endif
-    FormEntry_t entry[] = {
-        {"PCI slot", NULL, NULL,
-         "Which PCI slot should the NIC be on?\n"
-         "The card's current slot and free PCI slots are listed.",
-         validation_pcislot},
-        // Existing NICs without a type use the same default as newly added cards.
-        {"type", CNetworkBackend::default_type, "type",
+    if (!error.empty()) help += error + "\n";
+    help +=
          "How should this NIC connect to the host network?"
          "\n'disconnect' keeps the NIC installed without a host connection."
-#ifndef HAVE_PCAP
-         "\nAn existing pcap setting can be kept, but pcap is unavailable in this build."
-#endif
 #ifdef HAVE_PCAP
          "\n"
          "'pcap' captures/injects packets on an existing host adapter\n"
@@ -2520,34 +2494,29 @@ void edit_pci_dec21143(const char *title, CConfigurator *c)
          "DHCP and DNS. Needs no host privileges and no pre-created\n"
          "interface, but the guest is not reachable from the host LAN."
 #endif
-         ,
-         validation_pci_dec21143_type},
-#if defined(HAVE_PCAP)
-        {"adapter", "list", "adapter",
-         "What host network interface should we connect to?\n"
-         "For PCAP, choose 'list' to get a list at run-time."
+         ;
+
+    FormEntry_t entry[] = {
+        {"PCI slot", NULL, NULL,
+         "Which PCI slot should the NIC be on?\n"
+         "The card's current slot and free PCI slots are listed.",
+         validation_pcislot},
+        {unavailable ? "type (unavailable)" : "type", backend, "type",
+         help.c_str(), nullptr, &types},
+        {"adapter", !strcasecmp(backend, "pcap") ? "list" : "", "adapter",
+         "Enter a host interface ID. For pcap, use 'list' to choose at startup."
 #ifdef HAVE_TAP_NET
-         "\nFor TAP, enter the interface name on Linux (e.g. tap0),\n"
-         "or device path on FreeBSD/NetBSD (e.g. /dev/tap0)."
+         "\nFor TAP, enter an interface name on Linux or a device path on BSD."
 #endif
          ,
-         validation_pci_dec21143_adapter},
-#elif defined(HAVE_TAP_NET)
-        {"adapter",
-#if defined(__FreeBSD__) || defined(__NetBSD__)
-         "/dev/tap0",
+#ifdef HAVE_PCAP
+         error.empty() ? network_adapters : nullptr},
 #else
-         "tap0",
+         nullptr},
 #endif
-         "adapter",
-         "Enter the TAP interface name on Linux (e.g. tap0),\n"
-         "or device path on FreeBSD/NetBSD (e.g. /dev/tap0).",
-         NULL},
-#endif
-        {"mac", "08-00-2B-E5-40-00", "mac",
-         "What should the NIC's MAC address be?\n"
-         "This should be unique on your network.",
-         validation_mac},
+        {"mac", "", "mac",
+         "A blank default uses the card address. To override it, enter a unique MAC such as 08-00-2B-E5-40-00.",
+         nullptr},
         {"queue", "1024", "queue",
          "The number of frames the receive queue can hold between the host\n"
          "capture interface and the emulated NIC. Frames that arrive while the\n"
@@ -2606,7 +2575,32 @@ void edit_pci_dec21143(const char *title, CConfigurator *c)
 #endif
     };
 
-    edit_pcicard(title, c, "dec21143", entry, std::size(entry), NULL, set_nic_values);
+    const auto& nic = registered_class(c ? c->get_myValue() : "dec21143");
+    if (nic.id == c_dec21143)
+        return edit_pcicard(title, c, "dec21143", entry, std::size(entry), check_network_mac, set_nic_values);
+
+    // Keep the onboard and EISA cards in place and omit PCI-only settings.
+    vector<FormEntry_t> fields;
+    for (auto& field : entry)
+    {
+        if (!field.name) continue;
+        for (auto key = nic.known_values; *key; ++key)
+            if (!strcmp(field.name, *key))
+            {
+                field.preset = c->get_text_value(field.name, field.preset);
+                fields.push_back(field);
+                break;
+            }
+    }
+    if (auto values = show_form(title, fields.data(), nullptr, fields.size(), check_network_mac))
+    {
+        for (size_t i = 0; i < fields.size(); ++i)
+        {
+            set_form_value(c, i, fields[i].name, values[i]);
+            free(values[i]);
+        }
+        free(values);
+    }
 }
 
 // Menu for Symbios 53C810 SCSI PCI card
@@ -2738,6 +2732,13 @@ void edit_pci_lsi53c1020(const char *title, CConfigurator *c)
         check_pci_lsi53c1020_settings, set_pci_lsi53c1020_values, add_scsi_disks);
 }
 
+static const FormEntry_t audio_latency = {
+    "Audio latency (ms)", "40", "latency_ms",
+    "How much playback audio should be queued on the host?\n"
+    "Use 10 to 500 milliseconds. The default is 40.",
+    [](EditorField *field) { editor_number(field, EditorField::Type::Integer, 1, 10, 500); }
+};
+
 // Form for Ensoniq ES1370 PCI card
 void edit_pci_es1370(const char *title, CConfigurator *c)
 {
@@ -2745,15 +2746,11 @@ void edit_pci_es1370(const char *title, CConfigurator *c)
         {"PCI slot", NULL, NULL,
          "Which PCI slot should the Ensoniq AudioPCI ES1370 sound card be on?\n"
          "The card's current slot and free PCI slots are listed.",
-         validation_pcislot}
+         validation_pcislot},
+        audio_latency
     };
 
     edit_pcicard(title, c, "es1370", entry, std::size(entry));
-}
-
-void validation_audio_latency(EditorField *field)
-{
-    editor_number(field, EditorField::Type::Integer, 1, 10, 500);
 }
 
 // Form for Ensoniq ES1371 PCI card
@@ -2764,10 +2761,7 @@ void edit_pci_es1371(const char *title, CConfigurator *c)
          "Which PCI slot should the Ensoniq AudioPCI ES1371 sound card be on?\n"
          "The card's current slot and free PCI slots are listed.",
          validation_pcislot},
-        {"Audio latency (ms)", "40", "latency_ms",
-         "How much playback audio should be queued on the host?\n"
-         "Use 10 to 500 milliseconds. The default is 40.",
-         validation_audio_latency}
+        audio_latency
     };
 
     edit_pcicard(title, c, "es1371", entry, std::size(entry));
@@ -2788,7 +2782,7 @@ static const PciCardEditor pci_card_editors[] = {
     {c_radeon, "ATI Radeon 7500 (RV200) graphics card.", edit_pci_vga_radeon},
     {c_powerstorm, "Digital PowerStorm 300/350 (REALimage 2100) graphics card.", edit_pci_vga_powerstorm},
     {c_cirrus, "Cirrus Logic / Acumos graphics card.", edit_pci_vga_cirrus},
-    {c_dec21143, "DEC 21143 network interface card.", edit_pci_dec21143},
+    {c_dec21143, "DEC 21143 network interface card.", edit_network},
     {c_sym53c810, "Symbios 53C810 narrow SCSI controller (most tested/proven for OS boot/install).",
      edit_pci_sym53c810, add_scsi_disks},
     {c_lsi53c1020, "LSI 53C1020 Fusion-MPT Ultra320 SCSI controller (NOT SRM BOOT CAPABLE!).",
@@ -4209,8 +4203,14 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
             result.edit = [=] { edit_ali(title.c_str()); };
         else if (type.is_display() && (!type.is_pci() || is_isa_card(type, node->get_myName())))
             result.edit = [=] { edit_display_rom(title.c_str(), node); };
-        else if (const auto *card = pci_card_editor(node); card && (card->drives || type.is_display()))
+        else if (type.id == c_lance || type.id == c_de422)
+            result.edit = [=] { edit_network(title.c_str(), node); };
+        else if (const auto *card = pci_card_editor(node))
             result.edit = [=] { card->settings(title.c_str(), node); };
+        else
+            for (const auto& editor : isa_card_editors)
+                if (editor.id == type.id)
+                    result.edit = [=] { edit_isa_card(node, editor); };
     }
     if (type.id != c_none && type.id != c_ev6v && ((type.known_values && *type.known_values) || node->editor_value_count()))
     {

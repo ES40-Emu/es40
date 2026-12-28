@@ -83,14 +83,23 @@ public:
 
     explicit SerialForm(CConfigurator& board);
     const auto& lines() const { return rows; }
-    std::string validate(const Values& values);
+    const auto& child_indices() const { return children; }
+    std::string validate(const Values& values, size_t *invalid_port = nullptr);
     void apply();
 
 private:
     CConfigurator& board;
     std::array<CConfigurator *, 2> ports{};
+    std::array<size_t, 2> children{SIZE_MAX, SIZE_MAX};
     std::array<std::array<Row, Count>, 2> rows;
     std::array<std::vector<std::pair<std::string, std::string>>, 2> changes;
+};
+
+struct EditorMachine
+{
+    std::string source, serial_error;
+    std::array<size_t, 2> serial{SIZE_MAX, SIZE_MAX};
+    size_t invalid_port = SIZE_MAX;
 };
 
 // Menu actions are outside the range of valid entry indices.
@@ -102,6 +111,7 @@ class EditorUI
 {
 public:
     virtual ~EditorUI() = default;
+    std::function<bool(const EditorMachine&, FormEntry_t[], std::vector<EditorField>&)> machine;
     virtual void initialize() = 0;
     virtual void shutdown() = 0;
     virtual void banner() = 0;

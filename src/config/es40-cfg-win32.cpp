@@ -44,6 +44,7 @@
 #include <vector>
 #include "ConfigEditor.h"
 #include "Win32EditorText.h"
+#include "Win32HardwareTree.h"
 #include "Win32FileDialog.h"
 
 #if defined(_MSC_VER)
@@ -53,7 +54,7 @@
 constexpr wchar_t editor_window_class[] = L"ES40.ConfigEditor.Win32";
 constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 // Stable control IDs also permit testing the real frontend with Win32 messages.
-constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_field = 2000, id_browse = 4000;
+constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_tree = 1101, id_field = 2000, id_browse = 4000;
 constexpr int pending_action = INT_MIN, help_action = 10;
 
 using win32_editor::combo_edit;
@@ -80,11 +81,12 @@ class Win32Form
     std::vector<std::wstring> drafts;
     std::vector<form_row> rows;
     HWND viewport = nullptr, description = nullptr;
-    size_t current = 0;
+    size_t current = 0, visible = 0;
+    std::wstring inspector;
     int dpi, offset = 0;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
-    int height() const { return (int)rows.size() * px(76) + px(12); }
+    int height() const { return (int)visible * px(76) + px(12); }
 
     std::wstring value(size_t index) const
     {
@@ -100,7 +102,7 @@ class Win32Form
         if (top < offset) offset = top;
         else if (bottom > offset + bounds.bottom) offset = bottom - bounds.bottom;
         layout();
-        SetWindowTextW(description, control_text(entries[index].description).c_str());
+        SetWindowTextW(description, (control_text(entries[index].description) + inspector).c_str());
     }
 
     void layout()
@@ -174,6 +176,7 @@ public:
         viewport = parent;
         description = help;
         rows.clear();
+        visible = fields.size();
         for (size_t i = 0; i < fields.size(); ++i)
         {
             const int control = (int)i;
@@ -216,6 +219,23 @@ public:
                 browse = create_control(font, viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + control);
             rows.push_back({caption, input, browse, px(10) + control * px(76)});
         }
+    }
+
+    // Keep the controls alive so navigating never commits or discards a draft.
+    void show_rows(size_t first, size_t count, const std::wstring& details)
+    {
+        inspector = L"\r\n\r\n" + details;
+        visible = count;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            auto& row = rows[i];
+            const bool show = i >= first && i < first + count;
+            if (show) row.top = px(10) + int(i - first) * px(76);
+            for (HWND control : {row.label, row.input, row.browse})
+                if (control) ShowWindow(control, show ? SW_SHOWNA : SW_HIDE);
+        }
+        if (current < first || current >= first + count) { current = first; offset = 0; }
+        reveal_field(current);
     }
 
     void scroll(int request)
@@ -302,19 +322,21 @@ public:
     }
 
     /** Publish the draft only after every field validates. **/
-    bool collect()
+    bool collect(const std::function<void(size_t)>& on_error = {})
     {
         auto proposal = fields;
         for (size_t i = 0; i < proposal.size(); ++i)
         {
             try
             {
-                proposal[i].value = narrow(value(i));
+                const auto text = value(i);
+                if (text != wide(fields[i].value)) proposal[i].value = narrow(text);
                 if (!validate_editor_field(proposal[i]))
                     throw std::runtime_error(std::string("Invalid value for ") + entries[i].label + ". Check the field help and permitted values.");
             }
             catch (const std::exception& error)
             {
+                if (on_error) on_error(i);
                 reveal_field(i); SetFocus(rows[i].input);
                 MessageBoxW(GetParent(viewport), wide(error.what()).c_str(), L"Invalid setting", MB_OK | MB_ICONWARNING);
                 SetFocus(rows[i].input); return false;
@@ -334,6 +356,8 @@ class Win32EditorUI final : public EditorUI
         std::string title, body;
         MenuEntry_t* menu_entries = nullptr;
         Win32Form* surface = nullptr;
+        const Win32HardwareTree* hardware = nullptr;
+        std::array<size_t, 2> ports{};
         std::vector<size_t> menu_indices;
         size_t menu_current = 0;
         int action = pending_action;
@@ -344,6 +368,9 @@ class Win32EditorUI final : public EditorUI
     HFONT font = nullptr, title_font = nullptr;
     HBRUSH background = nullptr;
     std::vector<HWND> controls;
+    HWND tree = nullptr;
+    std::vector<HTREEITEM> nodes;
+    size_t selected_node = 1;
     page* active = nullptr;
     std::exception_ptr failure;
     bool closed = false, building = false;
@@ -376,8 +403,24 @@ class Win32EditorUI final : public EditorUI
         building = true;
         for (HWND control : controls) DestroyWindow(control);
         controls.clear();
-        viewport = list = heading = subtitle = description = nullptr;
+        tree = viewport = list = heading = subtitle = description = nullptr;
+        nodes.clear();
         building = false;
+    }
+
+    void select_device(size_t index)
+    {
+        selected_node = index;
+        const auto& row = active->hardware->rows.at(index - 1);
+        const auto& ports = active->ports;
+        const auto port = std::find(ports.begin(), ports.end(), index);
+        const bool editable = port != ports.end();
+        SetWindowTextW(subtitle, (row.label + (editable ? L"  -  Serial settings" : L"  -  Read-only")).c_str());
+        if (viewport) ShowWindow(viewport, editable ? SW_SHOWNA : SW_HIDE);
+        layout();
+        if (editable)
+            active->surface->show_rows((port - ports.begin()) * SerialForm::Count, SerialForm::Count, row.inspector);
+        else SetWindowTextW(description, row.inspector.c_str());
     }
 
     void update_description()
@@ -397,16 +440,17 @@ class Win32EditorUI final : public EditorUI
         MoveWindow(heading, margin, px(16), width - margin * 2, px(32), TRUE);
         MoveWindow(subtitle, margin, px(52), width - margin * 2, px(26), TRUE);
         const int bottom = height - px(60);
-        if (active->type == kind::text)
-        {
-            MoveWindow(description, margin, px(94), width - margin * 2, std::max(1, bottom - px(110)), TRUE);
-        }
-        else
+        const int left = tree ? width / 3 + margin : margin;
+        const int content_width = width - left - margin;
+        if (tree) MoveWindow(tree, margin, px(94), left - margin - px(12), bottom - px(110), TRUE);
+        int top = px(94);
+        if (list || (viewport && IsWindowVisible(viewport)))
         {
             const int content_height = std::max(px(90), bottom - px(250));
-            MoveWindow(active->type == kind::form ? viewport : list, margin, px(94), width - margin * 2, content_height, TRUE);
-            MoveWindow(description, margin, px(104) + content_height, width - margin * 2, std::max(px(60), bottom - px(120) - content_height), TRUE);
+            MoveWindow(list ? list : viewport, left, top, content_width, content_height, TRUE);
+            top += content_height + px(10);
         }
+        MoveWindow(description, left, top, content_width, std::max(px(60), bottom - px(16) - top), TRUE);
         if (HWND button = GetDlgItem(window, IDOK)) MoveWindow(button, margin, bottom + px(8), px(132), px(32), TRUE);
         if (HWND button = GetDlgItem(window, IDCANCEL)) MoveWindow(button, margin + px(144), bottom + px(8), px(152), px(32), TRUE);
         if (HWND button = GetDlgItem(window, id_help)) MoveWindow(button, margin + px(308), bottom + px(8), px(116), px(32), TRUE);
@@ -432,7 +476,14 @@ class Win32EditorUI final : public EditorUI
             }
             SendMessageW(list, LB_SETCURSEL, current.menu_current, 0);
         }
-        else if (current.type == kind::form)
+        if (current.hardware)
+        {
+            tree = add_control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASBUTTONS | TVS_HASLINES |
+                TVS_LINESATROOT | TVS_SHOWSELALWAYS, id_tree, WS_EX_CLIENTEDGE);
+            nodes = current.hardware->populate(tree);
+            if (nodes.empty()) throw std::runtime_error("Unable to display the hardware tree.");
+        }
+        if (current.surface)
         {
             viewport = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_CLIENTEDGE, form_window_class, L"",
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), this);
@@ -443,14 +494,14 @@ class Win32EditorUI final : public EditorUI
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
         SendMessageW(description, EM_SETLIMITTEXT, 1024 * 1024, 0);
         if (current.surface) current.surface->create(viewport, description, font);
-        add_control(L"BUTTON", current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
+        add_control(L"BUTTON", tree ? L"&Save" : current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
             WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
         if (current.type != kind::text)
         {
             add_control(L"BUTTON", current.type == kind::form ? L"&Cancel" : current.main_menu ? L"&Save and close" : L"&Back",
                 WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
             add_control(L"BUTTON", L"&Help (F1)", WS_TABSTOP | BS_PUSHBUTTON, id_help);
-            add_control(L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
+            if (!tree) add_control(L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
         }
         building = false;
         layout();
@@ -458,7 +509,12 @@ class Win32EditorUI final : public EditorUI
         if (current.type == kind::text) SetWindowTextW(description, control_text(current.body.c_str()).c_str());
         else if (current.type == kind::menu) update_description();
         InvalidateRect(window, nullptr, TRUE);
-        if (current.type == kind::menu) SetFocus(list);
+        if (tree)
+        {
+            TreeView_SelectItem(tree, nodes.at(selected_node));
+            SetFocus(tree);
+        }
+        else if (current.type == kind::menu) SetFocus(list);
         else if (current.surface && !current.surface->empty()) current.surface->focus();
         else SetFocus(GetDlgItem(window, IDOK));
         UpdateWindow(window);
@@ -476,6 +532,14 @@ class Win32EditorUI final : public EditorUI
         case WM_GETMINMAXINFO:
             if (hwnd == window) reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = { px(780), px(600) };
             return 0;
+        case WM_NOTIFY:
+        {
+            const auto* change = reinterpret_cast<const NMTREEVIEWW*>(lparam);
+            if (tree && !building && change->hdr.hwndFrom == tree &&
+                (change->hdr.code == TVN_SELCHANGEDW || change->hdr.code == TVN_SELCHANGEDA))
+                select_device(change->itemNew.lParam);
+            break;
+        }
         case WM_COMMAND:
         {
             if (!active || building) return 0;
@@ -498,7 +562,12 @@ class Win32EditorUI final : public EditorUI
             if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
             if (id == IDOK)
             {
-                if (!active->surface || active->surface->collect()) active->action = IDOK;
+                auto reveal = [&](size_t field)
+                {
+                    if (tree)
+                        TreeView_SelectItem(tree, nodes.at(active->ports.at(field / SerialForm::Count)));
+                };
+                if (!active->surface || active->surface->collect(reveal)) active->action = IDOK;
                 return 0;
             }
             break;
@@ -508,7 +577,7 @@ class Win32EditorUI final : public EditorUI
             { active->surface->scroll(LOWORD(wparam)); return 0; }
             break;
         case WM_MOUSEWHEEL:
-            if (active && active->surface)
+            if (active && active->surface && IsWindowVisible(viewport))
             { active->surface->wheel(GET_WHEEL_DELTA_WPARAM(wparam)); return 0; }
             break;
         case WM_CTLCOLORSTATIC:
@@ -541,6 +610,12 @@ class Win32EditorUI final : public EditorUI
                     if (message.wParam == VK_F4 && current.surface && current.surface->browse_current()) continue;
                     if (message.wParam == VK_ESCAPE && !dropdown)
                     { current.action = current.type == kind::menu && current.main_menu ? id_quit : IDCANCEL; continue; }
+                    if (message.wParam == VK_RETURN && tree && GetFocus() == tree)
+                    {
+                        if (IsWindowVisible(viewport)) current.surface->focus();
+                        else SetFocus(description);
+                        continue;
+                    }
                     if (message.wParam == VK_RETURN && !dropdown && GetFocus() == list)
                     { current.action = IDOK; continue; }
                     if (message.wParam == VK_RETURN && !dropdown && current.surface && current.surface->input_focused())
@@ -563,7 +638,7 @@ public:
     ~Win32EditorUI() override { shutdown(); }
     void initialize() override
     {
-        INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
+        INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_STANDARD_CLASSES | ICC_TREEVIEW_CLASSES}; InitCommonControlsEx(&controls);
         HDC dc = GetDC(nullptr); dpi = GetDeviceCaps(dc, LOGPIXELSX); ReleaseDC(nullptr, dc);
         font = CreateFontW(-px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
@@ -614,17 +689,50 @@ public:
             entries[selected].select_callback(entries[selected].text);
         }
     }
+    bool edit_machine(const EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
+    {
+        ConfigDeviceInfo gui;
+        std::vector<ConfigDeviceInfo> others;
+        const auto info = inspect_editor_draft(draft.source, gui, &others);
+        Win32HardwareTree hardware;
+        hardware.limit = 1024 * 1024;
+        auto append = [&](const ConfigDeviceInfo& device)
+        {
+            if (!hardware.append(device)) throw std::runtime_error("Hardware tree exceeds the editor display limit.");
+        };
+        append(info.system);
+        if (!gui.name.empty()) append(gui);
+        for (const auto& device : others) append(device);
+        if (!draft.serial_error.empty())
+            hardware.rows.front().inspector += L"\r\n\r\nSerial settings unavailable. " + wide(draft.serial_error);
+
+        page current; current.type = kind::form; current.hardware = &hardware;
+        for (size_t i = 0; i < draft.serial.size(); ++i)
+            if (draft.serial[i] != SIZE_MAX) current.ports[i] = hardware.children.at(draft.serial[i]);
+        if (draft.invalid_port < current.ports.size() && current.ports[draft.invalid_port])
+            selected_node = current.ports[draft.invalid_port];
+        return run_form(current, entries, fields);
+    }
+
     bool form(const char* title, FormEntry_t entries[], std::vector<EditorField>& fields) override
     {
         page current; current.type = kind::form; current.title = title ? title : "Settings";
+        return run_form(current, entries, fields);
+    }
+
+private:
+    bool run_form(page& current, FormEntry_t entries[], std::vector<EditorField>& fields)
+    {
         Win32Form surface(entries, fields, dpi);
-        current.surface = &surface;
+        if (!current.hardware || !fields.empty()) current.surface = &surface;
         for (;;)
         {
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (!fields.empty()) text(surface.selected().label, surface.selected().description);
+                if (current.hardware && std::find(current.ports.begin(), current.ports.end(), selected_node) == current.ports.end())
+                    text("Machine settings", "This item is read-only. Select a Clipper serial port to edit it.\nF2 saves the configuration. Escape cancels all changes.");
+                else if (!fields.empty()) text(surface.selected().label, surface.selected().description);
                 continue;
             }
             return action == IDOK;
@@ -690,10 +798,13 @@ int main(int, char**)
         int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (!argv) throw std::runtime_error("Unable to read the editor command line.");
         struct argument_guard { LPWSTR* values; ~argument_guard() { LocalFree(values); } } arguments{argv};
+        bool machine = false;
         std::vector<std::string> values{narrow(argv[0])};
         for (int i = 1; i < argc; ++i)
         {
-            if (wcscmp(argv[i], L"--owner") == 0)
+            if (wcscmp(argv[i], L"--machine") == 0) machine = true;
+            else if (wcscmp(argv[i], L"--menus") == 0) machine = false;
+            else if (wcscmp(argv[i], L"--owner") == 0)
             {
                 if (++i == argc) throw std::runtime_error("--owner requires a decimal window handle.");
                 wchar_t* end = nullptr; errno = 0; const unsigned long long value = wcstoull(argv[i], &end, 10);
@@ -704,12 +815,12 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine shows the hardware tree and edits Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));
         }
-        if (values.size() > 3) throw std::runtime_error("Usage: es40-cfg-win32.exe [INPUT] [OUTPUT] [--owner DECIMAL_HWND]");
+        if (values.size() > 3) throw std::runtime_error("Usage: es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]");
         std::vector<char*> backend_arguments;
         for (auto& value : values) backend_arguments.push_back(value.data());
         backend_arguments.push_back(nullptr);
@@ -717,6 +828,10 @@ int main(int, char**)
         {
             Win32EditorDiagnostics capture(values.size() != 3 || values[2] != "-");
             Win32EditorUI ui(owner, values.size() > 1 ? wide(values[1]) : L"es40.cfg");
+            if (machine) ui.machine = [&ui](const auto& draft, auto entries, auto& fields)
+            {
+                return ui.edit_machine(draft, entries, fields);
+            };
             result = run_config_editor((int)values.size(), backend_arguments.data(), ui);
             if (result) diagnostics = capture.contents();
         }

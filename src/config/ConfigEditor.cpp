@@ -3042,6 +3042,7 @@ SerialForm::SerialForm(CConfigurator& board) : board(board)
         if (!serial || ports[port])
             throw runtime_error("Expected one serial device at serial" + to_string(port) + ".");
         ports[port] = child;
+        children[port] = j;
     }
 
     for (size_t i = 0; i < rows.size(); ++i)
@@ -3135,13 +3136,14 @@ SerialForm::SerialForm(CConfigurator& board) : board(board)
 }
 
 /** Prepare both ports before changing the configuration. **/
-string SerialForm::validate(const Values& values)
+string SerialForm::validate(const Values& values, size_t *invalid_port)
 {
     changes = {};
     decltype(changes) pending;
     int children = board.editor_child_count();
     for (size_t i = 0; i < rows.size(); ++i)
     {
+        if (invalid_port) *invalid_port = i;
         const auto& line = rows[i];
         auto draft = values[i];
         array<bool, Count> changed{};
@@ -3182,7 +3184,7 @@ string SerialForm::validate(const Values& values)
             if (!blank)
                 for (const auto& part : addresses) address += (address.empty() ? "" : ", ") + part;
             if (draft[Program].find('"') != string::npos)
-                return "No double quotes are allowed in the program paths.";
+                return line[Program].label + ": No double quotes are allowed in the program path.";
             set(Port);
             set(ListenAddress);
             set(RawMode);
@@ -3212,6 +3214,7 @@ string SerialForm::validate(const Values& values)
         }
         if (count > CFG_MAX_VALUES) return name + " already has the maximum number of settings.";
     }
+    if (invalid_port) *invalid_port = SIZE_MAX;
     changes = std::move(pending);
     return {};
 }
@@ -3231,34 +3234,54 @@ void SerialForm::apply()
             if (!value.empty()) node->set_value(strdup(key.c_str()), strdup(value.c_str()));
         changes[i].clear();
     }
-    rows = SerialForm(board).rows;
+    SerialForm updated(board);
+    rows = std::move(updated.rows);
+    children = updated.children;
 }
 
-void edit_serial(const char *title)
+static bool edit_serial_ports(const char *title, EditorMachine *machine)
 {
-    try
+    optional<SerialForm> form;
+    vector<FormEntry_t> entries;
+    vector<EditorField> fields;
+    if (!strcasecmp(sys0->get_myValue(), "clipper"))
     {
-        SerialForm form(*sys0);
-        vector<FormEntry_t> entries;
-        vector<EditorField> fields;
-        for (const auto& line : form.lines())
+        try { form.emplace(*sys0); }
+        catch (const runtime_error& error)
+        {
+            if (!machine) throw;
+            machine->serial_error = error.what();
+        }
+    }
+    if (form)
+    {
+        if (machine) machine->serial = form->child_indices();
+        for (const auto& line : form->lines())
             for (const auto& row : line)
             {
                 entries.push_back({row.label.c_str(), nullptr, row.key.c_str(), row.help.c_str(), nullptr});
                 fields.push_back(row.field);
             }
-
-        while (editor_ui->form(title, entries.data(), fields))
-        {
-            SerialForm::Values values;
-            size_t index = 0;
-            for (auto& line : values)
-                for (auto& value : line) value = fields[index++].value;
-            const string error = form.validate(values);
-            if (error.empty()) return form.apply();
-            show_text("Error", error.c_str());
-        }
     }
+
+    while (machine ? editor_ui->machine(*machine, entries.data(), fields)
+                   : editor_ui->form(title, entries.data(), fields))
+    {
+        if (!form) return true;
+        SerialForm::Values values;
+        size_t index = 0;
+        for (auto& line : values)
+            for (auto& value : line) value = fields[index++].value;
+        const string error = form->validate(values, machine ? &machine->invalid_port : nullptr);
+        if (error.empty()) { form->apply(); return true; }
+        show_text("Error", error.c_str());
+    }
+    return false;
+}
+
+void edit_serial(const char *title)
+{
+    try { edit_serial_ports(title, nullptr); }
     catch (const runtime_error& error) { show_text("Error", error.what()); }
 }
 
@@ -3735,6 +3758,13 @@ static bool validate_configuration(string& text)
     return false;
 }
 
+static bool edit_machine()
+{
+    EditorMachine machine;
+    machine.source = configuration_document->render(theConfig);
+    return edit_serial_ports(nullptr, &machine);
+}
+
 static bool main_menu()
 {
     // Editor documents populate sys0 without initializing the emulated hardware.
@@ -3786,7 +3816,7 @@ static OverwriteChoice confirm_overwrite(const char *filename)
 {
     string title = string(filename) + " exists. Overwrite?";
     MenuEntry_t entry[] = {
-        {"No", "Return to the main menu without writing the file.", NULL},
+        {"No", "Return to the editor without writing the file.", NULL},
         {"Yes", "Replace the existing file with this configuration.\n"
                 "Comments and untouched settings are kept.\n"
                 "The previous file is backed up as <filename>.bak.",
@@ -3926,7 +3956,7 @@ int run_config_editor(int argc, char **argv, EditorUI& ui)
         ui.initialize();
         ui.banner();
 
-        while (main_menu())
+        while (ui.machine ? edit_machine() : main_menu())
             if (save_configuration(out_filename) != SaveResult::Back) break;
     }
     catch (const EditorClosed&) {}

@@ -558,8 +558,9 @@ ConfigMachineInfo inspect_machine_config(const std::string& source)
 }
 
 #ifdef CONFIGURATION_ONLY
-/** Inspect just the blocks managed by the editor. **/
-ConfigMachineInfo inspect_editor_draft(const std::string& text, ConfigDeviceInfo& gui)
+/** Include unrelated roots only for the read-only inspector. **/
+ConfigMachineInfo inspect_editor_draft(const std::string& text, ConfigDeviceInfo& gui,
+                                       std::vector<ConfigDeviceInfo> *others)
 {
     const auto root = ConfigDocumentParser(text).parse();
     ConfigMachineInfo info;
@@ -577,6 +578,13 @@ ConfigMachineInfo inspect_editor_draft(const std::string& text, ConfigDeviceInfo
         {
             if (!gui.name.empty()) throw std::runtime_error("Multiple GUI blocks in configuration");
             gui = configured_device(entry);
+        }
+        else if (others)
+        {
+            auto device = configured_device(entry);
+            for (const auto& sibling : *others)
+                if (!strcasecmp(sibling.name.c_str(), name)) ++device.occurrence;
+            others->push_back(std::move(device));
         }
     }
     if (info.system.name.empty()) throw std::runtime_error("No sys0 block in configuration");

@@ -149,15 +149,17 @@ struct manager_machine_files
             dpr = base + L"-dpr.rom";
         }
         else if (board == c_jensen) flash = base + L"-feprom1.nvram";
+        else if (board == c_ruby) eeprom = base + L"-eeprom.nvram";
     }
 
-    wstring disk, flash, dpr, toy;
+    wstring disk, flash, dpr, toy, eeprom;
 
     vector<manager_companion> companions(bool with_disk, string_view image = {}) const
     {
         vector<manager_companion> files = {{toy, {}}};
         if (!flash.empty()) files.push_back({flash, image});
         if (!dpr.empty()) files.push_back({dpr, {}});
+        if (!eeprom.empty()) files.push_back({eeprom, {}});
         if (with_disk) files.push_back({disk, {}});
         return files;
     }
@@ -168,7 +170,7 @@ struct manager_machine_settings
     classid board;
     int memory_bits, processors = 1, disk_gib = 2, serial_port = 0;
     unsigned tc_slot = 0;
-    wstring boot_rom, feprom, flash0, flash2;
+    wstring boot_rom, feprom, flash0, flash2, grom;
 };
 
 static wstring manager_memory_size(int bits)
@@ -187,8 +189,9 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         return result + L'"';
     };
     const bool jensen = settings.board == c_jensen;
-    const wstring header = L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n"
-        L"gui = win32 { video.linear = true; }\r\n";
+    const bool ruby = settings.board == c_ruby;
+    wstring header = L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n";
+    header += ruby ? L"gui = win32 {}\r\n" : L"gui = win32 { video.linear = true; }\r\n";
     const wstring memory = L"  memory.bits = " + to_wstring(settings.memory_bits) + L";\r\n";
     const wstring toy = L"  rom.toy = " + quote(files.toy) + L";\r\n";
     const bool sandpiper = settings.board == c_sandpiper;
@@ -197,6 +200,23 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
     const wstring disk = settings.disk_gib ?
         wstring(dec3000 ? L"    disk0.3" : L"    disk0.0") + L" = file { file = " + quote(files.disk) +
             L"; autocreate_size = " + to_wstring(settings.disk_gib) + L"G; }\r\n" : L"";
+    if (ruby)
+    {
+        const auto limits = config_board_limits(c_ruby);
+        if (settings.processors < 1 || settings.processors > limits.max_cpus ||
+            settings.memory_bits < limits.min_bits || settings.memory_bits > limits.max_bits)
+            throw runtime_error("Invalid Ruby processor count or memory size.");
+        wstring cpus;
+        for (int i = 0; i < settings.processors; ++i)
+            cpus += L"  cpu" + to_wstring(i) + L" = ev4 { speed = " + to_wstring(limits.default_mhz) + L"M; }\r\n";
+        return header + L"sys0 = ruby\r\n{\r\n" + memory +
+            L"  rom.srom = " + quote(settings.boot_rom) + L";\r\n"
+            L"  rom.grom = " + quote(settings.grom) + L";\r\n"
+            L"  rom.eeprom.nvram = " + quote(files.eeprom) + L";\r\n" + toy + cpus +
+            L"  onboard.scc0.a = serial { port = " + to_wstring(settings.serial_port) +
+            L"; listen_address = \"127.0.0.1\"; }\r\n"
+            L"  xmi0.4 = kdm70\r\n  {\r\n" + disk + L"  }\r\n}\r\n";
+    }
     if (dec3000)
     {
         const wstring boot = settings.boot_rom.empty() ? L"  boot.direct_srm = true;\r\n" :
@@ -279,7 +299,7 @@ static void manager_require_new_paths(const filesystem::path& configuration, con
 struct manager_new_machine_dialog
 {
     enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
-        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, scsi,
+        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, controller,
         srom, srom_browse, srom_label, card_label, rom_label, console_group,
         slot, eprom, eprom_browse, eprom_label, port_label, slot_label };
     static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
@@ -304,7 +324,7 @@ struct manager_new_machine_dialog
         wstring firmware_path, second_path, eprom_path;
         bool cold = false;
     };
-    profile models[5] = {
+    profile models[6] = {
         { L"AlphaServer ES40 (Clipper)", L"AlphaServer.cfg", {c_clipper, 29}, {
             { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
                 L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
@@ -338,6 +358,11 @@ struct manager_new_machine_dialog
                 L"Connect via Telnet to 127.0.0.1 on this port. Onboard CXTurbo remains available.", 0 },
             { L"hx", L"CXTurbo + HX (S3 right)", L"Choose the HX (PMAGB-BA) option ROM",
                 L"Add a second display using the 128 KiB PMAGB-BA option ROM.", 0 }
+        } },
+        { L"DEC 7000/10000 AXP (Ruby)", L"Ruby.cfg", {c_ruby, config_board_limits(c_ruby).default_bits}, {
+            { nullptr, L"Serial (SCC0-A)", nullptr,
+                L"Ruby starts without waiting. Connect via Telnet to 127.0.0.1 on this port.\r\n"
+                L"The EEPROM starts blank. Type BUILD EEPROM at the >>> prompt to initialize it.", 0 }
         } }
     };
 
@@ -354,6 +379,7 @@ struct manager_new_machine_dialog
     bool pelican() const { return current->settings.board == c_pelican; }
     bool sandpiper() const { return current->settings.board == c_sandpiper; }
     bool flamingo() const { return current->settings.board == c_flamingo; }
+    bool ruby() const { return current->settings.board == c_ruby; }
     bool kn15() const { return sandpiper() || flamingo(); }
     bool dec3000() const { return pelican() || kn15(); }
     wstring& firmware_path() { return clipper() && programmed ? flash_path : current->firmware_path; }
@@ -443,16 +469,25 @@ struct manager_new_machine_dialog
         const auto& settings = current->settings;
         const auto limits = config_board_limits(settings.board);
         const auto show = [&](int id, bool visible) { ShowWindow(GetDlgItem(window, id), visible ? SW_SHOW : SW_HIDE); };
-        show(source_label, !jensen());
-        show(source, !jensen());
-        show(scsi, jensen());
+        const bool fixed = jensen() || ruby();
+        show(source_label, !fixed);
+        show(source, !fixed);
+        show(controller, fixed);
+        if (fixed) SetDlgItemTextW(window, controller, ruby() ?
+            L"Disk controller\r\nKDM70 (xmi0.4)" : L"SCSI controller\r\nAHA-1742A (isa0.2)");
         show(firmware_hint, clipper());
         for (int id : {feprom_label, feprom, feprom_browse}) show(id, !clipper());
-        for (int id : {rom_label, rom, browse}) show(id, !pelican());
+        for (int id : {rom_label, rom, browse}) show(id, !pelican() && !ruby());
         for (int id : {srom_label, srom, srom_browse}) show(id, pelican());
         SetDlgItemTextW(window, console_group, dec3000() ? L"Console and boot" : L"Console");
-        SetDlgItemTextW(window, card_label, kn15() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
-        if (dec3000())
+        SetDlgItemTextW(window, card_label, ruby() ? L"Console terminal" :
+            kn15() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
+        if (ruby())
+        {
+            SetDlgItemTextW(window, firmware_label, L"KN7AA CPU SROM &image (9,376 bytes)");
+            SetDlgItemTextW(window, feprom_label, L"Alpha console ROM (&GROM, 896 KiB)");
+        }
+        else if (dec3000())
         {
             choices(window, source, 2, current->cold, [](int i) { return i ? L"Cold boot (SROM)" : L"Direct SRM (V7.0)"; });
         }
@@ -474,11 +509,12 @@ struct manager_new_machine_dialog
         SetDlgItemTextW(window, feprom, current->second_path.c_str());
         SetDlgItemTextW(window, firmware, firmware_path().c_str());
         choices(window, processors, limits.max_cpus, settings.processors - 1,
-            [&](int i) { return limits.cpu == c_ev4 ? L"1 (EV4)" : to_wstring(i + 1); });
+            [&](int i) { return to_wstring(i + 1) + (limits.cpu == c_ev4 ? L" (EV4)" : L""); });
         EnableWindow(GetDlgItem(window, processors), limits.max_cpus > 1);
         choices(window, memory, limits.max_bits - min_bits() + 1, settings.memory_bits - min_bits(),
             [&](int i) { return manager_memory_size(min_bits() + i); });
         choices(window, card, (int)current->cards.size(), current->selected, [&](int i) { return current->cards[i].name; });
+        EnableWindow(GetDlgItem(window, card), current->cards.size() > 1);
         display_card(window);
     }
 
@@ -518,7 +554,7 @@ struct manager_new_machine_dialog
         combo(model, L"Mode&l", 18, 19, 146);
         choices(window, model, _countof(models), 0, [&](int i) { return models[i].name; });
         combo(source, L"&Firmware source", 174, 19, 128, source_label);
-        control(L"STATIC", L"SCSI controller\r\nAHA-1742A (isa0.2)", SS_LEFT, scsi, 174, 19, 128, 26);
+        control(L"STATIC", L"", SS_LEFT, controller, 174, 19, 128, 26);
         file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 48);
         file_row(L"", firmware, L"Brow&se...", firmware_browse, 77, firmware_label);
         control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 108, 284, 20);
@@ -559,7 +595,7 @@ struct manager_new_machine_dialog
             throw runtime_error("The Jensen firmware image is unreadable or blank.");
     }
 
-    void check_dec3000_firmware(HWND window)
+    void check_board_firmware(HWND window)
     {
         const auto read = [&](int field, wstring& name, size_t size, const string& message)
         {
@@ -578,6 +614,23 @@ struct manager_new_machine_dialog
         };
 
         auto& settings = current->settings;
+        if (ruby())
+        {
+            const auto cpu = read(firmware, settings.boot_rom, 256 * 293 / 8,
+                "Choose a 9,376-byte KN7AA CPU SROM.");
+            if (all_of(cpu.begin(), cpu.end(), [&](u8 b) { return b == cpu.front(); }))
+                throw runtime_error("The KN7AA CPU SROM is blank.");
+            const auto image = read(feprom, settings.grom, 896 * 1024,
+                "Choose an 896 KiB DEC 7000/10000 AXP console GROM.");
+            const string_view grom(reinterpret_cast<const char*>(image.data()), image.size());
+            // The VAX GROM has the same size. Check the Alpha recovery prompt and embedded SROM.
+            if (grom.find("AXP-7000/10000-FRRC>") == string_view::npos)
+                throw runtime_error("The console GROM is missing the DEC 7000/10000 AXP recovery prompt.");
+            focus = firmware;
+            if (!equal(cpu.begin(), cpu.end(), image.begin() + 0xd8000))
+                throw runtime_error("Choose the KN7AA CPU SROM that matches this console GROM.");
+            return;
+        }
         const auto& board = flamingo() ? es40_flash::flamingo :
             sandpiper() ? es40_flash::sandpiper : es40_flash::pelican;
         const string prefix = string("Choose a readable 256 KiB ") + board.board;
@@ -681,6 +734,11 @@ struct manager_new_machine_dialog
             choose(feprom, L"Choose the Pelican system flash (PELI_SYS)", manager_rom_filter);
         else if (id == srom_browse)
             choose(srom, L"Choose the Pelican M300 CPU SROM", manager_rom_filter);
+        else if (id == firmware_browse && ruby())
+            choose(firmware, L"Choose the Ruby KN7AA CPU SROM", manager_rom_filter);
+        else if (id == feprom_browse && ruby())
+            choose(feprom, L"Choose the Ruby Alpha console GROM",
+                L"Alpha console ROM (*.grom;*.rom;*.bin)\0*.grom;*.rom;*.bin\0All files\0*.*\0");
         else if (id == firmware_browse && jensen())
             choose(firmware, L"Choose the Jensen CPU SROM", manager_rom_filter);
         else if (id == feprom_browse)
@@ -710,7 +768,7 @@ struct manager_new_machine_dialog
             manager_require_new_paths(configuration, files.companions(settings.disk_gib != 0));
 
             flash_image.clear();
-            if (dec3000()) check_dec3000_firmware(window);
+            if (dec3000() || ruby()) check_board_firmware(window);
             else
             {
                 focus = firmware;

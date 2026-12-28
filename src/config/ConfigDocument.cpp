@@ -222,7 +222,7 @@ static constexpr struct { classid id; ConfigClassLabel label; } class_labels[] =
     {c_pelican, {"DEC 3000 Model 300 (Pelican)", "System"}},
     {c_sandpiper, {"DEC 3000 Model 400/400S (Sandpiper)", "System"}},
     {c_flamingo, {"DEC 3000 Model 500/500S (Flamingo)", "System"}},
-    {c_ruby, {"DEC 7000/10000 AXP (Ruby)", "System"}},
+    {c_ruby, {"DEC 7000/10000 (Ruby)", "System"}},
     {c_ev68cb, {"Alpha 21264 (EV68CB)", "Processor"}},
     {c_ev4, {"DECchip 21064 (EV4)", "Processor"}},
     {c_ev6v, {"EV6V (KA7AA)", "Processor"}},
@@ -496,8 +496,11 @@ static void inspect_board(ConfigMachineInfo& info)
     lines.push_back("CPU limits: " + cpus);
     if (!valid || !info.cpu_count || info.cpu_count > unsigned(limits.max_cpus))
         lines.push_back("Invalid CPU configuration");
-    const char *speed = board == c_ruby ? "Emulator EV4 default: " : "Emulator CPU default: ";
-    lines.push_back(speed + std::to_string(limits.default_mhz) + " MHz");
+    if (first != c_ev6v)
+    {
+        const char *speed = board == c_ruby ? "Emulator EV4 default: " : "Emulator CPU default: ";
+        lines.push_back(speed + std::to_string(limits.default_mhz) + " MHz");
+    }
     if (board == c_jensen) lines.push_back("DECpc AXP 150 hardware: 150 MHz, 16/32/64/80/128 MiB");
     if (board == c_clipper) lines.push_back("ES40 hardware: up to 16 GiB (Model 1) or 32 GiB (Model 2)");
     if (board == c_ruby) lines.push_back("LSB: eight slots shared by CPUs and memory");

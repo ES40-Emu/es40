@@ -883,6 +883,8 @@ void CSystem::Run()
 
 	CheckForShutdown();
 	start_threads();
+	if (!iNumCPUs)
+		run_board_cpu();
 
 	for (k = 0;; k++)
 	{
@@ -1954,7 +1956,7 @@ void CSystem::init()
 		std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
 		recompute_range_overlaps();
 	}
-	if (!bNativePal)
+	if (iNumCPUs && !bNativePal)
 		printf("%%SYS-I-VMSPAL: running the optimized vmspal PALcode replacement routines on all CPUs (set palcode.vms.nohle=true for native PALcode).\n");
 	for (int i = 0; i < iNumComponents; i++)
 		if (acComponents[i])
@@ -2127,6 +2129,8 @@ void CSystem::flush_storage()
  **/
 void CSystem::SaveState(const char* fn, bool suspend)
 {
+	if (!supports_snapshots())
+		FAILURE(Configuration, "This processor does not support snapshots");
 	std::lock_guard<std::recursive_mutex> bus_lock(device_bus_mutex);
 	SDeviceAccessScope time_scope(this);
 	struct MediaGuard
@@ -2347,6 +2351,8 @@ bool CSystem::validate_snapshot(FILE* f, const char* fn, u64 memory_size) const
  **/
 bool CSystem::RestoreState(const char* fn)
 {
+	if (!supports_snapshots())
+		FAILURE(Configuration, "This processor does not support snapshots");
 	std::unique_ptr<FILE, int (*)(FILE*)> file(fopen(fn, "rb"), &fclose);
 	if (!file)
 	{

@@ -171,6 +171,7 @@ struct manager_machine_settings
     int memory_bits, processors = 1, disk_gib = 2, serial_port = 0;
     unsigned tc_slot = 0;
     wstring boot_rom, feprom, flash0, flash2, grom;
+    bool ev6v = false;
 };
 
 static wstring manager_memory_size(int bits)
@@ -206,9 +207,11 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         if (settings.processors < 1 || settings.processors > limits.max_cpus ||
             settings.memory_bits < limits.min_bits || settings.memory_bits > limits.max_bits)
             throw runtime_error("Invalid Ruby processor count or memory size.");
+        const wstring cpu = settings.ev6v ? L" = ev6v {}\r\n" :
+            L" = ev4 { speed = " + to_wstring(limits.default_mhz) + L"M; }\r\n";
         wstring cpus;
         for (int i = 0; i < settings.processors; ++i)
-            cpus += L"  cpu" + to_wstring(i) + L" = ev4 { speed = " + to_wstring(limits.default_mhz) + L"M; }\r\n";
+            cpus += L"  cpu" + to_wstring(i) + cpu;
         return header + L"sys0 = ruby\r\n{\r\n" + memory +
             L"  rom.srom = " + quote(settings.boot_rom) + L";\r\n"
             L"  rom.grom = " + quote(settings.grom) + L";\r\n"
@@ -359,7 +362,7 @@ struct manager_new_machine_dialog
             { L"hx", L"CXTurbo + HX (S3 right)", L"Choose the HX (PMAGB-BA) option ROM",
                 L"Add a second display using the 128 KiB PMAGB-BA option ROM.", 0 }
         } },
-        { L"DEC 7000/10000 AXP (Ruby)", L"Ruby.cfg", {c_ruby, config_board_limits(c_ruby).default_bits}, {
+        { L"DEC 7000/10000 (Ruby)", L"Ruby.cfg", {c_ruby, config_board_limits(c_ruby).default_bits}, {
             { nullptr, L"Serial (SCC0-A)", nullptr,
                 L"Ruby starts without waiting. Connect via Telnet to 127.0.0.1 on this port.\r\n"
                 L"The EEPROM starts blank. Type BUILD EEPROM at the >>> prompt to initialize it.", 0 }
@@ -484,8 +487,8 @@ struct manager_new_machine_dialog
             kn15() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
         if (ruby())
         {
-            SetDlgItemTextW(window, firmware_label, L"KN7AA CPU SROM &image (9,376 bytes)");
-            SetDlgItemTextW(window, feprom_label, L"Alpha console ROM (&GROM, 896 KiB)");
+            SetDlgItemTextW(window, firmware_label, L"CPU SROM &image");
+            SetDlgItemTextW(window, feprom_label, L"Console &GROM image (896 KiB)");
         }
         else if (dec3000())
         {
@@ -509,7 +512,7 @@ struct manager_new_machine_dialog
         SetDlgItemTextW(window, feprom, current->second_path.c_str());
         SetDlgItemTextW(window, firmware, firmware_path().c_str());
         choices(window, processors, limits.max_cpus, settings.processors - 1,
-            [&](int i) { return to_wstring(i + 1) + (limits.cpu == c_ev4 ? L" (EV4)" : L""); });
+            [&](int i) { return to_wstring(i + 1) + (limits.cpu == c_ev4 && !ruby() ? L" (EV4)" : L""); });
         EnableWindow(GetDlgItem(window, processors), limits.max_cpus > 1);
         choices(window, memory, limits.max_bits - min_bits() + 1, settings.memory_bits - min_bits(),
             [&](int i) { return manager_memory_size(min_bits() + i); });
@@ -597,7 +600,7 @@ struct manager_new_machine_dialog
 
     void check_board_firmware(HWND window)
     {
-        const auto read = [&](int field, wstring& name, size_t size, const string& message)
+        const auto read = [&](int field, wstring& name, size_t size, const string& message, size_t alternate = 0)
         {
             focus = field;
             const auto value = win32_editor::window_text(GetDlgItem(window, field));
@@ -607,8 +610,11 @@ struct manager_new_machine_dialog
             name = path.wstring();
             manager_config_bytes(name);
             ifstream file(path, ios::binary | ios::ate);
+            const streamoff length = file.tellg();
+            if (alternate && length == streamoff(alternate)) size = alternate;
+            if (length != streamoff(size)) throw runtime_error(message);
             vector<u8> bytes(size);
-            if (file.tellg() != streamoff(size) || !file.seekg(0).read((char*)bytes.data(), size))
+            if (!file.seekg(0).read((char*)bytes.data(), size))
                 throw runtime_error(message);
             return bytes;
         };
@@ -616,19 +622,19 @@ struct manager_new_machine_dialog
         auto& settings = current->settings;
         if (ruby())
         {
-            const auto cpu = read(firmware, settings.boot_rom, 256 * 293 / 8,
-                "Choose a 9,376-byte KN7AA CPU SROM.");
+            const auto cpu = read(firmware, settings.boot_rom, 256 * 293 / 8, "Choose a Ruby CPU SROM image.", 8192);
             if (all_of(cpu.begin(), cpu.end(), [&](u8 b) { return b == cpu.front(); }))
-                throw runtime_error("The KN7AA CPU SROM is blank.");
-            const auto image = read(feprom, settings.grom, 896 * 1024,
-                "Choose an 896 KiB DEC 7000/10000 AXP console GROM.");
+                throw runtime_error("The CPU SROM is blank.");
+            const auto image = read(feprom, settings.grom, 896 * 1024, "Choose an 896 KiB Ruby console GROM.");
             const string_view grom(reinterpret_cast<const char*>(image.data()), image.size());
-            // The VAX GROM has the same size. Check the Alpha recovery prompt and embedded SROM.
-            if (grom.find("AXP-7000/10000-FRRC>") == string_view::npos)
-                throw runtime_error("The console GROM is missing the DEC 7000/10000 AXP recovery prompt.");
+            const bool ev6v = cpu.size() == 8192;
+            const auto marker = ev6v ? "FRRC - Flash ROM Recovery Code for the KA7AA" : "AXP-7000/10000-FRRC>";
+            if (grom.find(marker) == string_view::npos)
+                throw runtime_error("Choose the Ruby console GROM for this processor.");
             focus = firmware;
             if (!equal(cpu.begin(), cpu.end(), image.begin() + 0xd8000))
-                throw runtime_error("Choose the KN7AA CPU SROM that matches this console GROM.");
+                throw runtime_error("Choose the CPU SROM that matches this console GROM.");
+            settings.ev6v = ev6v;
             return;
         }
         const auto& board = flamingo() ? es40_flash::flamingo :
@@ -735,10 +741,10 @@ struct manager_new_machine_dialog
         else if (id == srom_browse)
             choose(srom, L"Choose the Pelican M300 CPU SROM", manager_rom_filter);
         else if (id == firmware_browse && ruby())
-            choose(firmware, L"Choose the Ruby KN7AA CPU SROM", manager_rom_filter);
+            choose(firmware, L"Choose the Ruby CPU SROM", manager_rom_filter);
         else if (id == feprom_browse && ruby())
-            choose(feprom, L"Choose the Ruby Alpha console GROM",
-                L"Alpha console ROM (*.grom;*.rom;*.bin)\0*.grom;*.rom;*.bin\0All files\0*.*\0");
+            choose(feprom, L"Choose the Ruby console GROM",
+                L"Console ROM (*.grom;*.rom;*.bin)\0*.grom;*.rom;*.bin\0All files\0*.*\0");
         else if (id == firmware_browse && jensen())
             choose(firmware, L"Choose the Jensen CPU SROM", manager_rom_filter);
         else if (id == feprom_browse)

@@ -455,6 +455,9 @@ protected:
     void write(u64 address, int dsize, u64 data) const;
   };
   virtual void bind_board_devices() {}
+  virtual void run_board_cpu() {}
+  virtual bool supports_snapshots() const noexcept { return true; }
+  void CheckForShutdown() const;
   virtual void select_bus_master(CSystemComponent*) {}
   virtual void flush_boot_rom() {}
   virtual void reset_chipset() {}
@@ -491,7 +494,6 @@ private:
   std::string describe_claimant(const SMemoryUser& range, u64 address) const;
   void log_shared_event(const std::string& key, const std::string& line);
   void note_pio_access(u64 address, int dsize, bool write, u64 data, int claims);
-  void          CheckForShutdown() const;
   void          CheckSuspend() const;
 #if !defined(IDB)
   bool          ProcessPendingSuspend();

@@ -67,6 +67,8 @@ public:
   }
 private:
   void bind_board_devices() override;
+  void run_board_cpu() override;
+  bool supports_snapshots() const noexcept override { return get_cpu_num() != 0; }
   void select_bus_master(CSystemComponent* source) override;
   struct Processor;
   void run_srom(const u8 (&pcache)[8192]);

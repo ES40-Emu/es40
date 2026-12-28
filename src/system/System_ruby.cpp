@@ -375,7 +375,7 @@ public:
   bool has_grom() const noexcept { return !modules.front()->flash.empty(); }
   bool begin_console()
   {
-    // The reset interpreter runs before normal device initialization.
+    // IDB runs the console before normal device initialization.
     reset_clock = true;
     if (slot) return modules.front()->serial.listening();
     if (!serial.listening()) serial.init();
@@ -1350,8 +1350,15 @@ void Ruby::bind_board_devices()
   for (size_t i = 1; i < modules.size(); ++i) modules[i]->seed_secondary(run_console);
   if (auto* slot = config()->find_direct_child("xmi0.4"))
     modules.front()->attach_xmi(static_cast<CKDM70*>(static_cast<CDiskController*>(slot->get_device())));
-  if (!run_console) return;
+#if defined(IDB)
+  if (run_console) run_board_cpu();
+#endif
+}
 
+// The emulator worker owns both the interpreter and its serial polling.
+void Ruby::run_board_cpu()
+try
+{
   const char* path = config()->get_text_value("rom.srom");
   std::ifstream rom(path, std::ios::binary);
   u8 pcache[8192];
@@ -1369,8 +1376,15 @@ void Ruby::bind_board_devices()
   for (;;) {
     run_srom(pcache);
     flush_storage();
+    std::lock_guard<std::recursive_mutex> lock(get_device_bus_mutex());
     for (auto* board : modules) board->reset_console();
   }
+}
+catch (const CException&) {
+  throw;
+}
+catch (const std::exception& e) {
+  FAILURE_1(System, "Ruby console failed: %s", e.what());
 }
 
 // State that survives an instruction boundary. Operand temporaries and
@@ -1468,6 +1482,7 @@ void Ruby::run_srom(const u8 (&pcache)[8192])
   // bit operations. Every processor starts from the same serial image.
   for (;;) {
     for (auto& cpu : cpus) {
+      CheckForShutdown();
       modules.front()->select(cpu.module);
       cpu.execute(pcache, 4096);
       if (cpu.module->lsb_reset) {

@@ -23,11 +23,14 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <winsock2.h>
 #include "win32_session.h"
 #include "win32_library.h"
 #include "base/Exception.h"
 #include "es40_debug.h"
 #include "SnapshotFile.h"
+#include "datatypes.h"
+#include "config/Configurator.h"
 #include "config/Win32HardwareTree.h"
 #include "config/Win32EditorText.h"
 #include "system/FlashImage.h"
@@ -38,7 +41,9 @@
 #include <wincodec.h>
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include <fstream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -140,15 +145,27 @@ struct manager_clipper_files
 
     wstring disk, flash, dpr, toy;
 
-    vector<manager_companion> companions(string_view image = {}) const
+    vector<manager_companion> companions(bool with_disk, string_view image = {}) const
     {
-        return {{disk, {}}, {flash, image}, {dpr, {}}, {toy, {}}};
+        vector<manager_companion> files = {{flash, image}, {dpr, {}}, {toy, {}}};
+        if (with_disk) files.push_back({disk, {}});
+        return files;
     }
 };
 
+struct manager_clipper_settings
+{
+    int processors = 1, memory_bits = 29, disk_gib = 2, serial_port = 0;
+};
+
+static wstring manager_memory_size(int bits)
+{
+    return bits < 30 ? to_wstring(1 << (bits - 20)) + L" MiB" : to_wstring(1 << (bits - 30)) + L" GiB";
+}
+
 /** An empty SRM path selects the machine's programmed flash copy. **/
 static wstring manager_clipper_configuration(const manager_clipper_files& files, const wstring& srm_file,
-    const wchar_t* device, const wstring& video_rom)
+    const wchar_t* device, const wstring& video_rom, const manager_clipper_settings& settings)
 {
     const auto quote = [](const wstring& value)
     {
@@ -157,20 +174,27 @@ static wstring manager_clipper_configuration(const manager_clipper_files& files,
         return result + L'"';
     };
     const wstring srm = srm_file.empty() ? L"" : L"  rom.srm = " + quote(srm_file) + L";\r\n";
+    wstring cpus;
+    for (int i = 0; i < settings.processors; ++i)
+        cpus += L"  cpu" + to_wstring(i) + L" = ev68cb { speed = 500M; }\r\n";
+    const wstring console = settings.serial_port ?
+        L"  serial0 = serial { port = " + to_wstring(settings.serial_port) +
+            L"; listen_address = \"127.0.0.1\"; wait_for_connection = true; }\r\n" :
+        L"  pci0.2 = " + wstring(device) + L" { rom = " + quote(video_rom) + L"; }\r\n";
+    const wstring disk = settings.disk_gib ?
+        L"    disk0.0 = file { file = " + quote(files.disk) + L"; autocreate_size = " +
+            to_wstring(settings.disk_gib) + L"G; }\r\n" : L"";
     return L"// Created by " ES40_MANAGER_NAME L". Paths resolve relative to this file.\r\n"
         L"gui = win32 { video.linear = true; }\r\n"
         L"sys0 = clipper\r\n{\r\n"
-        L"  memory.bits = 29;\r\n" + srm +
+        L"  memory.bits = " + to_wstring(settings.memory_bits) + L";\r\n" + srm +
         L"  rom.flash = " + quote(files.flash) + L";\r\n"
         L"  rom.dpr = " + quote(files.dpr) + L";\r\n"
-        L"  rom.toy = " + quote(files.toy) + L";\r\n"
-        L"  cpu0 = ev68cb { speed = 500M; }\r\n"
-        L"  pci0.7 = ali { vga_console = true; }\r\n"
+        L"  rom.toy = " + quote(files.toy) + L";\r\n" + cpus +
+        L"  pci0.7 = ali { vga_console = " + (settings.serial_port ? L"false" : L"true") + L"; }\r\n"
         L"  pci0.19 = ali_usb {}\r\n"
-        L"  pci0.17 = ali_pmu {}\r\n"
-        L"  pci0.2 = " + device + L" { rom = " + quote(video_rom) + L"; }\r\n"
-        L"  pci0.15 = ali_ide\r\n  {\r\n"
-        L"    disk0.0 = file { file = " + quote(files.disk) + L"; autocreate_size = 2G; }\r\n"
+        L"  pci0.17 = ali_pmu {}\r\n" + console +
+        L"  pci0.15 = ali_ide\r\n  {\r\n" + disk +
         L"    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
 }
 
@@ -194,7 +218,12 @@ static void manager_require_new_paths(const filesystem::path& configuration, con
 
 struct manager_new_machine_dialog
 {
-    enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint };
+    enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
+        processors, memory, disk, port };
+    static constexpr auto limits = config_board_limits(c_clipper);
+    static constexpr int min_bits = max(25, limits.min_bits); // Leave room for SRM at 9 MiB.
+    static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
+
     struct adapter
     {
         const wchar_t* device;
@@ -207,9 +236,13 @@ struct manager_new_machine_dialog
         { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
             L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
         { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA",
-            L"Use a VGABIOS image up to 64 KiB for standard VGA modes.", 65536 }
+            L"Use a VGABIOS image up to 64 KiB for standard VGA modes.", 65536 },
+        { nullptr, L"None (serial console)", nullptr,
+            L"After Start, connect a Telnet client to 127.0.0.1 on this port to continue booting.", 0 }
     };
 
+    manager_clipper_settings settings;
+    vector<filesystem::path> library;
     filesystem::path configuration, srm, video_rom;
     string flash_image;
     bool programmed = false;
@@ -217,6 +250,9 @@ struct manager_new_machine_dialog
     size_t selected = 0;
     wstring paths[_countof(cards)];
     int focus = config;
+
+    bool serial() const { return !cards[selected].device; }
+    int console_port(int requested = 0) const;
 
     const wchar_t* firmware_help() const
     {
@@ -261,17 +297,35 @@ struct manager_new_machine_dialog
         file_row(L"Firmware &image", firmware, L"Brow&se...", firmware_browse, 83);
         control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 114, 284, 20);
 
-        control(L"BUTTON", L"Display", BS_GROUPBOX, -1, 8, 144, 304, 100);
-        control(L"STATIC", L"&Graphics card", SS_LEFT, -1, 18, 157, 284, 10);
-        HWND list = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, card, 18, 169, 284, 70);
+        control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 144, 304, 46);
+        const auto choices = [&](int id, const wchar_t* label, int x, int count, int initial, auto name)
+        {
+            control(L"STATIC", label, SS_LEFT, -1, x, 157, 88, 10);
+            HWND box = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, id, x, 169, 88, 150);
+            for (int i = 0; i < count; ++i)
+                if (SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)name(i).c_str()) < 0)
+                    throw runtime_error("Unable to list the hardware choices.");
+            SendMessageW(box, CB_SETCURSEL, initial, 0);
+        };
+        choices(processors, L"&Processors", 18, limits.max_cpus, 0, [](int i) { return to_wstring(i + 1); });
+        choices(memory, L"&Memory", 116, limits.max_bits - min_bits + 1, settings.memory_bits - min_bits,
+            [](int i) { return manager_memory_size(min_bits + i); });
+        choices(disk, L"Hard &disk", 214, _countof(disks), 2,
+            [](int i) { return i ? to_wstring(disks[i]) + L" GiB" : L"None"; });
+
+        control(L"BUTTON", L"Console", BS_GROUPBOX, -1, 8, 196, 304, 100);
+        control(L"STATIC", L"&Graphics card", SS_LEFT, -1, 18, 209, 186, 10);
+        HWND list = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, card, 18, 221, 186, 70);
         for (const auto& item : cards)
             if (SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)item.name) < 0)
                 throw runtime_error("Unable to list the graphics cards.");
         SendMessageW(list, CB_SETCURSEL, selected, 0);
-        file_row(L"Video &ROM", rom, L"&Browse...", browse, 189);
-        control(L"STATIC", cards[selected].help, SS_LEFT, hint, 18, 220, 284, 20);
-        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 252, 54, 16);
-        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 252, 54, 16);
+        control(L"STATIC", L"Telnet por&t", SS_LEFT, -1, 214, 209, 88, 10);
+        control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 221, 88, 14, WS_EX_CLIENTEDGE);
+        file_row(L"Video &ROM", rom, L"&Browse...", browse, 241);
+        control(L"STATIC", cards[selected].help, SS_LEFT, hint, 18, 272, 284, 20);
+        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 304, 54, 16);
+        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 304, 54, 16);
         SendMessageW(window, DM_SETDEFID, IDOK, 0);
         SetFocus(GetDlgItem(window, config));
     }
@@ -302,18 +356,26 @@ struct manager_new_machine_dialog
             paths[selected] = text(rom);
             selected = (size_t)index;
             SetDlgItemTextW(window, hint, cards[selected].help);
+            EnableWindow(GetDlgItem(window, port), serial());
+            EnableWindow(GetDlgItem(window, rom), !serial());
+            EnableWindow(GetDlgItem(window, browse), !serial());
             SetDlgItemTextW(window, rom, paths[selected].c_str());
+            if (serial() && text(port).empty())
+            {
+                focus = port;
+                SetDlgItemInt(window, port, console_port(), FALSE);
+            }
         }
-        else if (event == EN_CHANGE && (id == config || id == firmware || id == rom))
+        else if (event == EN_CHANGE && (id == config || id == firmware || id == rom || id == port))
             EnableWindow(GetDlgItem(window, IDOK), GetWindowTextLengthW(GetDlgItem(window, config)) &&
-                GetWindowTextLengthW(GetDlgItem(window, firmware)) && GetWindowTextLengthW(GetDlgItem(window, rom)));
+                GetWindowTextLengthW(GetDlgItem(window, firmware)) && GetWindowTextLengthW(GetDlgItem(window, serial() ? port : rom)));
         else if (id == config_browse)
             choose(config, L"New machine - choose its configuration file", manager_config_filter);
         else if (id == firmware_browse && programmed)
             choose(firmware, L"Choose a programmed ES40 flash image (flash.rom)", manager_flash_filter);
         else if (id == firmware_browse)
             choose(firmware, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
-        else if (id == browse)
+        else if (id == browse && !serial())
             choose(rom, cards[selected].prompt, manager_rom_filter);
         else if (id == IDOK)
         {
@@ -326,7 +388,17 @@ struct manager_new_machine_dialog
                 name.find_first_of(L"<>:\"|?*") != wstring::npos || !filesystem::is_directory(directory, error))
                 throw runtime_error("Choose a full configuration filename in an existing folder.");
             manager_config_bytes(configuration.wstring());
-            manager_require_new_paths(configuration, manager_clipper_files(configuration.stem().wstring()).companions());
+            const auto index = [&](int id)
+            {
+                const int value = (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0);
+                if (value == CB_ERR) throw runtime_error("Select the processor count, memory and disk size.");
+                return value;
+            };
+            settings.processors = index(processors) + 1;
+            settings.memory_bits = min_bits + index(memory);
+            settings.disk_gib = disks[index(disk)];
+            const manager_clipper_files files(configuration.stem().wstring());
+            manager_require_new_paths(configuration, files.companions(settings.disk_gib != 0));
 
             focus = firmware;
             const auto image_path = (directory / text(firmware)).lexically_normal();
@@ -335,6 +407,18 @@ struct manager_new_machine_dialog
             if (!programmed) manager_config_bytes(image_path.wstring());
             flash_image = es40_flash::read_clipper_firmware(image_path, programmed);
             srm = programmed ? filesystem::path() : image_path;
+
+            if (serial())
+            {
+                focus = port;
+                const auto value = text(port);
+                const auto number = wcstoul(value.c_str(), nullptr, 10);
+                if (!number || number > 65535 || value.find_first_not_of(L"0123456789") != wstring::npos)
+                    throw runtime_error("Enter a Telnet port from 1 to 65535.");
+                settings.serial_port = console_port((int)number);
+                EndDialog(window, IDOK);
+                return;
+            }
 
             focus = rom;
             const auto path = (directory / text(rom)).lexically_normal();
@@ -383,7 +467,7 @@ struct manager_new_machine_dialog
             WORD menu, window_class, title, points;
             wchar_t font[LF_FACESIZE];
         } page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
-            0, 0, 0, 0, 320, 276 }, 0, 0, 0, 9, L"Segoe UI" };
+            0, 0, 0, 0, 320, 328 }, 0, 0, 0, 9, L"Segoe UI" };
         const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, owner,
             procedure, (LPARAM)this);
         if (result == -1) throw runtime_error("Unable to open the New machine dialog.");
@@ -649,6 +733,7 @@ struct manager_config_preview
     manager_icon enclosure = manager_icon::generic;
     wstring details, text;
     Win32HardwareTree tree;
+    vector<int> serial_ports;
 };
 
 static manager_config_preview manager_configuration_preview(const filesystem::path& path, bool enclosure_only = false)
@@ -677,6 +762,28 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
         const auto info = inspect_machine_config(bytes);
         preview.enclosure = manager_enclosure(info);
+        for (const auto& device : info.system.children)
+        {
+            if (_stricmp(device.class_name.c_str(), "serial")) continue;
+            const auto* name = device.name.c_str();
+            int port = !_stricmp(name, "serial1") || !_stricmp(name, "onboard.scc1.b") ? 8001 : 8000;
+            for (const auto& [key, value] : device.values)
+            {
+                if ((!_stricmp(key.c_str(), "disabled") || !_stricmp(key.c_str(), "null_attach")) &&
+                    !value.empty() && strchr("tTyY1", value.front()))
+                {
+                    port = 0;
+                    break;
+                }
+                if (!_stricmp(key.c_str(), "port"))
+                {
+                    char* end;
+                    port = (int)strtoul(value.c_str(), &end, 10);
+                    if (*end) port = 0;
+                }
+            }
+            if (port > 0 && port <= 65535) preview.serial_ports.push_back(port);
+        }
         if (enclosure_only) return preview;
         const wstring model = info.model ? win32_config_text(info.model) :
             L"Unknown (" + win32_config_text(info.system.class_name) + L")";
@@ -705,6 +812,45 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
     }
     if (read > manager_preview_limit) text += L"\r\n[Configuration preview truncated]";
     return preview;
+}
+
+/** Probe the same loopback endpoint again on Create. Only the guest keeps it bound. **/
+int manager_new_machine_dialog::console_port(int requested) const
+{
+    set<int> configured;
+    for (const auto& path : library)
+    {
+        const auto preview = manager_configuration_preview(path, true);
+        configured.insert(preview.serial_ports.begin(), preview.serial_ports.end());
+    }
+    if (configured.count(requested))
+        throw runtime_error("Another machine is configured for this Telnet port.");
+
+    WSADATA data;
+    const int startup = WSAStartup(MAKEWORD(2, 2), &data);
+    if (startup) throw system_error(startup, system_category(), "Unable to start Winsock");
+    struct cleanup { ~cleanup() { WSACleanup(); } } guard;
+    sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    for (int number = requested ? requested : 21264; number <= 65535; ++number)
+    {
+        if (configured.count(number)) continue;
+        address.sin_port = htons((u_short)number);
+        const SOCKET probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (probe == INVALID_SOCKET)
+            throw system_error(WSAGetLastError(), system_category(), "Unable to check the Telnet port");
+        const int exclusive = 1;
+        const bool ready = setsockopt(probe, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+            (const char*)&exclusive, sizeof(exclusive)) == 0;
+        const bool bound = ready && ::bind(probe, (const sockaddr*)&address, sizeof(address)) == 0;
+        const int error = bound ? 0 : WSAGetLastError();
+        closesocket(probe);
+        if (bound) return number;
+        if (requested || !ready || (error != WSAEADDRINUSE && error != WSAEACCES))
+            throw system_error(error, system_category(), "Cannot bind the Telnet console to 127.0.0.1:" + to_string(number));
+    }
+    throw runtime_error("No free Telnet port found. Enter a different port.");
 }
 
 struct manager_screen_image
@@ -1738,18 +1884,26 @@ class win32_manager_window
         if (closing) return;
         release_input();
         manager_new_machine_dialog dialog;
+        for (const auto& item : machines) dialog.library.push_back(item->configuration);
         if (!dialog.show(window) || closing || !IsWindow(window)) return;
         const auto& configuration = dialog.configuration;
         const manager_clipper_files files(configuration.stem().wstring());
         const auto& graphics = dialog.cards[dialog.selected];
+        const auto& settings = dialog.settings;
         const auto text = manager_clipper_configuration(files, dialog.srm.wstring(),
-            graphics.device, dialog.video_rom.wstring());
-        manager_write_configuration(configuration, manager_config_bytes(text), files.companions(dialog.flash_image));
+            graphics.device, dialog.video_rom.wstring(), settings);
+        manager_write_configuration(configuration, manager_config_bytes(text),
+            files.companions(settings.disk_gib != 0, dialog.flash_image));
         if (!add_created_configuration(configuration, L"New machine")) return;
-        wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics.name) +
-            L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
-        if (dialog.programmed) message += L"Programmed flash copied to " + files.flash + L".\n\n";
-        message += L"The disk is created on first start. Use Settings to change the hardware.";
+        wstring message = L"Machine created: " + to_wstring(settings.processors) +
+            (settings.processors == 1 ? L" CPU, " : L" CPUs, ") + manager_memory_size(settings.memory_bits) +
+            L" RAM, " + (dialog.serial() ? L"serial console" : graphics.name) + L".\n";
+        if (settings.disk_gib)
+            message += L"The " + to_wstring(settings.disk_gib) + L" GiB disk is created on first start.\n";
+        else message += L"No hard disk is attached.\n";
+        if (dialog.programmed) message += L"Programmed flash copied to " + files.flash + L".\n";
+        if (dialog.serial())
+            message += L"\nAfter Start, connect via Telnet to 127.0.0.1:" + to_wstring(settings.serial_port) + L".";
         MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }
 
@@ -2140,7 +2294,14 @@ class win32_manager_window
                     else if (item->resuming && (item->saved || item->session.exit_code()))
                         item->failure = manager_resume_failure(item->log);
                     else if (item->session.exit_code())
-                        item->failure = L"Emulator exited with code " + to_wstring(item->session.exit_code()) + L".";
+                    {
+                        const auto log = manager_read_log(item->log);
+                        const auto pos = log.find(L"serial address ", log.rfind(L"Emulator Failure:"));
+                        const auto end = log.find(L" bind failed:", pos);
+                        item->failure = end == wstring::npos ?
+                            L"Emulator exited with code " + to_wstring(item->session.exit_code()) + L"." :
+                            L"Cannot bind " + log.substr(pos, end - pos) + L". Check the port in Settings.";
+                    }
                     item->resuming = false;
                     item->suspend = win32_suspend::unsupported;
                     if (restart && !closing && !item->saved)

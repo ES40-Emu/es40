@@ -271,6 +271,9 @@ void Flamingo::attach_board_devices(CConfigurator* cfg)
   io_control = new FlamingoIOCTL(cfg, dec3000_tc_slot<7>(tc));
   // CXTurbo shares slot 7 with IOCTL but drives IR<8> (EK-D3SYS-PM, §§2.4, 3.3.1, 3.3.7).
   graphics = new CXTurbo(cfg, dec3000_tc_slot<7, 8>(tc), CXTurbo::Mapping::WithSparseSpace);
+  // Reserve the SRM display before an HX card claims the first output.
+  if (graphics_multihead_enabled())
+    graphics->bind_display();
 }
 
 CDiskController& Flamingo::scsi_controller()

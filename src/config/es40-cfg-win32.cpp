@@ -706,19 +706,25 @@ public:
         const auto info = inspect_editor_draft(draft.source, gui, &others);
         Win32HardwareTree hardware;
         hardware.limit = 1024 * 1024;
-        auto append = [&](const ConfigDeviceInfo& device)
+        auto append = [&](const ConfigDeviceInfo& device, const std::vector<size_t>& slots = {})
         {
-            if (!hardware.append(device)) throw std::runtime_error("Hardware tree exceeds the editor display limit.");
+            if (!hardware.append(device, {}, 0, slots)) throw std::runtime_error("Hardware tree exceeds the editor display limit.");
         };
-        append(info.system);
+        append(info.system, draft.cpu_slots);
         if (!gui.name.empty()) append(gui);
         for (const auto& device : others) append(device);
         if (!draft.serial_error.empty())
             hardware.rows.front().inspector += L"\r\n\r\nSerial settings unavailable. " + wide(draft.serial_error);
 
         page current; current.type = kind::form; current.hardware = &hardware;
+        const size_t cpu_first = fields.size() - draft.cpu_fields;
         if (draft.system_fields)
-            current.sections.push_back({1, fields.size() - draft.system_fields, draft.system_fields, L"System settings"});
+            current.sections.push_back({1, cpu_first - draft.system_fields, draft.system_fields, L"System settings"});
+        if (draft.cpu_fields)
+            current.sections.push_back({hardware.processor_group, cpu_first, draft.cpu_fields, L"Shared settings"});
+        if (draft.invalid_cpu) selected_node = hardware.processor_group;
+        if (!draft.cpu_error.empty())
+            hardware.rows.front().inspector.insert(0, wide(draft.cpu_error) + L"\r\n\r\n");
         if (draft.invalid_system) selected_node = 1;
         for (size_t i = 0; i < draft.serial.size(); ++i)
         {
@@ -747,7 +753,7 @@ private:
             if (action == help_action)
             {
                 if (current.hardware && !current.settings(selected_node))
-                    text("Machine settings", "This item is read-only. Select the system or a supported serial port to edit settings.\nF2 saves the configuration. Escape cancels all changes.");
+                    text("Machine settings", "This item is read-only. Select the system, Processors or a supported serial port to edit settings.\nF2 saves the configuration. Escape cancels all changes.");
                 else if (!fields.empty()) text(surface.selected().label, surface.selected().description);
                 continue;
             }
@@ -831,7 +837,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits Clipper and Pelican system settings and Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits processors, Clipper and Pelican system settings and Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));

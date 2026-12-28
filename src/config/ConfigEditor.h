@@ -102,6 +102,10 @@ struct EditorMachine
     size_t invalid_port = SIZE_MAX;
     size_t system_fields = 0;
     bool invalid_system = false;
+    std::vector<size_t> cpu_slots; // sys0 child index or SIZE_MAX for an empty slot.
+    std::string cpu_error;
+    size_t cpu_fields = 0;
+    bool invalid_cpu = false;
 };
 
 // Menu actions are outside the range of valid entry indices.

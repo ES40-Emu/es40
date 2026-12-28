@@ -3214,15 +3214,14 @@ void SerialForm::apply()
 }
 
 /** Check both firmware and capacity before changing any system settings. **/
-static bool apply_system(const SystemForm& system, vector<EditorField>& fields, const vector<string>& initial)
+static bool apply_system(const SystemForm& system, EditorField *fields, const vector<string>& initial)
 {
     const size_t count = system.entries.size();
-    const size_t first = fields.size() - count;
     vector<char *> values(count);
     SystemChanges edits;
     for (size_t i = 0; i < count; ++i)
     {
-        auto& field = fields[first + i];
+        auto& field = fields[i];
         if (!validate_editor_field(field))
         {
             const string error = string("Invalid value for ") + system.entries[i].label + ".";
@@ -3260,6 +3259,161 @@ static bool apply_system(const SystemForm& system, vector<EditorField>& fields, 
     return true;
 }
 
+/** Match processor slots by number, independent of the order of the blocks. **/
+struct ProcessorForm
+{
+    vector<CConfigurator *> cpus;
+    vector<u64> initial;
+    vector<vector<pair<const char *, string>>> changes;
+    size_t wanted = 0;
+
+    void append(EditorMachine& machine, vector<FormEntry_t>& entries, vector<EditorField>& fields)
+    {
+        const auto limits = config_board_limits(registered_class(sys0->get_myValue()).id);
+        if (!limits.max_cpus) return;
+        vector<size_t> slots(limits.max_cpus, SIZE_MAX);
+        for (int i = 0; i < sys0->editor_child_count(); ++i)
+        {
+            auto *child = sys0->editor_child(i);
+            size_t slot = 0;
+            while (slot < slots.size() && strcasecmp(child->get_myName(), ("cpu" + to_string(slot)).c_str())) ++slot;
+            const auto id = registered_class(child->get_myValue()).id;
+            if (slot == slots.size())
+            {
+                if (!CConfigurator::is_cpu_class(child->get_myValue())) continue;
+                throw runtime_error(string("Invalid processor slot: ") + child->get_myName());
+            }
+            if (slots[slot] != SIZE_MAX || id == c_none || (id != limits.cpu && id != limits.alternate_cpu))
+                throw runtime_error("Duplicate or incompatible processor at cpu" + to_string(slot) + ".");
+            slots[slot] = i;
+        }
+        if (slots.front() == SIZE_MAX) throw runtime_error("The system requires cpu0.");
+        const auto *primary = sys0->editor_child((int)slots.front())->get_myValue();
+        for (size_t i = 0; i < slots.size(); ++i)
+        {
+            if (slots[i] == SIZE_MAX) continue;
+            auto *cpu = sys0->editor_child((int)slots[i]);
+            if (i != cpus.size() || strcasecmp(cpu->get_myValue(), primary))
+                throw runtime_error("Use matching processors in consecutive slots from cpu0.");
+            cpus.push_back(cpu);
+        }
+
+        auto *first = cpus.front();
+        // Ruby's EV6V modules do not use the Alpha timing settings.
+        const bool alpha = registered_class(primary).id != c_ev6v;
+        const auto speed = alpha ? first->get_num_value("speed", true, limits.default_mhz * 1000000) : 0;
+        const auto ticks = alpha ? first->get_num_value("timer.max_instr_per_tick", false, 1250000) : 0;
+#ifndef ES40_JIT
+        const bool nohle = alpha && first->get_bool_value("palcode.vms.nohle", false);
+#endif
+        auto add = [&](FormEntry_t entry, u64 value, const string& preset) {
+            entries.push_back(entry);
+            fields.push_back(prepare_editor_field(entry, preset.c_str()));
+            initial.push_back(value);
+        };
+        add({"Number of processors", nullptr, nullptr,
+             "New processors inherit known settings from cpu0. Reductions remove the highest slots first.", nullptr},
+            cpus.size(), to_string(cpus.size()));
+        fields.back().type = EditorField::Type::Choice;
+        for (int i = 1; i <= limits.max_cpus; ++i) fields.back().choices.push_back(to_string(i));
+        if (alpha)
+        {
+            add({"Speed (MHz)", nullptr, "speed",
+                 "Reported speed for cpu0 and processors without a different speed override.", validation_cpu_speed},
+                speed, to_string(speed / 1000000));
+            add({"Instructions per tick", nullptr, "timer.max_instr_per_tick",
+                 "Maximum instructions per timer tick. Different per-CPU limits are kept.", validation_ev68cb_max_ticks},
+                ticks, to_string(ticks));
+#ifndef ES40_JIT
+            add({"Disable PALcode HLE?", nullptr, "palcode.vms.nohle",
+                 "Run the real OpenVMS PALcode. Different per-CPU settings are kept.", validation_yes_no},
+                nohle, nohle ? STR_YES : STR_NO);
+#endif
+        }
+        machine.cpu_slots = std::move(slots);
+        machine.cpu_fields = initial.size();
+    }
+
+    bool prepare(FormEntry_t *entries, EditorField *fields)
+    {
+        for (size_t i = 0; i < initial.size(); ++i)
+            if (!validate_editor_field(fields[i]))
+            {
+                show_text("Processors", entries[i].label);
+                return false;
+            }
+        wanted = stoi(fields[0].value);
+        if (sys0->editor_child_count() + wanted > CFG_MAX_CHILDREN + cpus.size())
+        {
+            show_text("Processors", "There is no room for that many processors.");
+            return false;
+        }
+        changes.assign(min(wanted, cpus.size()), {});
+        for (size_t i = 0; i < changes.size(); ++i)
+        {
+            auto *cpu = cpus[i];
+            int count = cpu->editor_value_count();
+            for (size_t j = 1; j < initial.size(); ++j)
+            {
+                const char *key = entries[j].name;
+                const string& value = fields[j].value;
+                const bool speed = !strcmp(key, "speed");
+                const bool flag = fields[j].is_choice();
+                const u64 requested = flag ? value == STR_YES : stoull(value);
+                if (requested == (speed ? initial[j] / 1000000 : initial[j])) continue;
+                if (!cpu->get_text_value(key)) ++count;
+                else
+                {
+                    try
+                    {
+                        const u64 current = flag ? cpu->get_bool_value(key, false) : cpu->get_num_value(key, speed, 0);
+                        if (current != initial[j]) continue;
+                    }
+                    catch (const CException& error)
+                    {
+                        show_text(cpu->get_myName(), error.message().c_str());
+                        return false;
+                    }
+                }
+                changes[i].emplace_back(key, flag ? value : to_string(requested) + (speed ? "M" : ""));
+            }
+            if (count > CFG_MAX_VALUES)
+            {
+                show_text("Processors", ("No room for more settings on cpu" + to_string(i) + ".").c_str());
+                return false;
+            }
+        }
+        if (wanted < cpus.size())
+        {
+            string disabled;
+            for (size_t i = wanted; i < cpus.size(); ++i)
+                disabled += (disabled.empty() ? "cpu" : ", cpu") + to_string(i);
+            if (!confirm_removal(disabled))
+            {
+                fields[0].value = to_string(cpus.size());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void apply()
+    {
+        for (size_t i = 0; i < changes.size(); ++i)
+            for (const auto& [key, value] : changes[i])
+                cpus[i]->set_value(strdup(key), strdup(value.c_str()));
+        for (size_t i = cpus.size(); i > wanted; --i) sys0->remove_child(cpus[i - 1]);
+        for (size_t i = cpus.size(); i < wanted; ++i)
+        {
+            auto *first = cpus.front();
+            auto *cpu = edit_node(sys0, nullptr, "cpu" + to_string(i), first->get_myValue());
+            for (auto key = registered_class(first->get_myValue()).known_values; key && *key; ++key)
+                if (const char *value = first->get_text_value(*key))
+                    cpu->add_value(strdup(*key), strdup(value));
+        }
+    }
+};
+
 static bool edit_settings(const char *title, EditorMachine *machine, SystemForm system = {})
 {
     optional<SerialForm> form;
@@ -3285,6 +3439,7 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
             }
     }
 
+    const size_t system_first = fields.size();
     vector<string> initial;
     for (const auto& entry : system.entries)
     {
@@ -3292,11 +3447,19 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
         fields.push_back(prepare_editor_field(entry, sys0->get_text_value(entry.name)));
         initial.push_back(fields.back().value);
     }
-    if (machine) machine->system_fields = system.entries.size();
+    ProcessorForm processors;
+    const size_t cpu_first = fields.size();
+    if (machine)
+    {
+        machine->system_fields = system.entries.size();
+        try { processors.append(*machine, entries, fields); }
+        catch (const runtime_error& e) { machine->cpu_error = e.what(); }
+        catch (const CException& e) { machine->cpu_error = e.message(); }
+    }
     while (machine ? editor_ui->machine(*machine, entries.data(), fields)
                    : editor_ui->form(title, entries.data(), fields))
     {
-        if (machine) machine->invalid_system = false;
+        if (machine) machine->invalid_system = machine->invalid_cpu = false;
         if (form)
         {
             SerialForm::Values values;
@@ -3306,11 +3469,17 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
             const string error = form->validate(values, machine ? &machine->invalid_port : nullptr);
             if (!error.empty()) { show_text("Error", error.c_str()); continue; }
         }
-        if (!system.entries.empty() && !apply_system(system, fields, initial))
+        if (machine && machine->cpu_fields && !processors.prepare(entries.data() + cpu_first, fields.data() + cpu_first))
+        {
+            machine->invalid_cpu = true;
+            continue;
+        }
+        if (!system.entries.empty() && !apply_system(system, fields.data() + system_first, initial))
         {
             if (machine) machine->invalid_system = true;
             continue;
         }
+        if (machine && machine->cpu_fields) processors.apply();
         if (form) form->apply();
         return true;
     }

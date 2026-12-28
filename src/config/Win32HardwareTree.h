@@ -47,6 +47,7 @@ struct Win32HardwareTree
     };
     std::vector<Row> rows;
     std::vector<size_t> children; // Row numbers in original sys0 child order.
+    size_t processor_group = 0;
     std::wstring paths;
     size_t limit = 128 * 1024;
 
@@ -71,7 +72,8 @@ struct Win32HardwareTree
         return {};
     }
 
-    bool append(const ConfigDeviceInfo& device, std::wstring path = {}, size_t parent = 0)
+    bool append(const ConfigDeviceInfo& device, std::wstring path = {}, size_t parent = 0,
+                const std::vector<size_t>& cpu_slots = {})
     {
         std::wstring name = win32_config_text(device.name);
         if (device.occurrence > 1) name += L" [" + std::to_wstring(device.occurrence) + L"]";
@@ -109,9 +111,31 @@ struct Win32HardwareTree
         }
         rows.push_back({ parent, name + L"  (" + model + L")", std::move(inspector) });
         const size_t current = rows.size();
-        std::map<std::wstring, size_t> buses;
-        for (const auto& child : device.children)
+        if (current == 1) children.resize(device.children.size());
+        if (!cpu_slots.empty())
         {
+            processor_group = rows.size() + 1;
+            rows.push_back({current, L"Processors", L"Processor slots"});
+            for (size_t i = 0; i < cpu_slots.size(); ++i)
+            {
+                const size_t index = cpu_slots[i];
+                const size_t slot = rows.size();
+                if (index == SIZE_MAX)
+                    rows.push_back({processor_group, L"cpu" + std::to_wstring(i) + L"  (empty)",
+                        L"Change the processor count under Processors to populate this slot."});
+                else
+                {
+                    children.at(index) = slot + 1;
+                    if (!append(device.children.at(index), path, processor_group)) return false;
+                }
+                rows[processor_group - 1].inspector += L"\r\n" + rows[slot].label;
+            }
+        }
+        std::map<std::wstring, size_t> buses;
+        for (size_t i = 0; i < device.children.size(); ++i)
+        {
+            if (current == 1 && children[i]) continue;
+            const auto& child = device.children[i];
             // Bus groups help navigation but never enter the configured path.
             size_t target = current;
             const std::wstring bus = current != 1 ? std::wstring() : bus_name(child.name);
@@ -126,7 +150,7 @@ struct Win32HardwareTree
                 target = group;
             }
             const size_t index = rows.size();
-            if (current == 1) children.push_back(index + 1);
+            if (current == 1) children[i] = index + 1;
             if (!append(child, path, target)) return false;
             if (target != current) rows[target - 1].inspector += L"\r\n" + rows[index].label;
         }

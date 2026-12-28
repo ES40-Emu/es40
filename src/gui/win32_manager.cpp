@@ -66,7 +66,6 @@ enum win32_manager_control
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
 static constexpr wchar_t manager_flash_filter[] = L"ES40 flash images (*.rom;*.bin)\0*.rom;*.bin\0All files\0*.*\0";
-static constexpr wchar_t manager_flash_suffix[] = L"-flash.rom";
 
 static RECT manager_work_area(HWND window)
 {
@@ -146,8 +145,27 @@ static const manager_graphics* manager_choose_graphics(HWND owner)
     return nullptr;
 }
 
+struct manager_companion
+{
+    wstring name;
+    string_view bytes; // Empty for files created on first start.
+};
+
+struct manager_clipper_files
+{
+    explicit manager_clipper_files(const wstring& base)
+        : disk(base + L".img"), flash(base + L"-flash.rom"), dpr(base + L"-dpr.rom"), toy(base + L"-toy.rom") {}
+
+    wstring disk, flash, dpr, toy;
+
+    vector<manager_companion> companions(string_view image = {}) const
+    {
+        return {{disk, {}}, {flash, image}, {dpr, {}}, {toy, {}}};
+    }
+};
+
 /** An empty SRM path selects the machine's programmed flash copy. **/
-static wstring manager_clipper_configuration(const wstring& base, const wstring& srm_file,
+static wstring manager_clipper_configuration(const manager_clipper_files& files, const wstring& srm_file,
     const wchar_t* device, const wstring& video_rom)
 {
     const auto quote = [](const wstring& value)
@@ -161,16 +179,16 @@ static wstring manager_clipper_configuration(const wstring& base, const wstring&
         L"gui = win32 { video.linear = true; }\r\n"
         L"sys0 = clipper\r\n{\r\n"
         L"  memory.bits = 29;\r\n" + srm +
-        L"  rom.flash = " + quote(base + manager_flash_suffix) + L";\r\n"
-        L"  rom.dpr = " + quote(base + L"-dpr.rom") + L";\r\n"
-        L"  rom.toy = " + quote(base + L"-toy.rom") + L";\r\n"
+        L"  rom.flash = " + quote(files.flash) + L";\r\n"
+        L"  rom.dpr = " + quote(files.dpr) + L";\r\n"
+        L"  rom.toy = " + quote(files.toy) + L";\r\n"
         L"  cpu0 = ev68cb { speed = 500M; }\r\n"
         L"  pci0.7 = ali { vga_console = true; }\r\n"
         L"  pci0.19 = ali_usb {}\r\n"
         L"  pci0.17 = ali_pmu {}\r\n"
         L"  pci0.2 = " + device + L" { rom = " + quote(video_rom) + L"; }\r\n"
         L"  pci0.15 = ali_ide\r\n  {\r\n"
-        L"    disk0.0 = file { file = " + quote(base + L".img") + L"; autocreate_size = 2G; }\r\n"
+        L"    disk0.0 = file { file = " + quote(files.disk) + L"; autocreate_size = 2G; }\r\n"
         L"    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
 }
 
@@ -197,13 +215,12 @@ static void manager_require_unused_path(const filesystem::path& path)
             path, make_error_code(errc::file_exists));
 }
 
-static void manager_require_new_paths(const filesystem::path& configuration)
+static void manager_require_new_paths(const filesystem::path& configuration, const vector<manager_companion>& companions)
 {
     manager_require_unused_path(configuration);
-    const wstring base = configuration.stem().wstring();
-    for (const auto* suffix : { L".img", manager_flash_suffix, L"-dpr.rom", L"-toy.rom" })
+    for (const auto& file : companions)
     {
-        const filesystem::path path = configuration.parent_path() / (base + suffix);
+        const auto path = configuration.parent_path() / file.name;
         if (win32_library_same_configuration(configuration, path))
             throw runtime_error("The configuration filename conflicts with its disk or state files. Choose a .cfg filename.");
         manager_require_unused_path(path);
@@ -235,13 +252,44 @@ static string manager_read_configuration(const filesystem::path& path)
 
 struct manager_pending_file
 {
-    filesystem::path path;
     HANDLE handle = INVALID_HANDLE_VALUE;
-    bool created = false;
+    bool rollback = false;
+
+    manager_pending_file() = default;
+    manager_pending_file(const manager_pending_file&) = delete;
+    manager_pending_file& operator=(const manager_pending_file&) = delete;
+
     ~manager_pending_file()
     {
-        if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
-        if (created) DeleteFileW(path.c_str());
+        if (handle == INVALID_HANDLE_VALUE) return;
+        if (rollback)
+        {
+            // Delete only the file we created, even after a rename.
+            FILE_DISPOSITION_INFO remove{ TRUE };
+            SetFileInformationByHandle(handle, FileDispositionInfo, &remove, sizeof(remove));
+        }
+        CloseHandle(handle);
+    }
+
+    void reserve(const filesystem::path& target)
+    {
+        handle = CreateFileW(target.c_str(), DELETE, 0, nullptr, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (handle == INVALID_HANDLE_VALUE)
+            throw filesystem::filesystem_error("Unable to reserve a machine file", target,
+                error_code((int)GetLastError(), system_category()));
+    }
+
+    void publish(const filesystem::path& target, bool replace = false)
+    {
+        const DWORD length = (DWORD)(target.native().size() * sizeof(wchar_t));
+        vector<BYTE> buffer(sizeof(FILE_RENAME_INFO) + length);
+        auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+        rename->ReplaceIfExists = replace;
+        rename->FileNameLength = length;
+        memcpy(rename->FileName, target.c_str(), length);
+        if (!SetFileInformationByHandle(handle, FileRenameInfo, rename, (DWORD)buffer.size()))
+            throw filesystem::filesystem_error("Unable to publish the file", target,
+                error_code((int)GetLastError(), system_category()));
     }
 };
 
@@ -253,15 +301,15 @@ static void manager_stage_file(manager_pending_file& temporary, const filesystem
         to_wstring(GetCurrentProcessId()) + L"-" + to_wstring(GetTickCount64());
     for (unsigned attempt = 0; attempt < 100; ++attempt)
     {
-        temporary.path = target.parent_path() / (stem + L"-" + to_wstring(attempt) + L".tmp");
-        temporary.handle = CreateFileW(temporary.path.c_str(), GENERIC_WRITE, 0,
-            nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (temporary.handle != INVALID_HANDLE_VALUE) { temporary.created = true; break; }
+        const auto path = target.parent_path() / (stem + L"-" + to_wstring(attempt) + L".tmp");
+        temporary.handle = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0,
+            nullptr, CREATE_NEW, FILE_FLAG_WRITE_THROUGH, nullptr);
+        if (temporary.handle != INVALID_HANDLE_VALUE) { temporary.rollback = true; break; }
         const DWORD error = GetLastError();
         if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS)
             fail("Unable to create the temporary file", error);
     }
-    if (!temporary.created) throw runtime_error("Unable to choose a temporary filename.");
+    if (temporary.handle == INVALID_HANDLE_VALUE) throw runtime_error("Unable to choose a temporary filename.");
     size_t offset = 0;
     while (offset < bytes.size())
     {
@@ -272,39 +320,34 @@ static void manager_stage_file(manager_pending_file& temporary, const filesystem
         offset += written;
     }
     if (!FlushFileBuffers(temporary.handle)) fail("Unable to flush the temporary file", GetLastError());
-    if (!CloseHandle(temporary.handle)) fail("Unable to close the temporary file", GetLastError());
-    temporary.handle = INVALID_HANDLE_VALUE;
 }
 
 static void manager_write_configuration(const filesystem::path& configuration, const string& bytes,
-    bool check_companions, const string& flash_image = {})
+    const vector<manager_companion>& companions = {})
 {
     win32_configuration_lock lock(configuration);
     win32_saved_session(configuration).require_clear();
-    if (check_companions) manager_require_new_paths(configuration);
-    else manager_require_unused_path(configuration);
-    manager_pending_file temporary, flash;
+    manager_require_new_paths(configuration, companions);
+
+    manager_pending_file temporary;
     manager_stage_file(temporary, configuration, bytes);
-    filesystem::path flash_path;
-    if (!flash_image.empty())
+    vector<manager_pending_file> pending(companions.size());
+    for (size_t i = 0; i < companions.size(); ++i)
     {
-        flash_path = configuration.parent_path() / (configuration.stem().wstring() + manager_flash_suffix);
-        manager_stage_file(flash, flash_path, flash_image);
+        const auto& file = companions[i];
+        const auto target = configuration.parent_path() / file.name;
+        if (file.bytes.empty()) pending[i].reserve(target);
+        else manager_stage_file(pending[i], target, file.bytes);
     }
 
-    // Recheck paths before publishing the configuration.
+    // Hold all companion names until the configuration is visible.
+    for (size_t i = 0; i < companions.size(); ++i)
+        if (!companions[i].bytes.empty())
+            pending[i].publish(configuration.parent_path() / companions[i].name);
     win32_saved_session(configuration).require_clear();
-    if (check_companions) manager_require_new_paths(configuration);
-    else manager_require_unused_path(configuration);
-    if (flash.created)
-    {
-        if (!MoveFileExW(flash.path.c_str(), flash_path.c_str(), MOVEFILE_WRITE_THROUGH))
-            throw system_error((int)GetLastError(), system_category(), "Unable to save the machine flash image");
-        flash.path.swap(flash_path); // Remove our copy if publishing the configuration fails.
-    }
-    if (!MoveFileExW(temporary.path.c_str(), configuration.c_str(), MOVEFILE_WRITE_THROUGH))
-        throw system_error((int)GetLastError(), system_category(), "Unable to save the new machine configuration");
-    temporary.created = flash.created = false;
+    temporary.publish(configuration);
+    temporary.rollback = false;
+    for (auto& file : pending) file.rollback = false;
 }
 
 static wstring manager_read_log(const filesystem::path& path)
@@ -550,10 +593,8 @@ static void manager_write_png(const filesystem::path& path, bool replace, const 
     struct unlock { HGLOBAL data; ~unlock() { GlobalUnlock(data); } } lock{data};
     manager_pending_file temporary;
     manager_stage_file(temporary, path, {bytes, (size_t)info.cbSize.QuadPart});
-    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
-    if (!MoveFileExW(temporary.path.c_str(), path.c_str(), flags))
-        throw system_error((int)GetLastError(), system_category(), "Unable to save the guest screen");
-    temporary.created = false;
+    temporary.publish(path, replace);
+    temporary.rollback = false;
 }
 
 static const wchar_t* manager_copy_bitmap(HWND owner, const manager_screen_image& screen, DWORD sequence)
@@ -1517,7 +1558,8 @@ class win32_manager_window
             manager_config_filter, true);
         if (configuration.empty() || closing || !IsWindow(window)) return;
         manager_config_bytes(configuration.wstring());
-        manager_require_new_paths(configuration);
+        const manager_clipper_files files(configuration.stem().wstring());
+        manager_require_new_paths(configuration, files.companions());
         const int source = manager_choice(window, L"New machine", L"Choose the system firmware",
             L"SRM firmware (cl67srmrom.exe)\nStart with blank flash and load SRM from the selected file.",
             L"Programmed flash (flash.rom)\nCopy a raw 2 MiB ES40 flash image for this machine. No separate SRM file is needed.",
@@ -1536,14 +1578,13 @@ class win32_manager_window
         if (video_rom.empty() || closing || !IsWindow(window)) return;
         if ((!programmed && !filesystem::is_regular_file(firmware)) || !filesystem::is_regular_file(video_rom))
             throw runtime_error("A selected firmware image is no longer available.");
-        const wstring base = configuration.stem().wstring();
-        const auto text = manager_clipper_configuration(base, programmed ? L"" : firmware.wstring(),
+        const auto text = manager_clipper_configuration(files, programmed ? L"" : firmware.wstring(),
             graphics->device, video_rom.wstring());
-        manager_write_configuration(configuration, manager_config_bytes(text), true, flash_image);
+        manager_write_configuration(configuration, manager_config_bytes(text), files.companions(flash_image));
         if (!add_created_configuration(configuration, L"New machine")) return;
         wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
             L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
-        if (programmed) message += L"Programmed flash copied to " + base + manager_flash_suffix + L".\n\n";
+        if (programmed) message += L"Programmed flash copied to " + files.flash + L".\n\n";
         message += L"The disk is created on first start. Use Settings to change the hardware.";
         MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }
@@ -1569,7 +1610,7 @@ class win32_manager_window
             L"Copy configuration", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
         if (closing || !IsWindow(window)) return;
         win32_saved_session(source).require_clear();
-        manager_write_configuration(configuration, manager_read_configuration(source), false);
+        manager_write_configuration(configuration, manager_read_configuration(source));
         add_created_configuration(configuration, L"Copy configuration");
     }
 

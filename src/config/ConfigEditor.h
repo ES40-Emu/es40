@@ -34,7 +34,7 @@
 // Frontends only render these descriptors. All option definitions live in ConfigEditor.cpp.
 struct EditorField
 {
-    enum class Type { Text, Choice, Integer, Number, Pattern, EditableChoice };
+    enum class Type { Text, Choice, Integer, Number, Pattern, EditableChoice, Shortcut };
     enum class File { None, Input, Output, Disk, Program };
     Type type = Type::Text;
     File file = File::None;
@@ -100,9 +100,16 @@ struct EditorActions
     std::function<void()> edit, advanced;
 };
 
+struct HostSection
+{
+    const char *label, *help;
+    EditorActions actions;
+};
+
 struct ConfigDeviceInfo;
 struct EditorMachine
 {
+    std::vector<HostSection> host() const;
     ConfigDeviceInfo inspect(ConfigDeviceInfo& gui, std::vector<ConfigDeviceInfo>& others) const;
     EditorActions actions(const std::vector<size_t>& path, bool root) const;
     void apply(const std::function<void()>& action, std::vector<size_t>& path);
@@ -144,5 +151,5 @@ bool editor_file_can_create(EditorField::File file, const FormEntry_t entries[],
                             const std::function<std::string(size_t)>& value);
 
 EditorField prepare_editor_field(const FormEntry_t&, const char *preset);
-bool validate_editor_field(EditorField&);
+bool validate_editor_field(EditorField&, const EditorField *initial = nullptr);
 int run_config_editor(int argc, char **argv, EditorUI&);

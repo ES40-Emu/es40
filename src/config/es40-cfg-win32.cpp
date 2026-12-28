@@ -38,6 +38,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -332,7 +333,7 @@ public:
             {
                 const auto text = value(i);
                 if (text != wide(fields[i].value)) proposal[i].value = narrow(text);
-                if (!validate_editor_field(proposal[i]))
+                if (!validate_editor_field(proposal[i], &fields[i]))
                     throw std::runtime_error(std::string("Invalid value for ") + entries[i].label + ". Check the field help and permitted values.");
             }
             catch (const std::exception& error)
@@ -365,6 +366,7 @@ class Win32EditorUI final : public EditorUI
         const Win32HardwareTree* hardware = nullptr;
         const EditorMachine* machine = nullptr;
         EditorActions actions;
+        std::map<size_t, EditorActions> host;
         std::vector<section> sections;
         const section* settings(size_t node) const
         {
@@ -427,7 +429,8 @@ class Win32EditorUI final : public EditorUI
         selected_node = index;
         const auto& row = active->hardware->rows.at(index - 1);
         const auto* settings = active->settings(index);
-        active->actions = active->machine->actions(row.device, index == 1);
+        const auto host = active->host.find(index);
+        active->actions = host != active->host.end() ? host->second : active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
         ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
@@ -749,7 +752,27 @@ public:
             if (!hardware.append(device, {}, 0, slots)) throw std::runtime_error("Hardware tree exceeds the editor display limit.");
         };
         append(system, draft.cpu_slots);
-        if (!gui.name.empty()) append(gui);
+        const size_t host = hardware.rows.size() + 1;
+        if (gui.name.empty())
+            hardware.rows.push_back({0, L"Host  (Not configured)", L"No gui block is configured."});
+        else
+        {
+            append(gui);
+            hardware.rows[host - 1].label = L"Host  (" + win32_config_text(gui.model) + L")";
+        }
+        for (const auto& section : draft.host())
+        {
+            if (current.host.empty())
+            {
+                hardware.rows[host - 1].inspector += L"\r\n\r\n" + wide(section.help);
+                current.host.emplace(host, section.actions);
+            }
+            else
+            {
+                hardware.rows.push_back({host, wide(section.label), wide(section.help)});
+                current.host.emplace(hardware.rows.size(), section.actions);
+            }
+        }
         for (const auto& device : others) append(device);
         if (!draft.serial_error.empty())
             hardware.rows.front().inspector += L"\r\n\r\nSerial settings unavailable. " + wide(draft.serial_error);
@@ -877,7 +900,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));

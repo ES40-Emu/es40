@@ -488,7 +488,8 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         set_max_field(f, (std::max)(256, (int)rule.value.size()));
         set_field_buffer(f, 0, rule.value.c_str());
         set_field_pad(f, ' ');
-        if (rule.type == EditorField::Type::Text) initial[i] = field_buffer(f, 0);
+        if (rule.type == EditorField::Type::Text || rule.type == EditorField::Type::Shortcut)
+            initial[i] = field_buffer(f, 0);
         switch (rule.type)
         {
         case EditorField::Type::Choice:
@@ -595,7 +596,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         for (size_t i = 0; i < count; ++i)
         {
             // Padding and trailing spaces are indistinguishable in a form buffer.
-            if (fields[i].type == EditorField::Type::Text && initial[i] == field_buffer(native[i], 0)) continue;
+            if (!initial[i].empty() && initial[i] == field_buffer(native[i], 0)) continue;
             fields[i].value = field_buffer(native[i], 0);
             while (!fields[i].value.empty() && fields[i].value.back() == ' ')
                 fields[i].value.pop_back();

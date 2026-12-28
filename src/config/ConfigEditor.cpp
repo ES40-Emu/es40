@@ -129,7 +129,30 @@ EditorField prepare_editor_field(const FormEntry_t& entry, const char *preset)
     return field;
 }
 
-bool validate_editor_field(EditorField& field)
+/** Accept the common key names without requiring a running GUI. **/
+static bool valid_shortcut(string key)
+{
+    key = trim_win32_hotkey(key);
+    if (win32_hotkey_text_equals(key, "none")) return true;
+    unsigned modifiers = 0;
+    for (;;)
+    {
+        const size_t plus = key.find('+');
+        if (plus == string::npos) break;
+        const auto bit = parse_win32_hotkey_modifier(trim_win32_hotkey(key.substr(0, plus)));
+        if (!bit) break;
+        if (modifiers & bit) return false;
+        modifiers |= bit;
+        key = trim_win32_hotkey(key.substr(plus + 1));
+    }
+    static const regex names(
+        "[!-~]|F([1-9]|1[0-9]|2[0-4])|PageUp|PageDown|PgUp|PgDn|PageDn|Insert|Ins|Delete|Del|Escape|Esc|"
+        "Home|End|Return|Backspace|Tab|Space|CapsLock|PrintScreen|ScrollLock|Pause|Left|Right|Up|Down|"
+        "NumLock|Keypad ([0-9+*/.-]|Enter)|(Keypad|Kp)(Plus|Minus)", regex::extended | regex::icase);
+    return regex_match(key, names);
+}
+
+bool validate_editor_field(EditorField& field, const EditorField *initial)
 {
     const string& value = field.value;
     switch (field.type)
@@ -149,6 +172,8 @@ bool validate_editor_field(EditorField& field)
         if (field.type == EditorField::Type::Integer && value.find_first_not_of("+-0123456789") != string::npos) return false;
         return number >= field.minimum && number <= field.maximum;
     }
+    case EditorField::Type::Shortcut:
+        return (initial && initial->value == value) || valid_shortcut(value);
     case EditorField::Type::Pattern:
         return regex_match(value, regex(field.pattern, regex::extended));
     default: return true;
@@ -166,7 +191,7 @@ FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t pres
     {
         bool valid = true;
         for (size_t i = 0; i < count; ++i)
-            if (!validate_editor_field(fields[i]))
+            if (!validate_editor_field(fields[i], &initial[i]))
             {
                 string error = string("Invalid value for ") + entry[i].label + ".";
                 show_text("Error", error.c_str()); valid = false; break;
@@ -1116,15 +1141,7 @@ void add_scsi_disks(CConfigurator *parent)
 #if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
 void validation_hotkey(EditorField *field)
 {
-    // TODO: I found no way to match case-insensitively?!
-    // see src/sdl.cpp parse_sdl_hotkey() et al.
-    editor_pattern(field,
-                   "^ *"
-                   "(none|"
-                   "((Ctrl|Alt|Shift|GUI|Control|Option|Command|Cmd|Super|Win|Windows|Meta)"
-                   "(\\+(Ctrl|Alt|Shift|GUI|Control|Option|Command|Cmd|Super|Win|Windows|Meta))*"
-                   "\\+(F[0-9]+|PageUp|PageDown|Insert|Delete|Escape|Home|End|Keypad \\+|Keypad -|PgUp|PgDn|PageDn|Ins|Del|Esc|KeypadPlus|KpPlus|KeypadMinus|KpMinus|[A-Z0-9])"
-                   ")) *$");
+    field->type = EditorField::Type::Shortcut;
 }
 
 #define HOTKEY_HELP                                                                       \
@@ -1381,52 +1398,29 @@ void edit_gui_video(const char *title)
     free(preset);
 }
 
-static void edit_gui_settings(const char *title, const char *backend)
-{
-    MenuEntry_t entry[] = {
-        {"Edit keyboard settings", "Edit keyboard and general settings.", edit_gui_keyboard},
-        {"Edit mouse settings", "Edit mouse settings.", edit_gui_mouse},
-        {"Edit video settings", "Edit video settings.", edit_gui_video}};
-    edit_node(theConfig, theConfig->find_direct_child("gui"), "gui", backend);
+static MenuEntry_t gui_sections[] = {
+    {"Keyboard", "Edit the keyboard map and general shortcuts.", edit_gui_keyboard},
+    {"Mouse", "Edit pointer movement and input capture.", edit_gui_mouse},
+    {"Video", "Edit window scaling and display settings.", edit_gui_video}
+};
+#endif
 
-    show_menu(title, entry, std::size(entry), MENU_3RD_LEVEL);
-}
-#if defined(HAVE_SDL)
-void edit_gui_sdl(const char *title) { edit_gui_settings(title, "sdl"); }
+static const struct { const char *backend, *label, *description; } gui_choices[] = {
+    {"null", "Headless graphics (null)", "Headless graphics output without a window."},
+#ifdef HAVE_SDL
+    {"sdl", "SDL", "Simple Directmedia Layer graphics window."},
 #endif
-#if defined(_WIN32)
-void edit_gui_win32(const char *title) { edit_gui_settings(title, "win32"); }
+#ifdef HAVE_X11
+    {"X11", "X11", "Unix X-Windows graphics window."},
 #endif
-#if defined(HAVE_X11)
-void edit_gui_x11(const char *title) { edit_gui_settings(title, "X11"); }
-#endif // HAVE_X11
-#endif // HAVE_SDL || _WIN32 || HAVE_X11
+#ifdef _WIN32
+    {"win32", "Native Windows", "Native Windows graphics window."},
+#endif
+};
 
-// Menu for GUI
-void edit_gui(const char *title)
+static void choose_gui(const char *title, bool settings)
 {
-    struct GuiChoice
-    {
-        const char *backend;
-        const char *label;
-        const char *description;
-        SelectFuncPtr settings;
-    };
-    const GuiChoice choices[] = {
-        {"null", "Headless graphics (null)", "Headless graphics output without a window.", NULL}
-#if defined(HAVE_SDL)
-        ,
-        {"sdl", "SDL", "Simple Directmedia Layer graphics window.", edit_gui_sdl}
-#endif
-#if defined(HAVE_X11)
-        ,
-        {"X11", "X11", "Unix X-Windows graphics window.", edit_gui_x11}
-#endif
-#if defined(_WIN32)
-        ,
-        {"win32", "Native Windows", "Native Windows graphics window.", edit_gui_win32}
-#endif
-    };
+    const auto& choices = gui_choices;
     const size_t num_entries = std::size(choices);
     while (true)
     {
@@ -1450,12 +1444,18 @@ void edit_gui(const char *title)
 
         const size_t sel = show_menu(menu_title.c_str(), entry.data(), num_entries, MENU_2ND_LEVEL);
         if (sel >= num_entries) return;
-        if (choices[sel].settings)
-            choices[sel].settings(choices[sel].label);
-        else
-            edit_node(theConfig, current, "gui", choices[sel].backend);
+        if (!current && theConfig->editor_child_count() >= CFG_MAX_CHILDREN)
+            return show_text("Host", "No room for a new gui block.");
+        edit_node(theConfig, current, "gui", choices[sel].backend);
+        if (!settings) return;
+#if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
+        if (strcmp(choices[sel].backend, "null"))
+            show_menu(choices[sel].label, gui_sections, std::size(gui_sections), MENU_3RD_LEVEL);
+#endif
     }
 }
+
+void edit_gui(const char *title) { choose_gui(title, true); }
 
 /**
  * Clipper system settings configuration
@@ -3773,6 +3773,14 @@ static bool check_advanced_value(FormEntry_t entry[], size_t, FormValues_t value
     const char *value = !strcmp(values[1], "Set empty") ? "" : values[0];
     if (strpbrk(value, "\r\n"))
         show_text("Error", "Enter a single line of text.");
+    else if (!strncasecmp(name, "hotkey.", 7))
+    {
+        unsigned modifiers;
+        const bool release = !strcasecmp(name, "hotkey.release_input");
+        if (release ? parse_win32_release_chord(value, modifiers) : valid_shortcut(value))
+            return true;
+        show_text("Invalid shortcut", "Enter a valid shortcut or none.");
+    }
     else if (!strcasecmp(name, "speed") && (!isdigit((unsigned char)*value) || value[strspn(value, "0123456789KkMmGgTt")]))
         show_text("Error", "Enter a CPU speed such as 150M.");
     else
@@ -4123,6 +4131,35 @@ static function<void()> checked_action(CConfigurator *node, const function<void(
         catch (const CException& e) { show_text("Device settings", e.message().c_str()); }
         catch (const runtime_error& e) { show_text("Device settings", e.what()); }
     };
+}
+
+/** Host settings belong to the top-level gui block, independent of sys0. **/
+vector<HostSection> EditorMachine::host() const
+{
+    vector<HostSection> sections = {{"Host", "Choose the display backend for this machine.", {}}};
+    sections.front().actions.edit = [] { choose_gui("Host", false); };
+    auto *gui = theConfig->find_direct_child("gui");
+    if (!gui) return sections;
+
+    const auto& type = registered_class(gui->get_myValue());
+    if (gui->editor_value_count() || (type.known_values && *type.known_values))
+        sections.front().actions.advanced = checked_action(gui, [gui] { edit_advanced_block(gui, "Host"); });
+
+    if (type.id == c_gui_null) return sections;
+    const bool available = any_of(begin(gui_choices), end(gui_choices), [gui](const auto& choice) {
+        return !strcasecmp(gui->get_myValue(), choice.backend);
+    });
+    if (!available)
+        sections.front().help = "This backend is unavailable in this build. Keep it or choose another.";
+#if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
+    else
+        for (const auto& item : gui_sections)
+        {
+            auto edit = [item] { item.select_callback(item.text); };
+            sections.push_back({item.text, item.description, {checked_action(gui, edit), {}}});
+        }
+#endif
+    return sections;
 }
 
 ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDeviceInfo>& others) const

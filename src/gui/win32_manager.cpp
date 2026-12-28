@@ -141,14 +141,22 @@ struct manager_companion
 struct manager_machine_files
 {
     manager_machine_files(const wstring& base, classid board)
-        : disk(base + L".img"), flash(base + (board == c_jensen ? L"-feprom1.nvram" : L"-flash.rom")),
-          dpr(board == c_clipper ? base + L"-dpr.rom" : L""), toy(base + L"-toy.rom") {}
+        : disk(base + L".img"), toy(base + L"-toy.rom")
+    {
+        if (board == c_clipper)
+        {
+            flash = base + L"-flash.rom";
+            dpr = base + L"-dpr.rom";
+        }
+        else if (board == c_jensen) flash = base + L"-feprom1.nvram";
+    }
 
     wstring disk, flash, dpr, toy;
 
     vector<manager_companion> companions(bool with_disk, string_view image = {}) const
     {
-        vector<manager_companion> files = {{flash, image}, {toy, {}}};
+        vector<manager_companion> files = {{toy, {}}};
+        if (!flash.empty()) files.push_back({flash, image});
         if (!dpr.empty()) files.push_back({dpr, {}});
         if (with_disk) files.push_back({disk, {}});
         return files;
@@ -159,7 +167,7 @@ struct manager_machine_settings
 {
     classid board;
     int memory_bits, processors = 1, disk_gib = 2, serial_port = 0;
-    wstring boot_rom, feprom;
+    wstring boot_rom, feprom, flash0, flash2;
 };
 
 static wstring manager_memory_size(int bits)
@@ -182,6 +190,25 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         L"gui = win32 { video.linear = true; }\r\n";
     const wstring memory = L"  memory.bits = " + to_wstring(settings.memory_bits) + L";\r\n";
     const wstring toy = L"  rom.toy = " + quote(files.toy) + L";\r\n";
+    const bool pelican = settings.board == c_pelican;
+    const wstring disk = settings.disk_gib ?
+        wstring(pelican ? L"    disk0.3" : L"    disk0.0") + L" = file { file = " + quote(files.disk) +
+            L"; autocreate_size = " + to_wstring(settings.disk_gib) + L"G; }\r\n" : L"";
+    if (pelican)
+    {
+        const wstring boot = settings.boot_rom.empty() ? L"  boot.direct_srm = true;\r\n" :
+            L"  rom.srom = " + quote(settings.boot_rom) + L";\r\n";
+        const wstring console = settings.serial_port ?
+            L"  jumper.w2 = serial;\r\n  onboard.scc0.b = serial { port = " + to_wstring(settings.serial_port) +
+            L"; listen_address = \"127.0.0.1\"; }\r\n" : L"  jumper.w2 = graphics;\r\n";
+        return header + L"sys0 = pelican\r\n{\r\n" + memory + boot +
+            L"  rom.flash0 = " + quote(settings.flash0) + L";\r\n"
+            L"  rom.flash2 = " + quote(settings.flash2) + L";\r\n" + toy +
+            L"  cpu0 = ev4 { speed = 150M; }\r\n" + console +
+            L"  scsi0 = tcds\r\n  {\r\n" + disk +
+            L"    disk0.4 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+    }
+
     const auto eisa = [](unsigned number)
     {
         if (!config_slot(c_jensen, "eisa", 0, number)) throw runtime_error("Invalid Jensen EISA slot.");
@@ -191,9 +218,6 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         L"  serial0 = serial { port = " + to_wstring(settings.serial_port) +
             L"; listen_address = \"127.0.0.1\"; " + (jensen ? L"}\r\n" : L"wait_for_connection = true; }\r\n") :
         (jensen ? eisa(1) : L"  pci0.2") + L" = " + device + L" { rom = " + quote(video_rom) + L"; }\r\n";
-    const wstring disk = settings.disk_gib ?
-        L"    disk0.0 = file { file = " + quote(files.disk) + L"; autocreate_size = " +
-            to_wstring(settings.disk_gib) + L"G; }\r\n" : L"";
     if (jensen)
     {
         return header + L"sys0 = jensen\r\n{\r\n" + memory +
@@ -240,7 +264,8 @@ static void manager_require_new_paths(const filesystem::path& configuration, con
 struct manager_new_machine_dialog
 {
     enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
-        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, scsi };
+        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, scsi,
+        srom, srom_browse, srom_label, card_label, rom_label, console_group };
     static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
 
     struct adapter
@@ -259,9 +284,9 @@ struct manager_new_machine_dialog
         manager_machine_settings settings;
         vector<adapter> cards;
         int selected = 0;
-        wstring firmware_path;
+        wstring firmware_path, second_path;
     };
-    profile models[2] = {
+    profile models[3] = {
         { L"AlphaServer ES40 (Clipper)", {c_clipper, 29}, {
             { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
                 L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
@@ -275,6 +300,12 @@ struct manager_new_machine_dialog
                 L"Use the Number Nine GXE option ROM for the card at isa0.1.", 0 },
             { nullptr, L"None (serial console)", nullptr,
                 L"Jensen starts without waiting. Connect via Telnet to 127.0.0.1 on this port.", 0 }
+        } },
+        { L"DEC 3000 Model 300 (Pelican)", {c_pelican, config_board_limits(c_pelican).default_bits}, {
+            { L"", L"CXTurbo (onboard)", nullptr,
+                L"Onboard TCDS uses SCSI IDs 3 for the hard disk, 4 for the CD-ROM and 7 for the host.", 0 },
+            { nullptr, L"Serial (SCC0-B)", nullptr,
+                L"Connect via Telnet to 127.0.0.1 on this port. Onboard CXTurbo remains available.", 0 }
         } }
     };
 
@@ -282,18 +313,20 @@ struct manager_new_machine_dialog
     vector<filesystem::path> library;
     filesystem::path configuration, video_rom;
     string flash_image;
-    bool programmed = false;
+    bool programmed = false, cold = false;
     wstring flash_path;
     int focus = model;
 
+    bool clipper() const { return current->settings.board == c_clipper; }
     bool jensen() const { return current->settings.board == c_jensen; }
-    wstring& firmware_path() { return !jensen() && programmed ? flash_path : current->firmware_path; }
+    bool pelican() const { return current->settings.board == c_pelican; }
+    wstring& firmware_path() { return clipper() && programmed ? flash_path : current->firmware_path; }
     adapter& graphics() { return current->cards[current->selected]; }
     bool serial() { return !graphics().device; }
     int min_bits() const
     {
         const auto limits = config_board_limits(current->settings.board);
-        return jensen() ? limits.min_bits : max(25, limits.min_bits); // Clipper loads SRM at 9 MiB.
+        return clipper() ? max(25, limits.min_bits) : limits.min_bits; // Clipper loads SRM at 9 MiB.
     }
     int console_port(int requested = 0) const;
 
@@ -317,12 +350,28 @@ struct manager_new_machine_dialog
         SendMessageW(box, CB_SETCURSEL, initial, 0);
     }
 
+    void enable_create(HWND window)
+    {
+        const auto filled = [&](int id) { return GetWindowTextLengthW(GetDlgItem(window, id)) > 0; };
+        const bool console = serial() ? filled(port) : pelican() || filled(rom);
+        const bool boot = filled(firmware) && (clipper() || filled(feprom)) && (!pelican() || !cold || filled(srom));
+        EnableWindow(GetDlgItem(window, IDOK), filled(config) && boot && console);
+    }
+
+    void display_pelican_boot(HWND window)
+    {
+        SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (PELI_IO)" : L"&I/O flash 0 (PELI_IO I21F)");
+        SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (PELI_SYS)" : L"S&ystem flash 2 (PELI_SYS S889)");
+        for (int id : {srom_label, srom, srom_browse}) EnableWindow(GetDlgItem(window, id), cold);
+        enable_create(window);
+    }
+
     void display_card(HWND window)
     {
         SetDlgItemTextW(window, hint, graphics().help);
         EnableWindow(GetDlgItem(window, port), serial());
-        EnableWindow(GetDlgItem(window, rom), !serial());
-        EnableWindow(GetDlgItem(window, browse), !serial());
+        EnableWindow(GetDlgItem(window, rom), !serial() && !pelican());
+        EnableWindow(GetDlgItem(window, browse), !serial() && !pelican());
         SetDlgItemTextW(window, rom, graphics().path.c_str());
         if (serial() && !GetWindowTextLengthW(GetDlgItem(window, port)))
         {
@@ -335,14 +384,31 @@ struct manager_new_machine_dialog
     {
         const auto& settings = current->settings;
         const auto limits = config_board_limits(settings.board);
-        for (int id : {source_label, source, firmware_hint})
-            ShowWindow(GetDlgItem(window, id), jensen() ? SW_HIDE : SW_SHOW);
-        for (int id : {scsi, feprom_label, feprom, feprom_browse})
-            ShowWindow(GetDlgItem(window, id), jensen() ? SW_SHOW : SW_HIDE);
-        SetDlgItemTextW(window, firmware_label, jensen() ? L"CPU serial ROM (SROM) &image" : L"Firmware &image");
+        const auto show = [&](int id, bool visible) { ShowWindow(GetDlgItem(window, id), visible ? SW_SHOW : SW_HIDE); };
+        show(source_label, !jensen());
+        show(source, !jensen());
+        show(scsi, jensen());
+        show(firmware_hint, clipper());
+        for (int id : {feprom_label, feprom, feprom_browse}) show(id, !clipper());
+        for (int id : {rom_label, rom, browse}) show(id, !pelican());
+        for (int id : {srom_label, srom, srom_browse}) show(id, pelican());
+        SetDlgItemTextW(window, console_group, pelican() ? L"Console and boot" : L"Console");
+        SetDlgItemTextW(window, card_label, pelican() ? L"W&2 console" : L"&Graphics card");
+        if (pelican())
+        {
+            choices(window, source, 2, cold, [](int i) { return i ? L"Cold boot (SROM)" : L"Direct SRM (V7.0)"; });
+            display_pelican_boot(window);
+        }
+        else
+        {
+            choices(window, source, 2, programmed, [](int i) { return i ? L"Programmed flash" : L"Separate SRM file"; });
+            SetDlgItemTextW(window, firmware_label, jensen() ? L"CPU serial ROM (SROM) &image" : L"Firmware &image");
+            SetDlgItemTextW(window, feprom_label, L"&FEPROM1 console image (1 MiB)");
+        }
+        SetDlgItemTextW(window, feprom, current->second_path.c_str());
         SetDlgItemTextW(window, firmware, firmware_path().c_str());
         choices(window, processors, limits.max_cpus, settings.processors - 1,
-            [&](int i) { return jensen() ? L"1 (EV4)" : to_wstring(i + 1); });
+            [&](int i) { return limits.cpu == c_ev4 ? L"1 (EV4)" : to_wstring(i + 1); });
         EnableWindow(GetDlgItem(window, processors), limits.max_cpus > 1);
         choices(window, memory, limits.max_bits - min_bits() + 1, settings.memory_bits - min_bits(),
             [&](int i) { return manager_memory_size(min_bits() + i); });
@@ -386,12 +452,11 @@ struct manager_new_machine_dialog
         combo(model, L"Mode&l", 18, 19, 146);
         choices(window, model, _countof(models), 0, [&](int i) { return models[i].name; });
         combo(source, L"&Firmware source", 174, 19, 128, source_label);
-        choices(window, source, 2, 0, [](int i) { return i ? L"Programmed flash" : L"Separate SRM file"; });
         control(L"STATIC", L"SCSI controller\r\nAHA-1742A (isa0.2)", SS_LEFT, scsi, 174, 19, 128, 26);
         file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 48);
         file_row(L"", firmware, L"Brow&se...", firmware_browse, 77, firmware_label);
         control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 108, 284, 20);
-        file_row(L"&FEPROM1 console image (1 MiB)", feprom, L"Brows&e...", feprom_browse, 106, feprom_label);
+        file_row(L"", feprom, L"Brows&e...", feprom_browse, 106, feprom_label);
 
         control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 144, 304, 46);
         combo(processors, L"&Processors", 18, 157, 88);
@@ -399,11 +464,12 @@ struct manager_new_machine_dialog
         combo(disk, L"Hard &disk", 214, 157, 88);
         choices(window, disk, _countof(disks), 2, [](int i) { return i ? to_wstring(disks[i]) + L" GiB" : L"None"; });
 
-        control(L"BUTTON", L"Console", BS_GROUPBOX, -1, 8, 196, 304, 100);
-        combo(card, L"&Graphics card", 18, 209, 186);
+        control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 196, 304, 100);
+        combo(card, L"", 18, 209, 186, card_label);
         control(L"STATIC", L"Telnet por&t", SS_LEFT, -1, 214, 209, 88, 10);
         control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 221, 88, 14, WS_EX_CLIENTEDGE);
-        file_row(L"Video &ROM", rom, L"&Browse...", browse, 241);
+        file_row(L"Video &ROM", rom, L"&Browse...", browse, 241, rom_label);
+        file_row(L"M300 CPU S&ROM (8 KiB, cold boot only)", srom, L"&Browse...", srom_browse, 241, srom_label);
         control(L"STATIC", L"", SS_LEFT, hint, 18, 272, 284, 20);
         control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 304, 54, 16);
         control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 304, 54, 16);
@@ -425,6 +491,39 @@ struct manager_new_machine_dialog
             throw runtime_error("The Jensen firmware image is unreadable or blank.");
     }
 
+    void check_pelican_firmware(HWND window)
+    {
+        const auto read = [&](int field, wstring& name, size_t size, const char* message)
+        {
+            focus = field;
+            const auto value = win32_editor::window_text(GetDlgItem(window, field));
+            const auto path = (configuration.parent_path() / value).lexically_normal();
+            error_code error;
+            if (!path.is_absolute() || !filesystem::is_regular_file(path, error)) throw runtime_error(message);
+            name = path.wstring();
+            manager_config_bytes(name);
+            ifstream file(path, ios::binary | ios::ate);
+            vector<u8> bytes(size);
+            if (file.tellg() != streamoff(size) || !file.seekg(0).read((char*)bytes.data(), size))
+                throw runtime_error(message);
+            return bytes;
+        };
+
+        auto& settings = current->settings;
+        const auto& board = es40_flash::pelican;
+        board.body_length(0, read(firmware, settings.flash0, board.chip_size,
+            "Choose a readable 256 KiB Pelican I/O image (PELI_IO) for rom.flash0."), !cold);
+        board.body_length(2, read(feprom, settings.flash2, board.chip_size,
+            "Choose a readable 256 KiB Pelican system image (PELI_SYS) for rom.flash2."), !cold);
+        settings.boot_rom.clear();
+        if (cold)
+        {
+            const auto bytes = read(srom, settings.boot_rom, 8192, "Cold boot requires the 8 KiB M300 CPU SROM.");
+            if (all_of(bytes.begin(), bytes.end(), [&](u8 b) { return b == bytes.front(); }))
+                throw runtime_error("The M300 CPU SROM is blank.");
+        }
+    }
+
     void command(HWND window, int id, int event)
     {
         const auto text = [&](int field) { return win32_editor::window_text(GetDlgItem(window, field)); };
@@ -432,7 +531,7 @@ struct manager_new_machine_dialog
         {
             focus = field;
             const auto path = manager_choose_file(window, title, filter, field == config,
-                jensen() ? L"Jensen.cfg" : L"AlphaServer.cfg");
+                pelican() ? L"Pelican.cfg" : jensen() ? L"Jensen.cfg" : L"AlphaServer.cfg");
             if (!path.empty() && IsWindow(window)) SetDlgItemTextW(window, field, path.c_str());
         };
 
@@ -450,9 +549,15 @@ struct manager_new_machine_dialog
         if (id == model && event == CBN_SELCHANGE)
         {
             firmware_path() = text(firmware);
+            current->second_path = text(feprom);
             graphics().path = text(rom);
             current = &models[index(model)];
             display_model(window);
+        }
+        else if (id == source && event == CBN_SELCHANGE && pelican())
+        {
+            cold = index(source) == 1;
+            display_pelican_boot(window);
         }
         else if (id == source && event == CBN_SELCHANGE)
         {
@@ -467,12 +572,16 @@ struct manager_new_machine_dialog
             current->selected = index(card);
             display_card(window);
         }
-        else if (event == EN_CHANGE && (id == config || id == firmware || id == feprom || id == rom || id == port))
-            EnableWindow(GetDlgItem(window, IDOK), GetWindowTextLengthW(GetDlgItem(window, config)) &&
-                GetWindowTextLengthW(GetDlgItem(window, firmware)) && (!jensen() || GetWindowTextLengthW(GetDlgItem(window, feprom))) &&
-                GetWindowTextLengthW(GetDlgItem(window, serial() ? port : rom)));
+        else if (event == EN_CHANGE)
+            enable_create(window);
         else if (id == config_browse)
             choose(config, L"New machine - choose its configuration file", manager_config_filter);
+        else if (id == firmware_browse && pelican())
+            choose(firmware, L"Choose the Pelican I/O flash (PELI_IO)", manager_rom_filter);
+        else if (id == feprom_browse && pelican())
+            choose(feprom, L"Choose the Pelican system flash (PELI_SYS)", manager_rom_filter);
+        else if (id == srom_browse)
+            choose(srom, L"Choose the Pelican M300 CPU SROM", manager_rom_filter);
         else if (id == firmware_browse && jensen())
             choose(firmware, L"Choose the Jensen CPU SROM", manager_rom_filter);
         else if (id == feprom_browse)
@@ -481,7 +590,7 @@ struct manager_new_machine_dialog
             choose(firmware, L"Choose a programmed ES40 flash image (flash.rom)", manager_flash_filter);
         else if (id == firmware_browse)
             choose(firmware, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
-        else if (id == browse && !serial())
+        else if (id == browse && graphics().prompt)
             choose(rom, graphics().prompt, manager_rom_filter);
         else if (id == IDOK)
         {
@@ -500,25 +609,29 @@ struct manager_new_machine_dialog
             const manager_machine_files files(configuration.stem().wstring(), settings.board);
             manager_require_new_paths(configuration, files.companions(settings.disk_gib != 0));
 
-            focus = firmware;
-            const auto image_path = (directory / text(firmware)).lexically_normal();
-            if (!image_path.is_absolute() || !filesystem::is_regular_file(image_path, error))
-                throw runtime_error(jensen() ? "Select an existing Jensen CPU SROM." : "Select an existing ES40 firmware file.");
-            settings.boot_rom = !jensen() && programmed ? L"" : image_path.wstring();
-            manager_config_bytes(settings.boot_rom);
-            if (jensen())
+            flash_image.clear();
+            if (pelican()) check_pelican_firmware(window);
+            else
             {
-                flash_image.clear();
-                check_jensen_image(image_path, false);
-                focus = feprom;
-                const auto path = (directory / text(feprom)).lexically_normal();
-                if (!path.is_absolute() || !filesystem::is_regular_file(path, error) || filesystem::equivalent(image_path, path))
-                    throw runtime_error("Choose a separate Jensen FEPROM1 console image.");
-                settings.feprom = path.wstring();
-                manager_config_bytes(settings.feprom);
-                check_jensen_image(path, true);
+                focus = firmware;
+                const auto image_path = (directory / text(firmware)).lexically_normal();
+                if (!image_path.is_absolute() || !filesystem::is_regular_file(image_path, error))
+                    throw runtime_error(jensen() ? "Select an existing Jensen CPU SROM." : "Select an existing ES40 firmware file.");
+                settings.boot_rom = clipper() && programmed ? L"" : image_path.wstring();
+                manager_config_bytes(settings.boot_rom);
+                if (jensen())
+                {
+                    check_jensen_image(image_path, false);
+                    focus = feprom;
+                    const auto path = (directory / text(feprom)).lexically_normal();
+                    if (!path.is_absolute() || !filesystem::is_regular_file(path, error) || filesystem::equivalent(image_path, path))
+                        throw runtime_error("Choose a separate Jensen FEPROM1 console image.");
+                    settings.feprom = path.wstring();
+                    manager_config_bytes(settings.feprom);
+                    check_jensen_image(path, true);
+                }
+                else flash_image = es40_flash::read_clipper_firmware(image_path, programmed);
             }
-            else flash_image = es40_flash::read_clipper_firmware(image_path, programmed);
 
             if (serial())
             {
@@ -528,6 +641,9 @@ struct manager_new_machine_dialog
                 if (!number || number > 65535 || value.find_first_not_of(L"0123456789") != wstring::npos)
                     throw runtime_error("Enter a Telnet port from 1 to 65535.");
                 settings.serial_port = console_port((int)number);
+            }
+            if (serial() || pelican())
+            {
                 EndDialog(window, IDOK);
                 return;
             }

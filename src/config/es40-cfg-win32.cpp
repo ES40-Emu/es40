@@ -56,7 +56,7 @@ constexpr wchar_t editor_window_class[] = L"ES40.ConfigEditor.Win32";
 constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 // Stable control IDs also permit testing the real frontend with Win32 messages.
 constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_tree = 1101, id_field = 2000, id_browse = 4000;
-constexpr int id_edit = 1005, id_advanced = 1006, id_add = 1007;
+constexpr int id_edit = 1005, id_advanced = 1006, id_add = 1007, id_remove = 1008;
 constexpr int pending_action = INT_MIN, help_action = 10;
 
 using win32_editor::combo_edit;
@@ -315,7 +315,7 @@ public:
         return true;
     }
 
-    // Help temporarily replaces the form and destroys its controls.
+    // Help and device actions temporarily replace the form.
     void save_drafts()
     {
         for (size_t i = 0; i < rows.size(); ++i) drafts[i] = value(i);
@@ -435,7 +435,9 @@ class Win32EditorUI final : public EditorUI
         ShowWindow(GetDlgItem(window, id_add), actions.add ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
-        const auto label = settings ? settings->title : actions.edit || actions.advanced || actions.add ? L"Settings" : L"Read-only";
+        ShowWindow(GetDlgItem(window, id_remove), actions.remove ? SW_SHOWNA : SW_HIDE);
+        const bool editable = actions.edit || actions.advanced || actions.add || actions.remove;
+        const auto label = settings ? settings->title : editable ? L"Settings" : L"Read-only";
         SetWindowTextW(subtitle, (row.label + L"  -  " + label).c_str());
         if (viewport) ShowWindow(viewport, settings ? SW_SHOWNA : SW_HIDE);
         layout();
@@ -472,16 +474,17 @@ class Win32EditorUI final : public EditorUI
             top += content_height + px(10);
         }
         MoveWindow(description, left, top, content_width, std::max(px(60), bottom - px(16) - top), TRUE);
-        const int first = tree ? 108 : 144, second = tree ? 128 : 164;
+        const int first = tree ? 92 : 144, second = tree ? 104 : 164;
         auto button = [&](int id, int x, int w) {
             if (HWND control = GetDlgItem(window, id)) MoveWindow(control, x, bottom + px(8), px(w), px(32), TRUE);
         };
         button(IDOK, margin, first - 12);
         button(IDCANCEL, margin + px(first), second - 12);
-        button(id_help, margin + px(first + second), 116);
-        button(id_add, width - margin - px(348), 90);
-        button(id_edit, width - margin - px(246), 102);
-        button(id_advanced, width - margin - px(132), 132);
+        button(id_help, margin + px(first + second), tree ? 100 : 116);
+        button(id_add, width - margin - px(406), 78);
+        button(id_edit, width - margin - px(316), 82);
+        button(id_advanced, width - margin - px(222), 116);
+        button(id_remove, width - margin - px(94), 94);
         button(id_quit, width - margin - px(132), 132);
     }
 
@@ -511,6 +514,7 @@ class Win32EditorUI final : public EditorUI
             add_control(L"BUTTON", L"A&dd...", WS_TABSTOP | BS_PUSHBUTTON, id_add);
             add_control(L"BUTTON", L"&Edit...", WS_TABSTOP | BS_PUSHBUTTON, id_edit);
             add_control(L"BUTTON", L"&Advanced...", WS_TABSTOP | BS_PUSHBUTTON, id_advanced);
+            add_control(L"BUTTON", L"&Remove...", WS_TABSTOP | BS_PUSHBUTTON, id_remove);
             nodes = current.hardware->populate(tree);
             if (nodes.empty()) throw std::runtime_error("Unable to display the hardware tree.");
         }
@@ -591,7 +595,7 @@ class Win32EditorUI final : public EditorUI
             if (id == id_quit) { closed = true; return 0; }
             if (id == id_help) { active->action = help_action; return 0; }
             if ((id == id_add && active->actions.add) || (id == id_edit && active->actions.edit) ||
-                (id == id_advanced && active->actions.advanced))
+                (id == id_advanced && active->actions.advanced) || (id == id_remove && active->actions.remove))
             { active->action = id; return 0; }
             if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
             if (id == IDOK)
@@ -662,7 +666,7 @@ class Win32EditorUI final : public EditorUI
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
             }
             if (current.surface && (current.action == help_action || current.action == id_add ||
-                                    current.action == id_edit || current.action == id_advanced))
+                                    current.action == id_remove || current.action == id_edit || current.action == id_advanced))
                 current.surface->save_drafts();
         }
         catch (...) { active = nullptr; destroy_controls(); throw; }
@@ -748,7 +752,16 @@ public:
             if (action == IDOK || action == IDCANCEL) return action == IDOK;
             path = hardware.rows.at(selected_node - 1).device;
             const auto& actions = current.actions;
-            draft.apply(action == id_add ? actions.add : action == id_edit ? actions.edit : actions.advanced, path);
+            draft.apply([&] {
+                if (action == id_add) actions.add();
+                else if (action == id_edit) actions.edit();
+                else if (action == id_advanced) actions.advanced();
+                else if (action == id_remove && actions.remove())
+                {
+                    path.pop_back();
+                    selected_node = 1;
+                }
+            }, path);
         }
     }
 
@@ -823,7 +836,10 @@ private:
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (current.actions.add && !current.settings(selected_node))
+                if (current.actions.remove)
+                    text("Machine settings", "Remove asks before detaching this device and its children. Image files are kept.\n"
+                         "Where available, Add lists vacant drive positions. F2 saves changes. Escape in the tree cancels them.");
+                else if (current.actions.add && !current.settings(selected_node))
                     text("Add device", "Add lists devices for the system or free positions on a controller. Apply updates the draft. F2 in the tree saves all changes.");
                 else if (!current.settings(selected_node) && (current.actions.edit || current.actions.advanced))
                     text("Machine settings", "Enter opens this device. Apply returns to the tree. F2 in the tree saves all changes. Escape in the tree cancels them.");
@@ -913,7 +929,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Use Add on the system or a controller to choose a free position. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display, bridge, network and sound settings on supported boards. Use Add on the system or a controller to choose a free position. Remove detaches a card or drive and its children after confirmation. Host selects the display backend and edits keyboard, mouse and video settings. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));

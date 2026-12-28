@@ -98,6 +98,7 @@ private:
 struct EditorActions
 {
     std::function<void()> edit, advanced, add;
+    std::function<bool()> remove = {};
 };
 
 struct HostSection

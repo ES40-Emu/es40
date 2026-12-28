@@ -4150,26 +4150,32 @@ vector<HostSection> EditorMachine::host() const
     return sections;
 }
 
-ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDeviceInfo>& others) const
+/** A re-added device can render at its old position in the source. **/
+static void match_children(ConfigDeviceInfo& device, CConfigurator *parent)
 {
-    auto info = inspect_editor_draft(configuration_document->render(theConfig), gui, &others);
-    // After a cancelled overwrite, a re-added CPU can render in its original position.
-    auto& children = info.system.children;
-    if (children.size() != (size_t)sys0->editor_child_count()) throw runtime_error("Unexpected system device count.");
+    auto& children = device.children;
+    if (children.size() != (size_t)parent->editor_child_count()) throw runtime_error("Unexpected device count.");
     for (size_t i = 0; i < children.size(); ++i)
     {
-        auto *node = sys0->editor_child((int)i);
+        auto *node = parent->editor_child((int)i);
         auto first = children.begin() + i;
         auto match = find_if(first, children.end(), [node](const ConfigDeviceInfo& child) {
             return child.name == node->get_myName() && child.class_name == node->get_myValue();
         });
         if (match == children.end()) throw runtime_error("Configuration source and device model disagree");
         if (match != first) rotate(first, match, match + 1);
+        match_children(*first, node);
     }
+}
+
+ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDeviceInfo>& others) const
+{
+    auto info = inspect_editor_draft(configuration_document->render(theConfig), gui, &others);
+    match_children(info.system, sys0);
     return std::move(info.system);
 }
 
-/** The ALi form can remove siblings ahead of the selected device, CPUs or ports. **/
+/** Removing a sibling can shift the indices of the selection, CPUs and ports. **/
 void EditorMachine::apply(const function<void()>& action, vector<size_t>& path)
 {
     vector<CConfigurator *> before;
@@ -4250,6 +4256,16 @@ static function<void()> system_add_action(classid board)
     };
 }
 
+/** Exclude the fixed devices that share the PCI bus with add-in cards. **/
+static bool removable_card(classid board, const classinfo& type, const char *name)
+{
+    if (is_isa_card(type, name) || type.id == c_hx) return true;
+    unsigned bus, slot;
+    if (!type.is_pci() || strncasecmp(name, "pci", 3) || !parse_bus_slot(name + 3, bus, slot)) return false;
+    const auto *position = config_slot(board, "pci", bus, slot);
+    return position && position->kind == SLOT_EXPANSION;
+}
+
 /** Resolve a configured device by its full path, excluding display groups. **/
 EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) const
 {
@@ -4325,7 +4341,14 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
             if (!slots.empty()) result.add = [=] { add_drive(node, slots); };
         }
     }
-    return {checked_action(node, result.edit), checked_action(node, result.advanced), checked_action(node, result.add)};
+    if (type.is_disk() || (path.size() == 1 && removable_card(board, type, node->get_myName())))
+        result.remove = [node, title] {
+            if (!confirm_removal(title + "=" + node->get_myValue(), node->editor_child_count() != 0)) return false;
+            node->get_myParent()->remove_child(node);
+            return true;
+        };
+    return {checked_action(node, result.edit), checked_action(node, result.advanced),
+            checked_action(node, result.add), result.remove};
 }
 
 static bool edit_machine()

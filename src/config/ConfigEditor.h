@@ -104,7 +104,9 @@ struct ConfigDeviceInfo;
 struct EditorMachine
 {
     ConfigDeviceInfo inspect(ConfigDeviceInfo& gui, std::vector<ConfigDeviceInfo>& others) const;
-    EditorActions actions(const std::vector<size_t>& path) const;
+    EditorActions actions(const std::vector<size_t>& path, bool root) const;
+    void apply(const std::function<void()>& action, std::vector<size_t>& path);
+    std::vector<std::string> system_keys, serial_keys, cpu_keys;
     std::string serial_error;
     std::array<size_t, 2> serial{SIZE_MAX, SIZE_MAX};
     size_t invalid_port = SIZE_MAX;
@@ -125,7 +127,7 @@ class EditorUI
 {
 public:
     virtual ~EditorUI() = default;
-    std::function<bool(const EditorMachine&, FormEntry_t[], std::vector<EditorField>&)> machine;
+    std::function<bool(EditorMachine&, FormEntry_t[], std::vector<EditorField>&)> machine;
     virtual void initialize() = 0;
     virtual void shutdown() = 0;
     virtual void banner() = 0;

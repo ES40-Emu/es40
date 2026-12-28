@@ -2047,30 +2047,44 @@ void edit_ali(const char *title)
     else
         preset[idx] = (char *)entry[idx].preset;
 
-    /* Always use entry presets for PMU and USB controller.
-     * We can't decide by looking at sys0's children
-     * whether the missing of their entries is intentional or not yet configured.
-     */
+    // Existing machines can deliberately omit either companion.
     idx = fentry_index(entry, num_entries, "M7101 PMU enabled?");
     preset[idx] = (char *)(c ? (get_pcislot(PCI_SLOT_PMU) ? STR_YES : STR_NO) : entry[idx].preset);
     idx = fentry_index(entry, num_entries, "USB controller enabled?");
     preset[idx] = (char *)(c ? (get_pcislot(PCI_SLOT_USB) ? STR_YES : STR_NO) : entry[idx].preset);
 
     auto check = [](FormEntry_t fields[], size_t count, FormValues_t values) {
-        const bool pmu = !strcmp(values[fentry_index(fields, count, "M7101 PMU enabled?")], STR_NO) &&
-                         get_pcislot(PCI_SLOT_PMU);
-        const bool usb = !strcmp(values[fentry_index(fields, count, "USB controller enabled?")], STR_NO) &&
-                         get_pcislot(PCI_SLOT_USB);
-        if (pmu && usb) return confirm_removal("M7101 PMU and USB controller");
-        if (pmu) return confirm_removal("M7101 PMU");
-        if (usb) return confirm_removal("USB controller");
+        const bool pmu = !strcmp(values[fentry_index(fields, count, "M7101 PMU enabled?")], STR_YES);
+        const bool usb = !strcmp(values[fentry_index(fields, count, "USB controller enabled?")], STR_YES);
+        const bool old_pmu = get_pcislot(PCI_SLOT_PMU) != nullptr;
+        const bool old_usb = get_pcislot(PCI_SLOT_USB) != nullptr;
+        const int other = sys0->editor_child_count() - old_pmu - old_usb;
+        if (other + !get_pcislot(PCI_SLOT_ALI) + pmu + usb > CFG_MAX_CHILDREN)
+        {
+            show_text("ALi", "No room for the selected controllers.");
+            return false;
+        }
+        if (!pmu && old_pmu && !usb && old_usb) return confirm_removal("M7101 PMU and USB controller");
+        if (!pmu && old_pmu) return confirm_removal("M7101 PMU");
+        if (!usb && old_usb) return confirm_removal("USB controller");
         return true;
     };
     FormValues_t values = show_form(title, entry, preset, num_entries, check);
 
     if (values != NULL)
     {
-        if (!c) c = new CConfigurator(sys0, (char *)PCI_SLOT_ALI, (char *)"ali");
+        const bool pmu = !strcmp(values[fentry_index(entry, num_entries, "M7101 PMU enabled?")], STR_YES);
+        const bool usb = !strcmp(values[fentry_index(entry, num_entries, "USB controller enabled?")], STR_YES);
+        auto remove_disabled = [&] {
+            if (!pmu) sys0->remove_child(get_pcislot(PCI_SLOT_PMU));
+            if (!usb) sys0->remove_child(get_pcislot(PCI_SLOT_USB));
+        };
+        const bool adding = !c;
+        if (adding)
+        {
+            remove_disabled();
+            c = new CConfigurator(sys0, (char *)PCI_SLOT_ALI, (char *)"ali");
+        }
 
         idx = fentry_index(entry, num_entries, "Console Output");
         set_form_value(c, idx, entry[idx].name, !strcmp(values[idx], "graphics") ? STR_YES : STR_NO);
@@ -2079,29 +2093,11 @@ void edit_ali(const char *title)
         if (strcmp(values[idx], "")) set_form_value(c, idx, entry[idx].name, values[idx]);
         else if (changed_fields[idx]) c->remove_value((char *)entry[idx].name);
 
-        idx = fentry_index(entry, num_entries, "M7101 PMU enabled?");
-        if (!strcmp(values[idx], STR_YES))
-        {
-            c = get_pcislot(PCI_SLOT_PMU);
-            if (c == nullptr)
-                c = new CConfigurator(sys0, (char *)PCI_SLOT_PMU, (char *)"ali_pmu");
-        }
-        else
-        {
-            sys0->remove_child(get_pcislot(PCI_SLOT_PMU));
-        }
-
-        idx = fentry_index(entry, num_entries, "USB controller enabled?");
-        if (!strcmp(values[idx], STR_YES))
-        {
-            c = get_pcislot(PCI_SLOT_USB);
-            if (c == nullptr)
-                c = new CConfigurator(sys0, (char *)PCI_SLOT_USB, (char *)"ali_usb");
-        }
-        else
-        {
-            sys0->remove_child(get_pcislot(PCI_SLOT_USB));
-        }
+        if (!adding) remove_disabled();
+        if (pmu && !get_pcislot(PCI_SLOT_PMU))
+            new CConfigurator(sys0, (char *)PCI_SLOT_PMU, (char *)"ali_pmu");
+        if (usb && !get_pcislot(PCI_SLOT_USB))
+            new CConfigurator(sys0, (char *)PCI_SLOT_USB, (char *)"ali_usb");
 
         // Clean up
         for (size_t i = 0; i < num_entries; ++i)
@@ -2230,7 +2226,7 @@ void edit_pci_vga_s3(const char *title, CConfigurator *c)
          "Which PCI slot should the S3 Trio64 card be on?\n"
          "Use bus 0 for a firmware graphics console.",
          validation_pcislot},
-        {"rom file",
+        {"rom file", c ? "vgabios.bin" :
 #if defined(_WIN32)
          "rom\\VGABIOSFILE.bin",
 #elif defined(__VMS)
@@ -2269,7 +2265,7 @@ void edit_pci_vga_gloria(const char *title, CConfigurator *c)
          "Which PCI slot should the Gloria Synergy card be on?\n"
          "Use bus 0 for a firmware graphics console.",
          validation_pcislot},
-        {"rom file", "rom/SYN80700.PAN", "rom",
+        {"rom file", c ? "" : "rom/SYN80700.PAN", "rom",
          "Path to the PCI GLoria option ROM.\n"
          "AGP GLoria images are not supported by this PCI card model.",
          validation_file},
@@ -2289,7 +2285,7 @@ void edit_pci_vga_gloria(const char *title, CConfigurator *c)
          validation_yes_no}
     };
 
-    edit_pcicard(title, c, "gloria", entry, std::size(entry), check_pci_vga_gloria);
+    edit_pcicard(title, c, "gloria", entry, std::size(entry), c ? nullptr : check_pci_vga_gloria);
 }
 
 bool check_pci_vga_radeon(FormEntry_t entry[], size_t num_entries, FormValues_t values)
@@ -2311,17 +2307,17 @@ void edit_pci_vga_radeon(const char *title, CConfigurator *c)
          "Which PCI slot should the Radeon 7500 card be on?\n"
          "Use bus 0 for a firmware graphics console.",
          validation_pcislot},
-        {"rom file", "rom/r7500pci.rom", "rom",
+        {"rom file", c ? "" : "rom/r7500pci.rom", "rom",
          "Path to the PCI Radeon 7500 (1002:5157) option ROM.\n"
          "AGP images are not supported by this PCI card model.",
          validation_file},
-        {"ROM layout", "pad_ff", "rom_layout",
+        {"ROM layout", c ? "exact" : "pad_ff", "rom_layout",
          "exact requires a power-of-two ROM dump.\n"
          "pad_ff pads a smaller image, such as a 48 KiB PCI ROM, with 0xFF.",
          validation_radeon_rom_layout}
     };
 
-    edit_pcicard(title, c, "radeon", entry, std::size(entry), check_pci_vga_radeon);
+    edit_pcicard(title, c, "radeon", entry, std::size(entry), c ? nullptr : check_pci_vga_radeon);
 }
 
 bool check_pci_vga_powerstorm(FormEntry_t entry[], size_t num_entries, FormValues_t values)
@@ -2349,7 +2345,7 @@ void edit_pci_vga_powerstorm(const char *title, CConfigurator *c)
          "Which PCI slot should the PowerStorm card be on?\n"
          "Use bus 0 for a firmware graphics console.",
          validation_pcislot},
-        {"rom file", "rom/BIOS.BIN", "rom",
+        {"rom file", c ? "" : "rom/BIOS.BIN", "rom",
          "Path to the PowerStorm 300/350 (10BA:0304) option ROM.\n"
          "Standard VGA and native 24-bit 2D are supported.",
          validation_file},
@@ -2364,7 +2360,7 @@ void edit_pci_vga_powerstorm(const char *title, CConfigurator *c)
          validation_powerstorm_model}
     };
 
-    edit_pcicard(title, c, "powerstorm", entry, std::size(entry), check_pci_vga_powerstorm);
+    edit_pcicard(title, c, "powerstorm", entry, std::size(entry), c ? nullptr : check_pci_vga_powerstorm);
 }
 
 bool check_pci_vga_cirrus(FormEntry_t entry[], size_t num_entries, FormValues_t values)
@@ -3309,6 +3305,7 @@ struct ProcessorForm
         const bool nohle = alpha && first->get_bool_value("palcode.vms.nohle", false);
 #endif
         auto add = [&](FormEntry_t entry, u64 value, const string& preset) {
+            if (entry.name) machine.cpu_keys.emplace_back(entry.name);
             entries.push_back(entry);
             fields.push_back(prepare_editor_field(entry, preset.c_str()));
             initial.push_back(value);
@@ -3432,7 +3429,11 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
     }
     if (form)
     {
-        if (machine) machine->serial = form->child_indices();
+        if (machine)
+        {
+            machine->serial = form->child_indices();
+            for (const auto& row : form->lines().front()) machine->serial_keys.push_back(row.key);
+        }
         for (const auto& line : form->lines())
             for (const auto& row : line)
             {
@@ -3454,6 +3455,8 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
     if (machine)
     {
         machine->system_fields = system.entries.size();
+        for (const auto& entry : system.entries) machine->system_keys.emplace_back(entry.name);
+        if (registered_class(sys0->get_myValue()).id == c_pelican) machine->system_keys.emplace_back("memory.bits");
         try { processors.append(*machine, entries, fields); }
         catch (const runtime_error& e) { machine->cpu_error = e.what(); }
         catch (const CException& e) { machine->cpu_error = e.message(); }
@@ -3826,12 +3829,18 @@ static void edit_advanced_value(CConfigurator *node, const AdvancedValue& key)
     free(values);
 }
 
-static void edit_advanced_block(CConfigurator *node, const string& title)
+static void edit_advanced_block(CConfigurator *node, const string& title, const vector<string>& inline_keys = {})
 {
     size_t first = 0;
     for (;;)
     {
-        const auto keys = advanced_values(node);
+        auto keys = advanced_values(node);
+        // Leave fields with a pending tree draft under their own form's control.
+        keys.erase(remove_if(keys.begin(), keys.end(), [&](const AdvancedValue& key) {
+            for (const auto& name : inline_keys)
+                if (!strcasecmp(key.name, name.c_str())) return true;
+            return false;
+        }), keys.end());
         if (keys.empty()) return show_text(title.c_str(), "This component has no settings.");
         vector<string> labels;
         for (const auto& key : keys)
@@ -3978,6 +3987,150 @@ static bool validate_configuration(string& text)
     return false;
 }
 
+/** ISA and TURBOchannel displays keep their existing bus and slot. **/
+static void edit_display_rom(const char *title, CConfigurator *node)
+{
+    const char *fallback = registered_class(node->get_myValue()).id == c_hx ? "pmagb-ba-rom.img" : "vgabios.bin";
+    FormEntry_t entry[] = {{"rom file", node->get_text_value("rom", fallback), "rom",
+                            "Path to the option ROM for this display.", validation_file}};
+    if (auto values = show_form(title, entry, nullptr, 1, nullptr))
+    {
+        set_form_value(node, 0, "rom", values[0]);
+        free(values[0]);
+        free(values);
+    }
+}
+
+/** Check a newly selected image without starting the display or touching guest state. **/
+static void check_display_rom(CConfigurator *node)
+{
+    const auto id = registered_class(node->get_myValue()).id;
+    const char *name = node->get_text_value("rom");
+    const bool gloria = id == c_gloria, radeon = id == c_radeon, storm = id == c_powerstorm;
+    const bool subsystem = gloria && node->get_bool_value("subsystem_from_rom", false);
+    if (subsystem && (node->get_text_value("subsystem_vendor") || node->get_text_value("subsystem_device")))
+        throw runtime_error("Choose either ROM or explicit subsystem IDs.");
+    if (!subsystem && (!name || (!*name && (gloria || radeon || storm)))) return;
+    const auto path = configuration_directory / (name ? name : "");
+    error_code ec;
+    if (!filesystem::is_regular_file(path, ec)) throw runtime_error("Select an existing display ROM file.");
+    ifstream file(path, ios::binary | ios::ate);
+    const streamoff size = file.tellg();
+    if (size <= 0) throw runtime_error("Cannot read the display ROM or the file is empty.");
+    if (id == c_vga && size > 65536) throw runtime_error("VGA ROM exceeds 64 KiB.");
+    const auto window = id == c_number9_gxe ? 32768 : (id == c_s3 || id == c_cirrus) ? 65536 : 0;
+    if (!window && size > 1024 * 1024) throw runtime_error("Display ROM exceeds 1 MiB.");
+    const size_t n = window && size > window ? window : (size_t)size;
+    vector<u8> raw(n);
+    if (!file.seekg(0).read((char *)raw.data(), n)) throw runtime_error("Cannot read the display ROM.");
+    if (id == c_s3 || id == c_cirrus || id == c_vga) return;
+    if (id == c_hx)
+    {
+        if (n != 128 * 1024 || memcmp(&raw[0xf8], "\x01\x04\x10\x01\x55\x00\xaa\xff", 8) ||
+            memcmp(&raw[0x108], "DEC     PMAGB-BATCF0", 20))
+            throw runtime_error("HX requires a 128 KiB DEC PMAGB-BA ROM.");
+        return;
+    }
+    if (id == c_number9_gxe)
+    {
+        if (n < 3 || get_le16(raw.data()) != 0xaa55 || !raw[2] || raw[2] * 512u > n)
+            throw runtime_error("Invalid Number Nine GXE option ROM.");
+        return;
+    }
+
+    const string layout = node->get_text_value("rom_layout", "exact");
+    if (gloria)
+    {
+        const bool half = layout == "mirror32" || layout == "pad_ff";
+        if (!(n == 65536 && layout == "exact") && !(n == 32768 && half))
+            throw runtime_error("GLoria ROM requires 64 KiB exact or 32 KiB mirror32 or pad_ff.");
+        if (subsystem && (layout == "pad_ff" || !get_le16(&raw[n - 4]) ||
+            get_le16(&raw[n - 4]) == 0xffff || get_le16(&raw[n - 2]) == 0xffff))
+            throw runtime_error("No usable subsystem IDs in the GLoria ROM.");
+    }
+    else if (n < 2048 || (layout != "pad_ff" && (layout != "exact" || (n & (n - 1)))))
+        throw runtime_error("PCI ROM requires at least 2 KiB and a power-of-two size unless padded.");
+
+    const string_view bytes((const char *)raw.data(), n);
+    if ((gloria && (bytes.find("/AGP/") != string::npos || bytes.find("/AGP]") != string::npos)) ||
+        (radeon && bytes.find("V200AGP") != string::npos))
+        throw runtime_error("An AGP ROM cannot be used with this PCI display.");
+    auto identity = [&](const char *key, unsigned fallback) {
+        const char *value = node->get_text_value(key);
+        if (!gloria || !value || !*value) return fallback;
+        char *end;
+        const auto number = strtoul(value, &end, 0);
+        if (*end || number > 0xffff || *value == '-') throw runtime_error("Invalid GLoria PCI identity.");
+        return (unsigned)number;
+    };
+    const auto vendor = identity("vendor", gloria ? 0x104c : radeon ? 0x1002 : 0x10ba);
+    const auto device = identity("device", gloria ? 0x3d07 : radeon ? 0x5157 : 0x0304);
+    size_t at = 0;
+    for (int i = 0; i < 32; ++i)
+    {
+        if (at + 26 > n || get_le16(&raw[at]) != 0xaa55) throw runtime_error("Missing option ROM signature.");
+        const size_t p = at + get_le16(&raw[at + 24]);
+        if ((!gloria && p < at + 26) || p + 24 > n || memcmp(&raw[p], "PCIR", 4) ||
+            get_le16(&raw[p + 4]) != vendor || get_le16(&raw[p + 6]) != device)
+            throw runtime_error("The ROM does not match the selected PCI display.");
+        const size_t length = get_le16(&raw[p + 16]) * 512u, header = raw[at + 2] * 512u;
+        const size_t pcir = get_le16(&raw[p + 10]);
+        const bool last = (raw[p + 21] & 0x80) != 0;
+        if (!length || at + length > n || pcir < 24 || p + pcir > at + length ||
+            (gloria && (!last || header != length)) ||
+            (raw[p + 20] == 0 ? !header || header > length : !radeon || raw[p + 20] != 3))
+            throw runtime_error("Invalid PCI option ROM image.");
+        unsigned sum = 0;
+        for (size_t end = at + length; at < end; ++at) sum += raw[at];
+        if (sum & 255) throw runtime_error("Option ROM checksum failed.");
+        if (!last) continue;
+        if (storm && any_of(raw.begin() + at, raw.end(), [](u8 b) { return b != 0xff; }))
+            throw runtime_error("Unexpected data after the PowerStorm ROM.");
+        return;
+    }
+    throw runtime_error("Unterminated option ROM image chain.");
+}
+
+/** Unrelated edits must work with the original ROM offline. **/
+static vector<pair<string, string>> rom_settings(CConfigurator *node)
+{
+    vector<pair<string, string>> settings;
+    const auto& type = registered_class(node->get_myValue());
+    if (type.is_display())
+    {
+        for (auto key : {"rom", "rom_layout"})
+            if (auto *value = node->get_text_value(key)) settings.emplace_back(key, value);
+        if (type.id == c_gloria)
+            for (auto key : {"vendor", "device", "subsystem_from_rom", "subsystem_vendor", "subsystem_device"})
+                if (auto *value = node->get_text_value(key)) settings.emplace_back(key, value);
+    }
+    return settings;
+}
+
+static function<void()> checked_action(CConfigurator *node, const function<void()>& edit)
+{
+    if (!edit) return {};
+    return [node, edit] {
+        const auto before = rom_settings(node);
+        try
+        {
+            node->edit_values([&] {
+                edit();
+                if (before != rom_settings(node)) check_display_rom(node);
+                const auto& type = registered_class(node->get_myValue());
+                if (type.id == c_cirrus && is_isa_card(type, node->get_myName()))
+                {
+                    const auto info = inspect_editor_board(sys0);
+                    for (const auto& child : info.system.children)
+                        if (child.name == node->get_myName() && child.slot_error) throw runtime_error(child.slot_error);
+                }
+            });
+        }
+        catch (const CException& e) { show_text("Device settings", e.message().c_str()); }
+        catch (const runtime_error& e) { show_text("Device settings", e.what()); }
+    };
+}
+
 ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDeviceInfo>& others) const
 {
     auto info = inspect_editor_draft(configuration_document->render(theConfig), gui, &others);
@@ -3997,14 +4150,32 @@ ConfigDeviceInfo EditorMachine::inspect(ConfigDeviceInfo& gui, vector<ConfigDevi
     return std::move(info.system);
 }
 
-/** Resolve a configured device by its full path, including nested floppy controllers. **/
-EditorActions EditorMachine::actions(const vector<size_t>& path) const
+/** The ALi form can remove siblings ahead of the selected device, CPUs or ports. **/
+void EditorMachine::apply(const function<void()>& action, vector<size_t>& path)
 {
-    if (path.empty()) return {};
+    vector<CConfigurator *> before;
+    for (int i = 0; i < sys0->editor_child_count(); ++i) before.push_back(sys0->editor_child(i));
+    action();
+    auto rebind = [&](size_t& index) {
+        if (index == SIZE_MAX) return;
+        auto *node = before.at(index);
+        for (int i = 0; i < sys0->editor_child_count(); ++i)
+            if (sys0->editor_child(i) == node) { index = i; return; }
+        index = SIZE_MAX;
+    };
+    for (auto& slot : cpu_slots) rebind(slot);
+    for (auto& port : serial) rebind(port);
+    if (!path.empty()) rebind(path.front());
+}
+
+/** Resolve a configured device by its full path, excluding display groups. **/
+EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) const
+{
+    if (path.empty() && !root) return {};
     const auto board = registered_class(sys0->get_myValue()).id;
     if (!config_board_limits(board).max_cpus) return {};
     auto *node = sys0;
-    string title;
+    string title = root ? sys0->get_myName() : "";
     for (size_t index : path)
     {
         if (index >= (size_t)node->editor_child_count()) return {};
@@ -4034,18 +4205,28 @@ EditorActions EditorMachine::actions(const vector<size_t>& path) const
     {
         if (type.id == c_ali_ide)
             result.edit = [=] { edit_ide_settings(title.c_str(), node); };
-        else if (const auto *card = pci_card_editor(node); card && card->drives)
+        else if (type.id == c_ali)
+            result.edit = [=] { edit_ali(title.c_str()); };
+        else if (type.is_display() && (!type.is_pci() || is_isa_card(type, node->get_myName())))
+            result.edit = [=] { edit_display_rom(title.c_str(), node); };
+        else if (const auto *card = pci_card_editor(node); card && (card->drives || type.is_display()))
             result.edit = [=] { card->settings(title.c_str(), node); };
-        else if (type.id != c_aha1742) return {};
     }
-    else return {};
-    if (result.edit)
-        result.edit = [node, edit = result.edit] {
-            try { node->edit_values(edit); }
-            catch (const CException& e) { show_text("Device settings", e.message().c_str()); }
-        };
-    result.advanced = [=] { edit_advanced_block(node, title); };
-    return result;
+    if (type.id != c_none && type.id != c_ev6v && ((type.known_values && *type.known_values) || node->editor_value_count()))
+    {
+        vector<string> keys;
+        if (root) keys = system_keys;
+        else if (type.id == c_serial) keys = serial_keys;
+        else if (CConfigurator::is_cpu_class(node->get_myValue()))
+        {
+            keys = cpu_keys;
+#ifdef ES40_JIT
+            keys.emplace_back("palcode.vms.nohle");
+#endif
+        }
+        result.advanced = [=] { edit_advanced_block(node, title, keys); };
+    }
+    return {checked_action(node, result.edit), checked_action(node, result.advanced)};
 }
 
 static bool edit_machine()

@@ -127,7 +127,7 @@ struct Win32HardwareTree
                 else
                 {
                     children.at(index) = slot + 1;
-                    if (!append(device.children.at(index), path, processor_group)) return false;
+                    if (!append(device.children.at(index), path, processor_group, {}, {index})) return false;
                 }
                 rows[processor_group - 1].inspector += L"\r\n" + rows[slot].label;
             }

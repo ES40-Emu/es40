@@ -427,7 +427,7 @@ class Win32EditorUI final : public EditorUI
         selected_node = index;
         const auto& row = active->hardware->rows.at(index - 1);
         const auto* settings = active->settings(index);
-        active->actions = active->machine->actions(row.device);
+        active->actions = active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
         ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
@@ -636,9 +636,9 @@ class Win32EditorUI final : public EditorUI
                     { current.action = current.type == kind::menu && current.main_menu ? id_quit : IDCANCEL; continue; }
                     if (message.wParam == VK_RETURN && tree && GetFocus() == tree)
                     {
-                        if (current.actions.edit) current.action = id_edit;
+                        if (IsWindowVisible(viewport)) current.surface->focus();
+                        else if (current.actions.edit) current.action = id_edit;
                         else if (current.actions.advanced) current.action = id_advanced;
-                        else if (IsWindowVisible(viewport)) current.surface->focus();
                         else SetFocus(description);
                         continue;
                     }
@@ -716,7 +716,7 @@ public:
             entries[selected].select_callback(entries[selected].text);
         }
     }
-    bool edit_machine(const EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
+    bool edit_machine(EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
     {
         Win32Form surface(entries, fields, dpi);
         std::vector<size_t> path;
@@ -734,8 +734,7 @@ public:
             const int action = run_form(current);
             if (action == IDOK || action == IDCANCEL) return action == IDOK;
             path = hardware.rows.at(selected_node - 1).device;
-            if (action == id_edit) current.actions.edit();
-            else current.actions.advanced();
+            draft.apply(action == id_edit ? current.actions.edit : current.actions.advanced, path);
         }
     }
 
@@ -790,7 +789,7 @@ private:
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (current.actions.edit || current.actions.advanced)
+                if (!current.settings(selected_node) && (current.actions.edit || current.actions.advanced))
                     text("Machine settings", "Enter opens this device. Apply returns to the tree. F2 in the tree saves all changes. Escape in the tree cancels them.");
                 else if (current.hardware && !current.settings(selected_node))
                     text("Machine settings", "This item is read-only. Select an editable device to change settings.\nF2 saves the configuration. Escape cancels all changes.");
@@ -878,7 +877,7 @@ int main(int, char**)
             }
             else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0)
             {
-                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits processors, drives, controllers, Clipper and Pelican system settings and Clipper serial ports. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(owner, L"es40-cfg-win32.exe [--menus | --machine] [INPUT] [OUTPUT] [--owner DECIMAL_HWND]\n\n--machine edits system, processor, serial, storage, display and bridge settings on supported boards. Advanced lists other device values. Menus are the default.\n\nUse the same INPUT and OUTPUT path to edit a machine in place. With no paths, the shared editor opens es40.cfg if available or creates a new configuration. Settings categories and validation are shared with the SDL and terminal editors.", L"ES40 native settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
             else values.push_back(narrow(argv[i]));
@@ -891,7 +890,7 @@ int main(int, char**)
         {
             Win32EditorDiagnostics capture(values.size() != 3 || values[2] != "-");
             Win32EditorUI ui(owner, values.size() > 1 ? wide(values[1]) : L"es40.cfg");
-            if (machine) ui.machine = [&ui](const auto& draft, auto entries, auto& fields)
+            if (machine) ui.machine = [&ui](auto& draft, auto entries, auto& fields)
             {
                 return ui.edit_machine(draft, entries, fields);
             };

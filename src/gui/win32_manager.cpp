@@ -29,6 +29,7 @@
 #include "es40_debug.h"
 #include "SnapshotFile.h"
 #include "config/Win32HardwareTree.h"
+#include "config/Win32EditorText.h"
 #include "system/FlashImage.h"
 #include <commctrl.h>
 #include <commdlg.h>
@@ -37,6 +38,7 @@
 #include <wincodec.h>
 #include <algorithm>
 #include <climits>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -125,26 +127,6 @@ static int manager_choice(HWND owner, const wchar_t* title, const wchar_t* instr
     return choice;
 }
 
-struct manager_graphics
-{
-    const wchar_t* device;
-    const wchar_t* name;
-    const wchar_t* rom_prompt;
-};
-
-static const manager_graphics* manager_choose_graphics(HWND owner)
-{
-    static constexpr manager_graphics s3 = { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS" };
-    static constexpr manager_graphics vga = { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA" };
-    const int choice = manager_choice(owner, L"New machine", L"Choose a graphics card",
-        L"S3 Trio64\nUse an S3 Trio64 video BIOS.",
-        L"Generic PCI VGA\nUse the open-source VGABIOS for standard VGA modes.",
-        L"Use S3 Trio64 graphics?\n\nChoose Yes for S3 Trio64 or No for Generic PCI VGA with VGABIOS.");
-    if (choice == IDYES) return &s3;
-    if (choice == IDNO) return &vga;
-    return nullptr;
-}
-
 struct manager_companion
 {
     wstring name;
@@ -207,6 +189,138 @@ static string manager_config_bytes(const wstring& text)
         throw runtime_error("Choose paths representable in the active Windows code page.");
     return bytes;
 }
+
+struct manager_new_machine_dialog
+{
+    enum { card = 200, rom, browse, hint };
+    struct adapter
+    {
+        const wchar_t* device;
+        const wchar_t* name;
+        const wchar_t* prompt;
+        const wchar_t* help;
+        streamoff max_rom;
+    };
+    static constexpr adapter cards[] = {
+        { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
+            L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
+        { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA",
+            L"Use a VGABIOS image up to 64 KiB for standard VGA modes.", 65536 }
+    };
+
+    const filesystem::path& configuration;
+    size_t selected = 0;
+    wstring paths[_countof(cards)];
+    filesystem::path video_rom;
+
+    void initialize(HWND window)
+    {
+        SetWindowTextW(window, L"New machine");
+        const auto control = [&](const wchar_t* type, const wchar_t* label, DWORD style, int id,
+            int x, int y, int width, int height, DWORD extended = 0)
+        {
+            RECT bounds = { x, y, x + width, y + height };
+            MapDialogRect(window, &bounds);
+            HWND child = CreateWindowExW(extended, type, label, WS_CHILD | WS_VISIBLE | style,
+                bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+                window, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
+            if (!child) throw runtime_error("Unable to create a New machine control.");
+            SendMessageW(child, WM_SETFONT, SendMessageW(window, WM_GETFONT, 0, 0), FALSE);
+            return child;
+        };
+
+        control(L"BUTTON", L"Display", BS_GROUPBOX, -1, 8, 6, 304, 100);
+        control(L"STATIC", L"&Graphics card", SS_LEFT, -1, 18, 19, 284, 10);
+        HWND list = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, card, 18, 31, 284, 70);
+        for (const auto& item : cards)
+            if (SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)item.name) < 0)
+                throw runtime_error("Unable to list the graphics cards.");
+        SendMessageW(list, CB_SETCURSEL, selected, 0);
+        control(L"STATIC", L"Video &ROM", SS_LEFT, -1, 18, 51, 284, 10);
+        control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, rom, 18, 63, 225, 14, WS_EX_CLIENTEDGE);
+        control(L"BUTTON", L"&Browse...", WS_TABSTOP, browse, 248, 62, 54, 16);
+        control(L"STATIC", cards[selected].help, SS_LEFT, hint, 18, 82, 284, 20);
+        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 114, 54, 16);
+        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 114, 54, 16);
+        SendMessageW(window, DM_SETDEFID, IDOK, 0);
+        SetFocus(list);
+    }
+
+    void command(HWND window, int id, int event)
+    {
+        if (id == card && event == CBN_SELCHANGE)
+        {
+            const auto index = SendDlgItemMessageW(window, card, CB_GETCURSEL, 0, 0);
+            if ((size_t)index >= _countof(cards)) return;
+            paths[selected] = win32_editor::window_text(GetDlgItem(window, rom));
+            selected = (size_t)index;
+            SetDlgItemTextW(window, hint, cards[selected].help);
+            SetDlgItemTextW(window, rom, paths[selected].c_str());
+        }
+        else if (id == rom && event == EN_CHANGE)
+            EnableWindow(GetDlgItem(window, IDOK), GetWindowTextLengthW(GetDlgItem(window, rom)) > 0);
+        else if (id == browse)
+        {
+            const auto path = manager_choose_file(window, cards[selected].prompt, manager_rom_filter);
+            if (!path.empty() && IsWindow(window)) SetDlgItemTextW(window, rom, path.c_str());
+        }
+        else if (id == IDOK)
+        {
+            const auto value = win32_editor::window_text(GetDlgItem(window, rom));
+            const auto path = (configuration.parent_path() / value).lexically_normal();
+            error_code error;
+            if (!path.is_absolute() || !filesystem::is_regular_file(path, error))
+                throw runtime_error("Select an existing video ROM file.");
+            ifstream image(path, ios::binary | ios::ate);
+            const streamoff size = image.tellg();
+            if (size <= 0) throw runtime_error("Cannot read the video ROM or the file is empty.");
+            if (cards[selected].max_rom && size > cards[selected].max_rom)
+                throw runtime_error("The Generic PCI VGA video ROM exceeds 64 KiB.");
+            manager_config_bytes(path.wstring());
+            video_rom = path;
+            EndDialog(window, IDOK);
+        }
+        else if (id == IDCANCEL) EndDialog(window, IDCANCEL);
+    }
+
+    static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+    {
+        try
+        {
+            if (message == WM_INITDIALOG)
+            {
+                SetWindowLongPtrW(window, DWLP_USER, lparam);
+                reinterpret_cast<manager_new_machine_dialog*>(lparam)->initialize(window);
+                return FALSE;
+            }
+            auto* self = reinterpret_cast<manager_new_machine_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
+            if (!self || message != WM_COMMAND) return FALSE;
+            self->command(window, LOWORD(wparam), HIWORD(wparam));
+        }
+        catch (const exception& error)
+        {
+            MessageBoxW(window, win32_config_text(error.what()).c_str(), L"New machine", MB_OK | MB_ICONERROR);
+            if (message == WM_INITDIALOG) EndDialog(window, IDCANCEL);
+            else SendMessageW(window, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(window, rom), TRUE);
+        }
+        return TRUE;
+    }
+
+    bool show(HWND owner)
+    {
+        // Create the controls in dialog units using the dialog's font.
+        const struct alignas(DWORD) {
+            DLGTEMPLATE dialog;
+            WORD menu, window_class, title, points;
+            wchar_t font[LF_FACESIZE];
+        } page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
+            0, 0, 0, 0, 320, 138 }, 0, 0, 0, 9, L"Segoe UI" };
+        const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, owner,
+            procedure, (LPARAM)this);
+        if (result == -1) throw runtime_error("Unable to open the New machine dialog.");
+        return result == IDOK;
+    }
+};
 
 static void manager_require_unused_path(const filesystem::path& path)
 {
@@ -1572,17 +1686,17 @@ class win32_manager_window
             manager_choose_file(window, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
         if (firmware.empty() || closing || !IsWindow(window)) return;
         const string flash_image = programmed ? es40_flash::read_programmed_image(firmware) : string();
-        const auto* graphics = manager_choose_graphics(window);
-        if (!graphics || closing || !IsWindow(window)) return;
-        const auto video_rom = manager_choose_file(window, graphics->rom_prompt, manager_rom_filter);
-        if (video_rom.empty() || closing || !IsWindow(window)) return;
+        manager_new_machine_dialog dialog{configuration};
+        if (!dialog.show(window) || closing || !IsWindow(window)) return;
+        const auto& graphics = dialog.cards[dialog.selected];
+        const auto& video_rom = dialog.video_rom;
         if ((!programmed && !filesystem::is_regular_file(firmware)) || !filesystem::is_regular_file(video_rom))
             throw runtime_error("A selected firmware image is no longer available.");
         const auto text = manager_clipper_configuration(files, programmed ? L"" : firmware.wstring(),
-            graphics->device, video_rom.wstring());
+            graphics.device, video_rom.wstring());
         manager_write_configuration(configuration, manager_config_bytes(text), files.companions(flash_image));
         if (!add_created_configuration(configuration, L"New machine")) return;
-        wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics->name) +
+        wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics.name) +
             L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
         if (programmed) message += L"Programmed flash copied to " + files.flash + L".\n\n";
         message += L"The disk is created on first start. Use Settings to change the hardware.";

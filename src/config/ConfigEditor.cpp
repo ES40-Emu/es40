@@ -3952,6 +3952,131 @@ static void add_draft_device(CConfigurator& parent, ConfigDeviceInfo& device, co
         add_draft_device(*node, child, path + " / ");
 }
 
+struct DraftFile
+{
+    filesystem::path path;
+    string setting;
+    bool shared;
+};
+
+/** Collect writable files and the bases that overlays need to keep unchanged. **/
+static void collect_draft_files(CConfigurator& node, const string& owner, vector<DraftFile>& files,
+                                bool framebuffer = false)
+{
+    auto record = [&](const string& key, const string& value, bool shared = false) {
+        if (value.empty()) return;
+        const auto path = configuration_directory / value;
+        error_code error;
+        const auto resolved = filesystem::weakly_canonical(path, error);
+        files.push_back({error ? path.lexically_normal() : resolved, owner + " / " + key + " = " + value, shared});
+    };
+
+    auto add = [&](const char *key, const string& fallback = "") {
+        record(key, node.get_text_value(key, fallback.c_str()));
+    };
+
+    if (framebuffer) add("framebuffer.path");
+    switch (node.get_class_id())
+    {
+    case c_file:
+    case c_device:
+    {
+        bool read_only;
+        try { read_only = node.get_bool_value("read_only", node.get_bool_value("cdrom")); }
+        catch (const CConfigurationException&) { break; } // Leave malformed legacy flags to the drive editor.
+
+        const bool device = node.get_class_id() == c_device;
+        const char *overlay = node.get_text_value("overlay_file", "");
+        if (!device && *overlay)
+        {
+            record("file", node.get_text_value("file", ""), true);
+            record("overlay_file", overlay, read_only);
+        }
+        else if (!read_only)
+            add(device ? "device" : "file");
+        break;
+    }
+    case c_lsi53c1020:
+        add("flash");
+        break;
+    case c_clipper:
+        add("rom.flash", "flash.rom");
+        add("rom.dpr", "dpr.rom");
+        if (node.find_child_myValue("ali")) add("rom.toy", "toy.rom");
+        break;
+    case c_jensen:
+        add("rom.toy", "jensen-toy.rom");
+        for (const string bank : {"0", "1"})
+        {
+            const string key = "rom.flash" + bank;
+            const string seed = node.get_text_value(key.c_str(), "");
+            const string nvram = key + ".nvram";
+            string path = node.get_text_value(nvram.c_str(), "");
+            if (path.empty() && !seed.empty())
+            {
+                // Only the 1 MiB flash devices have persistent backing.
+                error_code error;
+                if (filesystem::file_size(configuration_directory / seed, error) == 1024 * 1024)
+                    path = seed + ".feprom" + bank + ".nvram";
+            }
+            record(nvram, path);
+        }
+        break;
+    case c_pelican:   add("rom.toy", "pelican-toy.rom"); break;
+    case c_sandpiper: add("rom.toy", "sandpiper-toy.rom"); break;
+    case c_flamingo:  add("rom.toy", "flamingo-toy.rom"); break;
+    case c_ruby:
+    {
+        auto *cpu = node.find_direct_child("cpu0");
+        const bool console = cpu && cpu->get_class_id() == c_ev6v;
+        const string seed = node.get_text_value("rom.eeprom", "");
+        add("rom.toy", console ? "ruby-toy.rom" : "");
+        const string nvram = seed.empty() ? "ruby-eeprom.nvram" : seed + ".nvram";
+        add("rom.eeprom.nvram", console ? nvram : "");
+        break;
+    }
+    default:
+        break;
+    }
+
+    for (int i = 0; i < node.editor_child_count(); ++i)
+    {
+        auto *child = node.editor_child(i);
+        collect_draft_files(*child, owner + " / " + child->get_myName(), files);
+    }
+}
+
+/** Warn before saving, without opening guest images for writing. **/
+static bool check_file_paths(CConfigurator& board, unsigned displays)
+{
+    vector<DraftFile> files;
+    collect_draft_files(board, board.get_myName(), files, displays != 0);
+    string conflicts;
+    for (size_t i = 0; i < files.size(); ++i)
+    {
+        const auto& file = files[i];
+        for (size_t j = 0; j < i; ++j)
+        {
+            const auto& other = files[j];
+            if (file.shared && other.shared) continue;
+            bool same = same_file(file.path, other.path);
+#ifdef _WIN32
+            if (!same) same = _wcsicmp(file.path.c_str(), other.path.c_str()) == 0;
+#endif
+            if (!same) continue;
+            conflicts += "\n\n" + other.setting + "\n" + file.setting;
+            break;
+        }
+    }
+    if (conflicts.empty()) return true;
+
+    const string warning = "These settings use the same file. Separate them to avoid data loss or a failed start." + conflicts;
+    MenuEntry_t entries[] = {
+        {"Return to editing", warning.c_str(), nullptr},
+        {"Save anyway", warning.c_str(), nullptr}};
+    return show_menu("Conflicting file paths", entries, std::size(entries), MENU_2ND_LEVEL) == 1;
+}
+
 /** Check the exact text that will be written, without changing the open document. **/
 static bool validate_configuration(string& text)
 {
@@ -3973,7 +4098,8 @@ static bool validate_configuration(string& text)
             if (!draft.get_gui_name()) throw runtime_error("The gui block requires a GUI backend.");
         }
         draft.initialize();
-        return check_graphics(draft, info.display_count);
+        return check_graphics(draft, info.display_count) &&
+               check_file_paths(*draft.find_direct_child("sys0"), info.display_count);
     }
     catch (const CException& e)
     {

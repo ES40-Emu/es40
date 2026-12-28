@@ -128,6 +128,7 @@
 #include <io.h>
 #include <share.h>
 #else
+#include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
 #endif
@@ -615,7 +616,10 @@ bool CDiskFile::create_blank_floppy(const char* _filename,
         return false;
     }
 
-    FILE* blank = fopen_large(_filename, "wb");
+    // Lock an existing image before clearing it.
+    std::unique_ptr<FILE, int (*)(FILE*)> blank(open_image(_filename, "rb+"), &fclose);
+    if (!blank && errno == ENOENT)
+        blank.reset(open_image(_filename, "w+bx"));
     if (!blank)
     {
         printf("%s: Could not create blank floppy image %s.\n",
@@ -623,10 +627,22 @@ bool CDiskFile::create_blank_floppy(const char* _filename,
         return false;
     }
 
-    const bool written =
-        fseek_large(blank, (off_t_large)image_size - 1, SEEK_SET) == 0 &&
-        fputc(0, blank) != EOF && fflush(blank) == 0;
-    const bool closed = fclose(blank) == 0;
+    if (handle && file_identity(handle) == file_identity(blank.get()))
+    {
+        printf("%s: %s is another name for the mounted floppy image.\n",
+               devid_string, _filename);
+        return false;
+    }
+
+#if defined(_WIN32)
+    const bool cleared = _chsize_s(_fileno(blank.get()), 0) == 0;
+#else
+    const bool cleared = ftruncate(fileno(blank.get()), 0) == 0;
+#endif
+    const bool written = cleared &&
+        fseek_large(blank.get(), (off_t_large)image_size - 1, SEEK_SET) == 0 &&
+        fputc(0, blank.get()) != EOF && fflush(blank.get()) == 0;
+    const bool closed = fclose(blank.release()) == 0;
     if (!written || !closed)
     {
         printf("%s: Could not finish blank floppy image %s.\n",
@@ -744,19 +760,28 @@ bool CDiskFile::set_read_only(bool desired_read_only)
         return true;
     }
 
-    FILE* replacement = fopen_large(filename.c_str(),
-                                   desired_read_only ? "rb" : "rb+");
+    std::unique_ptr<FILE, int (*)(FILE*)> replacement(
+        desired_read_only ? fopen_large(filename.c_str(), "rb") :
+            open_raw_writer(filename.c_str()), &fclose);
     if (!replacement)
         return false;
 
-    if (fseek_large(replacement, state.byte_pos, SEEK_SET) != 0)
+    try
     {
-        close_image(replacement, filename.c_str());
+        if (file_identity(replacement.get()) != file_identity(handle) ||
+            fseek_large(replacement.get(), 0, SEEK_END) != 0 ||
+            ftell_large(replacement.get()) != byte_size ||
+            fseek_large(replacement.get(), state.byte_pos, SEEK_SET) != 0)
+            return false;
+    }
+    catch (const CException& error)
+    {
+        printf("%s: Cannot verify floppy image: %s\n", devid_string, error.message().c_str());
         return false;
     }
 
     FILE* old_handle = handle;
-    handle = replacement;
+    handle = replacement.release();
     read_only = desired_read_only;
     close_image(old_handle, filename.c_str());
     return true;
@@ -769,7 +794,7 @@ bool CDiskFile::load_file_transactional(const char* _filename,
     if (!_filename || !*_filename)
         return false;
 
-    if (qcow2 && handle && filename == _filename)
+    if ((qcow2 || !read_only) && handle && filename == _filename)
     {
         if (!flush_before_media_change())
             return false;
@@ -903,7 +928,7 @@ bool CDiskFile::load_file_transactional(const char* _filename,
     {
         bool loaded = false;
         bool protected_image = false;
-        bool created_qcow2 = false;
+        bool reopen_read_only = false;
 
         if (format == BinCue)
         {
@@ -955,11 +980,13 @@ bool CDiskFile::load_file_transactional(const char* _filename,
                 protected_image = handle != nullptr;
             }
             else if (read_only)
-                handle = fopen(_filename, "rb");
+                handle = fopen_large(_filename, "rb");
             else
-                handle = fopen_large(_filename, "rb+");
+                handle = open_raw_writer(_filename);
 
             // A sharing or permission failure must never trigger creation.
+            if (!handle && errno == EBUSY)
+                FAILURE_1(IO, "Disk image %s is already in use", _filename);
             if (!handle && (errno != ENOENT || myCfg->is_resuming()))
                 FAILURE(IO, std::string("Could not open disk image ") + _filename + ": " + strerror(errno));
 
@@ -999,7 +1026,7 @@ bool CDiskFile::load_file_transactional(const char* _filename,
 
                     protected_image = true;
                     qcow2_create(size, "");
-                    created_qcow2 = true;
+                    reopen_read_only = overlay;
                 }
             }
 
@@ -1017,7 +1044,9 @@ bool CDiskFile::load_file_transactional(const char* _filename,
                 if (size > static_cast<u64>((std::numeric_limits<off_t_large>::max)()))
                     FAILURE_1(Configuration, "%s: Raw image size must fit this host's file offsets", _filename);
 
-                handle = overlay ? open_image(_filename, "w+bx") : fopen_large(_filename, "wb");
+                reopen_read_only = overlay || read_only;
+                handle = reopen_read_only ? open_image(_filename, "w+bx") :
+                    open_raw_writer(_filename, "w+bx");
                 if (!handle)
                 {
                     restore_old();
@@ -1067,44 +1096,19 @@ bool CDiskFile::load_file_transactional(const char* _filename,
 
                 printf("100%%\n");
                 free(crt_buf);
-                const std::string created_identity = overlay ? file_identity(handle) : "";
-                int close_result = fclose(handle);
-                handle = nullptr;
-                if (close_result != 0)
-                {
-                    restore_old();
-                    return false;
-                }
-
-                if (overlay)
-                {
-                    handle = open_image(_filename, "rb");
-                    protected_image = handle != nullptr;
-                }
-                else if (read_only)
-                    handle = fopen_large(_filename, "rb");
-                else
-                    handle = fopen_large(_filename, "rb+");
-
-                if (!handle)
-                {
-                    restore_old();
-                    return false;
-                }
-                if (overlay && file_identity(handle) != created_identity)
-                    FAILURE_1(IO, "%s: Base file changed while reopening", _filename);
-
                 printf("%s: %" PRIu64 " byte file %s created.\n",
                        devid_string, size, _filename);
             }
 
-            if (overlay && created_qcow2)
+            if (reopen_read_only)
             {
                 const std::string identity = file_identity(handle);
-                close_image(handle, _filename);
-                handle = open_image(_filename, "rb");
+                if (!close_image(handle, _filename))
+                    FAILURE_1(IO, "%s: Cannot close created image", _filename);
+                handle = overlay ? open_image(_filename, "rb") : fopen_large(_filename, "rb");
                 if (!handle || file_identity(handle) != identity)
-                    FAILURE_1(IO, "%s: Cannot reopen created base read-only", _filename);
+                    FAILURE_1(IO, "%s: Cannot reopen created image read-only", _filename);
+                protected_image = overlay;
             }
 
             if (format == Auto)
@@ -1730,10 +1734,15 @@ void CDiskFile::check_restart_image(const char* expected, const char* base)
     }
     else
     {
-        // Reopen the image to check its size and identity.
+        // Keep the writer locked while checking the path for restart.
         flush();
-        std::unique_ptr<FILE, int (*)(FILE*)> image(
-            fopen_large(expected, read_only ? "rb" : "rb+"), &fclose);
+#if defined(_WIN32)
+        if (!read_only && _access(expected, 2) != 0)
+#else
+        if (!read_only && access(expected, W_OK) != 0)
+#endif
+            FAILURE_1(Runtime, "%s: Mounted image is no longer writable", devid_string);
+        std::unique_ptr<FILE, int (*)(FILE*)> image(fopen_large(expected, "rb"), &fclose);
         if (!image || fseek_large(image.get(), 0, SEEK_END) || ftell_large(image.get()) != byte_size ||
             image_identity(image.get(), expected) != image_identity(handle, filename))
             FAILURE_1(Runtime, "%s: Cannot reopen the mounted image unchanged", devid_string);
@@ -1831,14 +1840,29 @@ bool CDiskFile::flush_before_media_change()
     }
 }
 
+// Raw images allow ordinary readers alongside one writer.
+FILE* CDiskFile::open_raw_writer(const char* path, const char* mode) const
+{
+#if defined(_WIN32)
+    FILE* image = _fsopen(path, (std::string(mode) + "N").c_str(), _SH_DENYWR);
+    if (!image && errno == EACCES && _doserrno == ERROR_SHARING_VIOLATION)
+#else
+    FILE* image = open_image(path, mode);
+    if (!image && errno == EWOULDBLOCK)
+#endif
+        errno = EBUSY;
+    return image;
+}
+
 FILE* CDiskFile::open_image(const char* path, const char* mode) const
 {
     const bool shared = mode[0] == 'r' && !strchr(mode, '+');
 #if defined(_WIN32)
-    return _fsopen(path, mode, shared ? _SH_DENYWR : _SH_DENYRW);
+    return _fsopen(path, (std::string(mode) + "N").c_str(), shared ? _SH_DENYWR : _SH_DENYRW);
 #else
     FILE* image = fopen_large(path, mode);
-    if (image && flock(fileno(image), (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0)
+    if (image && (fcntl(fileno(image), F_SETFD, FD_CLOEXEC) != 0 ||
+        flock(fileno(image), (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0))
     {
         const int error = errno;
         fclose(image);

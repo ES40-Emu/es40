@@ -58,6 +58,9 @@
 #if defined(_WIN32)
 #include <WinIoCtl.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 #include <cerrno>
@@ -90,6 +93,16 @@ CDiskDevice::CDiskDevice(CConfigurator* cfg, CSystem* sys, CDiskController* c,
 			FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, NULL);
 #else
 		handle = fopen(filename, "rb+");
+		// A device path can also name a regular disk image.
+		struct stat info;
+		if (handle && (fcntl(fileno(handle), F_SETFD, FD_CLOEXEC) != 0 ||
+			fstat(fileno(handle), &info) != 0 ||
+			(S_ISREG(info.st_mode) && flock(fileno(handle), LOCK_EX | LOCK_NB) != 0)))
+		{
+			const int error = errno;
+			fclose(handle);
+			FAILURE_3(Runtime, "%s: Could not lock %s: %s", devid_string, filename, strerror(error));
+		}
 #endif
 	}
 

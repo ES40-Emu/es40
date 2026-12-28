@@ -97,11 +97,7 @@ CDiskRam::CDiskRam(CConfigurator* cfg, CSystem* sys, CDiskController* c,
 	model_number = nullptr;
 	if (filename)
 	{
-		FILE* handle = NULL;
-		if (read_only)
-			handle = fopen(filename, "rb");
-		else
-			handle = fopen_large(filename, "rb+");
+		FILE* handle = fopen_large(filename, "rb");
 		if (handle)
 		{
 			fseek_large(handle, 0, SEEK_END);
@@ -167,8 +163,7 @@ void CDiskRam::prepare_suspend_media()
 	const char* seed = myCfg->get_text_value("file");
 	if (!seed || !*seed)
 		return;
-	std::unique_ptr<FILE, int (*)(FILE*)> image(
-		read_only ? fopen(seed, "rb") : fopen_large(seed, "rb+"), &fclose);
+	std::unique_ptr<FILE, int (*)(FILE*)> image(fopen_large(seed, "rb"), &fclose);
 	if (!image || fseek_large(image.get(), 0, SEEK_END) || ftell_large(image.get()) != byte_size)
 		FAILURE_1(Runtime, "%s: Cannot reproduce the RAM disk size at restart", devid_string);
 }

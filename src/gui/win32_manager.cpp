@@ -190,9 +190,11 @@ static string manager_config_bytes(const wstring& text)
     return bytes;
 }
 
+static void manager_require_new_paths(const filesystem::path& configuration, const vector<manager_companion>& companions);
+
 struct manager_new_machine_dialog
 {
-    enum { card = 200, rom, browse, hint };
+    enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint };
     struct adapter
     {
         const wchar_t* device;
@@ -208,10 +210,19 @@ struct manager_new_machine_dialog
             L"Use a VGABIOS image up to 64 KiB for standard VGA modes.", 65536 }
     };
 
-    const filesystem::path& configuration;
+    filesystem::path configuration, srm, video_rom;
+    string flash_image;
+    bool programmed = false;
+    wstring firmware_paths[2];
     size_t selected = 0;
     wstring paths[_countof(cards)];
-    filesystem::path video_rom;
+    int focus = config;
+
+    const wchar_t* firmware_help() const
+    {
+        return programmed ? L"Copy the 2 MiB flash image for this machine. The original stays unchanged." :
+            L"Load cl67srmrom.exe from the selected file and start with blank flash.";
+    }
 
     void initialize(HWND window)
     {
@@ -229,46 +240,104 @@ struct manager_new_machine_dialog
             return child;
         };
 
-        control(L"BUTTON", L"Display", BS_GROUPBOX, -1, 8, 6, 304, 100);
-        control(L"STATIC", L"&Graphics card", SS_LEFT, -1, 18, 19, 284, 10);
-        HWND list = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, card, 18, 31, 284, 70);
+        const auto file_row = [&](const wchar_t* label, int input, const wchar_t* caption, int button, int y)
+        {
+            control(L"STATIC", label, SS_LEFT, -1, 18, y, 284, 10);
+            HWND edit = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, input, 18, y + 12, 225, 14, WS_EX_CLIENTEDGE);
+            const wchar_t* cue = input == config ? L"Full path to a new .cfg file" :
+                L"Full path or relative to the configuration folder";
+            SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)cue);
+            control(L"BUTTON", caption, WS_TABSTOP, button, 248, y + 11, 54, 16);
+        };
+
+        control(L"BUTTON", L"AlphaServer ES40 (Clipper)", BS_GROUPBOX, -1, 8, 6, 304, 132);
+        file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 19);
+        control(L"STATIC", L"&Firmware source", SS_LEFT, -1, 18, 51, 284, 10);
+        HWND sources = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, source, 18, 63, 284, 70);
+        for (const auto* name : { L"Separate SRM file", L"Programmed flash" })
+            if (SendMessageW(sources, CB_ADDSTRING, 0, (LPARAM)name) < 0)
+                throw runtime_error("Unable to list the firmware sources.");
+        SendMessageW(sources, CB_SETCURSEL, 0, 0);
+        file_row(L"Firmware &image", firmware, L"Brow&se...", firmware_browse, 83);
+        control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 114, 284, 20);
+
+        control(L"BUTTON", L"Display", BS_GROUPBOX, -1, 8, 144, 304, 100);
+        control(L"STATIC", L"&Graphics card", SS_LEFT, -1, 18, 157, 284, 10);
+        HWND list = control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, card, 18, 169, 284, 70);
         for (const auto& item : cards)
             if (SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)item.name) < 0)
                 throw runtime_error("Unable to list the graphics cards.");
         SendMessageW(list, CB_SETCURSEL, selected, 0);
-        control(L"STATIC", L"Video &ROM", SS_LEFT, -1, 18, 51, 284, 10);
-        control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, rom, 18, 63, 225, 14, WS_EX_CLIENTEDGE);
-        control(L"BUTTON", L"&Browse...", WS_TABSTOP, browse, 248, 62, 54, 16);
-        control(L"STATIC", cards[selected].help, SS_LEFT, hint, 18, 82, 284, 20);
-        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 114, 54, 16);
-        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 114, 54, 16);
+        file_row(L"Video &ROM", rom, L"&Browse...", browse, 189);
+        control(L"STATIC", cards[selected].help, SS_LEFT, hint, 18, 220, 284, 20);
+        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 252, 54, 16);
+        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 252, 54, 16);
         SendMessageW(window, DM_SETDEFID, IDOK, 0);
-        SetFocus(list);
+        SetFocus(GetDlgItem(window, config));
     }
 
     void command(HWND window, int id, int event)
     {
-        if (id == card && event == CBN_SELCHANGE)
+        const auto text = [&](int field) { return win32_editor::window_text(GetDlgItem(window, field)); };
+        const auto choose = [&](int field, const wchar_t* title, const wchar_t* filter)
+        {
+            focus = field;
+            const auto path = manager_choose_file(window, title, filter, field == config);
+            if (!path.empty() && IsWindow(window)) SetDlgItemTextW(window, field, path.c_str());
+        };
+
+        if (id == source && event == CBN_SELCHANGE)
+        {
+            const auto index = SendDlgItemMessageW(window, source, CB_GETCURSEL, 0, 0);
+            if (index == CB_ERR) return;
+            firmware_paths[programmed] = text(firmware);
+            programmed = index == 1;
+            SetDlgItemTextW(window, firmware_hint, firmware_help());
+            SetDlgItemTextW(window, firmware, firmware_paths[programmed].c_str());
+        }
+        else if (id == card && event == CBN_SELCHANGE)
         {
             const auto index = SendDlgItemMessageW(window, card, CB_GETCURSEL, 0, 0);
             if ((size_t)index >= _countof(cards)) return;
-            paths[selected] = win32_editor::window_text(GetDlgItem(window, rom));
+            paths[selected] = text(rom);
             selected = (size_t)index;
             SetDlgItemTextW(window, hint, cards[selected].help);
             SetDlgItemTextW(window, rom, paths[selected].c_str());
         }
-        else if (id == rom && event == EN_CHANGE)
-            EnableWindow(GetDlgItem(window, IDOK), GetWindowTextLengthW(GetDlgItem(window, rom)) > 0);
+        else if (event == EN_CHANGE && (id == config || id == firmware || id == rom))
+            EnableWindow(GetDlgItem(window, IDOK), GetWindowTextLengthW(GetDlgItem(window, config)) &&
+                GetWindowTextLengthW(GetDlgItem(window, firmware)) && GetWindowTextLengthW(GetDlgItem(window, rom)));
+        else if (id == config_browse)
+            choose(config, L"New machine - choose its configuration file", manager_config_filter);
+        else if (id == firmware_browse && programmed)
+            choose(firmware, L"Choose a programmed ES40 flash image (flash.rom)", manager_flash_filter);
+        else if (id == firmware_browse)
+            choose(firmware, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
         else if (id == browse)
-        {
-            const auto path = manager_choose_file(window, cards[selected].prompt, manager_rom_filter);
-            if (!path.empty() && IsWindow(window)) SetDlgItemTextW(window, rom, path.c_str());
-        }
+            choose(rom, cards[selected].prompt, manager_rom_filter);
         else if (id == IDOK)
         {
-            const auto value = win32_editor::window_text(GetDlgItem(window, rom));
-            const auto path = (configuration.parent_path() / value).lexically_normal();
+            focus = config;
+            configuration = filesystem::path(text(config)).lexically_normal();
+            const auto directory = configuration.parent_path();
+            const auto name = configuration.filename().wstring();
             error_code error;
+            if (!configuration.is_absolute() || name.empty() || name.back() == L'.' || name.back() == L' ' ||
+                name.find_first_of(L"<>:\"|?*") != wstring::npos || !filesystem::is_directory(directory, error))
+                throw runtime_error("Choose a full configuration filename in an existing folder.");
+            manager_config_bytes(configuration.wstring());
+            manager_require_new_paths(configuration, manager_clipper_files(configuration.stem().wstring()).companions());
+
+            focus = firmware;
+            const auto image_path = (directory / text(firmware)).lexically_normal();
+            if (!image_path.is_absolute() || !filesystem::is_regular_file(image_path, error))
+                throw runtime_error("Select an existing ES40 firmware file.");
+            if (!programmed) manager_config_bytes(image_path.wstring());
+            flash_image = es40_flash::read_clipper_firmware(image_path, programmed);
+            srm = programmed ? filesystem::path() : image_path;
+
+            focus = rom;
+            const auto path = (directory / text(rom)).lexically_normal();
             if (!path.is_absolute() || !filesystem::is_regular_file(path, error))
                 throw runtime_error("Select an existing video ROM file.");
             ifstream image(path, ios::binary | ios::ate);
@@ -285,6 +354,7 @@ struct manager_new_machine_dialog
 
     static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
     {
+        auto* self = reinterpret_cast<manager_new_machine_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
         try
         {
             if (message == WM_INITDIALOG)
@@ -293,7 +363,6 @@ struct manager_new_machine_dialog
                 reinterpret_cast<manager_new_machine_dialog*>(lparam)->initialize(window);
                 return FALSE;
             }
-            auto* self = reinterpret_cast<manager_new_machine_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
             if (!self || message != WM_COMMAND) return FALSE;
             self->command(window, LOWORD(wparam), HIWORD(wparam));
         }
@@ -301,7 +370,7 @@ struct manager_new_machine_dialog
         {
             MessageBoxW(window, win32_config_text(error.what()).c_str(), L"New machine", MB_OK | MB_ICONERROR);
             if (message == WM_INITDIALOG) EndDialog(window, IDCANCEL);
-            else SendMessageW(window, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(window, rom), TRUE);
+            else if (self) SendMessageW(window, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(window, self->focus), TRUE);
         }
         return TRUE;
     }
@@ -314,7 +383,7 @@ struct manager_new_machine_dialog
             WORD menu, window_class, title, points;
             wchar_t font[LF_FACESIZE];
         } page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
-            0, 0, 0, 0, 320, 138 }, 0, 0, 0, 9, L"Segoe UI" };
+            0, 0, 0, 0, 320, 276 }, 0, 0, 0, 9, L"Segoe UI" };
         const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, owner,
             procedure, (LPARAM)this);
         if (result == -1) throw runtime_error("Unable to open the New machine dialog.");
@@ -1668,37 +1737,18 @@ class win32_manager_window
     {
         if (closing) return;
         release_input();
-        const auto configuration = manager_choose_file(window, L"New machine - choose its configuration file",
-            manager_config_filter, true);
-        if (configuration.empty() || closing || !IsWindow(window)) return;
-        manager_config_bytes(configuration.wstring());
-        const manager_clipper_files files(configuration.stem().wstring());
-        manager_require_new_paths(configuration, files.companions());
-        const int source = manager_choice(window, L"New machine", L"Choose the system firmware",
-            L"SRM firmware (cl67srmrom.exe)\nStart with blank flash and load SRM from the selected file.",
-            L"Programmed flash (flash.rom)\nCopy a raw 2 MiB ES40 flash image for this machine. No separate SRM file is needed.",
-            L"Use a separate SRM file (cl67srmrom.exe)?\n\n"
-            L"Choose Yes for an SRM file or No to copy a programmed 2 MiB ES40 flash image (flash.rom).");
-        if ((source != IDYES && source != IDNO) || closing || !IsWindow(window)) return;
-        const bool programmed = source == IDNO;
-        const auto firmware = programmed ?
-            manager_choose_file(window, L"Choose a programmed ES40 flash image (flash.rom)", manager_flash_filter) :
-            manager_choose_file(window, L"Choose the AlphaServer ES40 SRM firmware", manager_rom_filter);
-        if (firmware.empty() || closing || !IsWindow(window)) return;
-        const string flash_image = programmed ? es40_flash::read_programmed_image(firmware) : string();
-        manager_new_machine_dialog dialog{configuration};
+        manager_new_machine_dialog dialog;
         if (!dialog.show(window) || closing || !IsWindow(window)) return;
+        const auto& configuration = dialog.configuration;
+        const manager_clipper_files files(configuration.stem().wstring());
         const auto& graphics = dialog.cards[dialog.selected];
-        const auto& video_rom = dialog.video_rom;
-        if ((!programmed && !filesystem::is_regular_file(firmware)) || !filesystem::is_regular_file(video_rom))
-            throw runtime_error("A selected firmware image is no longer available.");
-        const auto text = manager_clipper_configuration(files, programmed ? L"" : firmware.wstring(),
-            graphics.device, video_rom.wstring());
-        manager_write_configuration(configuration, manager_config_bytes(text), files.companions(flash_image));
+        const auto text = manager_clipper_configuration(files, dialog.srm.wstring(),
+            graphics.device, dialog.video_rom.wstring());
+        manager_write_configuration(configuration, manager_config_bytes(text), files.companions(dialog.flash_image));
         if (!add_created_configuration(configuration, L"New machine")) return;
         wstring message = L"Machine created: one CPU, 512 MB RAM, " + wstring(graphics.name) +
             L" graphics, a 2 GB disk, and an empty CD-ROM drive.\n\n";
-        if (programmed) message += L"Programmed flash copied to " + files.flash + L".\n\n";
+        if (dialog.programmed) message += L"Programmed flash copied to " + files.flash + L".\n\n";
         message += L"The disk is created on first start. Use Settings to change the hardware.";
         MessageBoxW(window, message.c_str(), L"New machine", MB_OK | MB_ICONINFORMATION);
     }

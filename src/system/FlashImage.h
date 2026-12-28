@@ -20,6 +20,7 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -51,6 +52,54 @@ namespace es40_flash
       throw std::runtime_error("Unable to read the ES40 flash image.");
     if (!has_boot_firmware(bytes.data(), bytes.size()))
       throw std::runtime_error("The flash image has no SRM firmware signature. Choose a programmed ES40 image.");
+    return bytes;
+  }
+
+  /** Check the Clipper SRM object and return the flash copy when requested. **/
+  inline std::string read_clipper_firmware(const std::filesystem::path& path, bool programmed)
+  {
+    constexpr std::size_t partition = 0xe0000, header = 0x40;
+    constexpr std::streamoff prefix = 0x200;
+    std::string bytes;
+    std::size_t offset = 0;
+    if (programmed)
+    {
+      bytes = read_programmed_image(path);
+      offset = srm_offset;
+    }
+    else
+    {
+      std::ifstream file(path, std::ios::binary | std::ios::ate);
+      if (!file) throw std::runtime_error("Unable to open the ES40 SRM file.");
+      const std::streamoff size = file.tellg();
+      if (size < prefix + std::streamoff(header + 4) || size > prefix + std::streamoff(partition))
+        throw std::runtime_error("Choose an ES40 SRM firmware file (cl67srmrom.exe).");
+      bytes.resize(static_cast<std::size_t>(size - prefix));
+      if (!file.seekg(prefix).read(bytes.data(), bytes.size()))
+        throw std::runtime_error("Unable to read the ES40 SRM file.");
+    }
+
+    const auto* image = reinterpret_cast<const unsigned char*>(bytes.data() + offset);
+    const auto word = [](const unsigned char* p) {
+      return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8) |
+        (std::uint32_t(p[2]) << 16) | (std::uint32_t(p[3]) << 24);
+    };
+    if (word(image + 4) != 0xffaa0055 || std::memcmp(image + 0x14, "CPQ", 4) ||
+        std::memcmp(image + 0x18, "67CLIPPE", 8) || std::memcmp(image + 0x20, "ALPH", 4) ||
+        std::memcmp(image + 0x30, "SRM", 4))
+      throw std::runtime_error("The firmware does not contain an AlphaServer ES40 (Clipper) SRM image.");
+    const std::size_t length = word(image + 0x2c);
+    const std::size_t available = programmed ? partition : bytes.size();
+    if (!length || length > available - header - 4)
+      throw std::runtime_error("Invalid ES40 SRM image length.");
+
+    // The 32-bit rotate-and-add checksum covers the header and payload, excluding padding.
+    std::uint32_t checksum = 0;
+    for (std::size_t i = 0; i < header + length; ++i)
+      checksum = ((checksum << 1) | (checksum >> 31)) + image[i];
+    if (checksum != word(image + header + length))
+      throw std::runtime_error("The ES40 SRM checksum failed.");
+    if (!programmed) bytes.clear();
     return bytes;
   }
 }

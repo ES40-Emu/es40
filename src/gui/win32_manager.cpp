@@ -70,6 +70,61 @@ enum win32_manager_control
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt
 };
+
+enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
+struct manager_command
+{
+    manager_menu menu;
+    int id;
+    const wchar_t* caption;
+    const wchar_t* button = nullptr;
+    win32_manager_action action = {};
+    wchar_t ctrl = 0;
+};
+
+static constexpr manager_command manager_commands[] = {
+    {file_menu, manager_new, L"&New machine...", L"&New...", {}, L'N'},
+    {file_menu, manager_add, L"&Add configuration...", L"&Add...", {}, L'O'},
+    {file_menu, manager_copy, L"&Copy configuration..."},
+    {file_menu, manager_remove, L"&Remove from library"},
+    {file_menu, 0, nullptr},
+    {file_menu, manager_folder, L"Open machine &folder"},
+    {file_menu, manager_open_log, L"Open session &log"},
+    {file_menu, 0, nullptr},
+    {file_menu, manager_exit, L"E&xit"},
+
+    {machine_menu, manager_start, L"&Start"},
+    {machine_menu, manager_resume, L"Res&ume"},
+    {machine_menu, manager_suspend, L"Sus&pend"},
+    {machine_menu, manager_stop, L"S&top"},
+    {machine_menu, manager_halt, L"Request &halt..."},
+    {machine_menu, manager_restart, L"&Restart", L"Restart"},
+    {machine_menu, manager_force_stop, L"&Force Stop..."},
+    {machine_menu, manager_discard, L"Discard saved session..."},
+    {machine_menu, 0, nullptr},
+    {machine_menu, manager_settings, L"Machine s&ettings...", L"S&ettings..."},
+    {machine_menu, manager_media, L"Removable &media...", L"Media...", win32_manager_media},
+    {machine_menu, 0, nullptr},
+    {machine_menu, manager_capture, L"Capture &input", nullptr, win32_manager_capture},
+    {machine_menu, manager_release, L"Re&lease input", nullptr, win32_manager_release},
+    {machine_menu, manager_ctrl_alt_delete, L"Send Ctrl+Alt+&Delete", nullptr, win32_manager_ctrl_alt_delete},
+
+    {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
+    {view_menu, manager_fit, L"Fit console to &window", nullptr, win32_manager_reset_size},
+    {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
+    {view_menu, 0, nullptr},
+    {view_menu, manager_copy_screen, L"&Copy guest screen"},
+    {view_menu, manager_save_screen, L"&Save guest screen as PNG..."},
+    {help_menu, manager_about, L"&About " ES40_MANAGER_NAME}
+};
+
+static const manager_command* manager_find_command(int id)
+{
+    for (const auto& command : manager_commands)
+        if (id && command.id == id) return &command;
+    return nullptr;
+}
+
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
 static constexpr wchar_t manager_flash_filter[] = L"ES40 flash images (*.rom;*.bin)\0*.rom;*.bin\0All files\0*.*\0";
@@ -1522,6 +1577,7 @@ class win32_manager_window
     filesystem::path executable, store;
     vector<unique_ptr<win32_manager_machine>> machines;
     vector<HWND> buttons;
+    HACCEL accelerators = nullptr;
     wstring last_output, last_details;
     win32_manager_panel::reading last_panel{};
     win32_manager_activity::reading last_activity{};
@@ -1599,7 +1655,6 @@ class win32_manager_window
 
     void request_screen(bool save)
     {
-        if (!command_ready(win32_manager_copy_screen)) return;
         auto& item = *selected();
         const DWORD clipboard = save ? 0 : GetClipboardSequenceNumber();
         if (++screen_id == 0) ++screen_id;
@@ -1663,7 +1718,6 @@ class win32_manager_window
 
     void console_command(win32_manager_action action)
     {
-        if (!command_ready(action)) return;
         auto* item = selected();
         if (action == win32_manager_capture || action == win32_manager_media ||
             action == win32_manager_fullscreen || action == win32_manager_reset_size) select_page(0);
@@ -1696,42 +1750,23 @@ class win32_manager_window
             { DestroyMenu(child); throw runtime_error("Unable to attach a manager submenu."); }
             return child;
         };
-        const auto entry = [](HMENU menu, UINT id, const wchar_t* text)
+        const HMENU menus[] = { popup(L"&File"), popup(L"&Machine"), popup(L"&View"), popup(L"&Help") };
+        vector<ACCEL> keys;
+        for (const auto& command : manager_commands)
         {
-            if (!AppendMenuW(menu, text ? MF_STRING : MF_SEPARATOR, id, text))
+            if (command.id == manager_halt) continue;
+            wstring caption = command.caption ? command.caption : L"";
+            if (command.ctrl)
+            {
+                caption += L"\tCtrl+";
+                caption += command.ctrl;
+                keys.push_back({ FVIRTKEY | FCONTROL, command.ctrl, (WORD)command.id });
+            }
+            if (!AppendMenuW(menus[command.menu], command.id ? MF_STRING : MF_SEPARATOR, command.id, caption.c_str()))
                 throw runtime_error("Unable to add a manager menu item.");
-        };
-        const HMENU file = popup(L"&File"), machine = popup(L"&Machine"), view = popup(L"&View"), help = popup(L"&Help");
-        entry(file, manager_new, L"&New machine...");
-        entry(file, manager_add, L"&Add configuration...");
-        entry(file, manager_copy, L"&Copy configuration...");
-        entry(file, manager_remove, L"&Remove from library");
-        entry(file, 0, nullptr);
-        entry(file, manager_folder, L"Open machine &folder");
-        entry(file, manager_open_log, L"Open session &log");
-        entry(file, 0, nullptr);
-        entry(file, manager_exit, L"E&xit");
-        entry(machine, manager_start, L"&Start");
-        entry(machine, manager_resume, L"Res&ume");
-        entry(machine, manager_suspend, L"Sus&pend");
-        entry(machine, manager_stop, L"S&top");
-        entry(machine, manager_restart, L"&Restart");
-        entry(machine, manager_force_stop, L"&Force Stop...");
-        entry(machine, manager_discard, L"Discard saved session...");
-        entry(machine, 0, nullptr);
-        entry(machine, manager_settings, L"Machine s&ettings...");
-        entry(machine, manager_media, L"Removable &media...");
-        entry(machine, 0, nullptr);
-        entry(machine, manager_capture, L"Capture &input");
-        entry(machine, manager_release, L"Re&lease input");
-        entry(machine, manager_ctrl_alt_delete, L"Send Ctrl+Alt+&Delete");
-        entry(view, manager_fullscreen, L"&Full screen");
-        entry(view, manager_fit, L"Fit console to &window");
-        entry(view, manager_displays, L"Show &additional displays");
-        entry(view, 0, nullptr);
-        entry(view, manager_copy_screen, L"&Copy guest screen");
-        entry(view, manager_save_screen, L"&Save guest screen as PNG...");
-        entry(help, manager_about, L"&About " ES40_MANAGER_NAME);
+        }
+        accelerators = CreateAcceleratorTableW(keys.data(), (int)keys.size());
+        if (!accelerators) throw runtime_error("Unable to create manager shortcuts.");
         if (!SetMenu(window, menu.value)) throw runtime_error("Unable to attach the manager menu.");
         menu.value = nullptr;
     }
@@ -2113,7 +2148,7 @@ class win32_manager_window
         SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
     }
 
-    bool can_remove(const win32_manager_machine* item) const
+    bool can_manage(const win32_manager_machine* item) const
     {
         return item && !closing && !item->session.running() && !item->settings.running();
     }
@@ -2124,53 +2159,63 @@ class win32_manager_window
             item->session.running() && !item->session.stopping() && win32_halt::available(item->halt);
     }
 
+    bool command_enabled(const manager_command& command) const
+    {
+        if (command.action) return command_ready(command.action);
+        const auto* item = selected();
+        const bool available = item && !item->saved && !closing;
+        error_code error;
+        switch (command.id)
+        {
+        case manager_new:
+        case manager_add: return !closing;
+        case manager_copy:
+        case manager_start: return can_manage(item) && !item->saved;
+        case manager_remove: return can_manage(item);
+        case manager_resume:
+        case manager_discard: return can_manage(item) && item->saved.recoverable();
+        case manager_halt: return can_halt(item);
+        case manager_suspend: return item && item->can_suspend() && !closing;
+        case manager_settings: return available && !item->session.running();
+        case manager_stop: return item && !item->suspending() && item->session.running() &&
+            (!item->session.stopping() || item->restart);
+        case manager_restart: return available && !item->resuming && !item->suspending() &&
+            item->session.running() && !item->session.stopping();
+        case manager_force_stop: return item && item->session.running();
+        case manager_folder: return item != nullptr;
+        case manager_open_log: return item && !item->log.empty() && filesystem::is_regular_file(item->log, error);
+        case manager_copy_screen:
+        case manager_save_screen: return command_ready(win32_manager_copy_screen);
+        case manager_exit:
+        case manager_about: return true;
+        default: return false;
+        }
+    }
+
     void refresh()
     {
         if (!window) return;
         auto* item = selected();
         if (item) item->saved = win32_saved_session(item->configuration);
-        const bool available = item && !item->saved && !closing;
-        const bool recover = item && item->saved.recoverable() && !closing &&
-            !item->session.running() && !item->settings.running();
         const HMENU menu = GetMenu(window);
-        const auto enabled = [&](int id, bool value)
+        for (const auto& command : manager_commands)
         {
-            if (HWND button = GetDlgItem(window, id)) EnableWindow(button, value);
-            if (menu) EnableMenuItem(menu, id, MF_BYCOMMAND | (value ? MF_ENABLED : MF_GRAYED));
-        };
-        enabled(manager_new, !closing);
-        enabled(manager_add, !closing);
-        enabled(manager_copy, available && !item->session.running() && !item->settings.running());
-        enabled(manager_remove, can_remove(item));
-        enabled(manager_start, available && !item->session.running() && !item->settings.running());
-        enabled(manager_resume, recover);
-        if (HMENU machine = GetSubMenu(menu, 1))
-        {
-            const bool present = GetMenuState(machine, manager_halt, MF_BYCOMMAND) != UINT(-1);
-            const bool supported = item && item->halt != win32_halt::unsupported;
-            if (supported && !present)
-                InsertMenuW(machine, manager_restart, MF_BYCOMMAND | MF_STRING, manager_halt, L"Request &halt...");
-            if (!supported && present) RemoveMenu(machine, manager_halt, MF_BYCOMMAND);
-            enabled(manager_halt, can_halt(item));
+            if (!command.id) continue;
+            if (command.id == manager_halt)
+            {
+                const HMENU machine = GetSubMenu(menu, machine_menu);
+                const bool present = GetMenuState(machine, command.id, MF_BYCOMMAND) != UINT(-1);
+                if (!item || item->halt == win32_halt::unsupported)
+                {
+                    if (present) RemoveMenu(machine, command.id, MF_BYCOMMAND);
+                    continue;
+                }
+                if (!present) InsertMenuW(machine, manager_restart, MF_BYCOMMAND | MF_STRING, command.id, command.caption);
+            }
+            const bool enabled = command_enabled(command);
+            if (HWND button = GetDlgItem(window, command.id)) EnableWindow(button, enabled);
+            if (menu) EnableMenuItem(menu, command.id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
         }
-        enabled(manager_suspend, item && item->can_suspend() && !closing);
-        enabled(manager_discard, recover);
-        enabled(manager_settings, available && !item->session.running());
-        enabled(manager_stop, item && !item->suspending() && item->session.running() && (!item->session.stopping() || item->restart));
-        enabled(manager_restart, available && !item->resuming && !item->suspending() && item->session.running() && !item->session.stopping());
-        enabled(manager_force_stop, item && item->session.running());
-        enabled(manager_folder, item != nullptr);
-        error_code log_error;
-        enabled(manager_open_log, item && !item->log.empty() && filesystem::is_regular_file(item->log, log_error));
-        enabled(manager_media, command_ready(win32_manager_media));
-        enabled(manager_ctrl_alt_delete, command_ready(win32_manager_ctrl_alt_delete));
-        enabled(manager_displays, command_ready(win32_manager_show_displays));
-        enabled(manager_copy_screen, command_ready(win32_manager_copy_screen));
-        enabled(manager_save_screen, command_ready(win32_manager_copy_screen));
-        enabled(manager_capture, command_ready(win32_manager_capture));
-        enabled(manager_release, command_ready(win32_manager_release));
-        enabled(manager_fullscreen, command_ready(win32_manager_fullscreen));
-        enabled(manager_fit, command_ready(win32_manager_reset_size));
         const bool fullscreen = console_ready(item) && (item->session.controls() & win32_manager_panel::fullscreen);
         if (menu) CheckMenuItem(menu, manager_fullscreen, MF_BYCOMMAND | (fullscreen ? MF_CHECKED : MF_UNCHECKED));
         DrawMenuBar(window);
@@ -2371,7 +2416,7 @@ class win32_manager_window
     void remove_configuration()
     {
         const auto* item = selected();
-        if (!can_remove(item)) return;
+        if (!can_manage(item)) return;
         const auto id = item->id;
         const wstring prompt = L"Remove this machine from the library?\n\n" + item->configuration.wstring() +
             L"\n\nIts files will remain on disk.";
@@ -2381,7 +2426,7 @@ class win32_manager_window
 
         // The dialog can pump changes to the library and the selected machine.
         const auto target = find_if(machines.begin(), machines.end(), [id](const auto& entry) { return entry->id == id; });
-        if (!window || target == machines.end() || !can_remove(target->get())) return;
+        if (!window || target == machines.end() || !can_manage(target->get())) return;
         win32_library_update(store, (*target)->configuration, false);
         auto next = selected_id;
         if (next == id)
@@ -2750,7 +2795,11 @@ class win32_manager_window
             return 0;
         }
         case WM_COMMAND:
-            switch (LOWORD(wparam))
+        {
+            const auto* command = manager_find_command(LOWORD(wparam));
+            if (!command || !command_enabled(*command)) return 0;
+            if (command->action) { console_command(command->action); return 0; }
+            switch (command->id)
             {
             case manager_new: new_machine(); break;
             case manager_copy: copy_configuration(); break;
@@ -2765,13 +2814,6 @@ class win32_manager_window
             case manager_stop: stop(); break;
             case manager_restart: stop(true); break;
             case manager_force_stop: force_stop(); break;
-            case manager_media: console_command(win32_manager_media); break;
-            case manager_capture: console_command(win32_manager_capture); break;
-            case manager_release: console_command(win32_manager_release); break;
-            case manager_ctrl_alt_delete: console_command(win32_manager_ctrl_alt_delete); break;
-            case manager_fullscreen: console_command(win32_manager_fullscreen); break;
-            case manager_fit: console_command(win32_manager_reset_size); break;
-            case manager_displays: console_command(win32_manager_show_displays); break;
             case manager_copy_screen: request_screen(false); break;
             case manager_save_screen: request_screen(true); break;
             case manager_folder: open_machine_path(false); break;
@@ -2789,6 +2831,7 @@ class win32_manager_window
             case manager_exit: close(); break;
             }
             return 0;
+        }
         case WM_NOTIFY:
         {
             const auto* notice = reinterpret_cast<NMHDR*>(lparam);
@@ -2815,7 +2858,7 @@ class win32_manager_window
             else if (notice->code == NM_DBLCLK)
             {
                 const auto id = library_id(reinterpret_cast<NMITEMACTIVATE*>(lparam)->iItem);
-                if (id) { select(id); select_page(0); start(); }
+                if (id) { select(id); select_page(0); SendMessageW(window, WM_COMMAND, manager_start, 0); }
             }
             return 0;
         }
@@ -3066,6 +3109,7 @@ public:
     ~win32_manager_window()
     {
         if (IsWindow(window)) DestroyWindow(window);
+        if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
         if (font) DeleteObject(font);
         if (heading_font) DeleteObject(heading_font);
@@ -3121,14 +3165,14 @@ public:
         SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
         ShowWindow(panel_label, SW_HIDE);
         ShowWindow(panel, SW_HIDE);
-        const pair<int, const wchar_t*> actions[] = {
-            {manager_new, L"&New..."}, {manager_add, L"&Add..."}, {manager_settings, L"S&ettings..."},
-            {manager_start, L"&Start"}, {manager_resume, L"Res&ume"}, {manager_suspend, L"Sus&pend"},
-            {manager_stop, L"S&top"}, {manager_restart, L"Restart"},
-            {manager_media, L"Media..."}, {manager_fullscreen, L"Full screen"}
-        };
-        for (const auto& action : actions)
-            buttons.push_back(control(L"BUTTON", action.second, WS_TABSTOP | BS_PUSHBUTTON, action.first));
+        for (int id : { manager_new, manager_add, manager_settings, manager_start, manager_resume,
+            manager_suspend, manager_stop, manager_restart, manager_media, manager_fullscreen })
+        {
+            const auto* command = manager_find_command(id);
+            if (!command) throw runtime_error("Unknown manager button.");
+            buttons.push_back(control(L"BUTTON", command->button ? command->button : command->caption,
+                WS_TABSTOP | BS_PUSHBUTTON, id));
+        }
         library = control(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS, manager_library, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_SUBITEMIMAGES);
@@ -3196,6 +3240,17 @@ public:
         {
             // Guest keystrokes bypass manager dialog navigation.
             DWORD focus_pid = 0; GetWindowThreadProcessId(GetFocus(), &focus_pid);
+            if (focus_pid == GetCurrentProcessId() && message.message == WM_KEYDOWN &&
+                message.hwnd != inspector && message.hwnd != details && message.hwnd != output)
+            {
+                if (message.hwnd == library && message.wParam == VK_RETURN &&
+                    GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0)
+                {
+                    if (!(message.lParam & (1L << 30))) SendMessageW(window, WM_COMMAND, manager_start, 0);
+                    continue;
+                }
+                if (TranslateAcceleratorW(window, accelerators, &message)) continue;
+            }
             if (focus_pid == GetCurrentProcessId() && message.message == WM_SYSCHAR &&
                 (message.wParam == L'f' || message.wParam == L'F' ||
                  message.wParam == L'm' || message.wParam == L'M' ||

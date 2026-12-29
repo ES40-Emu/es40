@@ -79,7 +79,7 @@ static HWND create_control(HFONT font, HWND parent, const wchar_t* type, const s
 /** The host owns the viewport and its child controls. **/
 class Win32Form
 {
-    struct form_row { HWND label, input, browse; int top; };
+    struct form_row { HWND label, input, browse; int position; };
     const FormEntry_t* entries;
     std::vector<EditorField>& fields;
     std::vector<std::wstring> drafts;
@@ -87,9 +87,10 @@ class Win32Form
     HWND viewport = nullptr, description = nullptr;
     size_t current = 0, visible = 0;
     std::wstring inspector;
-    int dpi, offset = 0;
+    int dpi = 96, offset = 0;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
+    int row_top(size_t index) const { return px(10) + rows[index].position * px(76); }
     int height() const { return (int)visible * px(76) + px(12); }
 
     std::wstring value(size_t index) const
@@ -102,14 +103,14 @@ class Win32Form
     {
         current = index;
         RECT bounds; GetClientRect(viewport, &bounds);
-        const int top = rows[index].top, bottom = top + px(58);
+        const int top = row_top(index), bottom = top + px(58);
         if (top < offset) offset = top;
         else if (bottom > offset + bounds.bottom) offset = bottom - bounds.bottom;
         layout();
         SetWindowTextW(description, (control_text(entries[index].description) + inspector).c_str());
     }
 
-    void layout()
+    void layout(HFONT replacement = nullptr)
     {
         RECT bounds; GetClientRect(viewport, &bounds);
         const int total = height();
@@ -122,7 +123,7 @@ class Win32Form
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const auto& row = rows[i];
-            const int top = row.top - offset;
+            const int top = row_top(i) - offset;
             MoveWindow(row.label, px(12), top, std::max(1, (int)bounds.right - px(28)), px(22), TRUE);
             const auto& field = fields[i];
             const bool choice = field.is_choice();
@@ -136,11 +137,12 @@ class Win32Form
                 width -= px(108);
                 MoveWindow(browse, px(20) + width, top + px(26), px(100), px(28), TRUE);
             }
+            // Both font changes and resizing can replace a typed combo value.
+            if (edit && replacement) SendMessageW(row.input, WM_SETFONT, (WPARAM)replacement, FALSE);
             MoveWindow(row.input, px(12), top + px(26), std::max(1, width), choice ? px(280) : px(28), TRUE);
-            // Resizing a combo can replace typed text with a case-insensitive match.
-            if (edit && window_text(edit) != draft)
+            if (edit)
             {
-                SetWindowTextW(edit, draft.c_str());
+                if (window_text(edit) != draft) SetWindowTextW(edit, draft.c_str());
                 SendMessageW(edit, EM_SETSEL, start, end);
             }
         }
@@ -169,14 +171,22 @@ class Win32Form
     }
 
 public:
-    Win32Form(const FormEntry_t* entries, std::vector<EditorField>& fields, int dpi)
-        : entries(entries), fields(fields), dpi(dpi)
+    Win32Form(const FormEntry_t* entries, std::vector<EditorField>& fields)
+        : entries(entries), fields(fields)
     {
         for (const auto& field : fields) drafts.push_back(wide(field.value));
     }
 
-    void create(HWND parent, HWND help, HFONT font)
+    void change_dpi(int value, HFONT replacement = nullptr)
     {
+        if (viewport && replacement) layout(replacement);
+        offset = MulDiv(offset, value, dpi);
+        dpi = value;
+    }
+
+    void create(HWND parent, HWND help, HFONT font, int value)
+    {
+        change_dpi(value);
         viewport = parent;
         description = help;
         rows.clear();
@@ -221,7 +231,7 @@ public:
             HWND browse = nullptr;
             if (field.file != EditorField::File::None)
                 browse = create_control(font, viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + control);
-            rows.push_back({caption, input, browse, px(10) + control * px(76)});
+            rows.push_back({caption, input, browse, control});
         }
     }
 
@@ -234,7 +244,7 @@ public:
         {
             auto& row = rows[i];
             const bool show = i >= first && i < first + count;
-            if (show) row.top = px(10) + int(i - first) * px(76);
+            if (show) row.position = int(i - first);
             for (HWND control : {row.label, row.input, row.browse})
                 if (control) ShowWindow(control, show ? SW_SHOWNA : SW_HIDE);
         }
@@ -386,7 +396,7 @@ class Win32EditorUI final : public EditorUI
     };
     HWND owner = nullptr, window = nullptr, viewport = nullptr, list = nullptr;
     HWND heading = nullptr, subtitle = nullptr, description = nullptr;
-    HFONT font = nullptr, title_font = nullptr;
+    HFONT font = nullptr, title_font = nullptr, source_font = nullptr;
     HBRUSH background = nullptr;
     std::vector<HWND> controls;
     HWND tree = nullptr;
@@ -399,6 +409,17 @@ class Win32EditorUI final : public EditorUI
     std::wstring machine_name;
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
+
+    void update_fonts()
+    {
+        HFONT body = win32_create_font(px(14), FW_NORMAL, L"Segoe UI");
+        if (active && active->surface) active->surface->change_dpi(dpi, body);
+        win32_replace_font(window, font, body);
+        win32_replace_font(window, title_font, win32_create_font(px(22), FW_SEMIBOLD, L"Segoe UI"));
+        win32_replace_font(window, source_font, win32_create_font(px(14), FW_NORMAL, L"Consolas"));
+        if (!font || !title_font || !source_font) throw std::runtime_error("Unable to create the settings fonts.");
+    }
+
     static LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
     {
         auto* ui = reinterpret_cast<Win32EditorUI*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -467,7 +488,8 @@ class Win32EditorUI final : public EditorUI
         const int width = bounds.right, height = bounds.bottom, margin = px(20);
         MoveWindow(heading, margin, px(16), width - margin * 2, px(32), TRUE);
         MoveWindow(subtitle, margin, px(52), width - margin * 2, px(26), TRUE);
-        const int bottom = height - px(60);
+        const bool wrap = (tree || GetDlgItem(window, id_quit)) && width < px(tree ? 760 : 610);
+        int bottom = height - px(wrap ? 100 : 60);
         const int left = tree ? width / 3 + margin : margin;
         const int content_width = width - left - margin;
         if (tree) MoveWindow(tree, margin, px(94), left - margin - px(12), bottom - px(110), TRUE);
@@ -486,6 +508,7 @@ class Win32EditorUI final : public EditorUI
         button(IDOK, margin, first - 12);
         button(IDCANCEL, margin + px(first), second - 12);
         button(id_help, margin + px(first + second), tree ? 100 : 116);
+        if (wrap) bottom += px(40);
         button(id_add, width - margin - px(406), 78);
         button(id_edit, width - margin - px(316), 82);
         button(id_advanced, width - margin - px(222), 116);
@@ -535,7 +558,7 @@ class Win32EditorUI final : public EditorUI
         description = add_control(L"EDIT", L"",
             ES_MULTILINE | style | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
         SendMessageW(description, EM_SETLIMITTEXT, current.source ? 0 : 1024 * 1024, 0);
-        if (current.surface) current.surface->create(viewport, description, font);
+        if (current.surface) current.surface->create(viewport, description, font, dpi);
         const auto caption = tree || current.source ? L"&Save" : current.type == kind::menu ? L"&Open" :
             current.type == kind::form ? L"&Apply" : L"&Close";
         add_control(L"BUTTON", caption, WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
@@ -552,7 +575,7 @@ class Win32EditorUI final : public EditorUI
         // Let the control reach its final width before wrapping long values.
         if (current.type == kind::text)
         {
-            if (current.source) SendMessageW(description, WM_SETFONT, (WPARAM)GetStockObject(ANSI_FIXED_FONT), FALSE);
+            if (current.source) SendMessageW(description, WM_SETFONT, (WPARAM)source_font, FALSE);
             if (!SetWindowTextW(description, current.body.c_str()) ||
                 (current.source && window_text(description) != current.body))
                 throw std::runtime_error("Unable to display the complete text.");
@@ -609,12 +632,31 @@ class Win32EditorUI final : public EditorUI
         switch (message)
         {
         case WM_CLOSE: if (confirm_discard()) closed = true; return 0;
+        case WM_DPICHANGED:
+            if (hwnd == window && HIWORD(wparam) && lparam)
+            {
+                dpi = HIWORD(wparam);
+                update_fonts();
+                win32_set_dpi_bounds(window, *reinterpret_cast<const RECT*>(lparam));
+                layout();
+                if (viewport && active && active->surface) active->surface->resize();
+                RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+            }
+            return 0;
+        case WM_DISPLAYCHANGE:
+            if (hwnd == window) win32_refit_window(window);
+            break;
         case WM_SIZE:
-            if (hwnd == window) layout();
+            if (hwnd == window && wparam != SIZE_MINIMIZED) layout();
             else if (hwnd == viewport && active && active->surface && !building) active->surface->resize();
             return 0;
         case WM_GETMINMAXINFO:
-            if (hwnd == window) reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = { px(780), px(600) };
+            if (hwnd == window)
+            {
+                const RECT work = win32_work_area(window);
+                reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {
+                    std::min<LONG>(px(780), work.right - work.left), std::min<LONG>(px(600), work.bottom - work.top) };
+            }
             return 0;
         case WM_NOTIFY:
         {
@@ -747,10 +789,6 @@ public:
     {
         INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_STANDARD_CLASSES | ICC_TREEVIEW_CLASSES}; InitCommonControlsEx(&controls);
         dpi = win32_window_dpi(owner);
-        font = CreateFontW(-px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        title_font = CreateFontW(-px(22), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         background = CreateSolidBrush(RGB(245,247,250));
         for (const wchar_t* name : { editor_window_class, form_window_class })
         {
@@ -763,6 +801,15 @@ public:
         window = CreateWindowExW(WS_EX_CONTROLPARENT, editor_window_class, (machine_name + L" - ES40 machine settings").c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT, CW_USEDEFAULT, px(1000), px(790), owner, nullptr, GetModuleHandleW(nullptr), this);
         if (!window) throw std::runtime_error("Unable to open the native configuration editor.");
+        dpi = win32_window_dpi(window);
+        update_fonts();
+        RECT bounds;
+        if (GetWindowRect(window, &bounds))
+        {
+            bounds.right = bounds.left + px(1000);
+            bounds.bottom = bounds.top + px(790);
+            win32_set_dpi_bounds(window, bounds);
+        }
         ShowWindow(window, SW_SHOWNORMAL); SetForegroundWindow(window);
     }
     void shutdown() override
@@ -771,6 +818,7 @@ public:
         if (window) { DestroyWindow(window); window = nullptr; }
         if (font) { DeleteObject(font); font = nullptr; }
         if (title_font) { DeleteObject(title_font); title_font = nullptr; }
+        if (source_font) { DeleteObject(source_font); source_font = nullptr; }
         if (background) { DeleteObject(background); background = nullptr; }
     }
     void edit_text(const std::filesystem::path& path, HANDLE lock)
@@ -821,7 +869,7 @@ public:
     }
     bool edit_machine(EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
     {
-        Win32Form surface(entries, fields, dpi);
+        Win32Form surface(entries, fields);
         std::vector<size_t> path;
         for (;;)
         {
@@ -916,7 +964,7 @@ public:
     bool form(const char* title, FormEntry_t entries[], std::vector<EditorField>& fields) override
     {
         page current; current.type = kind::form; current.title = title ? title : "Settings";
-        Win32Form surface(entries, fields, dpi);
+        Win32Form surface(entries, fields);
         current.surface = &surface;
         return run_form(current) == IDOK;
     }

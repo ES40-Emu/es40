@@ -22,6 +22,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <algorithm>
 
 inline int win32_window_dpi(HWND window)
 {
@@ -54,5 +55,66 @@ inline BOOL win32_adjust_window_rect(RECT& bounds, DWORD style, BOOL menu, DWORD
         return TRUE;
     }
     return AdjustWindowRectEx(&bounds, style, menu, extended);
+}
+
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
+inline RECT win32_work_area(HWND window)
+{
+    MONITORINFO monitor = { sizeof(monitor) };
+    if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return monitor.rcWork;
+    return { 0, 0, GetSystemMetrics(SM_CXFULLSCREEN), GetSystemMetrics(SM_CYFULLSCREEN) };
+}
+
+inline void win32_set_dpi_bounds(HWND window, const RECT& suggested, SIZE fixed = {})
+{
+    LONG x = suggested.left, y = suggested.top;
+    LONG width = fixed.cx ? fixed.cx : suggested.right - x;
+    LONG height = fixed.cy ? fixed.cy : suggested.bottom - y;
+    MONITORINFO monitor = { sizeof(monitor) };
+    if (!IsZoomed(window) && GetMonitorInfoW(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), &monitor))
+    {
+        const RECT& work = monitor.rcWork;
+        if (!fixed.cx) width = (std::min)(width, work.right - work.left);
+        if (!fixed.cy) height = (std::min)(height, work.bottom - work.top);
+        x = (std::max)(work.left, (std::min)(x, work.right - width));
+        y = (std::max)(work.top, (std::min)(y, work.bottom - height));
+    }
+    SetWindowPos(window, nullptr, x, y, width, height,
+        SWP_NOZORDER | SWP_NOACTIVATE | (fixed.cx ? SWP_NOSENDCHANGING : 0));
+}
+
+inline void win32_refit_window(HWND window)
+{
+    RECT bounds;
+    if (!IsIconic(window) && !IsZoomed(window) && GetWindowRect(window, &bounds))
+        win32_set_dpi_bounds(window, bounds);
+}
+
+inline HFONT win32_create_font(int height, int weight, const wchar_t* face)
+{
+    return CreateFontW(-height, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+}
+
+inline void win32_replace_font(HWND window, HFONT& current, HFONT replacement)
+{
+    if (!replacement) return;
+    if (current)
+    {
+        // Embedded consoles belong to a different UI thread.
+        const HFONT fonts[] = { current, replacement };
+        EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
+            const auto pair = reinterpret_cast<const HFONT*>(data);
+            if (GetWindowThreadProcessId(child, nullptr) == GetCurrentThreadId() &&
+                (HFONT)SendMessageW(child, WM_GETFONT, 0, 0) == pair[0])
+                SendMessageW(child, WM_SETFONT, (WPARAM)pair[1], FALSE);
+            return TRUE;
+        }, (LPARAM)fonts);
+        DeleteObject(current);
+    }
+    current = replacement;
 }
 #endif

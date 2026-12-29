@@ -738,7 +738,7 @@ private:
 	void resize_window_to_guest();
 	void reset_window_size();
 	void adjust_window_scale(int);
-	void update_mouse_geometry();
+	void update_window_geometry();
 	void exit_impl();
 	void update_title();
 	win32_frame_snapshot snapshot() const
@@ -749,6 +749,7 @@ private:
 	void reset_absolute_mouse_position()
 		{ mouse_position_valid = false; raw_mouse_positions.clear(); }
 	bool confine_mouse();
+	void fit_fullscreen();
 	void toggle_fullscreen();
 	LRESULT window_event(HWND, UINT, WPARAM, LPARAM, bool synthetic_key = false);
 	win32_application& application;
@@ -2971,7 +2972,7 @@ void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 	host_bpp = 32;
 	update_driven_size();
 	resize_window_to_guest();
-	update_mouse_geometry();
+	update_window_geometry();
 }
 
 int bx_win32_gui_c::window_scale() const
@@ -3061,8 +3062,10 @@ void bx_win32_gui_c::adjust_window_scale(int delta)
 	reset_window_size();
 }
 
-void bx_win32_gui_c::update_mouse_geometry()
+void bx_win32_gui_c::update_window_geometry()
 {
+	if (application.media.active() && !IsIconic(window))
+		application.media.reposition(embedded_host && !application.output_count() ? embedded_host : window);
 	if (application.capture_owner == this)
 	{
 		if (IsIconic(window)) application.set_mouse_capture(nullptr);
@@ -3508,6 +3511,18 @@ void win32_application::show_secondary_displays()
 			ShowWindow(display->window, IsIconic(display->window) ? SW_RESTORE : SW_SHOW);
 }
 
+void bx_win32_gui_c::fit_fullscreen()
+{
+	if (fullscreen_transition || IsIconic(window)) return;
+	MONITORINFO monitor = { sizeof(monitor) };
+	RECT bounds;
+	if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) ||
+		!GetWindowRect(window, &bounds) || EqualRect(&bounds, &monitor.rcMonitor)) return;
+	const RECT& area = monitor.rcMonitor;
+	SetWindowPos(window, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top,
+		SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 void bx_win32_gui_c::toggle_fullscreen()
 {
 	if (!window || retired) return;
@@ -3742,24 +3757,43 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	case win32_reconcile_message:
 		application.poll_input();
 		return 0;
+	case WM_DPICHANGED:
 	case WM_DISPLAYCHANGE:
-		reset_absolute_mouse_position();
-		application.claim_fullscreen_monitor(this);
-		update_mouse_geometry();
-		return 0;
+		if (fullscreen)
+			fit_fullscreen();
+		else if (embedded_host)
+			resize_window_to_guest();
+		else if (!IsIconic(hwnd) && (msg == WM_DPICHANGED || !IsZoomed(hwnd)))
+		{
+			RECT bounds, client;
+			if (msg == WM_DPICHANGED && lparam) bounds = *reinterpret_cast<const RECT*>(lparam);
+			else if (!GetWindowRect(hwnd, &bounds)) return 0;
+			// Keep exact guest pixels unless the user resized the console.
+			SIZE fixed = {};
+			if (!IsZoomed(hwnd) && GetClientRect(hwnd, &client) &&
+				client.right == driven_width && client.bottom == driven_height)
+			{
+				const RECT frame = window_rect_for_client(driven_width, driven_height);
+				fixed = { frame.right - frame.left, frame.bottom - frame.top };
+			}
+			win32_set_dpi_bounds(hwnd, bounds, fixed);
+		}
+		[[fallthrough]];
+	case win32_manager_host_moved:
 	case WM_MOVE:
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
-		update_mouse_geometry();
+		update_window_geometry();
 		return 0;
 	case WM_SIZE:
 		reset_absolute_mouse_position();
+		if (fullscreen && wparam == SIZE_RESTORED) fit_fullscreen();
 		if (wparam != SIZE_MINIMIZED) application.claim_fullscreen_monitor(this);
 		// SIZE_RESTORED is also sent during manual resizing. Only apply a
 		// guest size that was deferred while minimized or maximized.
 		if (wparam == SIZE_RESTORED && pending_guest_resize)
 			resize_window_to_guest();
-		update_mouse_geometry();
+		update_window_geometry();
 		InvalidateRect(hwnd, nullptr, FALSE);
 		return 0;
 	case WM_SETCURSOR:

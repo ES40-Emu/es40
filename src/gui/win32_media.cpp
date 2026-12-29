@@ -28,6 +28,7 @@
 
 #if defined(_WIN32)
 #include "win32_media.h"
+#include "win32_dpi.h"
 #include "storage/DiskFile.h"
 #include "storage/DiskFault.h"
 #include <commdlg.h>
@@ -71,7 +72,7 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
     bool dialog_open = false, cancel_dialog = false, stopping = false;
     bool swallow_pointer = false, pending_eject = false;
     int selected = 0, device_selection = 0, locked_selection = 0, first_visible = 0;
-    int width = 0, height = 0, row_height = 0, header_height = 0, footer_height = 0;
+    int dpi = 96, width = 0, height = 0, row_height = 0, header_height = 0, footer_height = 0;
     std::vector<std::shared_ptr<CDiskFileMediaMailbox>> devices;
     std::vector<std::shared_ptr<CDiskFaultControl>> disks;
     std::shared_ptr<CDiskFileMediaMailbox> device;
@@ -82,11 +83,16 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
     std::function<bool(UINT, WPARAM, LPARAM)> key_handler;
     std::function<void()> release_input, reset;
 
-    ~state()
+    ~state() { release_fonts(); }
+    int px(int value) const { return MulDiv(value, dpi, 96); }
+
+    void release_fonts()
     {
-        if (title_font) DeleteObject(title_font);
-        if (body_font) DeleteObject(body_font);
-        if (detail_font) DeleteObject(detail_font);
+        for (HFONT* font : { &title_font, &body_font, &detail_font })
+        {
+            if (*font) DeleteObject(*font);
+            *font = nullptr;
+        }
     }
 
     int item_count() const
@@ -139,15 +145,31 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
         close_popup();
     }
 
-    void layout()
+    void update(int next_dpi = 0)
     {
+        if (!window) return;
         RECT bounds = { 0, 0, 640, 480 };
         GetClientRect(parent, &bounds);
-        width = (std::max)(260, (std::min)(560, (int)bounds.right - 24));
-        row_height = width >= 480 ? 58 : 44;
-        header_height = width >= 480 ? 72 : 56;
-        footer_height = width >= 480 ? 38 : 28;
-        int available = (std::max)(1, ((int)bounds.bottom - 24 - header_height - footer_height) / row_height);
+        POINT center = { bounds.right / 2, bounds.bottom / 2 };
+        ClientToScreen(parent, &center);
+        const RECT work = win32_work_area(parent);
+        const LONG w = work.right - work.left, h = work.bottom - work.top;
+        bounds.right = (std::min)(bounds.right, w);
+        bounds.bottom = (std::min)(bounds.bottom, h);
+        // Keep the header, one row and the footer reachable on small displays.
+        const int limit = (std::min)(w * 96 / 260, h * 96 / 144);
+        next_dpi = (std::min)(next_dpi, limit);
+        if (next_dpi > 0 && next_dpi != dpi)
+        {
+            dpi = next_dpi;
+            release_fonts();
+        }
+        width = (std::max)(px(260), (std::min)(px(560), (int)bounds.right - px(24)));
+        const bool wide = width >= px(480) && bounds.bottom >= px(192);
+        row_height = px(wide ? 58 : 50);
+        header_height = px(wide ? 72 : 62);
+        footer_height = px(wide ? 38 : 28);
+        int available = (std::max)(1, ((int)bounds.bottom - px(24) - header_height - footer_height) / row_height);
         int visible = (std::max)(1, (std::min)(item_count(), (std::min)(available, 8)));
         height = header_height + footer_height + row_height * visible;
         if (selected < item_count())
@@ -160,20 +182,11 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
         for (int i = first_visible; i < (std::min)(item_count(), first_visible + visible); ++i)
         {
             int y = header_height + (i - first_visible) * row_height;
-            rows.push_back({ 14, y, width - 14, y + row_height - 6 });
+            rows.push_back({ px(14), y, width - px(14), y + row_height - px(6) });
         }
-        reset_button = { width - 110, height - footer_height + 3, width - 14, height - 4 };
-    }
-
-    void update()
-    {
-        if (!window) return;
-        layout();
-        RECT bounds = {}; GetClientRect(parent, &bounds);
-        POINT origin = { (std::max)(0, ((int)bounds.right - width) / 2),
-                         (std::max)(0, ((int)bounds.bottom - height) / 2) };
-        ClientToScreen(parent, &origin);
-        SetWindowPos(window, nullptr, origin.x, origin.y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        reset_button = { width - px(110), height - footer_height + px(3), width - px(14), height - px(4) };
+        const LONG x = center.x - width / 2, y = center.y - height / 2;
+        win32_set_dpi_bounds(window, { x, y, x + width, y + height });
         if (window) InvalidateRect(window, nullptr, FALSE);
     }
 
@@ -189,11 +202,12 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
             if (error != ERROR_CLASS_ALREADY_EXISTS)
                 FAILURE_1(Win32, "Unable to register media selector window class (error %lu)", error);
         }
-        layout();
+        RECT bounds = {};
+        GetWindowRect(parent, &bounds);
         window = CreateWindowExA(WS_EX_TOOLWINDOW, media_class, "ES40 Media", WS_POPUP,
-            0, 0, width, height, parent, nullptr, wc.hInstance, this);
+            bounds.left, bounds.top, 0, 0, parent, nullptr, wc.hInstance, this);
         if (!window) FAILURE_1(Win32, "Unable to create media selector window (error %lu)", GetLastError());
-        update();
+        update(win32_window_dpi(parent));
         // Native callbacks can already have dismissed a failed popup.
         if (window) ShowWindow(window, SW_SHOW);
         if (window) SetFocus(window);
@@ -409,11 +423,11 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
 
     void draw(HDC dc)
     {
-        if (!title_font) title_font = CreateFontA(-20, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        if (!title_font) title_font = CreateFontA(-px(20), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        if (!body_font) body_font = CreateFontA(-16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        if (!body_font) body_font = CreateFontA(-px(16), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        if (!detail_font) detail_font = CreateFontA(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        if (!detail_font) detail_font = CreateFontA(-px(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, "Segoe UI");
         RECT all = { 0, 0, width, height };
         FillRect(dc, &all, GetSysColorBrush(COLOR_WINDOW));
@@ -437,8 +451,9 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
             break;
         default: subtitle = message; break;
         }
-        text(dc, { 20, 9, width - 20, header_height - 26 }, title, title_font, GetSysColor(COLOR_WINDOWTEXT));
-        text(dc, { 20, header_height - 26, width - 20, header_height - 5 }, subtitle, detail_font, GetSysColor(COLOR_WINDOWTEXT));
+        text(dc, { px(20), px(9), width - px(20), header_height - px(26) }, title, title_font, GetSysColor(COLOR_WINDOWTEXT));
+        text(dc, { px(20), header_height - px(26), width - px(20), header_height - px(5) },
+            subtitle, detail_font, GetSysColor(COLOR_WINDOWTEXT));
         for (size_t i = 0; i < rows.size(); ++i)
         {
             int index = first_visible + (int)i;
@@ -479,7 +494,7 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
             }
             else if (page == mode::locked) label = index == 0 ? (pending_eject ? "Force eject anyway" : "Force change anyway...") : "Back";
             else label = "Close";
-            row.left += 12; row.right -= 12;
+            row.left += px(12); row.right -= px(12);
             if (image.empty()) text(dc, row, label, body_font, color);
             else
             {
@@ -489,16 +504,16 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
                 text(dc, line, image, detail_font, color);
             }
         }
-        RECT footer = { 20, height - footer_height, width - 20, height };
+        RECT footer = { px(20), height - footer_height, width - px(20), height };
         if (show_reset())
         {
             bool active = selected == item_count();
             FillRect(dc, &reset_button, GetSysColorBrush(active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
             text(dc, reset_button, "Reset VM", detail_font,
                 GetSysColor(active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT), DT_CENTER | DT_VCENTER);
-            footer.right = reset_button.left - 8;
+            footer.right = reset_button.left - px(8);
         }
-        text(dc, footer, width >= 480 ? "Arrows/Tab  Enter  Esc" : "Tab Enter Esc", detail_font, GetSysColor(COLOR_WINDOWTEXT));
+        text(dc, footer, width >= px(480) ? "Arrows/Tab  Enter  Esc" : "Tab Enter Esc", detail_font, GetSysColor(COLOR_WINDOWTEXT));
     }
 
     LRESULT event(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
@@ -507,6 +522,8 @@ struct win32_media_selector::state : std::enable_shared_from_this<state>
             key_handler && key_handler(msg, wparam, lparam)) return 0;
         switch (msg)
         {
+        case WM_DPICHANGED: update(HIWORD(wparam)); return 0;
+        case WM_DISPLAYCHANGE: update(win32_window_dpi(parent)); return 0;
         case WM_KEYDOWN: case WM_SYSKEYDOWN:
             switch (wparam)
             {
@@ -613,6 +630,10 @@ void win32_media_selector::shutdown() noexcept
     impl->key_handler = {}; impl->release_input = {}; impl->reset = {};
 }
 void win32_media_selector::close() { impl->close(); }
+void win32_media_selector::reposition(HWND parent)
+{
+    if (impl->window && impl->parent == parent) impl->update(win32_window_dpi(parent));
+}
 bool win32_media_selector::active() const { return impl->window || impl->dialog_open; }
 bool win32_media_selector::can_toggle() const { return !impl->stopping && !impl->dialog_open; }
 HWND win32_media_selector::parent() const { return impl->parent; }

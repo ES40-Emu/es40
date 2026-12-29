@@ -40,6 +40,7 @@ constexpr UINT win32_manager_waiting = WM_APP + 0x246;
 constexpr UINT win32_manager_output_count = WM_APP + 0x247; // Reserved.
 // wParam is the primary display, lParam echoes the screen request ID.
 constexpr UINT win32_manager_screen_ready = WM_APP + 0x248;
+constexpr UINT win32_manager_host_moved = WM_APP + 0x249;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
 
 // Separate from panel text. A zero deadline means absent, 1 means attached

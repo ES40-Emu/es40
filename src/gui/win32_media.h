@@ -39,6 +39,7 @@ public:
                          std::function<void()> release_input);
     ~win32_media_selector();
     void toggle(HWND parent, std::function<void()> reset);
+    void reposition(HWND parent);
     void close();
     void shutdown() noexcept;
     void reconcile_input();

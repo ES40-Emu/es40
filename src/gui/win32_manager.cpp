@@ -137,13 +137,6 @@ static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\
 static constexpr wchar_t manager_rom_filter[] = L"Firmware images (*.exe;*.rom;*.bin)\0*.exe;*.rom;*.bin\0All files\0*.*\0";
 static constexpr wchar_t manager_flash_filter[] = L"ES40 flash images (*.rom;*.bin)\0*.rom;*.bin\0All files\0*.*\0";
 
-static RECT manager_work_area(HWND window)
-{
-    MONITORINFO monitor = { sizeof(monitor) };
-    if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return monitor.rcWork;
-    return { 0, 0, GetSystemMetrics(SM_CXFULLSCREEN), GetSystemMetrics(SM_CYFULLSCREEN) };
-}
-
 static filesystem::path manager_store_directory()
 {
     PWSTR raw = nullptr;
@@ -1577,7 +1570,7 @@ class win32_manager_window
     HWND filter = nullptr, divider = nullptr;
     RECT splitter = {};
     bool library_visible = true;
-    int library_width = 0, drag_offset = -1;
+    int library_width = 330, drag_offset = -1;
     HWND machine_tabs = nullptr, close_tab = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
@@ -1919,18 +1912,18 @@ class win32_manager_window
         if (window) RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     }
 
-    void initialize_fonts()
+    void set_edit_margins()
     {
-        dpi = win32_window_dpi(window);
-        const auto create = [&](int size, int weight, const wchar_t* face)
-        {
-            return CreateFontW(-px(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
-        };
-        font = create(14, FW_NORMAL, L"Segoe UI");
-        heading_font = create(22, FW_SEMIBOLD, L"Segoe UI");
-        log_font = create(14, FW_NORMAL, L"Consolas");
-        panel_font = create(20, FW_NORMAL, L"Consolas");
+        for (HWND field : { inspector, details, notes })
+            SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
+    }
+
+    void update_fonts()
+    {
+        win32_replace_font(window, font, win32_create_font(px(14), FW_NORMAL, L"Segoe UI"));
+        win32_replace_font(window, heading_font, win32_create_font(px(22), FW_SEMIBOLD, L"Segoe UI"));
+        win32_replace_font(window, log_font, win32_create_font(px(14), FW_NORMAL, L"Consolas"));
+        win32_replace_font(window, panel_font, win32_create_font(px(20), FW_NORMAL, L"Consolas"));
         if (!font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
     }
 
@@ -2087,7 +2080,7 @@ class win32_manager_window
         int left = margin;
         if (library_visible)
         {
-            const int sidebar = clamp(library_width, px(248), max(px(248), width / 2));
+            const int sidebar = clamp(px(library_width), px(248), max(px(248), width / 2));
             const int gap = px(36);
             MoveWindow(filter, margin, top, sidebar, px(28), TRUE);
             MoveWindow(library, margin, top + gap, sidebar, max(1, content_height - gap), TRUE);
@@ -3045,6 +3038,36 @@ class win32_manager_window
         case WM_SHOWWINDOW:
             if (!wparam) watch_thumbnail(false);
             break;
+        case WM_DPICHANGED:
+            if (!lparam) return 0;
+            if (HIWORD(wparam) && HIWORD(wparam) != dpi)
+            {
+                if (drag_offset >= 0) ReleaseCapture();
+                const int previous = dpi;
+                dpi = HIWORD(wparam);
+                update_fonts();
+                set_edit_margins();
+                update_library_icons();
+                ListView_SetColumnWidth(library, 1, MulDiv(ListView_GetColumnWidth(library, 1), dpi, previous));
+                splitter = {};
+            }
+            win32_set_dpi_bounds(hwnd, *reinterpret_cast<const RECT*>(lparam));
+            layout();
+            if (status) update_activity(true);
+            RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+            return 0;
+        case WM_MOVE:
+            // Moving the top-level window does not move the child within its host.
+            if (auto* item = selected(); item && item->page == 0)
+            {
+                HWND display = item->session.display();
+                if (display && GetParent(display) == item->host)
+                    PostMessageW(display, win32_manager_host_moved, 0, 0);
+            }
+            break;
+        case WM_DISPLAYCHANGE:
+            win32_refit_window(hwnd);
+            return 0;
         case WM_SIZE:
             if (wparam == SIZE_MINIMIZED) release_input();
             layout();
@@ -3073,7 +3096,7 @@ class win32_manager_window
         }
         case WM_MOUSEMOVE:
             if (drag_offset < 0) break;
-            library_width = (short)LOWORD(lparam) - drag_offset;
+            library_width = MulDiv((short)LOWORD(lparam) - drag_offset, 96, dpi);
             layout();
             return 0;
         case WM_LBUTTONUP:
@@ -3114,7 +3137,7 @@ class win32_manager_window
             if (win32_adjust_window_rect(bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
                 (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), dpi))
                 size = { max(size.x, bounds.right - bounds.left), max(size.y, bounds.bottom - bounds.top) };
-            const RECT work = manager_work_area(hwnd);
+            const RECT work = win32_work_area(hwnd);
             size = { min(size.x, work.right - work.left), min(size.y, work.bottom - work.top) };
             return 0;
         }
@@ -3506,7 +3529,8 @@ public:
         } arguments{CommandLineToArgvW(GetCommandLineW(), &argc)};
         if (!arguments.values || (!initial_config && (argc < 2 || argc > 3 || wcscmp(arguments.values[1], L"--manager"))))
             throw runtime_error("Usage: es40.exe --manager [configuration.cfg]");
-        initialize_fonts(); update_colors();
+        dpi = win32_window_dpi(nullptr);
+        update_fonts(); update_colors();
         INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES |
             ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES };
         if (!InitCommonControlsEx(&controls)) throw runtime_error("Unable to initialize the manager controls.");
@@ -3522,7 +3546,7 @@ public:
             if (!RegisterClassExW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
                 throw runtime_error("Unable to register the manager window.");
         }
-        const RECT work = manager_work_area(nullptr);
+        const RECT work = win32_work_area(nullptr);
         const int width = min((LONG)px(1240), work.right - work.left), height = min((LONG)px(820), work.bottom - work.top);
         window = CreateWindowExW(0, manager_class, ES40_MANAGER_NAME, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             work.left + (work.right - work.left - width) / 2, work.top + (work.bottom - work.top - height) / 2,
@@ -3544,7 +3568,6 @@ public:
             buttons.push_back(control(L"BUTTON", command->button ? command->button : command->caption,
                 WS_TABSTOP | BS_PUSHBUTTON, id));
         }
-        library_width = px(330);
         divider = control(L"STATIC", L"", SS_ETCHEDVERT);
         filter = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, manager_filter, WS_EX_CLIENTEDGE);
         SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Filter machines");
@@ -3582,8 +3605,7 @@ public:
         notes = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
             manager_notes, WS_EX_CLIENTEDGE);
         SendMessageW(notes, EM_SETLIMITTEXT, 16 * 1024, 0);
-        for (HWND field : { inspector, details, notes })
-            SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
+        set_edit_margins();
         output = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL);
         SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);

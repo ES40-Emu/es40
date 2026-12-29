@@ -86,6 +86,7 @@ struct IUnknown;
 #include "io/KeyboardInput.h"
 #include "io/MouseInput.h"
 #include "storage/DiskFault.h"
+#include "storage/DiskFile.h"
 #include "system/System.h"
 #include "system/DPR.h"
 #include "system/System_flamingo.h"
@@ -582,6 +583,7 @@ private:
 	const char* suspend_config = nullptr;
 	ULONGLONG halt_deadline = 0;
 	std::atomic<bool> activity[win32_manager_activity::count]{};
+	bool has_storage = false;
 	int reported_port = -1;
 	DWORD manager_pid = 0;
 	HWND raw_mouse_target = nullptr;
@@ -1629,8 +1631,10 @@ void win32_application::initialize()
 	{
 		using Kind = CDiskFaultControl::Kind;
 		using Device = win32_manager_activity;
+		has_storage = !disk_file_removable_media().empty();
 		for (const auto& drive : disk_fault_controls())
 		{
+			has_storage = true;
 			const auto index = drive->kind == Kind::floppy ? Device::floppy :
 				(drive->kind == Kind::cdrom ? Device::cdrom : Device::disk);
 			drive->observe_activity(activity[index]);
@@ -1649,7 +1653,18 @@ void win32_application::initialize()
 		printf("%%WIN32-W-DISPLAYPOWER: Unable to prevent host display blanking.\n");
 	running.store(true, std::memory_order_release);
 	// Allow stop and media commands without a GPU.
-	if (managed_host && !displays.empty()) displays.front()->initialize_window();
+	if (managed_host && !displays.empty())
+	{
+		auto& primary = *displays.front();
+		primary.initialize_window();
+		if (manager_panel)
+		{
+			manager_panel->output_count = (int)outputs.size();
+			publish_controls();
+			InterlockedExchangePointer(&manager_panel->command_window, primary.window);
+		}
+		PostMessage(managed_host, win32_manager_display_ready, (WPARAM)primary.window, GetCurrentProcessId());
+	}
 }
 
 void win32_application::connect_manager()
@@ -2365,20 +2380,33 @@ LONG win32_application::guest_controls() const
 			return 0;
 	}
 
-	LONG controls = win32_manager_panel::media_ready;
-	// Only the normal CPU loop services host reset requests.
-	if (system->get_cpu_num()) controls |= win32_manager_panel::reset_ready;
-	if (!media.active())
-	{
-		if (keyboard) controls |= win32_manager_panel::keyboard_ready;
-		if (!outputs.empty() && (keyboard || mouse)) controls |= win32_manager_panel::capture_ready;
-	}
+	using Panel = win32_manager_panel;
+	// Media also provides disk fault controls and reset.
+	LONG controls = system->get_cpu_num() ? Panel::reset_ready : 0;
+	if (!manager_panel || has_storage || controls) controls |= Panel::media_ready;
+	if (media.active()) return controls;
+	if (keyboard) controls |= Panel::keyboard_ready;
+	if (outputs.empty() || !displays.front()->window || displays.front()->retired) return controls;
+	controls |= Panel::video_ready;
+	if (keyboard || mouse) controls |= Panel::capture_ready;
+	if (manager_panel && manager_panel->screen_key[0]) controls |= Panel::screen_ready;
+	if (outputs.size() > 1)
+		for (const auto& display : displays)
+			if (!display->primary && display->window && !display->retired) controls |= Panel::displays_ready;
 	return controls;
 }
 
 void win32_application::publish_controls()
 {
-	if (manager_panel) InterlockedExchange(&manager_panel->controls, guest_controls());
+	if (!manager_panel || displays.empty()) return;
+	const auto& primary = *displays.front();
+	LONG controls = guest_controls();
+	if (capture_owner) controls |= win32_manager_panel::captured;
+	if (window_owner(GetFocus())) controls |= win32_manager_panel::focused;
+	if (primary.fullscreen) controls |= win32_manager_panel::fullscreen;
+	const LONG size = outputs.empty() ? 0 : MAKELONG(primary.width, primary.height);
+	InterlockedExchange(&manager_panel->dimensions, size);
+	InterlockedExchange(&manager_panel->controls, controls);
 }
 
 void win32_application::toggle_media(HWND parent)
@@ -2774,7 +2802,7 @@ void win32_application::discard_raw_mouse_input(HWND window)
 
 void win32_application::set_mouse_capture(bx_win32_gui_c* target)
 {
-	if (target && (input_paused || media.active())) return;
+	if (target && (input_paused || media.active() || (!keyboard && !mouse))) return;
 	if (target && (!target->window || target->retired ||
 		!win32_display_active(target->window))) return;
 	if (capture_owner == target) return;
@@ -2887,12 +2915,6 @@ void bx_win32_gui_c::initialize_window()
 	// Managed guests without graphics still need the command window for Stop and Media.
 	const size_t outputs = application.output_count();
 	if (!embedded_host || outputs) ShowWindow(window, embedded_host ? SW_SHOWNA : SW_SHOW);
-	if (embedded_host)
-	{
-		PostMessage(embedded_host, win32_manager_display_ready, (WPARAM)window, GetCurrentProcessId());
-		PostMessage(embedded_host, win32_manager_output_count, outputs, (LPARAM)window);
-		if (outputs) PostMessage(embedded_host, win32_manager_display_size, width, height);
-	}
 }
 
 void bx_win32_gui_c::update_title()
@@ -2943,8 +2965,6 @@ void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 	update_driven_size();
 	resize_window_to_guest();
 	update_mouse_geometry();
-	if (embedded_host && application.output_count())
-		PostMessage(embedded_host, win32_manager_display_size, width, height);
 }
 
 int bx_win32_gui_c::window_scale() const
@@ -3624,7 +3644,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	switch (msg)
 	{
 	case win32_manager_command:
-		if (!application.manager_host()) return 0;
+		if (!embedded_host) return 0;
 		switch (wparam)
 		{
 		case win32_manager_shutdown:
@@ -3646,10 +3666,18 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			// The selector restores focus to its owner. Keep it off a hidden command window.
 			application.toggle_media(embedded_host && !application.output_count() ? embedded_host : hwnd);
 			break;
-		case win32_manager_fullscreen: toggle_fullscreen(); break;
-		case win32_manager_reset_size: reset_window_size(); break;
-		case win32_manager_show_displays: application.show_secondary_displays(); break;
-		case win32_manager_copy_screen: application.copy_screen(*this, (DWORD)lparam); break;
+		case win32_manager_fullscreen:
+			if (application.guest_controls() & win32_manager_panel::video_ready) toggle_fullscreen();
+			break;
+		case win32_manager_reset_size:
+			if (application.guest_controls() & win32_manager_panel::video_ready) reset_window_size();
+			break;
+		case win32_manager_show_displays:
+			if (application.guest_controls() & win32_manager_panel::displays_ready) application.show_secondary_displays();
+			break;
+		case win32_manager_copy_screen:
+			if (application.guest_controls() & win32_manager_panel::screen_ready) application.copy_screen(*this, (DWORD)lparam);
+			break;
 		}
 		return 0;
 	case WM_SHOWWINDOW:

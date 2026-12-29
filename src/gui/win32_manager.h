@@ -32,13 +32,12 @@ struct IUnknown;
 // Accept only HWNDs from managed children.
 constexpr UINT win32_manager_display_ready = WM_APP + 0x240;
 constexpr UINT win32_manager_command = WM_APP + 0x241;
-constexpr UINT win32_manager_display_size = WM_APP + 0x242;
+constexpr UINT win32_manager_display_size = WM_APP + 0x242; // Reserved.
 constexpr UINT win32_manager_request = WM_APP + 0x244;
 // wParam is a port, a startup choice or -1 when the wait ends. lParam is the child PID.
 constexpr int win32_manager_choice = 65536;
 constexpr UINT win32_manager_waiting = WM_APP + 0x246;
-// Posted after display_ready. wParam counts bound outputs, lParam is the command window.
-constexpr UINT win32_manager_output_count = WM_APP + 0x247;
+constexpr UINT win32_manager_output_count = WM_APP + 0x247; // Reserved.
 // wParam is the primary display, lParam echoes the screen request ID.
 constexpr UINT win32_manager_screen_ready = WM_APP + 0x248;
 constexpr wchar_t win32_manager_host_class[] = L"ES40.ManagerHost";
@@ -137,10 +136,20 @@ struct win32_manager_panel
     bool resume;
     win32_suspend suspend;
     win32_halt halt;
-    enum { media_ready = 1, keyboard_ready = 2, capture_ready = 4, reset_ready = 8 };
+    enum
+    {
+        media_ready = 1, keyboard_ready = 2, capture_ready = 4, reset_ready = 8,
+        video_ready = 16, screen_ready = 32, displays_ready = 64,
+        captured = 128, focused = 256, fullscreen = 512
+    };
     LONG controls;
     // Publish each bound endpoint once per launch, with the port written last.
     struct { LONG port; wchar_t hint[96]; } serial[2];
+
+    // The primary command window and its output count are fixed for this launch.
+    PVOID command_window;
+    int output_count;
+    LONG dimensions;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

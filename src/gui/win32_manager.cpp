@@ -1428,7 +1428,7 @@ struct win32_manager_machine
     win32_settings_session settings;
     win32_saved_session saved;
     wstring failure;
-    unsigned width = 0, height = 0;
+    DWORD dimensions = 0;
     int waiting_port = -1;
     int output_count = -1; // Unknown until the running child reports its bindings.
     LONG last_controls = 0;
@@ -1581,13 +1581,20 @@ class win32_manager_window
     {
         const auto* item = selected();
         if (!console_ready(item)) return false;
-        if (action == win32_manager_media) return item->session.controls() & win32_manager_panel::media_ready;
-        if (action == win32_manager_ctrl_alt_delete) return item->session.controls() & win32_manager_panel::keyboard_ready;
-        if (action == win32_manager_capture || action == win32_manager_release)
-            return item->output_count > 0 && (item->session.controls() & win32_manager_panel::capture_ready);
-        if (action == win32_manager_show_displays) return item->output_count > 1;
-        if (action == win32_manager_copy_screen && item->session.screen_pending()) return false;
-        return item->output_count > 0;
+        using Panel = win32_manager_panel;
+        const LONG controls = item->session.controls();
+        switch (action)
+        {
+        case win32_manager_media: return controls & Panel::media_ready;
+        case win32_manager_ctrl_alt_delete: return controls & Panel::keyboard_ready;
+        case win32_manager_capture: return (controls & Panel::capture_ready) && !(controls & Panel::captured);
+        case win32_manager_release: return controls & Panel::captured;
+        case win32_manager_show_displays: return controls & Panel::displays_ready;
+        case win32_manager_copy_screen: return (controls & Panel::screen_ready) && !item->session.screen_pending();
+        case win32_manager_fullscreen:
+        case win32_manager_reset_size: return controls & Panel::video_ready;
+        default: return false;
+        }
     }
 
     void request_screen(bool save)
@@ -2164,6 +2171,8 @@ class win32_manager_window
         enabled(manager_release, command_ready(win32_manager_release));
         enabled(manager_fullscreen, command_ready(win32_manager_fullscreen));
         enabled(manager_fit, command_ready(win32_manager_reset_size));
+        const bool fullscreen = console_ready(item) && (item->session.controls() & win32_manager_panel::fullscreen);
+        if (menu) CheckMenuItem(menu, manager_fullscreen, MF_BYCOMMAND | (fullscreen ? MF_CHECKED : MF_UNCHECKED));
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
@@ -2222,8 +2231,12 @@ class win32_manager_window
             const auto serial = item->session.serial_hint(item->waiting_port);
             if (!serial.empty()) text += L"  |  " + serial;
             if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
-            if (item->output_count > 0 && item->width && item->height)
-                text += L"  |  Display #0: " + to_wstring(item->width) + L" x " + to_wstring(item->height);
+            if (item->output_count > 0 && item->dimensions)
+                text += L"  |  Display #0: " + to_wstring(LOWORD(item->dimensions)) + L" x " + to_wstring(HIWORD(item->dimensions));
+            const LONG controls = console_ready(item) ? item->session.controls() : 0;
+            if (controls & win32_manager_panel::fullscreen) text += L"  |  Full screen";
+            if (controls & win32_manager_panel::captured) text += L"  |  Input captured";
+            else if (controls & win32_manager_panel::focused) text += L"  |  Guest focused";
             if (item->halt == win32_halt::requested) text = L"Requesting a hardware halt.";
             else if (item->halt == win32_halt::pending) text = L"Waiting for firmware to acknowledge the Halt switch.";
             else if (!item->failure.empty()) text = item->failure;
@@ -2509,7 +2522,7 @@ class win32_manager_window
         item.waiting_port = -1;
         item.output_count = -1;
         item.last_controls = 0;
-        item.width = item.height = 0;
+        item.dimensions = 0;
         try
         {
             filesystem::create_directories(store / L"logs");
@@ -2819,7 +2832,7 @@ class win32_manager_window
                     item->completed = true;
                     item->waiting_port = -1;
                     item->output_count = -1;
-                    item->width = item->height = 0;
+                    item->dimensions = 0;
                     const bool restart = item->restart;
                     item->restart = false;
                     if (stopping) item->failure.clear();
@@ -2853,8 +2866,10 @@ class win32_manager_window
                     changed = true;
                 }
                 const LONG controls = item->session.controls();
-                if (item->last_controls != controls)
+                const DWORD size = item->session.display_size();
+                if (item->last_controls != controls || item->dimensions != size)
                 {
+                    item->dimensions = size;
                     item->last_controls = controls;
                     changed = true;
                 }
@@ -2959,7 +2974,7 @@ class win32_manager_window
             switch (message)
             {
             case win32_manager_display_ready:
-                if (item->session.attach_display((HWND)wparam, (DWORD)lparam))
+                if (item->session.attach_display((HWND)wparam, (DWORD)lparam, item->output_count))
                 {
                     item->waiting_port = -1;
                     self->fit_display(*item);
@@ -2967,29 +2982,13 @@ class win32_manager_window
                 }
                 return 0;
             case win32_manager_waiting:
-                if (item->session.running() && !item->session.stopping() && item->suspend == win32_suspend::checking &&
+                if (item->output_count < 0 && item->session.running() && !item->session.stopping() &&
+                    item->suspend == win32_suspend::checking &&
                     (DWORD)lparam == item->session.process_id() && (wparam == (WPARAM)-1 || wparam <= win32_manager_choice))
                 {
                     item->waiting_port = (int)wparam;
                     self->refresh();
                 }
-                return 0;
-            case win32_manager_output_count:
-            {
-                const HWND display = item->session.display();
-                DWORD pid = 0;
-                if (display && display == (HWND)lparam && item->output_count < 0 && wparam <= INT_MAX &&
-                    !item->session.stopping() && GetWindowThreadProcessId(display, &pid) &&
-                    pid == item->session.process_id() && GetParent(display) == hwnd)
-                {
-                    item->output_count = (int)wparam;
-                    self->refresh();
-                }
-                return 0;
-            }
-            case win32_manager_display_size:
-                if (item->output_count > 0 && item->session.display())
-                { item->width = (unsigned)wparam; item->height = (unsigned)lparam; self->refresh_status(); }
                 return 0;
             case win32_manager_screen_ready:
                 self->screen_ready(*item, (HWND)wparam, lparam);
@@ -3000,7 +2999,7 @@ class win32_manager_window
                 const HWND display = item->session.display();
                 DWORD pid = 0;
                 if (wparam == win32_manager_focus_shell && item == self->selected() &&
-                    self->page == 0 && self->command_ready(win32_manager_release) && display == (HWND)lparam &&
+                    self->page == 0 && self->graphics_ready() && display == (HWND)lparam &&
                     GetWindowThreadProcessId(display, &pid) && pid == item->session.process_id() &&
                     GetParent(display) == hwnd && GetForegroundWindow() == self->window && GetFocus() == display)
                     SetFocus(self->library);

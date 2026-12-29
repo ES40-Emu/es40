@@ -263,7 +263,19 @@ bool win32_session::running() const { return !!impl->process; }
 bool win32_session::stopping() const { return impl->stopping; }
 DWORD win32_session::process_id() const { return impl->pid; }
 DWORD win32_session::exit_code() const { return impl->exit_code; }
-HWND win32_session::display() const { return impl->display; }
+HWND win32_session::display() const
+{
+    const HWND window = impl->display;
+    DWORD pid = 0;
+    if (!window || !GetWindowThreadProcessId(window, &pid) || pid != impl->pid ||
+        WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT) return nullptr;
+    const HWND parent = GetParent(window);
+    if (parent == impl->host) return window;
+    // Fullscreen temporarily detaches the primary window from its host.
+    return !parent && (controls() & win32_manager_panel::fullscreen) &&
+        (GetWindowLongPtrW(window, GWL_STYLE) & WS_POPUP) ? window : nullptr;
+}
+
 win32_manager_panel::reading win32_session::panel_reading() const { return impl->reading; }
 
 win32_manager_activity::reading win32_session::activity() const
@@ -379,13 +391,16 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     impl->final_suspend = win32_suspend::unsupported;
 }
 
-bool win32_session::attach_display(HWND display, DWORD announced_pid)
+bool win32_session::attach_display(HWND display, DWORD announced_pid, int& outputs)
 {
     DWORD pid = 0;
-    if (!running() || announced_pid != impl->pid || GetParent(display) != impl->host ||
+    if (!running() || stopping() || impl->display || announced_pid != impl->pid ||
+        InterlockedCompareExchangePointer(&impl->panel->command_window, nullptr, nullptr) != display ||
+        GetParent(display) != impl->host ||
         !GetWindowThreadProcessId(display, &pid) || pid != impl->pid ||
         WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT) return false;
     impl->display = display;
+    outputs = impl->panel->output_count;
     return true;
 }
 
@@ -405,15 +420,21 @@ std::wstring win32_session::serial_hint(int port) const
 
 LONG win32_session::controls() const
 {
-    return impl->panel ? InterlockedCompareExchange(&impl->panel->controls, 0, 0) : 0;
+    return impl->display ? InterlockedCompareExchange(&impl->panel->controls, 0, 0) : 0;
+}
+
+DWORD win32_session::display_size() const
+{
+    if (!display() || stopping()) return 0;
+    const DWORD size = InterlockedCompareExchange(&impl->panel->dimensions, 0, 0);
+    const unsigned width = LOWORD(size), height = HIWORD(size);
+    return width && height && width * height <= win32_manager_screen::max_pixels ? size : 0;
 }
 
 bool win32_session::send(win32_manager_action action, LPARAM payload) const
 {
-    DWORD pid = 0;
-    if (!running() || !impl->display || WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT ||
-        !GetWindowThreadProcessId(impl->display, &pid) || pid != impl->pid) return false;
-    return PostMessageW(impl->display, win32_manager_command, action, payload) != 0;
+    const HWND window = display();
+    return window && PostMessageW(window, win32_manager_command, action, payload) != 0;
 }
 
 win32_halt::state win32_session::halt_state() const

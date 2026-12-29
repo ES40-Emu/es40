@@ -66,7 +66,8 @@ public:
     void start(const std::filesystem::path& executable,
         const std::filesystem::path& configuration,
         const std::filesystem::path& log, HWND host, bool resume = false);
-    bool attach_display(HWND display, DWORD announced_pid);
+    bool attach_display(HWND display, DWORD announced_pid, int& outputs);
+    DWORD display_size() const;
     LONG controls() const;
     std::wstring serial_hint(int port = -1) const;
     bool send(win32_manager_action action, LPARAM payload = 0) const;

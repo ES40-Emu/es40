@@ -68,7 +68,8 @@ enum win32_manager_control
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
-    manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab
+    manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
+    manager_filter, manager_show_library
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -112,6 +113,8 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_release, L"Re&lease input", nullptr, win32_manager_release},
     {machine_menu, manager_ctrl_alt_delete, L"Send Ctrl+Alt+&Delete", nullptr, win32_manager_ctrl_alt_delete},
 
+    {view_menu, manager_show_library, L"&Machine list"},
+    {view_menu, 0, nullptr},
     {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
     {view_menu, manager_fit, L"Fit console to &window", nullptr, win32_manager_reset_size},
     {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
@@ -1202,6 +1205,7 @@ static void manager_draw_icon(HDC dc, manager_icon icon)
 
 struct manager_config_preview
 {
+    bool parsed = false;
     manager_icon enclosure = manager_icon::generic;
     wstring details, text;
     Win32HardwareTree tree;
@@ -1250,6 +1254,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         if (read > parse_limit) throw runtime_error("Configuration exceeds 1 MiB");
         if (bytes.find('\0') != string::npos) throw runtime_error("Configuration contains a NUL byte");
         const auto info = inspect_machine_config(bytes);
+        preview.parsed = true;
         preview.enclosure = manager_enclosure(info);
         preview.collect_companions(info.system);
         for (const auto& device : info.system.children)
@@ -1566,6 +1571,10 @@ struct win32_manager_machine
 class win32_manager_window
 {
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
+    HWND filter = nullptr, divider = nullptr;
+    RECT splitter = {};
+    bool library_visible = true;
+    int library_width = 0, drag_offset = -1;
     HWND machine_tabs = nullptr, close_tab = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
@@ -1991,7 +2000,7 @@ class win32_manager_window
         RECT footer = {};
         GetWindowRect(status, &footer);
         const int footer_height = footer.bottom - footer.top;
-        const int margin = px(16), sidebar = px(330);
+        const int margin = px(16);
         const int panel_width = px(208), panel_x = width - margin - panel_width;
         const int title_width = max(1, (last_panel.type == win32_manager_panel::kind::none ? width : panel_x) - 2 * margin);
         MoveWindow(heading, margin, px(14), title_width, px(30), TRUE);
@@ -2007,8 +2016,20 @@ class win32_manager_window
             x += button_width + px(8);
         }
         const int top = y + px(44), content_height = max(1, height - top - footer_height - margin);
-        MoveWindow(library, margin, top, sidebar, content_height, TRUE);
-        const int left = sidebar + 2 * margin, content_width = max(1, width - left - margin);
+        int left = margin;
+        if (library_visible)
+        {
+            const int sidebar = clamp(library_width, px(248), max(px(248), width / 2));
+            const int gap = px(36);
+            MoveWindow(filter, margin, top, sidebar, px(28), TRUE);
+            MoveWindow(library, margin, top + gap, sidebar, max(1, content_height - gap), TRUE);
+            if (sidebar != splitter.left - margin)
+                ListView_SetColumnWidth(library, 0, max(px(90), sidebar - ListView_GetColumnWidth(library, 1) - px(22)));
+            left += sidebar + margin;
+            splitter = { left - margin, top, left, top + content_height };
+            MoveWindow(divider, left - margin / 2, top, px(2), content_height, TRUE);
+        }
+        const int content_width = max(1, width - left - margin);
         const auto* current = selected();
         const int page = current ? current->page : -1;
         const int strip = TabCtrl_GetItemCount(machine_tabs) ? px(36) : 0;
@@ -2217,10 +2238,10 @@ class win32_manager_window
         }
     }
 
-    void update_library_row(const win32_manager_machine& item)
+    void update_library_row(const win32_manager_machine& item, int index = -1)
     {
         LVITEMW row = {};
-        row.iItem = library_row(item.id);
+        row.iItem = index < 0 ? library_row(item.id) : index;
         if (row.iItem < 0) return;
         row.mask = LVIF_IMAGE;
         row.iImage = (int)item.enclosure;
@@ -2270,6 +2291,7 @@ class win32_manager_window
         case manager_open_log: return item && !item->log.empty() && filesystem::is_regular_file(item->log, error);
         case manager_copy_screen:
         case manager_save_screen: return command_ready(win32_manager_copy_screen);
+        case manager_show_library:
         case manager_exit:
         case manager_about: return true;
         default: return false;
@@ -2302,6 +2324,7 @@ class win32_manager_window
         }
         const bool fullscreen = console_ready(item) && (item->session.controls() & win32_manager_panel::fullscreen);
         if (menu) CheckMenuItem(menu, manager_fullscreen, MF_BYCOMMAND | (fullscreen ? MF_CHECKED : MF_UNCHECKED));
+        if (menu) CheckMenuItem(menu, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
@@ -2433,19 +2456,28 @@ class win32_manager_window
         {
             bool& changing;
             HWND list;
-            ~rebuild_guard() { SendMessageW(list, WM_SETREDRAW, TRUE, 0); InvalidateRect(list, nullptr, TRUE); changing = false; }
-        } guard{changing_selection, library};
-        SendMessageW(library, WM_SETREDRAW, FALSE, 0);
+            ~rebuild_guard()
+            {
+                if (list) { SendMessageW(list, WM_SETREDRAW, TRUE, 0); InvalidateRect(list, nullptr, TRUE); }
+                changing = false;
+            }
+        } guard{changing_selection, library_visible ? library : nullptr};
+        if (library_visible) SendMessageW(library, WM_SETREDRAW, FALSE, 0);
+        wchar_t query[256] = {};
+        GetWindowTextW(filter, query, _countof(query));
         ListView_DeleteAllItems(library);
-        for (size_t i = 0; i < machines.size(); ++i)
+        int index = 0;
+        for (const auto& item : machines)
         {
-            const wstring name = machines[i]->display_name();
+            const wstring name = item->display_name();
+            if (*query && FindStringOrdinal(FIND_FROMSTART, name.c_str(), -1, query, -1, TRUE) < 0) continue;
             LVITEMW row = {};
-            row.mask = LVIF_TEXT | LVIF_PARAM; row.iItem = (int)i;
-            row.lParam = machines[i]->id;
+            row.mask = LVIF_TEXT | LVIF_PARAM; row.iItem = index++;
+            row.lParam = item->id;
             row.pszText = const_cast<LPWSTR>(name.c_str());
             if (SendMessageW(library, LVM_INSERTITEMW, 0, (LPARAM)&row) < 0)
                 throw runtime_error("Unable to display the machine library.");
+            update_library_row(*item, row.iItem);
         }
     }
 
@@ -2457,13 +2489,21 @@ class win32_manager_window
         {
             if (auto* old = selected()) old->session.send(win32_manager_release);
             const HWND focus = GetFocus();
-            if (focus != library && IsChild(window, focus)) SetFocus(item ? machine_tabs : library);
+            if (focus != library && IsChild(window, focus))
+                SetFocus(item ? machine_tabs : library_visible ? library : GetDlgItem(window, manager_add));
             selected_id = id;
         }
         TabCtrl_SetCurSel(machine_tabs, tab);
         if (item) TabCtrl_SetCurSel(tabs, item->page);
+        sync_library(rebuild);
+        preview_dirty = true;
+        layout(); refresh(); update_output();
+    }
+
+    void sync_library(bool rebuild)
+    {
         if (rebuild) rebuild_library();
-        const int index = library_row(id);
+        const int index = library_row(selected_id);
         changing_selection = true;
         ListView_SetItemState(library, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
         if (index >= 0)
@@ -2472,8 +2512,6 @@ class win32_manager_window
             ListView_EnsureVisible(library, index, FALSE);
         }
         changing_selection = false;
-        preview_dirty = true;
-        layout(); refresh(); update_output();
     }
 
     LPARAM load_configuration(const filesystem::path& path, bool save)
@@ -2505,6 +2543,44 @@ class win32_manager_window
     void add_configuration(const filesystem::path& path, bool save = true)
     {
         if (!closing) select(load_configuration(path, save), true);
+    }
+
+    void drop_files(HDROP drop)
+    {
+        struct drop_guard
+        {
+            HDROP files;
+            ~drop_guard() { DragFinish(files); }
+        } guard{drop};
+        if (closing || !IsWindowEnabled(window)) return;
+        release_input();
+        UINT skipped = 0;
+        wstring failures;
+        const UINT count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
+        for (UINT i = 0; i < count; ++i)
+        {
+            const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+            wstring name(length, L'\0');
+            try
+            {
+                if (!length || DragQueryFileW(drop, i, name.data(), length + 1) != length)
+                    throw runtime_error("Unable to read the dropped path.");
+                const filesystem::path path(name);
+                if (_wcsicmp(path.extension().c_str(), L".cfg"))
+                    throw runtime_error("Only .cfg files can be dropped here.");
+                if (!filesystem::is_regular_file(path) || !manager_configuration_preview(path, true).parsed)
+                    throw runtime_error("Unable to read a machine configuration from this file.");
+                add_configuration(path);
+            }
+            catch (const exception& error)
+            {
+                if (++skipped <= 3)
+                    failures += L"\n\n" + filesystem::path(name).filename().wstring() + L"\n" + win32_config_text(error.what());
+            }
+        }
+        if (skipped > 3) failures += L"\n\nAdditional files skipped: " + to_wstring(skipped - 3);
+        if (skipped)
+            MessageBoxW(window, (L"Could not add these files." + failures).c_str(), L"Add machines", MB_OK | MB_ICONWARNING);
     }
 
     void remove_configuration()
@@ -2846,6 +2922,37 @@ class win32_manager_window
             layout();
             if (status) update_activity(true);
             return 0;
+        case WM_DROPFILES: drop_files((HDROP)wparam); return 0;
+        case WM_SETCURSOR:
+        {
+            POINT pt;
+            if (library_visible && LOWORD(lparam) == HTCLIENT && GetCursorPos(&pt) &&
+                ScreenToClient(hwnd, &pt) && PtInRect(&splitter, pt))
+            {
+                SetCursor(LoadCursor(nullptr, IDC_SIZEWE));
+                return TRUE;
+            }
+            break;
+        }
+        case WM_LBUTTONDOWN:
+        {
+            POINT pt = { (short)LOWORD(lparam), (short)HIWORD(lparam) };
+            if (!library_visible || !PtInRect(&splitter, pt)) break;
+            release_input();
+            drag_offset = pt.x - splitter.left + px(16);
+            SetCapture(hwnd);
+            return 0;
+        }
+        case WM_MOUSEMOVE:
+            if (drag_offset < 0) break;
+            library_width = (short)LOWORD(lparam) - drag_offset;
+            layout();
+            return 0;
+        case WM_LBUTTONUP:
+            if (drag_offset < 0) break;
+            ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED: drag_offset = -1; break;
         case WM_ENTERSIZEMOVE: release_input(); return 0;
         case WM_ACTIVATE:
             if (LOWORD(wparam) != WA_INACTIVE && selected()) refresh();
@@ -2884,6 +2991,11 @@ class win32_manager_window
         }
         case WM_COMMAND:
         {
+            if (LOWORD(wparam) == manager_filter && HIWORD(wparam) == EN_CHANGE)
+            {
+                sync_library(true);
+                return 0;
+            }
             const auto* command = manager_find_command(LOWORD(wparam));
             if (!command || !command_enabled(*command)) return 0;
             if (command->action) { console_command(command->action); return 0; }
@@ -2892,6 +3004,14 @@ class win32_manager_window
             case manager_new: new_machine(); break;
             case manager_copy: copy_configuration(); break;
             case manager_add: choose_configuration(); break;
+            case manager_show_library:
+                library_visible = !library_visible;
+                if (!library_visible && (GetFocus() == filter || GetFocus() == library))
+                    SetFocus(selected() ? machine_tabs : GetDlgItem(window, manager_add));
+                for (HWND control : { filter, library, divider })
+                    ShowWindow(control, library_visible ? SW_SHOWNA : SW_HIDE);
+                layout(); refresh();
+                break;
             case manager_close_tab: select(remove_tab(selected_id)); break;
             case manager_remove: remove_configuration(); break;
             case manager_settings: edit_settings(); break;
@@ -3146,7 +3266,7 @@ class win32_manager_window
                     item->page == 0 && self->graphics_ready() && display == (HWND)lparam &&
                     GetWindowThreadProcessId(display, &pid) && pid == item->session.process_id() &&
                     GetParent(display) == hwnd && GetForegroundWindow() == self->window && GetFocus() == display)
-                    SetFocus(self->library);
+                    SetFocus(self->library_visible ? self->library : self->machine_tabs);
                 return 0;
             }
             case WM_SIZE: self->fit_display(*item); return 0;
@@ -3274,6 +3394,11 @@ public:
             buttons.push_back(control(L"BUTTON", command->button ? command->button : command->caption,
                 WS_TABSTOP | BS_PUSHBUTTON, id));
         }
+        library_width = px(330);
+        divider = control(L"STATIC", L"", SS_ETCHEDVERT);
+        filter = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, manager_filter, WS_EX_CLIENTEDGE);
+        SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Filter machines");
+        SendMessageW(filter, EM_SETLIMITTEXT, 255, 0);
         library = control(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS, manager_library, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_SUBITEMIMAGES);
@@ -3315,6 +3440,7 @@ public:
         status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP);
         create_menus();
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");
+        DragAcceptFiles(window, TRUE);
         layout(); refresh(); ShowWindow(window, SW_SHOWNORMAL); UpdateWindow(window);
         try
         {
@@ -3364,7 +3490,9 @@ public:
                 if (message.hwnd == library && message.wParam == VK_RETURN &&
                     GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0)
                 {
-                    if (!(message.lParam & (1L << 30))) SendMessageW(window, WM_COMMAND, manager_start, 0);
+                    const int row = ListView_GetNextItem(library, -1, LVNI_SELECTED);
+                    if (row >= 0 && library_id(row) == selected_id && !(message.lParam & (1L << 30)))
+                        SendMessageW(window, WM_COMMAND, manager_start, 0);
                     continue;
                 }
                 const bool text = message.hwnd == inspector || message.hwnd == details || message.hwnd == output;

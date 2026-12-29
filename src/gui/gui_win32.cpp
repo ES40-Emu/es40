@@ -97,6 +97,7 @@ struct IUnknown;
 #include "system/System_tsunami.h"
 #include "keymap.h"
 #include "gui.h"
+#include "win32_dpi.h"
 #include "win32_hotkey.h"
 #include "win32_media.h"
 #include "win32_manager.h"
@@ -2906,8 +2907,10 @@ void bx_win32_gui_c::initialize_window()
 	if (width == 0 || height == 0) dimension_update_impl(640, 480);
 	embedded_host = primary ? application.manager_host() : nullptr;
 	const DWORD style = embedded_host ? WS_CHILD | WS_CLIPSIBLINGS : win32_window_style;
-	RECT rect = window_rect_for_client(driven_width, driven_height);
-	if (embedded_host && !GetClientRect(embedded_host, &rect))
+	RECT rect = {};
+	if (!embedded_host)
+		rect = window_rect_for_client(driven_width, driven_height);
+	else if (!GetClientRect(embedded_host, &rect))
 		FAILURE(Win32, "Unable to size managed display");
 	HWND created = CreateWindowEx(0, win32_window_class, window_title.c_str(),
 		style, embedded_host ? 0 : CW_USEDEFAULT, embedded_host ? 0 : CW_USEDEFAULT,
@@ -2992,7 +2995,7 @@ RECT bx_win32_gui_c::window_rect_for_client(int client_width, int client_height)
 	RECT rect = { 0, 0, client_width, client_height };
 	const DWORD style = window ? (DWORD)GetWindowLongPtr(window, GWL_STYLE) : win32_window_style;
 	const DWORD ex_style = window ? (DWORD)GetWindowLongPtr(window, GWL_EXSTYLE) : 0;
-	if (!AdjustWindowRectEx(&rect, style, FALSE, ex_style) ||
+	if (!win32_adjust_window_rect(rect, style, FALSE, ex_style, win32_window_dpi(window)) ||
 		(long long)rect.right - rect.left <= 0 || (long long)rect.bottom - rect.top <= 0 ||
 		(long long)rect.right - rect.left > (std::numeric_limits<int>::max)() ||
 		(long long)rect.bottom - rect.top > (std::numeric_limits<int>::max)())

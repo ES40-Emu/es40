@@ -648,6 +648,7 @@ if (WIN32)
     list(APPEND ES40_SOURCES
         src/config/ConfigDocument.cpp
         src/gui/gui_win32.cpp
+        src/gui/win32_dpi.h
         src/gui/win32_media.cpp
         src/gui/win32_media.h
         src/gui/win32_library.cpp

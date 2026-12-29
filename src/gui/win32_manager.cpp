@@ -25,6 +25,7 @@
 #endif
 #include <winsock2.h>
 #include "win32_session.h"
+#include "win32_dpi.h"
 #include "win32_library.h"
 #include "base/Exception.h"
 #include "es40_debug.h"
@@ -1920,12 +1921,7 @@ class win32_manager_window
 
     void initialize_fonts()
     {
-        if (HDC dc = GetDC(nullptr))
-        {
-            const int value = GetDeviceCaps(dc, LOGPIXELSX);
-            if (value > 0) dpi = value;
-            ReleaseDC(nullptr, dc);
-        }
+        dpi = win32_window_dpi(window);
         const auto create = [&](int size, int weight, const wchar_t* face)
         {
             return CreateFontW(-px(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -3115,8 +3111,8 @@ class win32_manager_window
             RECT bounds = { 0, 0, px(980), px(540) };
             auto& size = reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize;
             size = { px(1010), px(590) };
-            if (AdjustWindowRectEx(&bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
-                (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE)))
+            if (win32_adjust_window_rect(bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
+                (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), dpi))
                 size = { max(size.x, bounds.right - bounds.left), max(size.y, bounds.bottom - bounds.top) };
             const RECT work = manager_work_area(hwnd);
             size = { min(size.x, work.right - work.left), min(size.y, work.bottom - work.top) };

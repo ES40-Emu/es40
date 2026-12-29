@@ -44,6 +44,7 @@
 #include <string>
 #include <vector>
 #include "ConfigEditor.h"
+#include "gui/win32_dpi.h"
 #include "gui/win32_session.h"
 #include "Win32EditorText.h"
 #include "Win32HardwareTree.h"
@@ -745,7 +746,7 @@ public:
     void initialize() override
     {
         INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_STANDARD_CLASSES | ICC_TREEVIEW_CLASSES}; InitCommonControlsEx(&controls);
-        HDC dc = GetDC(nullptr); dpi = GetDeviceCaps(dc, LOGPIXELSX); ReleaseDC(nullptr, dc);
+        dpi = win32_window_dpi(owner);
         font = CreateFontW(-px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         title_font = CreateFontW(-px(22), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,

@@ -31,35 +31,35 @@
 
 namespace win32_editor
 {
-inline std::wstring wide(const std::string& text)
+inline std::wstring wide(const std::string& text, UINT encoding = CP_ACP)
 {
     if (text.empty()) return {};
-    const int count = MultiByteToWideChar(CP_ACP, 0, text.data(), (int)text.size(), nullptr, 0);
+    const int count = MultiByteToWideChar(encoding, 0, text.data(), (int)text.size(), nullptr, 0);
     if (!count) throw std::runtime_error("Unable to decode configuration text.");
     std::wstring result(count, L'\0');
-    MultiByteToWideChar(CP_ACP, 0, text.data(), (int)text.size(), result.data(), count);
+    MultiByteToWideChar(encoding, 0, text.data(), (int)text.size(), result.data(), count);
     return result;
 }
 
-inline std::string narrow(const std::wstring& text)
+inline std::string narrow(const std::wstring& text, UINT encoding = CP_ACP)
 {
     if (text.empty()) return {};
-    const bool utf8 = GetACP() == CP_UTF8;
+    const bool utf8 = encoding == CP_UTF8 || (encoding == CP_ACP && GetACP() == CP_UTF8);
     BOOL substituted = FALSE;
     const DWORD flags = utf8 ? 0 : WC_NO_BEST_FIT_CHARS;
-    const int count = WideCharToMultiByte(CP_ACP, flags, text.data(), (int)text.size(), nullptr, 0,
+    const int count = WideCharToMultiByte(encoding, flags, text.data(), (int)text.size(), nullptr, 0,
         nullptr, utf8 ? nullptr : &substituted);
     if (!count || substituted) throw std::runtime_error("This value cannot be represented in the active Windows code page.");
     std::string result(count, '\0');
-    if (!WideCharToMultiByte(CP_ACP, flags, text.data(), (int)text.size(), result.data(), count,
+    if (!WideCharToMultiByte(encoding, flags, text.data(), (int)text.size(), result.data(), count,
         nullptr, utf8 ? nullptr : &substituted) || substituted)
         throw std::runtime_error("This value cannot be represented in the active Windows code page.");
     return result;
 }
 
-inline std::wstring control_text(const char* source)
+inline std::wstring control_text(const char* source, UINT encoding = CP_ACP)
 {
-    const std::wstring text = wide(source ? source : "");
+    const std::wstring text = wide(source ? source : "", encoding);
     std::wstring result;
     for (size_t i = 0; i < text.size(); ++i)
     {

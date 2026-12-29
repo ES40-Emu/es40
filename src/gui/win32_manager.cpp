@@ -68,7 +68,7 @@ enum win32_manager_control
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
-    manager_halt, manager_reset
+    manager_halt, manager_reset, manager_edit_text
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -104,6 +104,7 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_discard, L"Discard saved session..."},
     {machine_menu, 0, nullptr},
     {machine_menu, manager_settings, L"Machine s&ettings...", L"S&ettings..."},
+    {machine_menu, manager_edit_text, L"Edit configuration as te&xt..."},
     {machine_menu, manager_media, L"Removable &media...", L"Media...", win32_manager_media},
     {machine_menu, 0, nullptr},
     {machine_menu, manager_capture, L"Capture &input", nullptr, win32_manager_capture},
@@ -2184,6 +2185,7 @@ class win32_manager_window
         case manager_new:
         case manager_add: return !closing;
         case manager_copy:
+        case manager_edit_text:
         case manager_start: return can_manage(item) && !item->saved;
         case manager_remove: return can_manage(item);
         case manager_resume:
@@ -2662,13 +2664,13 @@ class win32_manager_window
         refresh();
     }
 
-    void edit_settings()
+    void edit_settings(bool as_text = false)
     {
         auto* item = selected();
         if (!item || item->session.running() || closing) return;
         release_input();
         if (item->settings.running()) { item->settings.activate(); return; }
-        item->settings.start(executable.parent_path() / L"es40-cfg-win32.exe", item->configuration);
+        item->settings.start(executable.parent_path() / L"es40-cfg-win32.exe", item->configuration, as_text);
         item->failure.clear();
         refresh(); update_output();
     }
@@ -2820,6 +2822,7 @@ class win32_manager_window
             case manager_add: choose_configuration(); break;
             case manager_remove: remove_configuration(); break;
             case manager_settings: edit_settings(); break;
+            case manager_edit_text: edit_settings(true); break;
             case manager_start: start(); break;
             case manager_resume: if (auto* item = selected()) start(*item, true); break;
             case manager_discard: discard(); break;

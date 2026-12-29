@@ -44,6 +44,7 @@
 #include <string>
 #include <vector>
 #include "ConfigEditor.h"
+#include "gui/win32_session.h"
 #include "Win32EditorText.h"
 #include "Win32HardwareTree.h"
 #include "Win32FileDialog.h"
@@ -360,7 +361,10 @@ class Win32EditorUI final : public EditorUI
     struct page
     {
         kind type = kind::menu;
-        std::string title, body;
+        std::string title;
+        std::wstring body;
+        const ConfigFileSnapshot* source = nullptr;
+        UINT encoding = CP_ACP;
         MenuEntry_t* menu_entries = nullptr;
         Win32Form* surface = nullptr;
         const Win32HardwareTree* hardware = nullptr;
@@ -491,9 +495,10 @@ class Win32EditorUI final : public EditorUI
     void build_page(page& current)
     {
         building = true;
-        heading = add_control(L"STATIC", L"Machine settings", SS_LEFT, 101);
+        heading = add_control(L"STATIC", current.source ? L"Edit configuration as text" : L"Machine settings", SS_LEFT, 101);
         SendMessageW(heading, WM_SETFONT, (WPARAM)title_font, TRUE);
-        subtitle = add_control(L"STATIC", wide(current.title), SS_LEFT, 102);
+        subtitle = current.source ? add_control(L"STATIC", current.source->requested_path.wstring(), SS_PATHELLIPSIS | SS_NOPREFIX, 102) :
+            add_control(L"STATIC", wide(current.title), SS_LEFT, 102);
         if (current.type == kind::menu)
         {
             list = add_control(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP,
@@ -525,13 +530,16 @@ class Win32EditorUI final : public EditorUI
             if (!viewport) throw std::runtime_error("Unable to create the settings form.");
             controls.push_back(viewport);
         }
+        const DWORD style = current.source ? ES_WANTRETURN | ES_AUTOHSCROLL | WS_HSCROLL : ES_READONLY;
         description = add_control(L"EDIT", L"",
-            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
-        SendMessageW(description, EM_SETLIMITTEXT, 1024 * 1024, 0);
+            ES_MULTILINE | style | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
+        SendMessageW(description, EM_SETLIMITTEXT, current.source ? 0 : 1024 * 1024, 0);
         if (current.surface) current.surface->create(viewport, description, font);
-        add_control(L"BUTTON", tree ? L"&Save" : current.type == kind::menu ? L"&Open" : current.type == kind::form ? L"&Apply" : L"&Close",
-            WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
-        if (current.type != kind::text)
+        const auto caption = tree || current.source ? L"&Save" : current.type == kind::menu ? L"&Open" :
+            current.type == kind::form ? L"&Apply" : L"&Close";
+        add_control(L"BUTTON", caption, WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
+        if (current.source) add_control(L"BUTTON", L"&Cancel", WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
+        else if (current.type != kind::text)
         {
             add_control(L"BUTTON", current.type == kind::form ? L"&Cancel" : current.main_menu ? L"&Save and close" : L"&Back",
                 WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
@@ -541,7 +549,13 @@ class Win32EditorUI final : public EditorUI
         building = false;
         layout();
         // Let the control reach its final width before wrapping long values.
-        if (current.type == kind::text) SetWindowTextW(description, control_text(current.body.c_str()).c_str());
+        if (current.type == kind::text)
+        {
+            if (current.source) SendMessageW(description, WM_SETFONT, (WPARAM)GetStockObject(ANSI_FIXED_FONT), FALSE);
+            if (!SetWindowTextW(description, current.body.c_str()) ||
+                (current.source && window_text(description) != current.body))
+                throw std::runtime_error("Unable to display the complete text.");
+        }
         else if (current.type == kind::menu) update_description();
         InvalidateRect(window, nullptr, TRUE);
         if (tree)
@@ -549,17 +563,51 @@ class Win32EditorUI final : public EditorUI
             TreeView_SelectItem(tree, nodes.at(selected_node));
             SetFocus(tree);
         }
+        else if (current.source) SetFocus(description);
         else if (current.type == kind::menu) SetFocus(list);
         else if (current.surface && !current.surface->empty()) current.surface->focus();
         else SetFocus(GetDlgItem(window, IDOK));
         UpdateWindow(window);
     }
 
+    static void check_saved_session(const ConfigFileSnapshot& file)
+    {
+        for (const auto* path : { &file.requested_path, &file.path })
+            if (std::filesystem::exists(std::filesystem::symlink_status(path->wstring() + L".suspend")))
+                throw std::runtime_error("Resume or discard the saved session before editing this configuration.");
+    }
+
+    bool confirm_discard() const
+    {
+        return !active || !active->source || window_text(description) == active->body ||
+            MessageBoxW(window, L"Discard your changes to this configuration?", L"Edit configuration as text",
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
+    }
+
+    void save_text()
+    {
+        const auto& file = *active->source;
+        const auto draft = window_text(description);
+        if (draft == active->body) return;
+        auto bytes = narrow(draft, active->encoding);
+        if (wide(bytes, active->encoding) != draft)
+            throw std::runtime_error("The edited text cannot be saved in the original encoding.");
+        if (file.text.find('\r') == std::string::npos)
+            bytes.erase(std::remove(bytes.begin(), bytes.end(), '\r'), bytes.end());
+        else if (file.text.find('\n') == std::string::npos)
+            bytes.erase(std::remove(bytes.begin(), bytes.end(), '\n'), bytes.end());
+        if (active->encoding == CP_UTF8) bytes.insert(0, "\xef\xbb\xbf");
+        ConfigDeviceInfo gui;
+        inspect_editor_draft(bytes, gui);
+        check_saved_session(file);
+        save_config_file(file, bytes);
+    }
+
     LRESULT event(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
     {
         switch (message)
         {
-        case WM_CLOSE: closed = true; return 0;
+        case WM_CLOSE: if (confirm_discard()) closed = true; return 0;
         case WM_SIZE:
             if (hwnd == window) layout();
             else if (hwnd == viewport && active && active->surface && !building) active->surface->resize();
@@ -597,9 +645,19 @@ class Win32EditorUI final : public EditorUI
             if ((id == id_add && active->actions.add) || (id == id_edit && active->actions.edit) ||
                 (id == id_advanced && active->actions.advanced) || (id == id_remove && active->actions.remove))
             { active->action = id; return 0; }
-            if (id == IDCANCEL) { active->action = IDCANCEL; return 0; }
+            if (id == IDCANCEL) { if (confirm_discard()) active->action = IDCANCEL; return 0; }
             if (id == IDOK)
             {
+                if (active->source)
+                {
+                    try { save_text(); active->action = IDOK; }
+                    catch (const std::exception& error)
+                    {
+                        MessageBoxW(window, wide(error.what()).c_str(), L"Cannot save configuration", MB_OK | MB_ICONERROR);
+                        SetFocus(description);
+                    }
+                    return 0;
+                }
                 auto reveal = [&](size_t field)
                 {
                     for (const auto& item : active->sections)
@@ -645,10 +703,14 @@ class Win32EditorUI final : public EditorUI
                     const bool dropdown = current.surface && current.surface->dropdown_open();
                     if (message.wParam == VK_F1 && current.type != kind::text) { current.action = help_action; continue; }
                     if (message.wParam == VK_F2) { SendMessageW(window, WM_COMMAND, current.type == kind::menu ? IDCANCEL : IDOK, 0); continue; }
-                    if (message.wParam == VK_F3) { closed = true; continue; }
+                    if (message.wParam == VK_F3) { if (confirm_discard()) closed = true; continue; }
                     if (message.wParam == VK_F4 && current.surface && current.surface->browse_current()) continue;
                     if (message.wParam == VK_ESCAPE && !dropdown)
-                    { current.action = current.type == kind::menu && current.main_menu ? id_quit : IDCANCEL; continue; }
+                    {
+                        if (current.main_menu) current.action = id_quit;
+                        else if (confirm_discard()) current.action = IDCANCEL;
+                        continue;
+                    }
                     if (message.wParam == VK_RETURN && tree && GetFocus() == tree)
                     {
                         if (IsWindowVisible(viewport)) current.surface->focus();
@@ -710,10 +772,33 @@ public:
         if (title_font) { DeleteObject(title_font); title_font = nullptr; }
         if (background) { DeleteObject(background); background = nullptr; }
     }
+    void edit_text(const std::filesystem::path& path, HANDLE lock)
+    {
+        const auto file = read_config_file(path);
+        const auto name = win32_configuration_lock::mutex_name(file.path);
+        HANDLE expected = OpenMutexW(MUTEX_MODIFY_STATE, FALSE, name.c_str());
+        const bool locked = expected && win32_configuration_lock::matches(expected, lock);
+        if (expected) CloseHandle(expected);
+        if (!locked) throw std::runtime_error("Open the configuration from the Machine menu.");
+
+        check_saved_session(file);
+        page current;
+        current.type = kind::text;
+        current.source = &file;
+        current.encoding = file.text.compare(0, 3, "\xef\xbb\xbf") == 0 ? CP_UTF8 : CP_ACP;
+        const auto bytes = file.text.substr(current.encoding == CP_UTF8 ? 3 : 0);
+        if (bytes.size() > INT_MAX / 2 || bytes.find('\0') != std::string::npos ||
+            narrow(wide(bytes, current.encoding), current.encoding) != bytes)
+            throw std::runtime_error("The configuration cannot be edited as text without losing data.");
+        current.body = control_text(bytes.c_str(), current.encoding);
+        initialize();
+        run_page(current);
+    }
+
     void banner() override {}
     void text(const char* title, const char* body) override
     {
-        page current; current.type = kind::text; current.title = title ? title : "Information"; current.body = body ? body : "";
+        page current; current.type = kind::text; current.title = title ? title : "Information"; current.body = control_text(body);
         run_page(current);
     }
     size_t menu(const char* title, MenuEntry_t entries[], size_t count, int, int) override
@@ -919,6 +1004,13 @@ int main(int, char**)
         int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (!argv) throw std::runtime_error("Unable to read the editor command line.");
         struct argument_guard { LPWSTR* values; ~argument_guard() { LocalFree(values); } } arguments{argv};
+        if (argc > 1 && wcscmp(argv[1], L"--text") == 0)
+        {
+            if (argc != 4) throw std::runtime_error("Open the configuration from the Machine menu.");
+            Win32EditorUI ui(nullptr, argv[3]);
+            ui.edit_text(argv[3], reinterpret_cast<HANDLE>((UINT_PTR)wcstoull(argv[2], nullptr, 10)));
+            return 0;
+        }
         bool machine = true;
         std::vector<std::string> values{narrow(argv[0])};
         for (int i = 1; i < argc; ++i)

@@ -28,7 +28,6 @@
 #include <cstdint>
 #include <cwchar>
 #include <map>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -131,17 +130,6 @@ void win32_saved_session::require_saved() const
     if (!recoverable()) throw runtime_error(message());
 }
 
-static std::wstring session_mutex_name(const filesystem::path& configuration)
-{
-    std::wstring canonical = filesystem::weakly_canonical(configuration).wstring();
-    CharLowerBuffW(canonical.data(), (DWORD)canonical.size());
-    uint64_t identity = 14695981039346656037ULL;
-    for (wchar_t c : canonical) { identity ^= (uint16_t)c; identity *= 1099511628211ULL; }
-    std::wostringstream name;
-    name << L"Local\\ES40.Workstation.Config." << std::hex << identity;
-    return name.str();
-}
-
 static bool session_inherited_lock(HANDLE expected, bool& resume)
 {
     wchar_t value[24];
@@ -156,16 +144,7 @@ static bool session_inherited_lock(HANDLE expected, bool& resume)
     auto panel = win32_manager_panel::map(file);
     if (!panel) return false;
     HANDLE inherited = panel->configuration_lock;
-    if (!GetHandleInformation(inherited, &flags) || !(flags & HANDLE_FLAG_INHERIT)) return false;
-
-    // Acquiring through one handle and releasing through the other verifies the mutex.
-    const DWORD result = WaitForSingleObject(inherited, 0);
-    if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED) return false;
-    if (!ReleaseMutex(expected))
-    {
-        ReleaseMutex(inherited);
-        return false;
-    }
+    if (!win32_configuration_lock::matches(expected, inherited)) return false;
     CloseHandle(inherited);
     resume = panel->resume;
     return true;
@@ -173,7 +152,7 @@ static bool session_inherited_lock(HANDLE expected, bool& resume)
 
 win32_configuration_lock::win32_configuration_lock(const filesystem::path& configuration, bool check_inherited)
 {
-    const std::wstring name = session_mutex_name(configuration);
+    const std::wstring name = mutex_name(configuration);
     win32_session_handle candidate(CreateMutexW(nullptr, FALSE, name.c_str()));
     const DWORD error = GetLastError();
     if (!candidate) session_error("Unable to lock the machine configuration", error);
@@ -590,7 +569,7 @@ bool win32_settings_session::running() const { return !!impl->process; }
 DWORD win32_settings_session::exit_code() const { return impl->exit_code; }
 
 void win32_settings_session::start(const filesystem::path& executable,
-    const filesystem::path& configuration)
+    const filesystem::path& configuration, bool as_text)
 {
     if (running()) { activate(); return; }
     const filesystem::path program = filesystem::absolute(executable).lexically_normal();
@@ -623,7 +602,9 @@ void win32_settings_session::start(const filesystem::path& executable,
         handles, sizeof(handles), nullptr, nullptr))
         session_error("Unable to isolate settings process handles");
     const wstring config_argument = session_quote(config.wstring());
-    wstring command = session_quote(program.wstring()) + L" " + config_argument + L" " + config_argument;
+    wstring command = session_quote(program.wstring()) + L" ";
+    if (as_text) command += L"--text " + to_wstring((UINT_PTR)child_lock.value) + L" " + config_argument;
+    else command += config_argument + L" " + config_argument;
     PROCESS_INFORMATION information = {};
     if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, TRUE,
         CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, directory.c_str(),

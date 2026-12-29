@@ -24,6 +24,7 @@
 #include "win32_manager.h"
 #include <filesystem>
 #include <memory>
+#include <sstream>
 #include <string>
 
 struct win32_saved_session
@@ -47,6 +48,33 @@ public:
     win32_configuration_lock(const win32_configuration_lock&) = delete;
     win32_configuration_lock& operator=(const win32_configuration_lock&) = delete;
     bool resuming() const { return resume; }
+
+    static std::wstring mutex_name(const std::filesystem::path& configuration)
+    {
+        std::wstring canonical = std::filesystem::weakly_canonical(configuration).wstring();
+        CharLowerBuffW(canonical.data(), (DWORD)canonical.size());
+        uint64_t identity = 14695981039346656037ULL;
+        for (wchar_t c : canonical) { identity ^= (uint16_t)c; identity *= 1099511628211ULL; }
+        std::wostringstream name;
+        name << L"Local\\ES40.Workstation.Config." << std::hex << identity;
+        return name.str();
+    }
+
+    static bool matches(HANDLE expected, HANDLE inherited)
+    {
+        DWORD flags = 0;
+        if (!GetHandleInformation(inherited, &flags) || !(flags & HANDLE_FLAG_INHERIT)) return false;
+
+        // Acquiring through one handle and releasing through the other verifies the mutex.
+        const DWORD result = WaitForSingleObject(inherited, 0);
+        if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED) return false;
+        if (!ReleaseMutex(expected))
+        {
+            ReleaseMutex(inherited);
+            return false;
+        }
+        return true;
+    }
 private:
     friend class win32_session;
     friend class win32_settings_session;
@@ -109,7 +137,7 @@ public:
     win32_settings_session& operator=(const win32_settings_session&) = delete;
 
     void start(const std::filesystem::path& executable,
-        const std::filesystem::path& configuration);
+        const std::filesystem::path& configuration, bool as_text);
     void activate();
     bool running() const;
     bool poll();

@@ -23,6 +23,7 @@
 #if defined(_WIN32)
 #include <filesystem>
 #include <functional>
+#include <string>
 #include <vector>
 
 std::vector<std::filesystem::path> win32_library_load(const std::filesystem::path& store);
@@ -31,4 +32,7 @@ void win32_library_update(const std::filesystem::path& store,
     const std::function<void(const std::vector<std::filesystem::path>&)>& create = {});
 bool win32_library_same_configuration(const std::filesystem::path& first,
     const std::filesystem::path& second);
+std::wstring win32_library_name(const std::filesystem::path& store, const std::filesystem::path& configuration);
+void win32_library_rename(const std::filesystem::path& store, const std::filesystem::path& configuration,
+    const std::wstring& name);
 #endif

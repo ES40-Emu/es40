@@ -74,20 +74,18 @@ bool win32_library_same_configuration(const filesystem::path& first, const files
     return filesystem::equivalent(first, second, error) && !error;
 }
 
-static wstring library_mutex_name(const filesystem::path& store)
+static wstring library_hash(wstring canonical)
 {
-    wstring canonical = filesystem::weakly_canonical(store).wstring();
     CharLowerBuffW(canonical.data(), (DWORD)canonical.size());
     uint64_t identity = 14695981039346656037ULL;
     for (wchar_t c : canonical) { identity ^= (uint16_t)c; identity *= 1099511628211ULL; }
     wostringstream name;
-    name << L"Local\\ES40.Workstation.Library." << hex << identity;
+    name << hex << identity;
     return name.str();
 }
 
-vector<filesystem::path> win32_library_load(const filesystem::path& store)
+static wstring library_read(const filesystem::path& path)
 {
-    const filesystem::path path = library_absolute(store) / L"machines.txt";
     win32_library_handle file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (file.value == INVALID_HANDLE_VALUE)
@@ -116,6 +114,13 @@ vector<filesystem::path> win32_library_load(const filesystem::path& store)
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
         bytes.data(), (int)bytes.size(), text.data(), count))
         library_error("Unable to decode the machine library");
+    return text;
+}
+
+vector<filesystem::path> win32_library_load(const filesystem::path& store)
+{
+    const wstring text = library_read(library_absolute(store) / L"machines.txt");
+    if (text.empty()) return {};
     vector<filesystem::path> entries;
     size_t begin = text.front() == 0xfeff ? 1 : 0;
     while (begin < text.size())
@@ -138,13 +143,11 @@ vector<filesystem::path> win32_library_load(const filesystem::path& store)
     return entries;
 }
 
-void win32_library_update(const filesystem::path& store, const filesystem::path& configuration, bool add,
-    const function<void(const vector<filesystem::path>&)>& create)
+static void library_write(const filesystem::path& library, const function<wstring()>& contents)
 {
-    const filesystem::path directory = library_absolute(store);
-    const filesystem::path target = library_absolute(configuration);
+    const auto directory = library.parent_path();
     filesystem::create_directories(directory);
-    const wstring name = library_mutex_name(directory);
+    const wstring name = L"Local\\ES40.Workstation.Library." + library_hash(library_identity(directory));
     win32_library_handle mutex(CreateMutexW(nullptr, FALSE, name.c_str()));
     if (!mutex.value) library_error("Unable to lock the machine library");
     const DWORD waited = WaitForSingleObject(mutex.value, 5000);
@@ -157,14 +160,7 @@ void win32_library_update(const filesystem::path& store, const filesystem::path&
         ~mutex_guard() { ReleaseMutex(handle); }
     } lock{mutex.value};
 
-    vector<filesystem::path> entries = win32_library_load(directory);
-    // Check and publish new files under the same lock as their library entry.
-    if (add && create) create(entries);
-    const auto matches = [&](const auto& entry) { return win32_library_same_configuration(entry, target); };
-    if (!add) entries.erase(remove_if(entries.begin(), entries.end(), matches), entries.end());
-    else if (none_of(entries.begin(), entries.end(), matches)) entries.push_back(target);
-    wstring text;
-    for (const auto& entry : entries) { text += entry.wstring(); text += L'\n'; }
+    const wstring text = contents();
     if (text.size() > INT_MAX) throw runtime_error("The machine library is too large.");
     string bytes;
     if (!text.empty())
@@ -188,7 +184,6 @@ void win32_library_update(const filesystem::path& store, const filesystem::path&
             if (created) DeleteFileW(path.c_str());
         }
     } temporary;
-    const filesystem::path library = directory / L"machines.txt";
     const wstring stem = L"machines-" + to_wstring(GetCurrentProcessId()) + L"-" + to_wstring(GetTickCount64());
     for (unsigned attempt = 0; attempt < 100; ++attempt)
     {
@@ -216,5 +211,61 @@ void win32_library_update(const filesystem::path& store, const filesystem::path&
     if (!MoveFileExW(temporary.path.c_str(), library.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         library_error("Unable to replace the machine library");
     temporary.created = false;
+}
+
+void win32_library_update(const filesystem::path& store, const filesystem::path& configuration, bool add,
+    const function<void(const vector<filesystem::path>&)>& create)
+{
+    const filesystem::path directory = library_absolute(store);
+    const filesystem::path target = library_absolute(configuration);
+    library_write(directory / L"machines.txt", [&] {
+        vector<filesystem::path> entries = win32_library_load(directory);
+        // Check and publish new files under the same lock as their library entry.
+        if (add && create) create(entries);
+        const auto matches = [&](const auto& entry) { return win32_library_same_configuration(entry, target); };
+        if (!add) entries.erase(remove_if(entries.begin(), entries.end(), matches), entries.end());
+        else if (none_of(entries.begin(), entries.end(), matches)) entries.push_back(target);
+        wstring text;
+        for (const auto& entry : entries) { text += entry.wstring(); text += L'\n'; }
+        return text;
+    });
+}
+
+struct machine_metadata
+{
+    wstring identity;
+    filesystem::path file;
+
+    machine_metadata(const filesystem::path& store, const filesystem::path& configuration)
+        : identity(library_identity(configuration)), file(store / (L"machine-" + library_hash(identity) + L".txt")) {}
+
+    // Check the full path before trusting a hash match.
+    wstring read() const
+    {
+        const wstring text = library_read(file);
+        if (text.empty()) return {};
+        const auto end = text.find(L'\n');
+        if (end != identity.size() || CompareStringOrdinal(text.data(), (int)end, identity.c_str(), -1, TRUE) != CSTR_EQUAL)
+            throw runtime_error("The machine metadata belongs to a different configuration.");
+        return text.substr(end + 1);
+    }
+};
+
+wstring win32_library_name(const filesystem::path& store, const filesystem::path& configuration)
+{
+    const auto fields = machine_metadata(store, configuration).read();
+    return fields.substr(0, fields.find(L'\n'));
+}
+
+void win32_library_rename(const filesystem::path& store, const filesystem::path& configuration, const wstring& name)
+{
+    if (any_of(name.begin(), name.end(), [](wchar_t c) { return c < 32; }))
+        throw runtime_error("A machine name cannot contain control characters.");
+    const machine_metadata machine(store, configuration);
+    library_write(machine.file, [&] {
+        const auto fields = machine.read();
+        const auto end = fields.find(L'\n');
+        return machine.identity + L'\n' + name + (end == wstring::npos ? L"\n" : fields.substr(end));
+    });
 }
 #endif

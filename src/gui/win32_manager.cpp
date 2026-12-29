@@ -69,7 +69,7 @@ enum win32_manager_control
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
-    manager_filter, manager_show_library
+    manager_filter, manager_show_library, manager_rename
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -105,6 +105,7 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_force_stop, L"&Force Stop..."},
     {machine_menu, manager_discard, L"Discard saved session..."},
     {machine_menu, 0, nullptr},
+    {machine_menu, manager_rename, L"Re&name\tF2"},
     {machine_menu, manager_settings, L"Machine s&ettings...", L"S&ettings..."},
     {machine_menu, manager_edit_text, L"Edit configuration as te&xt..."},
     {machine_menu, manager_media, L"Removable &media...", L"Media...", win32_manager_media},
@@ -1490,7 +1491,7 @@ struct win32_manager_machine
     win32_session session;
     win32_settings_session settings;
     win32_saved_session saved;
-    wstring failure;
+    wstring name, failure;
     int page = 0;
     DWORD dimensions = 0;
     int waiting_port = -1;
@@ -1538,7 +1539,7 @@ struct win32_manager_machine
 
     wstring display_name() const
     {
-        return manager_machine_name(configuration);
+        return name.empty() ? manager_machine_name(configuration) : name;
     }
 
     void reload_enclosure()
@@ -1597,6 +1598,7 @@ class win32_manager_window
     win32_manager_activity::reading last_activity{};
     manager_config_preview config_preview;
     LPARAM last_machine_id = 0, selected_id = 0, output_id = 0;
+    LPARAM renaming_id = 0;
     int dpi = 96;
     unsigned sequence = 0;
     DWORD screen_id = 0, latest_copy = 0, clipboard_sequence = 0;
@@ -1636,11 +1638,8 @@ class win32_manager_window
         return -1;
     }
 
-    int open_tab(const win32_manager_machine& item)
+    wstring tab_title(const win32_manager_machine& item) const
     {
-        const int index = tab_index(item.id);
-        if (index >= 0) return index;
-
         wstring title = item.display_name();
         for (const auto& other : machines)
             if (other.get() != &item && !_wcsicmp(other->display_name().c_str(), title.c_str()))
@@ -1651,6 +1650,15 @@ class win32_manager_window
         for (size_t pos = 0; (pos = title.find(L'&', pos)) != wstring::npos; pos += 2)
             title.insert(pos, 1, L'&');
 
+        return title;
+    }
+
+    int open_tab(const win32_manager_machine& item)
+    {
+        const int index = tab_index(item.id);
+        if (index >= 0) return index;
+
+        wstring title = tab_title(item);
         TCITEMW tab = {};
         tab.mask = TCIF_TEXT | TCIF_PARAM;
         tab.pszText = title.data();
@@ -2275,6 +2283,7 @@ class win32_manager_window
         case manager_copy:
         case manager_edit_text:
         case manager_start: return can_manage(item) && !item->saved;
+        case manager_rename:
         case manager_close_tab: return item && !closing;
         case manager_remove: return can_manage(item);
         case manager_resume:
@@ -2530,6 +2539,8 @@ class win32_manager_window
         if (last_machine_id == MAXLONG_PTR) throw runtime_error("No machine IDs available.");
         item->id = ++last_machine_id;
         item->owner = this; item->configuration = configuration;
+        try { item->name = win32_library_name(store, configuration); }
+        catch (const exception&) { /* Keep the filename if metadata is unavailable. */ }
         item->reload_enclosure();
         item->host = CreateWindowExW(0, win32_manager_host_class, item->display_name().c_str(), WS_CHILD | WS_TABSTOP |
             WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), item.get());
@@ -2581,6 +2592,46 @@ class win32_manager_window
         if (skipped > 3) failures += L"\n\nAdditional files skipped: " + to_wstring(skipped - 3);
         if (skipped)
             MessageBoxW(window, (L"Could not add these files." + failures).c_str(), L"Add machines", MB_OK | MB_ICONWARNING);
+    }
+
+    void rename_machine()
+    {
+        release_input();
+        if (!library_visible) SendMessageW(window, WM_COMMAND, manager_show_library, 0);
+        if (library_row(selected_id) < 0) SetWindowTextW(filter, L"");
+        const int row = library_row(selected_id);
+        if (row < 0) return;
+        SetFocus(library);
+        renaming_id = selected_id;
+        if (!SendMessageW(library, LVM_EDITLABELW, row, 0)) renaming_id = 0;
+    }
+
+    void finish_rename(const wchar_t* label)
+    {
+        auto* item = machine_by_id(exchange(renaming_id, 0));
+        if (!item || !label || closing) return;
+        wstring name = label;
+        name.erase(0, name.find_first_not_of(L" \t"));
+        name.erase(name.find_last_not_of(L" \t") + 1);
+        if (name == manager_machine_name(item->configuration)) name.clear();
+        if (name == item->name) return;
+
+        win32_library_rename(store, item->configuration, name);
+        item->name = move(name);
+        SetWindowTextW(item->host, item->display_name().c_str());
+        for (int i = 0; i < TabCtrl_GetItemCount(machine_tabs); ++i)
+        {
+            const auto* machine = machine_by_id(tab_id(i));
+            if (!machine) continue;
+            wstring title = tab_title(*machine);
+            TCITEMW tab = {};
+            tab.mask = TCIF_TEXT;
+            tab.pszText = title.data();
+            SendMessageW(machine_tabs, TCM_SETITEMW, i, (LPARAM)&tab);
+        }
+        // Reapply the filter after the list finishes editing the row.
+        PostMessageW(window, WM_COMMAND, MAKEWPARAM(manager_filter, EN_CHANGE), (LPARAM)filter);
+        refresh();
     }
 
     void remove_configuration()
@@ -3012,6 +3063,7 @@ class win32_manager_window
                     ShowWindow(control, library_visible ? SW_SHOWNA : SW_HIDE);
                 layout(); refresh();
                 break;
+            case manager_rename: rename_machine(); break;
             case manager_close_tab: select(remove_tab(selected_id)); break;
             case manager_remove: remove_configuration(); break;
             case manager_settings: edit_settings(); break;
@@ -3066,7 +3118,15 @@ class win32_manager_window
                 if (!preview_dirty && current_page() == 1) show_inspector(true);
                 return 0;
             }
-            if (notice->idFrom != manager_library || changing_selection) break;
+            if (notice->idFrom != manager_library) break;
+            if (notice->code == LVN_BEGINLABELEDITW)
+                return !renaming_id || renaming_id != library_id(reinterpret_cast<NMLVDISPINFOW*>(lparam)->item.iItem);
+            if (notice->code == LVN_ENDLABELEDITW)
+            {
+                finish_rename(reinterpret_cast<NMLVDISPINFOW*>(lparam)->item.pszText);
+                return FALSE;
+            }
+            if (changing_selection) break;
             if (notice->code == LVN_ITEMCHANGED)
             {
                 const auto* change = reinterpret_cast<NMLISTVIEW*>(lparam);
@@ -3400,7 +3460,7 @@ public:
         SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Filter machines");
         SendMessageW(filter, EM_SETLIMITTEXT, 255, 0);
         library = control(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
-            LVS_SHOWSELALWAYS, manager_library, WS_EX_CLIENTEDGE);
+            LVS_SHOWSELALWAYS | LVS_EDITLABELS, manager_library, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_SUBITEMIMAGES);
         update_library_icons();
         LVCOLUMNW column = {};
@@ -3475,6 +3535,16 @@ public:
             DWORD focus_pid = 0; GetWindowThreadProcessId(GetFocus(), &focus_pid);
             if (focus_pid == GetCurrentProcessId() && message.message == WM_KEYDOWN)
             {
+                if (message.hwnd == ListView_GetEditControl(library))
+                {
+                    TranslateMessage(&message); DispatchMessageW(&message);
+                    continue;
+                }
+                if (message.wParam == VK_F2 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0)
+                {
+                    if (!(message.lParam & (1L << 30))) SendMessageW(window, WM_COMMAND, manager_rename, 0);
+                    continue;
+                }
                 if (message.wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0)
                 {
                     const int count = TabCtrl_GetItemCount(machine_tabs);

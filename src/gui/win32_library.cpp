@@ -268,4 +268,30 @@ void win32_library_rename(const filesystem::path& store, const filesystem::path&
         return machine.identity + L'\n' + name + (end == wstring::npos ? L"\n" : fields.substr(end));
     });
 }
+
+wstring win32_library_notes(const filesystem::path& store, const filesystem::path& configuration)
+{
+    const auto fields = machine_metadata(store, configuration).read();
+    const auto end = fields.find(L'\n');
+    if (end == wstring::npos) return {};
+    wstring notes;
+    for (size_t i = end + 1; i < fields.size(); ++i)
+    {
+        if (!fields[i]) throw runtime_error("Invalid machine notes.");
+        if (fields[i] == L'\n' && fields[i - 1] != L'\r') notes += L'\r';
+        notes += fields[i];
+    }
+    return notes;
+}
+
+void win32_library_save_notes(const filesystem::path& store, const filesystem::path& configuration, const wstring& notes)
+{
+    const machine_metadata machine(store, configuration);
+    library_write(machine.file, [&] {
+        const auto fields = machine.read();
+        wstring text = notes;
+        text.erase(remove(text.begin(), text.end(), L'\r'), text.end());
+        return machine.identity + L'\n' + fields.substr(0, fields.find(L'\n')) + L'\n' + text;
+    });
+}
 #endif

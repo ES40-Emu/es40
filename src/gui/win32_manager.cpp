@@ -69,7 +69,7 @@ enum win32_manager_control
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
-    manager_filter, manager_show_library, manager_rename
+    manager_filter, manager_show_library, manager_rename, manager_notes
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -1491,7 +1491,8 @@ struct win32_manager_machine
     win32_session session;
     win32_settings_session settings;
     win32_saved_session saved;
-    wstring name, failure;
+    wstring name, failure, notes;
+    bool notes_pending = false;
     int page = 0;
     DWORD dimensions = 0;
     int waiting_port = -1;
@@ -1579,6 +1580,8 @@ class win32_manager_window
     HWND machine_tabs = nullptr, close_tab = nullptr;
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
+    HWND notes = nullptr, notes_label = nullptr;
+    LPARAM notes_id = 0;
     HWND thumbnail = nullptr;
     HTREEITEM console_node = nullptr;
     DWORD thumbnail_pid = 0;
@@ -1673,6 +1676,8 @@ class win32_manager_window
     {
         const int index = tab_index(id);
         if (index < 0) return selected_id;
+        if (id == notes_id) bind_notes(nullptr);
+        else if (auto* item = machine_by_id(id); item && item->notes_pending) save_notes(*item);
         TabCtrl_DeleteItem(machine_tabs, index);
         if (selected_id != id) return selected_id;
         return tab_id(min(index, TabCtrl_GetItemCount(machine_tabs) - 1));
@@ -1969,6 +1974,65 @@ class win32_manager_window
         InvalidateRect(thumbnail, nullptr, FALSE);
     }
 
+    bool save_notes(win32_manager_machine& item)
+    {
+        const bool pending = item.notes_pending;
+        if (notes_id == item.id)
+        {
+            wstring text(GetWindowTextLengthW(notes), L'\0');
+            if (!text.empty()) GetWindowTextW(notes, text.data(), (int)text.size() + 1);
+            if (text != item.notes)
+            {
+                item.notes = move(text);
+                item.notes_pending = true;
+            }
+        }
+        if (item.notes_pending)
+        {
+            try
+            {
+                win32_library_save_notes(store, item.configuration, item.notes);
+                item.notes_pending = false;
+            }
+            catch (const exception&) { /* Retain the draft for the next save. */ }
+        }
+        if (item.id == notes_id)
+            SetWindowTextW(notes_label, item.notes_pending ? L"Notes (save failed)" : L"Machine notes");
+        if (pending != item.notes_pending) refresh_status();
+        return !item.notes_pending;
+    }
+
+    void bind_notes(win32_manager_machine* item)
+    {
+        if (item && notes_id == item->id) return;
+        if (auto* previous = machine_by_id(notes_id)) save_notes(*previous);
+        notes_id = 0;
+        if (!item) return;
+        try
+        {
+            if (!item->notes_pending) item->notes = win32_library_notes(store, item->configuration);
+            if (!SetWindowTextW(notes, item->notes.c_str())) throw runtime_error("Unable to display notes.");
+            notes_id = item->id;
+            SetWindowTextW(notes_label, item->notes_pending ? L"Notes (save failed)" : L"Machine notes");
+        }
+        catch (const exception&)
+        {
+            SetWindowTextW(notes, L"");
+            SetWindowTextW(notes_label, L"Notes unavailable");
+        }
+        EnableWindow(notes, notes_id && !closing);
+    }
+
+    bool confirm_notes(win32_manager_machine& item)
+    {
+        if (save_notes(item)) return true;
+        release_input();
+        const wstring message = L"Could not save notes for " + item.display_name() +
+            L".\n\nYour edits are still in Machine details. Try again when the library is writable.";
+        MessageBoxW(window, message.c_str(), L"Machine notes", MB_OK | MB_ICONWARNING);
+        return false;
+    }
+
     void show_inspector(bool visible)
     {
         const bool preview = visible && console_node && TreeView_GetSelection(hardware) == console_node;
@@ -2067,10 +2131,17 @@ class win32_manager_window
         const int tree_width = show_hardware ? min(px(360), page_width * 2 / 5) : 0;
         const int inspector_height = show_hardware ? min(px(190), page_height * 3 / 8) : 0;
         const int right_x = content.left + tree_width + gap, right_width = max(1, page_width - tree_width - gap);
+        const int notes_height = min(px(132), page_height / (show_modules ? 4 : 3));
+        const int above_notes = page_height - notes_height - px(6);
+        const int notes_width = show_hardware ? tree_width : page_width;
+        MoveWindow(notes_label, content.left, content.bottom - notes_height, notes_width, px(22), TRUE);
+        MoveWindow(notes, content.left, content.bottom - notes_height + px(22), notes_width, max(1, notes_height - px(22)), TRUE);
+        ShowWindow(notes_label, page == 1 ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(notes, page == 1 ? SW_SHOWNA : SW_HIDE);
         if (show_hardware)
         {
             const int module_height = show_modules ? min(px(150), page_height / 2) : 0;
-            const int tree_height = show_modules ? page_height - module_height - gap : page_height;
+            const int tree_height = max(1, above_notes - module_height - (show_modules ? gap : 0));
             MoveWindow(hardware, content.left, content.top, tree_width, tree_height, TRUE);
             if (show_modules)
                 MoveWindow(module_leds, content.left, content.top + tree_height + gap, tree_width, module_height, TRUE);
@@ -2081,7 +2152,7 @@ class win32_manager_window
         show_inspector(show_hardware);
         ShowWindow(module_leds, show_modules ? SW_SHOWNA : SW_HIDE);
         MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
-            max(1, page_height - inspector_height - gap), TRUE);
+            max(1, (show_hardware ? page_height : above_notes) - inspector_height - gap), TRUE);
         MoveWindow(output, content.left, content.top, page_width, page_height, TRUE);
         ShowWindow(details, page == 1 ? SW_SHOWNA : SW_HIDE);
         ShowWindow(output, page == 2 ? SW_SHOWNA : SW_HIDE);
@@ -2091,6 +2162,7 @@ class win32_manager_window
     {
         auto* item = selected();
         if (!item || index < 0 || index > 2) return;
+        bind_notes(index == 1 ? item : nullptr);
         if (item->page != index)
         {
             item->session.send(win32_manager_release);
@@ -2150,14 +2222,17 @@ class win32_manager_window
         wstring text;
         if (const auto* item = selected())
         {
-            text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state() +
-                config_preview.details +
-                L"\r\nConfiguration: " + item->configuration.wstring() +
+            text = L"Machine: " + item->display_name() + L"\r\nState: " + item->state();
+            if (item->session.running())
+            {
+                text += L"\r\nProcess ID: " + to_wstring(item->session.process_id());
+                const auto serial = item->session.serial_hint(item->waiting_port);
+                if (!serial.empty()) text += L"\r\n" + serial;
+            }
+            else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code());
+            if (item->output_count >= 0) text += L"\r\nGraphics outputs: " + to_wstring(item->output_count);
+            text += config_preview.details + L"\r\nConfiguration: " + item->configuration.wstring() +
                 L"\r\nWorking folder: " + item->configuration.parent_path().wstring() + L"\r\n";
-            if (item->output_count >= 0)
-                text += L"\r\nGraphics outputs: " + to_wstring(item->output_count) + L"\r\n";
-            if (item->session.running()) text += L"\r\nProcess ID: " + to_wstring(item->session.process_id()) + L"\r\n";
-            else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code()) + L"\r\n";
             if (item->saved && !item->session.running()) text += L"\r\n" + win32_config_text(item->saved.message()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
@@ -2311,6 +2386,7 @@ class win32_manager_window
     {
         if (!window) return;
         auto* item = selected();
+        EnableWindow(notes, notes_id && !closing);
         if (item) item->saved = win32_saved_session(item->configuration);
         const HMENU menu = GetMenu(window);
         for (const auto& command : manager_commands)
@@ -2411,6 +2487,8 @@ class win32_manager_window
                 text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
         }
+        for (const auto& item : machines)
+            if (item->notes_pending) { text = L"Unsaved notes for " + item->display_name() + L"  |  " + text; break; }
         if (closing == close_suspend) text = L"Suspending all running machines before close.";
         if (closing == close_stop) text = L"Stopping before close. Machine > Force Stop remains available.";
         update_activity();
@@ -2492,8 +2570,9 @@ class win32_manager_window
 
     void select(LPARAM id, bool rebuild = false)
     {
-        const auto* item = machine_by_id(id);
+        auto* item = machine_by_id(id);
         const int tab = item ? open_tab(*item) : -1;
+        bind_notes(item && item->page == 1 ? item : nullptr);
         if (id != selected_id)
         {
             if (auto* old = selected()) old->session.send(win32_manager_release);
@@ -2648,6 +2727,7 @@ class win32_manager_window
         // The dialog can pump changes to the library and the selected machine.
         const auto target = find_if(machines.begin(), machines.end(), [id](const auto& entry) { return entry->id == id; });
         if (!window || target == machines.end() || !can_manage(target->get())) return;
+        if (!confirm_notes(**target)) return;
         win32_library_update(store, (*target)->configuration, false);
         const auto next = remove_tab(id);
         machines.erase(target);
@@ -2910,6 +2990,7 @@ class win32_manager_window
             if (window && current && current->settings.running()) current->settings.activate();
             return;
         }
+        for (const auto& item : machines) if (!confirm_notes(*item)) return;
         if (!running()) { DestroyWindow(window); return; }
         release_input();
         if (closing)
@@ -3017,7 +3098,8 @@ class win32_manager_window
         case WM_THEMECHANGED:
         case WM_SYSCOLORCHANGE: update_colors(); break;
         case WM_CTLCOLORSTATIC:
-            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label || (HWND)lparam == empty)
+            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label ||
+                (HWND)lparam == notes_label || (HWND)lparam == empty)
             { SetBkColor((HDC)wparam, background_color); SetTextColor((HDC)wparam, text_color); return (LRESULT)background; }
             if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output || (HWND)lparam == module_leds)
             { SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW)); SetTextColor((HDC)wparam, GetSysColor(COLOR_WINDOWTEXT)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
@@ -3042,6 +3124,17 @@ class win32_manager_window
         }
         case WM_COMMAND:
         {
+            if (LOWORD(wparam) == manager_notes)
+            {
+                if (notes_id && HIWORD(wparam) == EN_CHANGE) SetWindowTextW(notes_label, L"Notes (edited)");
+                if (HIWORD(wparam) == EN_MAXTEXT)
+                    MessageBoxW(window, L"The note is full. Additional text was not entered.", L"Machine notes", MB_OK | MB_ICONWARNING);
+                if (HIWORD(wparam) == EN_KILLFOCUS)
+                {
+                    if (auto* item = machine_by_id(notes_id)) save_notes(*item);
+                }
+                return 0;
+            }
             if (LOWORD(wparam) == manager_filter && HIWORD(wparam) == EN_CHANGE)
             {
                 sync_library(true);
@@ -3258,6 +3351,7 @@ class win32_manager_window
         case WM_QUERYENDSESSION:
             if (close_prompt) return FALSE;
             for (const auto& item : machines) if (item->settings.running() || item->suspending()) return FALSE;
+            for (const auto& item : machines) if (!save_notes(*item)) return FALSE;
             for (const auto& item : machines) { item->restart = false; item->session.stop(); }
             return TRUE;
         case WM_DESTROY:
@@ -3488,7 +3582,11 @@ public:
         inspector = control(L"EDIT", L"", read_only);
         thumbnail = control(L"STATIC", L"Console preview", SS_OWNERDRAW, manager_thumbnail);
         details = control(L"EDIT", L"", read_only);
-        for (HWND field : { inspector, details })
+        notes_label = control(L"STATIC", L"Machine notes", SS_LEFT);
+        notes = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+            manager_notes, WS_EX_CLIENTEDGE);
+        SendMessageW(notes, EM_SETLIMITTEXT, 16 * 1024, 0);
+        for (HWND field : { inspector, details, notes })
             SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
         output = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL);
@@ -3565,7 +3663,7 @@ public:
                         SendMessageW(window, WM_COMMAND, manager_start, 0);
                     continue;
                 }
-                const bool text = message.hwnd == inspector || message.hwnd == details || message.hwnd == output;
+                const bool text = message.hwnd == inspector || message.hwnd == details || message.hwnd == output || message.hwnd == notes;
                 const bool close_tab_key = message.wParam == L'W' && GetKeyState(VK_CONTROL) < 0;
                 if (close_tab_key && (message.lParam & (1L << 30))) continue;
                 if ((!text || close_tab_key) && TranslateAcceleratorW(window, accelerators, &message)) continue;
@@ -3579,9 +3677,9 @@ public:
                 SendMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, message.wParam);
                 continue;
             }
-            // Multiline edits claim Tab even when read-only. Keep dialog navigation working.
+            // Keep Tab navigation in multiline fields.
             if (message.message == WM_KEYDOWN && message.wParam == VK_TAB && GetKeyState(VK_CONTROL) >= 0 &&
-                (message.hwnd == inspector || message.hwnd == details || message.hwnd == output))
+                (message.hwnd == inspector || message.hwnd == details || message.hwnd == output || message.hwnd == notes))
             {
                 if (HWND next = GetNextDlgTabItem(window, message.hwnd, GetKeyState(VK_SHIFT) < 0)) SetFocus(next);
                 continue;

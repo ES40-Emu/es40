@@ -35,4 +35,7 @@ bool win32_library_same_configuration(const std::filesystem::path& first,
 std::wstring win32_library_name(const std::filesystem::path& store, const std::filesystem::path& configuration);
 void win32_library_rename(const std::filesystem::path& store, const std::filesystem::path& configuration,
     const std::wstring& name);
+std::wstring win32_library_notes(const std::filesystem::path& store, const std::filesystem::path& configuration);
+void win32_library_save_notes(const std::filesystem::path& store, const std::filesystem::path& configuration,
+    const std::wstring& notes);
 #endif

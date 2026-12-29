@@ -199,6 +199,8 @@ struct win32_frame_snapshot
 	bool blank() const { return !pixels; }
 };
 
+enum class win32_fit { aspect, fill };
+
 struct win32_viewport
 {
 	int left, top, width, height;
@@ -211,16 +213,21 @@ struct win32_viewport
 };
 
 static win32_viewport win32_fit_viewport(int client_width, int client_height,
-	unsigned guest_width, unsigned guest_height)
+	unsigned guest_width, unsigned guest_height, win32_fit fit)
 {
 	if (client_width <= 0 || client_height <= 0 || !guest_width || !guest_height)
 		return {};
 
-	// Preserve GDI's truncation. Map input using the actual painted dimensions.
-	const double scale = (std::min)((double)client_width / guest_width,
-		(double)client_height / guest_height);
-	const int w = (int)(guest_width * scale), h = (int)(guest_height * scale);
-	if (!w || !h) return {};
+	int w = client_width, h = client_height;
+	if (fit == win32_fit::aspect)
+	{
+		// Preserve GDI's truncation when mapping input to the painted rectangle.
+		const double scale = (std::min)((double)client_width / guest_width,
+			(double)client_height / guest_height);
+		w = (int)(guest_width * scale);
+		h = (int)(guest_height * scale);
+		if (!w || !h) return {};
+	}
 	return { (client_width - w) / 2, (client_height - h) / 2, w, h,
 		(double)guest_width / w, (double)guest_height / h };
 }
@@ -557,6 +564,7 @@ public:
 	win32_hotkey_binding hotkey_scale_up, hotkey_scale_down, hotkey_release_input;
 	int configured_scale = 1;
 	bool scale_change_enable = false;
+	win32_fit video_fit = win32_fit::aspect;
 	bool video_linear = true;
 	std::string video_renderer;
 	bool mouse_absolute = false;
@@ -659,7 +667,7 @@ public:
 	void attach(HWND hwnd, const char* choice);
 	void request_frame();
 	void timer(UINT_PTR id);
-	void submit(HWND, HDC, const win32_frame_snapshot&, bool linear);
+	void submit(HWND, HDC, const win32_frame_snapshot&, win32_fit fit, bool linear);
 	void detach();
 private:
 	bool visible() const
@@ -1294,8 +1302,8 @@ struct win32_swap_chain
 		return context->CreateBitmap(size, pixels, pitch, &properties, &image);
 	}
 
-	HRESULT draw(const win32_frame_snapshot* source = nullptr, bool linear = false,
-		bool simulate_removal = false)
+	HRESULT draw(const win32_frame_snapshot* source = nullptr, win32_fit fit = win32_fit::aspect,
+		bool linear = false, bool simulate_removal = false)
 	{
 		stage = "GetClientRect";
 		RECT rect;
@@ -1322,7 +1330,7 @@ struct win32_swap_chain
 			occluded = false;
 		}
 		const auto view = source && !source->blank() ?
-			win32_fit_viewport(w, h, source->width, source->height) : win32_viewport{};
+			win32_fit_viewport(w, h, source->width, source->height, fit) : win32_viewport{};
 		if (view.width)
 		{
 			stage = "frame upload";
@@ -1381,7 +1389,7 @@ struct win32_swap_chain
 		ShowWindow(window, SW_SHOWNOACTIVATE);
 		stage = "probe restore";
 		if (IsIconic(window)) return E_FAIL;
-		return draw(nullptr, false, simulate_removal);
+		return draw(nullptr, win32_fit::aspect, false, simulate_removal);
 	}
 };
 
@@ -1583,6 +1591,10 @@ void win32_application::initialize()
 			"using 1x.\n", (unsigned long long)scale);
 	configured_scale = scale >= 1 && scale <= 10 ? (int)scale : 1;
 	scale_change_enable = cfg->get_bool_value("video.scale_change_enable", false);
+	const char* fit = cfg->get_text_value("video.fit", "aspect");
+	video_fit = !_stricmp(fit, "fill") ? win32_fit::fill : win32_fit::aspect;
+	if (video_fit == win32_fit::aspect && _stricmp(fit, "aspect"))
+		printf("%%WIN32-W-FIT: invalid video.fit \"%s\" (valid: aspect, fill); using aspect.\n", fit);
 	video_linear = cfg->get_bool_value("video.linear", true);
 	video_renderer = cfg->get_text_value("video.renderer", "auto");
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
@@ -3242,7 +3254,7 @@ void win32_presenter::timer(UINT_PTR id)
 }
 
 void win32_presenter::submit(HWND hwnd, HDC dc,
-	const win32_frame_snapshot& source, bool linear)
+	const win32_frame_snapshot& source, win32_fit fit, bool linear)
 {
 	// BeginPaint can dispatch messages, including teardown of this window.
 	if (!dc || hwnd != target || !visible()) return;
@@ -3262,7 +3274,7 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 		auto& output = gpu->output;
 		const bool starting = !output.factory;
 		HRESULT hr = starting ? gpu->create(hardware, true, false) : S_OK;
-		if (SUCCEEDED(hr) && target == hwnd) hr = output.draw(&source, linear);
+		if (SUCCEEDED(hr) && target == hwnd) hr = output.draw(&source, fit, linear);
 		if (target != hwnd) return;
 		// A static desktop may send no more frames after occlusion.
 		if (hr == DXGI_STATUS_OCCLUDED && !SetTimer(hwnd, win32_present_timer, 250, nullptr))
@@ -3295,7 +3307,7 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-	const auto view = win32_fit_viewport(rect.right, rect.bottom, source.width, source.height);
+	const auto view = win32_fit_viewport(rect.right, rect.bottom, source.width, source.height, fit);
 	if (!source.blank() && view.width && view.height)
 	{
 		const unsigned w = view.width, h = view.height;
@@ -3468,7 +3480,7 @@ void bx_win32_gui_c::mouse_event(int x, int y, int z, unsigned flags, bool motio
 	{
 		RECT rect = {};
 		GetClientRect(window, &rect);
-		const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height);
+		const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height, application.video_fit);
 		// Crossing a black bar breaks the motion baseline. Button and wheel
 		// events still reach the guest without changing that baseline.
 		const bool inside = view.contains(x, y);
@@ -3811,7 +3823,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	{
 		PAINTSTRUCT ps;
 		HDC dc = BeginPaint(hwnd, &ps);
-		try { presenter.submit(hwnd, dc, snapshot(), application.video_linear); }
+		try { presenter.submit(hwnd, dc, snapshot(), application.video_fit, application.video_linear); }
 		catch (...) { EndPaint(hwnd, &ps); throw; }
 		EndPaint(hwnd, &ps);
 		return 0;

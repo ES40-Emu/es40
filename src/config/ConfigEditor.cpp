@@ -1396,6 +1396,10 @@ void edit_gui_video(const char *title)
     c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
     {
+        static const vector<string> fit_modes = {"aspect", "fill"};
+        entry.push_back({"video fit", "aspect", "video.fit",
+                         "aspect keeps the guest's proportions and adds black bars when needed.\n"
+                         "fill stretches the picture to cover the entire window.", nullptr, &fit_modes});
         static const vector<string> renderers = {"auto", "hardware", "warp", "gdi"};
         entry.push_back({"video renderer", "auto", "video.renderer",
                          "auto tries Direct3D 11 hardware, then WARP (software), then GDI.\n"

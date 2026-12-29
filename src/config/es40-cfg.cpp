@@ -710,6 +710,13 @@ int main(int argc, char* argv[])
 
 		if (win32_gui)
 		{
+			MultipleChoiceQuestion fit_q;
+			fit_q.setQuestion("How should the guest picture fit the window?");
+			fit_q.addAnswer("aspect", "aspect", "Keep the guest's proportions with black bars when needed.");
+			fit_q.addAnswer("fill", "fill", "Stretch the picture to fill the window.");
+			fit_q.setDefault("aspect");
+			os << "  video.fit = " << fit_q.ask() << ";\n";
+
 			MultipleChoiceQuestion renderer_q;
 			renderer_q.setQuestion("Which Win32 video renderer should this machine use?");
 			renderer_q.setExplanation("Each display falls back to GDI if its selected drivers fail.");

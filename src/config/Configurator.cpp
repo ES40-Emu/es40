@@ -849,7 +849,7 @@ static const char* const kv_gui_win32[] = {
   "mouse.invert_y", "mouse.absolute", "hotkey.mouse_capture", "hotkey.release_input",
   "hotkey.ctrl_alt_delete",
   "hotkey.reset_window", "video.scale_ratio", "video.scale_change_enable",
-  "hotkey.scale_up", "hotkey.scale_down", "video.linear", "video.renderer",
+  "hotkey.scale_up", "hotkey.scale_down", "video.fit", "video.linear", "video.renderer",
   "video.probe", "hotkey.media", "workstation", 0 };
 static const char* const kv_mpu401[] = { "io_port", "midi_out", 0 };
 static const char* const kv_wss[] = { "io_port", 0 };

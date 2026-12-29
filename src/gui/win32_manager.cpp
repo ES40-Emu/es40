@@ -376,7 +376,7 @@ struct manager_new_machine_dialog
         { L"DEC 7000/10000 (Ruby)", L"Ruby.cfg", {c_ruby, config_board_limits(c_ruby).default_bits}, {
             { nullptr, L"Serial (SCC0-A)", nullptr,
                 L"Ruby starts without waiting. Connect via Telnet to 127.0.0.1 on this port.\r\n"
-                L"The EEPROM starts blank. Type BUILD EEPROM at the >>> prompt to initialize it.", 0 }
+                L"On first boot, run BUILD EEPROM at >>>, restart, then run SET CONFIGURATION.", 0 }
         } }
     };
 

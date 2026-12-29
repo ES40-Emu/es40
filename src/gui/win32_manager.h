@@ -209,7 +209,8 @@ enum win32_manager_action : WPARAM
     win32_manager_fullscreen = 6,
     win32_manager_reset_size = 7,
     win32_manager_show_displays = 8,
-    win32_manager_copy_screen = 9
+    win32_manager_copy_screen = 9,
+    win32_manager_reset_guest = 10
 };
 
 enum win32_manager_request_kind : WPARAM

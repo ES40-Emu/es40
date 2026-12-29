@@ -505,6 +505,7 @@ public:
 	void resume_input() { input_paused = false; release_grabbed_keys(); set_keyboard_capture(capture_owner != nullptr); }
 	void detach_input() { keyboard = nullptr; mouse = nullptr; system = nullptr; publish_controls(); set_keyboard_capture(false); }
 	void request_shutdown();
+	void request_reset();
 	LONG guest_controls() const;
 	void publish_controls();
 	bool has_keyboard() const { return keyboard != nullptr; }
@@ -2367,6 +2368,11 @@ void win32_application::request_shutdown()
 	if (system && !system->IsShutdownRequested()) system->RequestShutdown();
 }
 
+void win32_application::request_reset()
+{
+	if (guest_controls() & win32_manager_panel::reset_ready) system->RequestSystemReset();
+}
+
 LONG win32_application::guest_controls() const
 {
 	if (!system || input_paused || shutting_down || !media.can_toggle() ||
@@ -2384,7 +2390,7 @@ LONG win32_application::guest_controls() const
 	// Media also provides disk fault controls and reset.
 	LONG controls = system->get_cpu_num() ? Panel::reset_ready : 0;
 	if (!manager_panel || has_storage || controls) controls |= Panel::media_ready;
-	if (media.active()) return controls;
+	if (media.active()) return controls & Panel::media_ready;
 	if (keyboard) controls |= Panel::keyboard_ready;
 	if (outputs.empty() || !displays.front()->window || displays.front()->retired) return controls;
 	controls |= Panel::video_ready;
@@ -2416,9 +2422,7 @@ void win32_application::toggle_media(HWND parent)
 	release_media_input();
 	std::function<void()> reset;
 	if (controls & win32_manager_panel::reset_ready)
-		reset = [this] {
-			if (guest_controls() & win32_manager_panel::reset_ready) system->RequestSystemReset();
-		};
+		reset = [this] { request_reset(); };
 	media.toggle(parent, std::move(reset));
 	publish_controls();
 }
@@ -3656,6 +3660,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			SetFocus(hwnd);
 			application.set_mouse_capture(this);
 			break;
+		case win32_manager_reset_guest: application.request_reset(); break;
 		case win32_manager_release: application.release_input_session(); break;
 		case win32_manager_ctrl_alt_delete:
 			if (!(application.guest_controls() & win32_manager_panel::keyboard_ready)) break;

@@ -68,7 +68,7 @@ enum win32_manager_control
     manager_fullscreen, manager_fit, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
-    manager_halt
+    manager_halt, manager_reset
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -97,6 +97,7 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_resume, L"Res&ume"},
     {machine_menu, manager_suspend, L"Sus&pend"},
     {machine_menu, manager_stop, L"S&top"},
+    {machine_menu, manager_reset, L"Reset &guest...", nullptr, win32_manager_reset_guest},
     {machine_menu, manager_halt, L"Request &halt..."},
     {machine_menu, manager_restart, L"&Restart", L"Restart"},
     {machine_menu, manager_force_stop, L"&Force Stop..."},
@@ -1641,6 +1642,7 @@ class win32_manager_window
         const LONG controls = item->session.controls();
         switch (action)
         {
+        case win32_manager_reset_guest: return !item->resuming && !item->halting() && (controls & Panel::reset_ready);
         case win32_manager_media: return controls & Panel::media_ready;
         case win32_manager_ctrl_alt_delete: return controls & Panel::keyboard_ready;
         case win32_manager_capture: return (controls & Panel::capture_ready) && !(controls & Panel::captured);
@@ -1719,6 +1721,18 @@ class win32_manager_window
     void console_command(win32_manager_action action)
     {
         auto* item = selected();
+        if (action == win32_manager_reset_guest)
+        {
+            const auto id = item->id;
+            const auto log = item->log;
+            const wstring prompt = L"Reset " + item->display_name() +
+                L"?\n\nThe guest OS will not shut down first. Unsaved work may be lost.";
+            release_input();
+            if (MessageBoxW(window, prompt.c_str(), L"Reset machine", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                return;
+            item = selected();
+            if (!window || selected_id != id || !command_ready(action) || item->log != log) return;
+        }
         if (action == win32_manager_capture || action == win32_manager_media ||
             action == win32_manager_fullscreen || action == win32_manager_reset_size) select_page(0);
         if (action == win32_manager_capture)

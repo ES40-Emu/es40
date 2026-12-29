@@ -715,7 +715,10 @@ static void publish_file(const fs::path& from, const fs::path& to, bool replace)
 #ifdef _WIN32
     const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
     if (!MoveFileExW(from.c_str(), to.c_str(), flags))
-        throw std::system_error(GetLastError(), std::system_category(), "Could not replace " + to.string());
+    {
+        const DWORD error = GetLastError();
+        throw std::system_error(error, std::system_category(), "Could not replace " + to.string());
+    }
 #else
     if (replace) fs::rename(from, to);
     else fs::create_hard_link(from, to); // Fail if another writer created the file.
@@ -911,7 +914,29 @@ std::string ConfigDocument::render(CConfigurator *configuration) const
     return result + impl->text.substr(cursor);
 }
 
-ConfigFileSnapshot read_config_file(const fs::path& filename, bool allow_missing)
+template<class Operation>
+static auto retry_config_io(Operation operation, [[maybe_unused]] bool replacing = false)
+{
+#ifdef _WIN32
+    for (unsigned retry = 0; ; ++retry)
+    {
+        try { return operation(); }
+        catch (const std::system_error& e)
+        {
+            // MoveFileEx can report access denied for an open destination.
+            const auto code = e.code();
+            if (retry == 10 || code.category() != std::system_category() ||
+                (code.value() != ERROR_SHARING_VIOLATION && code.value() != ERROR_LOCK_VIOLATION &&
+                 !(replacing && code.value() == ERROR_ACCESS_DENIED))) throw;
+            Sleep(50);
+        }
+    }
+#else
+    return operation();
+#endif
+}
+
+static ConfigFileSnapshot read_snapshot(const fs::path& filename, bool allow_missing)
 {
     ConfigFileSnapshot result;
     result.requested_path = fs::absolute(filename);
@@ -932,24 +957,46 @@ ConfigFileSnapshot read_config_file(const fs::path& filename, bool allow_missing
     if (!fs::is_regular_file(status)) throw std::runtime_error("Configuration is not a regular file: " + filename.string());
     result.path = fs::canonical(result.path);
     FILE *file = open_file(result.path, "rb");
-    if (!file) throw std::runtime_error("Cannot read configuration: " + filename.string());
-    char buffer[8192]; size_t count;
-    while ((count = fread(buffer, 1, sizeof(buffer), file))) result.text.append(buffer, count);
-    const bool failed = ferror(file) != 0; fclose(file);
-    if (failed) throw std::runtime_error("Failed reading configuration: " + filename.string());
+    std::unique_ptr<FILE, int (*)(FILE *)> input(file, fclose);
+    if (file)
+    {
+        char buffer[8192]; size_t count;
+        while ((count = fread(buffer, 1, sizeof(buffer), file))) result.text.append(buffer, count);
+    }
+    if (!file || ferror(file))
+    {
+#ifdef _WIN32
+        const auto code = _doserrno;
+        throw std::system_error(code, std::system_category(), "Cannot read configuration: " + filename.string());
+#else
+        throw std::runtime_error("Cannot read configuration: " + filename.string());
+#endif
+    }
     result.exists = true;
     return result;
+}
+
+ConfigFileSnapshot read_config_file(const fs::path& filename, bool allow_missing)
+{
+    return retry_config_io([&] { return read_snapshot(filename, allow_missing); });
 }
 
 void save_config_file(const ConfigFileSnapshot& expected, const std::string& text)
 {
     auto unchanged = [&]()
     {
-        const auto state = read_config_file(expected.requested_path, true);
+        const auto state = read_snapshot(expected.requested_path, true);
         if (state.path != expected.path || state.exists != expected.exists || state.text != expected.text)
             throw std::runtime_error("Configuration changed on disk; reload it before saving: " + expected.path.string());
     };
-    unchanged();
+    auto publish = [&](const fs::path& from, const fs::path& to, bool replace)
+    {
+        retry_config_io([&] {
+            unchanged();
+            publish_file(from, to, replace);
+        }, replace);
+    };
+    retry_config_io(unchanged);
     if (expected.exists && expected.text == text) return;
     const auto permissions = expected.exists ? fs::status(expected.path).permissions() : fs::perms::unknown;
     if (expected.exists && (permissions & (fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write)) == fs::perms::none)
@@ -961,11 +1008,9 @@ void save_config_file(const ConfigFileSnapshot& expected, const std::string& tex
         fs::permissions(output.path, permissions);
         ConfigDocumentTemporaryFile copy(backup); copy.write(expected.text);
         fs::permissions(copy.path, permissions);
-        unchanged();
-        publish_file(copy.path, backup, true);
+        publish(copy.path, backup, true);
     }
-    unchanged();
-    publish_file(output.path, expected.path, expected.exists);
+    publish(output.path, expected.path, expected.exists);
 #ifndef _WIN32
     // Flush the directory entry after the atomic rename where supported.
     int directory = open(expected.path.parent_path().c_str(), O_RDONLY);

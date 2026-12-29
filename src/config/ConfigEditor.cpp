@@ -151,12 +151,15 @@ static bool valid_shortcut(string key)
 bool validate_editor_field(EditorField& field, const EditorField *initial)
 {
     const string& value = field.value;
+    // Preserve untouched legacy values, but normalize known choices.
+    const bool unchanged = initial && initial->value == value;
+    if (unchanged && field.type != EditorField::Type::Choice) return true;
     switch (field.type)
     {
     case EditorField::Type::Choice:
         for (const auto& choice : field.choices)
             if (!strcasecmp(value.c_str(), choice.c_str())) { field.value = choice; return true; }
-        return false;
+        return unchanged;
     case EditorField::Type::Integer:
     case EditorField::Type::Number:
     {
@@ -169,7 +172,7 @@ bool validate_editor_field(EditorField& field, const EditorField *initial)
         return number >= field.minimum && number <= field.maximum;
     }
     case EditorField::Type::Shortcut:
-        return (initial && initial->value == value) || valid_shortcut(value);
+        return valid_shortcut(value);
     case EditorField::Type::Pattern:
         return regex_match(value, regex(field.pattern, regex::extended));
     default: return true;
@@ -199,8 +202,11 @@ FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t pres
         for (size_t i = 0; i < count; ++i)
         {
             bool same = initial[i].value == values[i];
-            if (initial[i].type == EditorField::Type::Integer || initial[i].type == EditorField::Type::Number)
-                same = strtod(initial[i].value.c_str(), nullptr) == strtod(values[i], nullptr);
+            if (!same && (initial[i].type == EditorField::Type::Integer || initial[i].type == EditorField::Type::Number))
+            {
+                auto before = initial[i];
+                same = validate_editor_field(before) && strtod(before.value.c_str(), nullptr) == strtod(values[i], nullptr);
+            }
             if (initial[i].type == EditorField::Type::Choice)
                 same = !strcasecmp(initial[i].value.c_str(), values[i]);
             changed_fields[i] = !same;
@@ -1724,6 +1730,11 @@ static SystemForm pelican_form()
         }
 
         if (edits.changed[pairs]) edits.remove.push_back("memory.bits");
+        else if (sys0->get_text_value("memory.pairs") && sys0->get_text_value("memory.bits"))
+        {
+            show_text("Error", "Choose a SIMM layout to resolve the conflicting memory settings.");
+            return false;
+        }
         for (size_t i = 0; i < fields.size(); ++i)
         {
             if (i == srom && bypass)
@@ -3110,23 +3121,26 @@ string SerialForm::validate(const Values& values, int children, size_t *invalid_
         if (invalid_port) *invalid_port = i;
         const auto& line = rows[i];
         auto draft = values[i];
+        const bool activating = draft[Disabled] != STR_YES && draft[NullAttach] != STR_YES &&
+            (line[Disabled].field.value == STR_YES || line[NullAttach].field.value == STR_YES);
         array<bool, Count> changed{};
         for (size_t k = 0; k < Count; ++k)
         {
+            const auto& initial = line[k].field.value;
+            if (!activating && draft[k] == initial) continue;
             auto field = line[k].field;
             field.value = draft[k];
             if (!validate_editor_field(field) || field.value.find_first_of("\r\n\0", 0, 3) != string::npos ||
                 (k == Port && field.value.find_first_not_of("0123456789") != string::npos))
                 return "Invalid value for " + line[k].label + ".";
             draft[k] = field.value;
-            const auto& initial = line[k].field.value;
             changed[k] = draft[k] != initial;
             if (k == Port && initial.find_first_not_of("0123456789") == string::npos)
                 changed[k] = strtod(initial.c_str(), nullptr) != strtod(draft[k].c_str(), nullptr);
         }
         const string name = "serial" + to_string(i);
         auto *node = ports[i];
-        if (!node && find(changed.begin(), changed.end(), true) == changed.end()) continue;
+        if (find(changed.begin(), changed.end(), true) == changed.end()) continue;
         if (!node && ++children > CFG_MAX_CHILDREN) return "No room to add " + name + ".";
 
         auto set = [&](Field id)
@@ -3138,16 +3152,19 @@ string SerialForm::validate(const Values& values, int children, size_t *invalid_
         if (draft[Disabled] != STR_YES) set(NullAttach);
         if (draft[Disabled] != STR_YES && draft[NullAttach] != STR_YES)
         {
-            vector<string> addresses;
-            string error;
-            auto& address = draft[ListenAddress];
-            if (!serial_parse_listen_addresses(address, addresses, error))
-                return line[ListenAddress].label + ": " + error;
-            const bool blank = address.find_first_not_of(" \t") == string::npos;
-            address.clear();
-            if (!blank)
-                for (const auto& part : addresses) address += (address.empty() ? "" : ", ") + part;
-            if (draft[Program].find('"') != string::npos)
+            if (activating || changed[ListenAddress])
+            {
+                vector<string> addresses;
+                string error;
+                auto& address = draft[ListenAddress];
+                if (!serial_parse_listen_addresses(address, addresses, error))
+                    return line[ListenAddress].label + ": " + error;
+                const bool blank = address.find_first_not_of(" \t") == string::npos;
+                address.clear();
+                if (!blank)
+                    for (const auto& part : addresses) address += (address.empty() ? "" : ", ") + part;
+            }
+            if ((activating || changed[Program] || changed[Arguments]) && draft[Program].find('"') != string::npos)
                 return line[Program].label + ": No double quotes are allowed in the program path.";
             set(Port);
             set(ListenAddress);
@@ -3205,7 +3222,7 @@ void SerialForm::apply()
 }
 
 /** Check both firmware and capacity before changing any system settings. **/
-static bool apply_system(const SystemForm& system, EditorField *fields, const vector<string>& initial)
+static bool apply_system(const SystemForm& system, EditorField *fields, const EditorField *initial)
 {
     const size_t count = system.entries.size();
     vector<char *> values(count);
@@ -3213,7 +3230,7 @@ static bool apply_system(const SystemForm& system, EditorField *fields, const ve
     for (size_t i = 0; i < count; ++i)
     {
         auto& field = fields[i];
-        if (!validate_editor_field(field))
+        if (!validate_editor_field(field, &initial[i]))
         {
             const string error = string("Invalid value for ") + system.entries[i].label + ".";
             show_text("Error", error.c_str());
@@ -3221,7 +3238,7 @@ static bool apply_system(const SystemForm& system, EditorField *fields, const ve
         }
         values[i] = field.value.data();
         edits.changed.push_back(field.type == EditorField::Type::Choice
-            ? strcasecmp(field.value.c_str(), initial[i].c_str()) != 0 : field.value != initial[i]);
+            ? strcasecmp(field.value.c_str(), initial[i].value.c_str()) != 0 : field.value != initial[i].value);
     }
     if (!system.prepare(system.entries, values.data(), edits)) return false;
 
@@ -3326,10 +3343,12 @@ struct ProcessorForm
         machine.cpu_fields = initial.size();
     }
 
-    bool prepare(FormEntry_t *entries, EditorField *fields)
+    bool prepare(FormEntry_t *entries, EditorField *fields, const EditorField *original)
     {
+        // A changed processor count can copy cpu0 settings to new slots.
+        const bool resize = fields[0].value != original[0].value;
         for (size_t i = 0; i < initial.size(); ++i)
-            if (!validate_editor_field(fields[i]))
+            if (!validate_editor_field(fields[i], resize ? nullptr : &original[i]))
             {
                 show_text("Processors", entries[i].label);
                 return false;
@@ -3436,12 +3455,10 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
     }
 
     const size_t system_first = fields.size();
-    vector<string> initial;
     for (const auto& entry : system.entries)
     {
         entries.push_back(entry);
         fields.push_back(prepare_editor_field(entry, sys0->get_text_value(entry.name)));
-        initial.push_back(fields.back().value);
     }
     ProcessorForm processors;
     const size_t cpu_first = fields.size();
@@ -3454,6 +3471,7 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
         catch (const runtime_error& e) { machine->cpu_error = e.what(); }
         catch (const CException& e) { machine->cpu_error = e.message(); }
     }
+    const auto initial = fields;
     while (machine ? editor_ui->machine(*machine, entries.data(), fields)
                    : editor_ui->form(title, entries.data(), fields))
     {
@@ -3461,7 +3479,7 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
         int children = sys0->editor_child_count();
         if (machine && machine->cpu_fields)
         {
-            if (!processors.prepare(entries.data() + cpu_first, fields.data() + cpu_first))
+            if (!processors.prepare(entries.data() + cpu_first, fields.data() + cpu_first, initial.data() + cpu_first))
             {
                 machine->invalid_port = SIZE_MAX;
                 machine->invalid_cpu = true;
@@ -3479,7 +3497,7 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
             const string error = form->validate(values, children, machine ? &machine->invalid_port : nullptr);
             if (!error.empty()) { show_text("Error", error.c_str()); continue; }
         }
-        if (!system.entries.empty() && !apply_system(system, fields.data() + system_first, initial))
+        if (!system.entries.empty() && !apply_system(system, fields.data() + system_first, initial.data() + system_first))
         {
             if (machine) machine->invalid_system = true;
             continue;
@@ -4598,36 +4616,35 @@ static SaveResult save_configuration(const ConfigFileSnapshot& input, const char
         return SaveResult::Saved;
     }
 
-    // A new draft may only create a file. Keep the original missing-file
-    // snapshot so the final publish also refuses a concurrent creation.
-    if (!input.exists)
+    try
     {
-        try
+        // A new draft must still target the originally missing file.
+        if (!input.exists)
         {
             save_config_file(input, text);
             return SaveResult::Saved;
         }
-        catch (const std::exception& e)
+
+        const auto destination = read_config_file(filename, true);
+        const bool stale_input = input_changed(input, destination);
+        if (destination.exists)
         {
-            show_text("Cannot save new configuration", e.what());
-            return SaveResult::Back;
+            const auto choice = confirm_overwrite(filename);
+            if (choice == OVERWRITE_BACK) return SaveResult::Back;
+            if (choice == OVERWRITE_QUIT) return SaveResult::Quit;
         }
-    }
 
-    const auto destination = read_config_file(filename, true);
-    const bool stale_input = input_changed(input, destination);
-    if (destination.exists)
+        if (stale_input)
+            throw runtime_error("Configuration changed on disk; reload it before saving: " + destination.path.string());
+
+        write_configuration(input, &destination, text);
+        return SaveResult::Saved;
+    }
+    catch (const std::exception& e)
     {
-        const auto choice = confirm_overwrite(filename);
-        if (choice == OVERWRITE_BACK) return SaveResult::Back;
-        if (choice == OVERWRITE_QUIT) return SaveResult::Quit;
+        show_text(input.exists ? "Cannot save configuration" : "Cannot save new configuration", e.what());
+        return SaveResult::Back;
     }
-
-    if (stale_input)
-        throw runtime_error("Configuration changed on disk; reload it before saving: " + destination.path.string());
-
-    write_configuration(input, &destination, text);
-    return SaveResult::Saved;
 }
 
 int run_config_editor(int argc, char **argv, EditorUI& ui)

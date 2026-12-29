@@ -476,8 +476,6 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
     int nLines = 0;
     vector<FIELD *> native(count + 1, nullptr);
     vector<string> initial(count);
-    // NetBSD libform retains TYPE_ENUM pointers. Keep them alive through free_field().
-    vector<vector<char *>> choices(count);
     for (size_t i = 0; i < count; ++i)
     {
         auto& rule = fields[i];
@@ -488,23 +486,18 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         set_max_field(f, (std::max)(256, (int)rule.value.size()));
         set_field_buffer(f, 0, rule.value.c_str());
         set_field_pad(f, ' ');
-        if (rule.type == EditorField::Type::Text || rule.type == EditorField::Type::Shortcut)
-            initial[i] = field_buffer(f, 0);
+        initial[i] = field_buffer(f, 0);
+        // libform checks for blanks even on untouched fields.
+        const bool blank = rule.value.find_first_not_of(" \t") == string::npos;
         switch (rule.type)
         {
-        case EditorField::Type::Choice:
-            for (auto& choice : rule.choices)
-                choices[i].push_back(const_cast<char *>(choice.c_str()));
-            choices[i].push_back(nullptr);
-            set_field_type(f, TYPE_ENUM, choices[i].data(), FALSE, TRUE);
-            break;
         case EditorField::Type::Integer:
             set_field_type(f, TYPE_INTEGER, rule.precision, (long)rule.minimum, (long)rule.maximum);
-            field_opts_off(f, O_NULLOK);
+            if (!blank) field_opts_off(f, O_NULLOK);
             break;
         case EditorField::Type::Number:
             set_field_type(f, TYPE_NUMERIC, rule.precision, rule.minimum, rule.maximum);
-            field_opts_off(f, O_NULLOK);
+            if (!blank) field_opts_off(f, O_NULLOK);
             break;
         case EditorField::Type::Pattern:
             set_field_type(f, TYPE_REGEXP, rule.pattern.c_str());
@@ -512,7 +505,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         default: break;
         }
         set_field_back(f, rule.type == EditorField::Type::Choice ? A_NORMAL : A_UNDERLINE);
-        set_field_status(f, TRUE);
+        set_field_status(f, FALSE);
     }
     FORM *form = new_form(native.data());
     WINDOW *win = create_window(nLines, nCols + 1, -1, -1, title,
@@ -527,7 +520,8 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         mvwprintw(win, label_y, 1, "%s", entry[i].label);
     form_driver(form, REQ_FIRST_FIELD);
     form_driver(form, REQ_END_FIELD);
-    auto cycle_editable_choice = [&](size_t idx, int direction)
+    // libform cannot cycle from an unrecognized choice.
+    auto cycle_choice = [&](size_t idx, int direction)
     {
         const auto& options = fields[idx].choices;
         if (options.empty() || form_driver(form, REQ_VALIDATION) != E_OK) return;
@@ -571,16 +565,13 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
 #if defined(KEY_BTAB) && KEY_BTAB != KEY_STAB
         case KEY_BTAB:
 #endif
-            if (fields[idx].type == EditorField::Type::EditableChoice)
-                cycle_editable_choice(idx, key == MYKEY_TAB ? 1 : -1);
-            else
-                form_driver(form, choice ? (key == MYKEY_TAB ? REQ_NEXT_CHOICE : REQ_PREV_CHOICE)
-                                         : (key == MYKEY_TAB ? REQ_END_FIELD : REQ_BEG_FIELD));
+            if (fields[idx].is_choice()) cycle_choice(idx, key == MYKEY_TAB ? 1 : -1);
+            else form_driver(form, key == MYKEY_TAB ? REQ_END_FIELD : REQ_BEG_FIELD);
             break;
-        case KEY_RIGHT:
-            form_driver(form, choice ? REQ_NEXT_CHOICE : REQ_NEXT_CHAR); break;
-        case KEY_LEFT:
-            form_driver(form, choice ? REQ_PREV_CHOICE : REQ_PREV_CHAR); break;
+        case KEY_RIGHT: case KEY_LEFT:
+            if (choice) cycle_choice(idx, key == KEY_RIGHT ? 1 : -1);
+            else form_driver(form, key == KEY_RIGHT ? REQ_NEXT_CHAR : REQ_PREV_CHAR);
+            break;
         case KEY_BACKSPACE: case MYKEY_DEL:
 #ifdef _WIN32
         case 0x08:
@@ -596,7 +587,7 @@ bool tui_form(const char *title, FormEntry_t entry[], vector<EditorField>& field
         for (size_t i = 0; i < count; ++i)
         {
             // Padding and trailing spaces are indistinguishable in a form buffer.
-            if (!initial[i].empty() && initial[i] == field_buffer(native[i], 0)) continue;
+            if (initial[i] == field_buffer(native[i], 0)) continue;
             fields[i].value = field_buffer(native[i], 0);
             while (!fields[i].value.empty() && fields[i].value.back() == ' ')
                 fields[i].value.pop_back();

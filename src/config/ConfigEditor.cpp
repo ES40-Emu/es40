@@ -1025,6 +1025,23 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
     if (added) parent->attach_child(std::move(added));
 }
 
+/** Attach a new onboard controller only after accepting its first drive. **/
+static void attach_drive_controller(unique_ptr<CConfigurator> controller, classid type)
+{
+    if (!controller->editor_child_count()) return;
+    controller->implicit_controller = type == c_floppy || type == c_tcds;
+    sys0->attach_child(std::move(controller));
+}
+
+static void edit_onboard_drive(const char *title, CConfigurator *controller, const char *name, classid type,
+                               const vector<ConfigDriveSlot>& slots, size_t sel)
+{
+    if (controller) return edit_disk(title, controller, slots, sel);
+    auto added = new_device(sys0, name, registered_class(type).name);
+    edit_disk(title, added.get(), slots, sel);
+    attach_drive_controller(std::move(added), type);
+}
+
 static string short_menu_text(string text, size_t limit)
 {
     for (char& c : text)
@@ -1047,6 +1064,15 @@ static bool confirm_removal(const string& target, bool has_children = false)
     return show_menu(title.c_str(), entry, std::size(entry), MENU_2ND_LEVEL) == 1;
 }
 
+/** Remove an empty controller only if this draft added it for a drive. **/
+static void remove_device(CConfigurator *node)
+{
+    auto *parent = node->get_myParent();
+    parent->remove_child(node);
+    if (parent->implicit_controller && !parent->editor_child_count() && !parent->editor_value_count())
+        sys0->remove_child(parent);
+}
+
 static bool remove_drives(CConfigurator *controller, const vector<ConfigDriveSlot>& slots, const char *target)
 {
     vector<CConfigurator *> drives;
@@ -1054,7 +1080,7 @@ static bool remove_drives(CConfigurator *controller, const vector<ConfigDriveSlo
         if (auto *disk = disk_in_slot(controller, slot)) drives.push_back(disk);
     if (drives.empty()) return true;
     if (!confirm_removal(target)) return false;
-    for (auto *disk : drives) controller->remove_child(disk);
+    for (auto *disk : drives) remove_device(disk);
     return true;
 }
 
@@ -1775,7 +1801,6 @@ static void edit_pelican_cpu(const char *title)
 static void edit_pelican_scsi(const char *title)
 {
     CConfigurator *controller = sys0->find_direct_child("scsi0");
-    const bool new_controller = !controller;
     if ((controller && strcasecmp(controller->get_myValue(), "tcds")) ||
         sys0->find_children_myValue("tcds").size() != (controller ? 1U : 0U))
     {
@@ -1803,12 +1828,10 @@ static void edit_pelican_scsi(const char *title)
                 "Cancel", "Keep all drives.", MENU_3RD_LEVEL);
             if (drive < attached.size())
                 remove_drives(controller, {attached[drive]}, attached[drive].label.c_str());
-            continue;
         }
-        if (!controller) controller = edit_node(sys0, nullptr, "scsi0", "tcds");
-        edit_disk(title, controller, slots, sel);
+        else edit_onboard_drive(title, controller, "scsi0", c_tcds, slots, sel);
+        controller = sys0->find_direct_child("scsi0");
     }
-    if (new_controller && controller && !controller->editor_child_count()) sys0->remove_child(controller);
 }
 
 /**
@@ -3565,10 +3588,7 @@ void edit_floppy(const char *title)
             if (remove_drives(c, slots, "all floppy drives")) break;
             continue;
         }
-        const bool new_controller = !c;
-        if (new_controller) c = new CConfigurator(sys0, (char *)"fdc0", (char *)"floppy");
-        edit_disk(title, c, slots, sel);
-        if (new_controller && !c->editor_child_count()) sys0->remove_child(c);
+        edit_onboard_drive(title, c, "fdc0", c_floppy, slots, sel);
     }
 }
 
@@ -3631,10 +3651,7 @@ void edit_ide_disks(const char *title)
             if (remove_drives(c, slots, "all IDE drives")) break;
             continue;
         }
-        const bool new_controller = !c;
-        if (new_controller) c = new CConfigurator(sys0, (char *)PCI_SLOT_IDE, (char *)"ali_ide");
-        edit_disk(title, c, slots, sel);
-        if (new_controller && !c->editor_child_count()) sys0->remove_child(c);
+        edit_onboard_drive(title, c, PCI_SLOT_IDE, c_ali_ide, slots, sel);
     }
 }
 
@@ -3724,7 +3741,7 @@ void remove_component(const char *title)
                 target = string(parent->get_myName()) + " / ";
             target += component_label(component);
             if (confirm_removal(target, component->editor_child_count() != 0))
-                parent->remove_child(component);
+                remove_device(component);
         }
     }
 }
@@ -4366,12 +4383,11 @@ static void add_drive(CConfigurator *controller, const vector<ConfigDriveSlot>& 
     if (sel < slots.size()) edit_disk(title.c_str(), controller, slots, sel);
 }
 
-/** Keep implicit controllers out of the file until their first drive is accepted. **/
 static void add_first_drive(const char *name, classid type)
 {
     auto controller = new_device(sys0, name, registered_class(type).name);
     add_drive(controller.get(), disk_menu_slots(nullptr, type));
-    if (controller->editor_child_count()) sys0->attach_child(std::move(controller));
+    attach_drive_controller(std::move(controller), type);
 }
 
 static function<void()> system_add_action(classid board)
@@ -4514,7 +4530,7 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
     if (type.is_disk() || (path.size() == 1 && removable_card(board, type, node->get_myName())))
         result.remove = [node, title] {
             if (!confirm_removal(title + "=" + node->get_myValue(), node->editor_child_count() != 0)) return false;
-            node->get_myParent()->remove_child(node);
+            remove_device(node);
             return true;
         };
     return {checked_action(node, result.edit), checked_action(node, result.advanced),

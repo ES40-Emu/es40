@@ -320,6 +320,7 @@ public:
   CConfigurator(class CConfigurator* parent, char* name, char* value);
   CConfigurator *add_draft_child(char *name, char *value);
   CConfigurator *attach_child(std::unique_ptr<CConfigurator> child);
+  bool implicit_controller = false;
   void set_myName(char *name) { myName = strdup(name); };
   void set_myValue(const char *value) { myValue = strdup(value); }
   int editor_child_count() const { return iNumChildren; }

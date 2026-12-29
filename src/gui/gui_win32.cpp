@@ -199,7 +199,7 @@ struct win32_frame_snapshot
 	bool blank() const { return !pixels; }
 };
 
-enum class win32_fit { aspect, fill };
+enum class win32_fit { aspect, fill, actual };
 
 struct win32_viewport
 {
@@ -213,10 +213,20 @@ struct win32_viewport
 };
 
 static win32_viewport win32_fit_viewport(int client_width, int client_height,
-	unsigned guest_width, unsigned guest_height, win32_fit fit)
+	unsigned guest_width, unsigned guest_height, win32_fit fit, POINT scroll = {})
 {
 	if (client_width <= 0 || client_height <= 0 || !guest_width || !guest_height)
 		return {};
+
+	if (fit == win32_fit::actual)
+	{
+		const auto origin = [](int client, int guest, int offset)
+		{
+			return client >= guest ? (client - guest) / 2 : -std::clamp(offset, 0, guest - client);
+		};
+		return { origin(client_width, guest_width, scroll.x), origin(client_height, guest_height, scroll.y),
+			(int)guest_width, (int)guest_height, 1.0, 1.0 };
+	}
 
 	int w = client_width, h = client_height;
 	if (fit == win32_fit::aspect)
@@ -230,6 +240,15 @@ static win32_viewport win32_fit_viewport(int client_width, int client_height,
 	}
 	return { (client_width - w) / 2, (client_height - h) / 2, w, h,
 		(double)guest_width / w, (double)guest_height / h };
+}
+
+static win32_viewport win32_window_viewport(HWND window, const RECT& client,
+	unsigned width, unsigned height, win32_fit fit)
+{
+	POINT scroll = {};
+	if (fit == win32_fit::actual)
+		scroll = { GetScrollPos(window, SB_HORZ), GetScrollPos(window, SB_VERT) };
+	return win32_fit_viewport(client.right, client.bottom, width, height, fit, scroll);
 }
 
 struct win32_linear_sample
@@ -746,7 +765,9 @@ private:
 	void resize_window_to_guest();
 	void reset_window_size();
 	void adjust_window_scale(int);
-	void update_window_geometry();
+	void update_window_geometry(bool resized = true);
+	void update_scrollbars();
+	void scroll_view(int bar, int request, int lines = 1);
 	void exit_impl();
 	void update_title();
 	win32_frame_snapshot snapshot() const
@@ -774,6 +795,8 @@ private:
 	unsigned width = 0, height = 0;
 	int driven_width = 0, driven_height = 0;
 	bool pending_guest_resize = false;
+	bool updating_scrollbars = false;
+	int scroll_remainder = 0;
 	int runtime_scale_override = 0;
 	int mouse_last_x = 0, mouse_last_y = 0;
 	bool mouse_position_valid = false, mouse_tracking = false;
@@ -1329,8 +1352,10 @@ struct win32_swap_chain
 			if (hr != S_OK) return hr;
 			occluded = false;
 		}
+		// Linear sampling can blend adjacent texels even at 1:1.
+		if (fit == win32_fit::actual) linear = false;
 		const auto view = source && !source->blank() ?
-			win32_fit_viewport(w, h, source->width, source->height, fit) : win32_viewport{};
+			win32_window_viewport(window, rect, source->width, source->height, fit) : win32_viewport{};
 		if (view.width)
 		{
 			stage = "frame upload";
@@ -1592,9 +1617,11 @@ void win32_application::initialize()
 	configured_scale = scale >= 1 && scale <= 10 ? (int)scale : 1;
 	scale_change_enable = cfg->get_bool_value("video.scale_change_enable", false);
 	const char* fit = cfg->get_text_value("video.fit", "aspect");
-	video_fit = !_stricmp(fit, "fill") ? win32_fit::fill : win32_fit::aspect;
-	if (video_fit == win32_fit::aspect && _stricmp(fit, "aspect"))
-		printf("%%WIN32-W-FIT: invalid video.fit \"%s\" (valid: aspect, fill); using aspect.\n", fit);
+	video_fit = win32_fit::aspect;
+	if (!_stricmp(fit, "actual")) video_fit = win32_fit::actual;
+	else if (!_stricmp(fit, "fill")) video_fit = win32_fit::fill;
+	else if (_stricmp(fit, "aspect"))
+		printf("%%WIN32-W-FIT: invalid video.fit \"%s\" (valid: aspect, fill, actual); using aspect.\n", fit);
 	video_linear = cfg->get_bool_value("video.linear", true);
 	video_renderer = cfg->get_text_value("video.renderer", "auto");
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
@@ -2931,6 +2958,7 @@ void bx_win32_gui_c::initialize_window()
 	if (!created)
 		FAILURE(Win32, "Unable to create display window");
 	resize_window_to_guest();
+	update_scrollbars();
 	update_title();
 	// Managed guests without graphics still need the command window for Stop and Media.
 	const size_t outputs = application.output_count();
@@ -3046,6 +3074,15 @@ void bx_win32_gui_c::resize_window_to_guest()
 	// SetWindowPos can synchronously send WM_SIZE. Consume the request first
 	// so that notification cannot recursively apply the same guest resize.
 	pending_guest_resize = false;
+	if (application.video_fit == win32_fit::actual)
+	{
+		// Keep the scroll bars reachable even for a guest larger than the monitor.
+		RECT bounds;
+		const SIZE size = { rect.right - rect.left, rect.bottom - rect.top };
+		pending_guest_resize = !GetWindowRect(window, &bounds) ||
+			!win32_set_dpi_bounds(window, bounds, size, true);
+		return;
+	}
 	// Allow exact guest-driven sizes beyond Windows' interactive tracking limits.
 	if (!SetWindowPos(window, nullptr, 0, 0, rect.right - rect.left,
 		rect.bottom - rect.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING))
@@ -3074,8 +3111,62 @@ void bx_win32_gui_c::adjust_window_scale(int delta)
 	reset_window_size();
 }
 
-void bx_win32_gui_c::update_window_geometry()
+void bx_win32_gui_c::update_scrollbars()
 {
+	if (application.video_fit != win32_fit::actual || !window || IsIconic(window) ||
+		fullscreen_transition || updating_scrollbars) return;
+	RECT client;
+	if (!GetClientRect(window, &client)) return;
+
+	// Start without either bar. Adding one can force the other.
+	const int dpi = win32_window_dpi(window);
+	const int cx = win32_system_metric(SM_CXVSCROLL, dpi);
+	const int cy = win32_system_metric(SM_CYHSCROLL, dpi);
+	const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+	const int w = client.right + (style & WS_VSCROLL ? cx : 0);
+	const int h = client.bottom + (style & WS_HSCROLL ? cy : 0);
+	const bool horizontal = (int)width > w - ((int)height > h ? cx : 0);
+	const bool vertical = (int)height > h - (horizontal ? cy : 0);
+
+	// Windows clamps the position and hides a bar when its page covers the range.
+	const auto set_bar = [this](int bar, int extent, int page)
+	{
+		SCROLLINFO info = { sizeof(info), SIF_RANGE | SIF_PAGE, 0, extent - 1, (UINT)(std::max)(1, page) };
+		SetScrollInfo(window, bar, &info, TRUE);
+	};
+	updating_scrollbars = true;
+	set_bar(SB_HORZ, width, w - (vertical ? cx : 0));
+	set_bar(SB_VERT, height, h - (horizontal ? cy : 0));
+	updating_scrollbars = false;
+}
+
+void bx_win32_gui_c::scroll_view(int bar, int request, int lines)
+{
+	SCROLLINFO info = { sizeof(info), SIF_ALL };
+	const LONG_PTR style = bar == SB_HORZ ? WS_HSCROLL : WS_VSCROLL;
+	if (!(GetWindowLongPtr(window, GWL_STYLE) & style) || !GetScrollInfo(window, bar, &info)) return;
+	const int old = info.nPos;
+	switch (request)
+	{
+	case SB_LINEUP: info.nPos -= 32 * lines; break;
+	case SB_LINEDOWN: info.nPos += 32 * lines; break;
+	case SB_PAGEUP: info.nPos -= (int)info.nPage; break;
+	case SB_PAGEDOWN: info.nPos += (int)info.nPage; break;
+	case SB_THUMBTRACK:
+	case SB_THUMBPOSITION: info.nPos = info.nTrackPos; break;
+	case SB_TOP: info.nPos = info.nMin; break;
+	case SB_BOTTOM: info.nPos = info.nMax; break;
+	default: return;
+	}
+	info.fMask = SIF_POS;
+	if (SetScrollInfo(window, bar, &info, TRUE) == old) return;
+	reset_absolute_mouse_position();
+	InvalidateRect(window, nullptr, FALSE);
+}
+
+void bx_win32_gui_c::update_window_geometry(bool resized)
+{
+	if (resized) update_scrollbars();
 	if (application.media.active() && !IsIconic(window))
 		application.media.reposition(embedded_host && !application.output_count() ? embedded_host : window);
 	if (application.capture_owner == this)
@@ -3307,7 +3398,7 @@ void win32_presenter::submit(HWND hwnd, HDC dc,
 	prepare_paint_buffer(dc, rect.right, rect.bottom);
 	// Compose the background and image offscreen.
 	FillRect(paint_dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-	const auto view = win32_fit_viewport(rect.right, rect.bottom, source.width, source.height, fit);
+	const auto view = win32_window_viewport(hwnd, rect, source.width, source.height, fit);
 	if (!source.blank() && view.width && view.height)
 	{
 		const unsigned w = view.width, h = view.height;
@@ -3480,10 +3571,10 @@ void bx_win32_gui_c::mouse_event(int x, int y, int z, unsigned flags, bool motio
 	{
 		RECT rect = {};
 		GetClientRect(window, &rect);
-		const auto view = win32_fit_viewport(rect.right, rect.bottom, width, height, application.video_fit);
+		const auto view = win32_window_viewport(window, rect, width, height, application.video_fit);
 		// Crossing a black bar breaks the motion baseline. Button and wheel
 		// events still reach the guest without changing that baseline.
-		const bool inside = view.contains(x, y);
+		const bool inside = PtInRect(&rect, { x, y }) && view.contains(x, y);
 		if (inside && mouse_position_valid)
 		{
 			dx = (x - mouse_last_x) * view.guest_per_pixel_x;
@@ -3564,6 +3655,7 @@ void bx_win32_gui_c::toggle_fullscreen()
 			monitor.rcMonitor.bottom - monitor.rcMonitor.top,
 			SWP_FRAMECHANGED | SWP_NOZORDER);
 		fullscreen_transition = false;
+		update_window_geometry();
 		application.claim_fullscreen_monitor(this);
 		if (embedded_host) { SetForegroundWindow(window); SetFocus(window); }
 	}
@@ -3592,6 +3684,7 @@ void bx_win32_gui_c::toggle_fullscreen()
 			resize_window_to_guest();
 			SetWindowPos(window, nullptr, 0, 0, 0, 0,
 				SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+			update_window_geometry();
 			SetForegroundWindow(GetAncestor(embedded_host, GA_ROOT));
 			SetFocus(window);
 			return;
@@ -3603,6 +3696,7 @@ void bx_win32_gui_c::toggle_fullscreen()
 		fullscreen = false;
 		fullscreen_transition = false;
 		if (pending_guest_resize) resize_window_to_guest();
+		update_window_geometry();
 	}
 }
 
@@ -3643,7 +3737,10 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		if (application.input_paused) return 0;
 		application.poll_input(key_message ? HIWORD(lparam) & 0x1ff : 512);
 		if (button_or_wheel) application.cancel_release_chord();
-		if (!application.media.active() && !application.window_owner(GetFocus())) return 0;
+		// Releasing input can leave focus on the manager's machine list.
+		const bool host_wheel = msg == WM_MOUSEWHEEL && !application.capture_owner &&
+			application.video_fit == win32_fit::actual;
+		if (!host_wheel && !application.media.active() && !application.window_owner(GetFocus())) return 0;
 	}
 	if (key_message)
 	{
@@ -3788,16 +3885,22 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 				const RECT frame = window_rect_for_client(driven_width, driven_height);
 				fixed = { frame.right - frame.left, frame.bottom - frame.top };
 			}
-			win32_set_dpi_bounds(hwnd, bounds, fixed);
+			win32_set_dpi_bounds(hwnd, bounds, fixed, application.video_fit == win32_fit::actual);
 		}
 		[[fallthrough]];
 	case win32_manager_host_moved:
 	case WM_MOVE:
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
-		update_window_geometry();
+		update_window_geometry(msg == WM_DPICHANGED || msg == WM_DISPLAYCHANGE);
+		return 0;
+	case WM_HSCROLL:
+	case WM_VSCROLL:
+		if (!lparam && application.video_fit == win32_fit::actual)
+			scroll_view(msg == WM_HSCROLL ? SB_HORZ : SB_VERT, LOWORD(wparam));
 		return 0;
 	case WM_SIZE:
+		if (updating_scrollbars) return 0;
 		reset_absolute_mouse_position();
 		if (fullscreen && wparam == SIZE_RESTORED) fit_fullscreen();
 		if (wparam != SIZE_MINIMIZED) application.claim_fullscreen_monitor(this);
@@ -3865,6 +3968,14 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			POINT pt = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
 			ScreenToClient(hwnd, &pt);
 			mouse_event(pt.x, pt.y, steps, GET_KEYSTATE_WPARAM(wparam));
+		}
+		else if (!application.capture_owner && application.video_fit == win32_fit::actual)
+		{
+			scroll_remainder += GET_WHEEL_DELTA_WPARAM(wparam);
+			const int steps = scroll_remainder / WHEEL_DELTA;
+			scroll_remainder %= WHEEL_DELTA;
+			const int bar = GetWindowLongPtr(hwnd, GWL_STYLE) & WS_VSCROLL ? SB_VERT : SB_HORZ;
+			if (steps) scroll_view(bar, steps > 0 ? SB_LINEUP : SB_LINEDOWN, std::abs(steps));
 		}
 		return 0;
 	case WM_KEYDOWN:

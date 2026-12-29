@@ -42,6 +42,14 @@ inline int win32_window_dpi(HWND window)
     return dpi > 0 ? dpi : 96;
 }
 
+inline int win32_system_metric(int index, int dpi)
+{
+    using metric_for_dpi = int (WINAPI*)(int, UINT);
+    static const auto query = reinterpret_cast<metric_for_dpi>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetSystemMetricsForDpi"));
+    return query ? query(index, dpi) : GetSystemMetrics(index);
+}
+
 // Only the frame scales with DPI. The caller supplies the client size in pixels.
 inline BOOL win32_adjust_window_rect(RECT& bounds, DWORD style, BOOL menu, DWORD extended, int dpi)
 {
@@ -68,7 +76,8 @@ inline RECT win32_work_area(HWND window)
     return { 0, 0, GetSystemMetrics(SM_CXFULLSCREEN), GetSystemMetrics(SM_CYFULLSCREEN) };
 }
 
-inline void win32_set_dpi_bounds(HWND window, const RECT& suggested, SIZE fixed = {})
+inline BOOL win32_set_dpi_bounds(HWND window, const RECT& suggested, SIZE fixed = {},
+    bool limit_to_work_area = false)
 {
     LONG x = suggested.left, y = suggested.top;
     LONG width = fixed.cx ? fixed.cx : suggested.right - x;
@@ -77,12 +86,12 @@ inline void win32_set_dpi_bounds(HWND window, const RECT& suggested, SIZE fixed 
     if (!IsZoomed(window) && GetMonitorInfoW(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), &monitor))
     {
         const RECT& work = monitor.rcWork;
-        if (!fixed.cx) width = (std::min)(width, work.right - work.left);
-        if (!fixed.cy) height = (std::min)(height, work.bottom - work.top);
+        if (!fixed.cx || limit_to_work_area) width = (std::min)(width, work.right - work.left);
+        if (!fixed.cy || limit_to_work_area) height = (std::min)(height, work.bottom - work.top);
         x = (std::max)(work.left, (std::min)(x, work.right - width));
         y = (std::max)(work.top, (std::min)(y, work.bottom - height));
     }
-    SetWindowPos(window, nullptr, x, y, width, height,
+    return SetWindowPos(window, nullptr, x, y, width, height,
         SWP_NOZORDER | SWP_NOACTIVATE | (fixed.cx ? SWP_NOSENDCHANGING : 0));
 }
 

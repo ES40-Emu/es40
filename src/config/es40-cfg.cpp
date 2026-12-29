@@ -714,6 +714,7 @@ int main(int argc, char* argv[])
 			fit_q.setQuestion("How should the guest picture fit the window?");
 			fit_q.addAnswer("aspect", "aspect", "Keep the guest's proportions with black bars when needed.");
 			fit_q.addAnswer("fill", "fill", "Stretch the picture to fill the window.");
+			fit_q.addAnswer("actual", "actual", "Show guest pixels at 1:1 with scroll bars when needed.");
 			fit_q.setDefault("aspect");
 			os << "  video.fit = " << fit_q.ask() << ";\n";
 

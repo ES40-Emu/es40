@@ -1420,6 +1420,7 @@ class win32_manager_window;
 struct win32_manager_machine
 {
     win32_manager_window* owner = nullptr;
+    LPARAM id = 0;
     filesystem::path configuration, log;
     manager_icon enclosure = manager_icon::generic;
     HWND host = nullptr;
@@ -1525,7 +1526,8 @@ class win32_manager_window
     win32_manager_panel::reading last_panel{};
     win32_manager_activity::reading last_activity{};
     manager_config_preview config_preview;
-    int selection = -1, page = 0, dpi = 96;
+    LPARAM last_machine_id = 0, selected_id = 0, output_id = 0;
+    int page = 0, dpi = 96;
     unsigned sequence = 0;
     DWORD screen_id = 0, latest_copy = 0, clipboard_sequence = 0;
     enum close_action { close_none, close_stop, close_suspend };
@@ -1534,8 +1536,28 @@ class win32_manager_window
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
 
-    win32_manager_machine* selected() const
-    { return selection >= 0 && selection < (int)machines.size() ? machines[selection].get() : nullptr; }
+    win32_manager_machine* machine_by_id(LPARAM id) const
+    {
+        for (const auto& item : machines)
+            if (item->id == id) return item.get();
+        return nullptr;
+    }
+
+    win32_manager_machine* selected() const { return machine_by_id(selected_id); }
+
+    LPARAM library_id(int index) const
+    {
+        LVITEMW row = {};
+        row.mask = LVIF_PARAM; row.iItem = index;
+        return index >= 0 && SendMessageW(library, LVM_GETITEMW, 0, (LPARAM)&row) ? row.lParam : 0;
+    }
+
+    int library_row(LPARAM id) const
+    {
+        LVFINDINFOW find = {};
+        find.flags = LVFI_PARAM; find.lParam = id;
+        return id ? (int)SendMessageW(library, LVM_FINDITEMW, (WPARAM)-1, (LPARAM)&find) : -1;
+    }
 
     bool running() const
     { return any_of(machines.begin(), machines.end(), [](const auto& item) { return item->session.running(); }); }
@@ -1884,7 +1906,7 @@ class win32_manager_window
         for (const auto& item : machines)
         {
             MoveWindow(item->host, content.left, content.top, page_width, page_height, TRUE);
-            ShowWindow(item->host, item.get() == selected() && page == 0 ? SW_SHOWNA : SW_HIDE);
+            ShowWindow(item->host, item->id == selected_id && page == 0 ? SW_SHOWNA : SW_HIDE);
             fit_display(*item);
         }
         const bool show_hardware = selected() && page == 1 && !preview_dirty && !config_preview.tree.rows.empty();
@@ -1937,7 +1959,7 @@ class win32_manager_window
         if (item && !item->session.running() && item->enclosure != config_preview.enclosure)
         {
             item->enclosure = config_preview.enclosure;
-            update_library_row(selection);
+            update_library_row(*item);
         }
 
         const auto handles = config_preview.tree.populate(hardware);
@@ -2071,15 +2093,22 @@ class win32_manager_window
         }
     }
 
-    void update_library_row(size_t i)
+    void update_library_row(const win32_manager_machine& item)
     {
         LVITEMW row = {};
-        row.mask = LVIF_IMAGE; row.iItem = (int)i;
-        row.iImage = (int)machines[i]->enclosure;
+        row.iItem = library_row(item.id);
+        if (row.iItem < 0) return;
+        row.mask = LVIF_IMAGE;
+        row.iImage = (int)item.enclosure;
         SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
         row.mask |= LVIF_TEXT; row.iSubItem = 1;
-        row.pszText = const_cast<LPWSTR>(machines[i]->state(&row.iImage));
+        row.pszText = const_cast<LPWSTR>(item.state(&row.iImage));
         SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
+    }
+
+    bool can_remove(const win32_manager_machine* item) const
+    {
+        return item && !closing && !item->session.running() && !item->settings.running();
     }
 
     bool can_halt(const win32_manager_machine* item) const
@@ -2105,7 +2134,7 @@ class win32_manager_window
         enabled(manager_new, !closing);
         enabled(manager_add, !closing);
         enabled(manager_copy, available && !item->session.running() && !item->settings.running());
-        enabled(manager_remove, item && !item->session.running() && !item->settings.running() && !closing);
+        enabled(manager_remove, can_remove(item));
         enabled(manager_start, available && !item->session.running() && !item->settings.running());
         enabled(manager_resume, recover);
         if (HMENU machine = GetSubMenu(menu, 1))
@@ -2139,10 +2168,10 @@ class win32_manager_window
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
         update_panel();
-        for (size_t i = 0; i < machines.size(); ++i)
+        for (const auto& machine : machines)
         {
-            update_library_row(i);
-            InvalidateRect(machines[i]->host, nullptr, TRUE);
+            update_library_row(*machine);
+            InvalidateRect(machine->host, nullptr, TRUE);
         }
         refresh_status();
         update_details();
@@ -2225,7 +2254,8 @@ class win32_manager_window
             if (text.empty()) text = item->session.running() ? L"Waiting for session output..." :
                 item->log.empty() ? L"Start this machine to create a session log." : L"No session output is available.";
         }
-        if (text == last_output) return;
+        if (output_id == selected_id && text == last_output) return;
+        output_id = selected_id;
         last_output = text;
         SetWindowTextW(output, text.c_str());
         SendMessageW(output, EM_SETSEL, (WPARAM)text.size(), (LPARAM)text.size());
@@ -2268,25 +2298,29 @@ class win32_manager_window
         {
             const wstring name = machines[i]->display_name();
             LVITEMW row = {};
-            row.mask = LVIF_TEXT; row.iItem = (int)i;
+            row.mask = LVIF_TEXT | LVIF_PARAM; row.iItem = (int)i;
+            row.lParam = machines[i]->id;
             row.pszText = const_cast<LPWSTR>(name.c_str());
             if (SendMessageW(library, LVM_INSERTITEMW, 0, (LPARAM)&row) < 0)
                 throw runtime_error("Unable to display the machine library.");
         }
-        if (selection >= 0)
-            ListView_SetItemState(library, selection, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     }
 
-    void select(int index)
+    void select(LPARAM id, bool rebuild = false)
     {
-        if (auto* old = selected()) old->session.send(win32_manager_release);
-        selection = index >= 0 && index < (int)machines.size() ? index : -1;
+        if (id != selected_id)
+        {
+            if (auto* old = selected()) old->session.send(win32_manager_release);
+            selected_id = id;
+        }
+        if (rebuild) rebuild_library();
+        const int index = library_row(id);
         changing_selection = true;
         ListView_SetItemState(library, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
-        if (selection >= 0)
+        if (index >= 0)
         {
-            ListView_SetItemState(library, selection, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-            ListView_EnsureVisible(library, selection, FALSE);
+            ListView_SetItemState(library, index, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            ListView_EnsureVisible(library, index, FALSE);
         }
         changing_selection = false;
         preview_dirty = true;
@@ -2298,15 +2332,18 @@ class win32_manager_window
         if (closing) return;
         const filesystem::path configuration = filesystem::absolute(path).lexically_normal();
         if (save && !filesystem::is_regular_file(configuration)) throw runtime_error("The configuration file is missing.");
-        for (size_t i = 0; i < machines.size(); ++i)
+        for (const auto& machine : machines)
         {
-            if (!win32_library_same_configuration(machines[i]->configuration, configuration)) continue;
+            if (!win32_library_same_configuration(machine->configuration, configuration)) continue;
             if (save) win32_library_update(store, configuration, true);
-            machines[i]->reload_enclosure();
-            select((int)i);
+            machine->reload_enclosure();
+            select(machine->id);
             return;
         }
         auto item = make_unique<win32_manager_machine>();
+        // Re-adding the same configuration must not revive a pending request.
+        if (last_machine_id == MAXLONG_PTR) throw runtime_error("No machine IDs available.");
+        item->id = ++last_machine_id;
         item->owner = this; item->configuration = configuration;
         item->reload_enclosure();
         item->host = CreateWindowExW(0, win32_manager_host_class, item->display_name().c_str(), WS_CHILD | WS_TABSTOP |
@@ -2314,23 +2351,34 @@ class win32_manager_window
         if (!item->host) throw runtime_error("Unable to create the console host.");
         machines.reserve(machines.size() + 1);
         if (save) win32_library_update(store, configuration, true);
-        if (auto* old = selected()) old->session.send(win32_manager_release);
         machines.push_back(move(item));
-        selection = (int)machines.size() - 1;
-        rebuild_library(); select(selection);
+        select(machines.back()->id, true);
     }
 
     void remove_configuration()
     {
-        auto* item = selected();
-        if (!item || item->session.running() || item->settings.running() || closing) return;
+        const auto* item = selected();
+        if (!can_remove(item)) return;
+        const auto id = item->id;
+        const wstring prompt = L"Remove this machine from the library?\n\n" + item->configuration.wstring() +
+            L"\n\nIts files will remain on disk.";
         release_input();
-        if (MessageBoxW(window, L"Remove this machine from the library? Its files will remain on disk.",
-            L"Remove machine", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
-        win32_library_update(store, item->configuration, false);
-        machines.erase(machines.begin() + selection);
-        selection = machines.empty() ? -1 : min(selection, (int)machines.size() - 1);
-        rebuild_library(); select(selection);
+        if (MessageBoxW(window, prompt.c_str(), L"Remove machine", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+            return;
+
+        // The dialog can pump changes to the library and the selected machine.
+        const auto target = find_if(machines.begin(), machines.end(), [id](const auto& entry) { return entry->id == id; });
+        if (!window || target == machines.end() || !can_remove(target->get())) return;
+        win32_library_update(store, (*target)->configuration, false);
+        auto next = selected_id;
+        if (next == id)
+        {
+            const int row = library_row(id);
+            next = library_id(row + 1);
+            if (!next) next = library_id(row - 1);
+        }
+        machines.erase(target);
+        select(next, true);
     }
 
     bool create_configuration(const filesystem::path& configuration, const wchar_t* title,
@@ -2420,6 +2468,7 @@ class win32_manager_window
         auto* item = selected();
         if (!item || item->session.running() || item->settings.running() || closing) return;
         release_input();
+        const auto id = item->id;
         const auto configuration = item->configuration;
         try
         {
@@ -2432,8 +2481,10 @@ class win32_manager_window
                 L"Unsaved work will be lost. The next start will boot from disk as after a power loss.";
             if (MessageBoxW(window, prompt.c_str(), L"Discard saved session",
                 MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES &&
-                !closing && selected() == item && item->configuration == configuration)
+                !closing && window && selected_id == id)
             {
+                item = selected();
+                if (!item || item->configuration != configuration) return;
                 file.consume();
                 item->failure.clear();
                 item->completed = false;
@@ -2486,6 +2537,7 @@ class win32_manager_window
     {
         auto* item = selected();
         if (!can_halt(item)) return;
+        const auto id = item->id;
         const auto log = item->log;
         const wstring prompt = L"Request a hardware halt on " + item->display_name() +
             L"?\n\nThis can interrupt the guest operating system. Unsaved data may be lost. "
@@ -2493,7 +2545,8 @@ class win32_manager_window
         release_input();
         if (MessageBoxW(window, prompt.c_str(), L"Request halt", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
             return;
-        if (selected() != item || !can_halt(item) || item->log != log) return;
+        item = selected();
+        if (!window || selected_id != id || !can_halt(item) || item->log != log) return;
         if (!item->session.request_halt()) throw runtime_error("Unable to request halt.");
         item->halt = win32_halt::requested;
         refresh();
@@ -2523,12 +2576,14 @@ class win32_manager_window
     {
         auto* item = selected();
         if (!item || !item->session.running()) return;
+        const auto id = item->id;
         const DWORD pid = item->session.process_id();
         const auto log = item->log;
         release_input();
         if (MessageBoxW(window, L"Force stop this machine? Unsaved guest data may be lost. Use this if Stop does not complete.",
             L"Force Stop", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
-        if (!item->session.running() || item->session.process_id() != pid || item->log != log) return;
+        item = machine_by_id(id);
+        if (!window || !item || !item->session.running() || item->session.process_id() != pid || item->log != log) return;
         item->restart = false;
         refresh();
         item->session.force_stop();
@@ -2574,10 +2629,12 @@ class win32_manager_window
         {
             if (item->suspending()) return;
             if (!item->settings.running()) continue;
+            const auto id = item->id;
             release_input();
             MessageBoxW(window, L"Save or cancel the open machine settings before closing " ES40_MANAGER_NAME L".",
                 L"Machine settings are open", MB_OK | MB_ICONINFORMATION);
-            item->settings.activate();
+            auto* current = machine_by_id(id);
+            if (window && current && current->settings.running()) current->settings.activate();
             return;
         }
         if (!running()) { DestroyWindow(window); return; }
@@ -2738,14 +2795,14 @@ class win32_manager_window
                 const auto* change = reinterpret_cast<NMLISTVIEW*>(lparam);
                 if ((change->uChanged & LVIF_STATE) && ((change->uNewState ^ change->uOldState) & LVIS_SELECTED))
                 {
-                    const int index = ListView_GetNextItem(library, -1, LVNI_SELECTED);
-                    if (index != selection) select(index);
+                    const auto id = library_id(ListView_GetNextItem(library, -1, LVNI_SELECTED));
+                    if (id != selected_id) select(id);
                 }
             }
             else if (notice->code == NM_DBLCLK)
             {
-                const int index = reinterpret_cast<NMITEMACTIVATE*>(lparam)->iItem;
-                if (index >= 0 && index < (int)machines.size()) { select(index); select_page(0); start(); }
+                const auto id = library_id(reinterpret_cast<NMITEMACTIVATE*>(lparam)->iItem);
+                if (id) { select(id); select_page(0); start(); }
             }
             return 0;
         }
@@ -3116,7 +3173,7 @@ public:
         try
         {
             for (const auto& configuration : win32_library_load(store)) add_configuration(configuration, false);
-            if (!machines.empty()) select(0);
+            if (!machines.empty()) select(machines.front()->id);
             else if (!initial_config && argc == 2)
             {
                 for (const auto& directory : { filesystem::current_path(), executable.parent_path() })

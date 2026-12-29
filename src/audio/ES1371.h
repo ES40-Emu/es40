@@ -34,10 +34,9 @@
 #include "emu/PCIDevice.h"
 
 #include "HostAudio.h"
+#include "base/HostWakeEvent.h"
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
-#include <mutex>
 class CES1371 : public CPCIDevice, public CRunnable
 {
 public:
@@ -94,10 +93,9 @@ private:
   bool audio_running = false;
 
   CThread* m_audio_thread = nullptr;
-  std::atomic<bool> m_audio_stop{true}, m_audio_failed{false}, m_audio_wake{false};
+  std::atomic<bool> m_audio_stop{true}, m_audio_failed{false};
   std::atomic<bool> m_audio_enabled[3]{};
-  std::mutex m_audio_wait_mutex;
-  std::condition_variable m_audio_wait;
+  CHostWakeEvent m_audio_wait;
 
   // Host period: m_out_period_frames at m_out_freq Hz.
   int m_out_freq = 0;

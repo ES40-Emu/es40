@@ -310,12 +310,14 @@ void CES1371::reset_audio_request(size_t channel, bool enabled, bool clear)
     if (clear && !host_audio::clear_stream(voice))
         HOST_AUDIO_FAILURE(m_audio_backend, "Unable to clear audio stream");
     m_audio_enabled[channel].store(enabled);
+    if (enabled)
+        m_audio_wait.notify();
 }
 
 void CES1371::stop_threads()
 {
     m_audio_stop.store(true);
-    m_audio_wait.notify_one();
+    m_audio_wait.notify();
     {
         std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
         audio_running = false;
@@ -343,7 +345,6 @@ void CES1371::start_threads()
     for (size_t i = 0; i < NB_CHANNELS; ++i)
         reset_audio_request(i, false, true);
     m_audio_failed.store(false);
-    m_audio_wake.store(false);
     try
     {
         es1371_update_voices(&state, state.ctl, state.sctl, true);
@@ -473,9 +474,21 @@ void CES1371::run()
     try
     {
         int busy_spins = 0;
-        while (!m_audio_stop.load())
+        for (;;)
         {
+            const auto observed = m_audio_wait.generation();
+            if (m_audio_stop.load())
+                break;
             const auto now = std::chrono::steady_clock::now();
+            if (!m_audio_enabled[DAC1_CHANNEL].load() &&
+                !m_audio_enabled[DAC2_CHANNEL].load() &&
+                !m_audio_enabled[ADC_CHANNEL].load())
+            {
+                // Enabling a channel and stopping the worker both signal the event.
+                const auto idle = std::chrono::milliseconds(100);
+                m_audio_wait.wait_until(observed, now + idle, idle);
+                continue;
+            }
             bool more = false, busy = false;
             for (size_t i = 0; i < NB_CHANNELS; ++i)
             {
@@ -490,10 +503,10 @@ void CES1371::run()
                 continue;
             }
             busy_spins = 0;
-            std::unique_lock<std::mutex> wait_lock(m_audio_wait_mutex);
-            m_audio_wait.wait_for(wait_lock, std::chrono::milliseconds(1), [this] {
-                return m_audio_stop.load() || m_audio_wake.exchange(false);
-            });
+            // A Windows condition-variable timeout can take a full scheduler
+            // tick (~16 ms), longer than the 2-8 ms DMA budget per pass.
+            const auto period = std::chrono::milliseconds(1);
+            m_audio_wait.wait_until(observed, now + period, period);
         }
     }
     catch (const CException& e)
@@ -1152,8 +1165,13 @@ void CES1371::request_audio(size_t channel)
 {
     if (!m_audio_enabled[channel].load())
         return;
-    m_audio_wake.store(true);
-    m_audio_wait.notify_one();
+    // DirectSound calls back on every write, even when its play cursor has
+    // not moved. Let the high-resolution timer pace DAC refills in that case
+    // so the two workers don't continuously wake each other.
+    if (channel != ADC_CHANNEL && m_audio_backend == host_audio::Backend::dsound &&
+        m_audio_wait.high_resolution())
+        return;
+    m_audio_wait.notify();
 }
 
 void CES1371::es1371_dac_callback_dac1(void* userdata)

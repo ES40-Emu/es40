@@ -536,6 +536,11 @@ public:
 	LONG guest_controls() const;
 	void publish_controls();
 	bool has_keyboard() const { return keyboard != nullptr; }
+	bool accepts_key_press(const bx_win32_gui_c* display, unsigned scan, bool repeat) const
+	{
+		// Only repeat a press that reached this guest during capture.
+		return capture_owner == display && !keyboard_capture_starting && (!repeat || guest_keys[scan]);
+	}
 	void toggle_media(HWND parent);
 	void enable_suspend(const char* configuration)
 		{ if (manager_panel && outputs.size() <= 1) suspend_config = configuration; }
@@ -587,6 +592,7 @@ public:
 	bool video_linear = true;
 	std::string video_renderer;
 	bool mouse_absolute = false;
+	bool capture_on_click = true;
 	bool input_paused = false;
 	bool shutting_down = false;
 private:
@@ -1610,6 +1616,7 @@ void win32_application::initialize()
 	mouse_invert_x = cfg->get_bool_value("mouse.invert_x", false);
 	mouse_invert_y = cfg->get_bool_value("mouse.invert_y", false);
 	mouse_absolute = cfg->get_bool_value("mouse.absolute", false);
+	capture_on_click = cfg->get_bool_value("mouse.capture_on_click", true);
 	const u64 scale = cfg->get_num_value("video.scale_ratio", true, 0);
 	if (scale > 10)
 		printf("%%WIN32-W-SCALE: invalid video.scale_ratio %llu (valid: 0 - 10); "
@@ -1662,6 +1669,8 @@ void win32_application::initialize()
 	}
 	for (size_t i = 0; i < binding_count; ++i)
 		if (duplicate[i]) bindings[i]->enabled = false;
+	if (!managed_host && !capture_on_click && !hotkey_mouse_capture.enabled)
+		printf("%%WIN32-W-INPUT: Both click capture and the capture hotkey are disabled.\n");
 	register_win32_class(win32_window_class, win32_window_proc);
 	register_win32_class(win32_dispatch_class, win32_dispatch_proc);
 	dispatcher = CreateWindowEx(0, win32_dispatch_class, "", 0, 0, 0,
@@ -1942,6 +1951,12 @@ void win32_application::set_keyboard_capture(bool enabled)
 	{
 		if (keyboard_hook || keyboard_capture_starting || !keyboard || input_paused || shutting_down || callback_error || media.active() ||
 			!running.load(std::memory_order_acquire)) return;
+		struct starting_guard
+		{
+			bool& starting;
+			starting_guard(bool& value) : starting(value) { starting = true; }
+			~starting_guard() { starting = false; }
+		} guard(keyboard_capture_starting);
 		// Finish keys already queued before installing the hook.
 		const unsigned transition = mouse_capture_transition;
 		MSG pending;
@@ -1979,12 +1994,6 @@ void win32_application::set_keyboard_capture(bool enabled)
 		for (unsigned scan = 0; scan < 512; ++scan)
 			if (host_virtual_key_by_scan[scan] && pre_hook_key_down[host_virtual_key_by_scan[scan]]) hook_scan_down[scan] = true;
 		keyboard_hook_failed = false;
-		struct starting_guard
-		{
-			bool& starting;
-			starting_guard(bool& value) : starting(value) { starting = true; }
-			~starting_guard() { starting = false; }
-		} guard(keyboard_capture_starting);
 		keyboard_hook = SetWindowsHookExA(WH_KEYBOARD_LL, win32_keyboard_proc, module, 0);
 		if (keyboard_hook) win32_keyboard_application = this;
 		else printf("%%WIN32-W-KEYBOARD: Unable to capture system shortcuts (error %lu).\n", GetLastError());
@@ -2812,7 +2821,6 @@ void win32_application::send_host_mouse(double dx, double dy, int dz,
 
 void win32_application::release_input_session()
 {
-	release_guest_keys();
 	mouse_remainder_x = mouse_remainder_y = 0.0;
 	set_mouse_capture(nullptr);
 	std::fill_n(host_virtual_key_by_scan, 512, 0);
@@ -2923,7 +2931,11 @@ void win32_application::set_mouse_capture(bx_win32_gui_c* target)
 		if (input_paused) input_reset_pending = true;
 		mouse_buttons = 0;
 	}
-	if (!capture_owner) set_raw_mouse_target(nullptr);
+	if (!capture_owner)
+	{
+		release_guest_keys();
+		set_raw_mouse_target(nullptr);
+	}
 	set_keyboard_capture(capture_owner != nullptr);
 	SetCursor(capture_owner ? nullptr : LoadCursor(nullptr, IDC_ARROW));
 	if (mouse && !input_paused)
@@ -2977,8 +2989,10 @@ void bx_win32_gui_c::update_title()
 	if (application.capture_owner == this)
 	{
 		append_hint(application.hotkey_release_input, "releases input");
-		append_hint(application.hotkey_mouse_capture, "releases mouse");
+		append_hint(application.hotkey_mouse_capture, "releases input");
 	}
+	else if (!application.capture_on_click)
+		append_hint(application.hotkey_mouse_capture, "captures input");
 	append_hint(application.hotkey_media, "media");
 	if (application.has_keyboard()) append_hint(application.hotkey_ctrl_alt_delete, "sends C+A+Del");
 	append_hint(application.hotkey_reset_window, "resets window");
@@ -3955,9 +3969,10 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			GET_KEYSTATE_WPARAM(wparam));
 		return 0;
 	case WM_LBUTTONDOWN:
-		if (application.capture_owner != this) application.set_mouse_capture(this);
-		else mouse_event(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), 0,
-			GET_KEYSTATE_WPARAM(wparam));
+		if (application.capture_owner == this)
+			mouse_event(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), 0, GET_KEYSTATE_WPARAM(wparam));
+		else if (application.capture_on_click || application.capture_owner)
+			application.set_mouse_capture(this);
 		return 0;
 	case WM_MOUSEWHEEL:
 		if (application.capture_owner == this)
@@ -4032,7 +4047,8 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			}
 			return 0;
 		}
-		application.send_key(scan, false, win32_host_mapping_key(wparam, scan), (unsigned)wparam);
+		if (application.accepts_key_press(this, scan, (lparam & (1L << 30)) != 0))
+			application.send_key(scan, false, win32_host_mapping_key(wparam, scan), (unsigned)wparam);
 		return 0;
 	}
 	case WM_KEYUP:

@@ -804,6 +804,16 @@ int main(int argc, char* argv[])
 			mouse_absolute_q.setDefault("no");
 			os << "  mouse.absolute = " << mouse_absolute_q.ask() << ";\n";
 
+			if (win32_gui)
+			{
+				MultipleChoiceQuestion capture_q;
+				capture_q.setQuestion("Capture keyboard and mouse input when clicking the console?");
+				capture_q.addAnswer("yes", "true", "Click the console to capture input.");
+				capture_q.addAnswer("no", "false", "Use the capture hotkey or Machine > Capture input.");
+				capture_q.setDefault("yes");
+				os << "  mouse.capture_on_click = " << capture_q.ask() << ";\n";
+			}
+
 			cout << "\n" << gui_label << " GUI runtime hotkey defaults:\n";
 			for (size_t i = 0;
 				i < sizeof(gui_hotkey_prompts) / sizeof(gui_hotkey_prompts[0]); i++)

@@ -1305,10 +1305,16 @@ void edit_gui_mouse(const char *title)
 
     c = theConfig->find_direct_child("gui");
     if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
+    {
+        entry.push_back({"capture input on click?", STR_YES, "mouse.capture_on_click",
+                         "Click the console to capture the keyboard and mouse.\n"
+                         "If disabled, use the capture hotkey or Machine > Capture input.",
+                         validation_yes_no});
         entry.push_back({"hotkey.release_input", "Ctrl+Alt", "hotkey.release_input",
                          "Press and release these keys together to release captured input.\n"
                          "Use two or more different modifiers (Ctrl, Alt, Shift, GUI).\n"
                          "Set to \"none\" to disable this shortcut.", nullptr});
+    }
     const size_t num_entries = entry.size();
     preset = (FormValues_t)calloc(num_entries, sizeof(char *));
 

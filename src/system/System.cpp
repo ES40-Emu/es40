@@ -2166,7 +2166,7 @@ void CSystem::SaveState(const char* fn, bool suspend)
 		if (identities.back().empty() || identities.back().size() > snapshot_identity_limit)
 			FAILURE(Runtime, "Invalid snapshot device identity");
 	}
-	CSnapshotFile file(fn);
+	CSnapshotFile file(fn, !suspend);
 	FILE* f = file.get();
 	if (suspend)
 		CaptureSuspendMedia().write(f);
@@ -2229,7 +2229,7 @@ void CSystem::SaveState(const char* fn, bool suspend)
 		file.finish();
 		CheckSuspend();
 	}
-	file.publish(!suspend);
+	file.publish();
 	// Keep media queues closed after a successful suspend.
 	media.drives.clear();
 }

@@ -140,7 +140,8 @@ public:
     FAILURE(Configuration, std::string("Cannot compare image paths: ") + error.what());
   }
 
-  explicit CSnapshotFile(const char* destination) : destination_(destination)
+  explicit CSnapshotFile(const char* destination, bool replace = true)
+    : destination_(destination), replace_(replace)
   {
     static std::atomic<unsigned long> sequence{0};
     for (unsigned attempt = 0; attempt < 100; ++attempt)
@@ -153,6 +154,11 @@ public:
       temporary_ = destination_ + ".tmp-" + std::to_string(process) + "-" +
         std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
 #if defined(_WIN32)
+      if (!replace_)
+      {
+        if (open_session()) return;
+        continue;
+      }
       int fd = _open(temporary_.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
         _S_IREAD | _S_IWRITE);
 #else
@@ -186,6 +192,9 @@ public:
   ~CSnapshotFile()
   {
     if (file_) fclose(file_);
+#if defined(_WIN32)
+    if (!replace_) return; // Windows owns the temporary session name.
+#endif
     if (!temporary_.empty()) std::remove(temporary_.c_str());
   }
   CSnapshotFile(const CSnapshotFile&) = delete;
@@ -203,25 +212,47 @@ public:
     if (fsync(fileno(file_)) != 0)
 #endif
       FAILURE(Runtime, "Unable to persist system state");
+#if defined(_WIN32)
+    if (!replace_)
+    {
+      // Keep the file alive through fclose and the final suspend checks.
+      HANDLE handle = (HANDLE)_get_osfhandle(_fileno(file_));
+      HANDLE copy;
+      if (!DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy, 0, FALSE, DUPLICATE_SAME_ACCESS))
+        FAILURE(Runtime, "Unable to retain temporary saved session");
+      session_.reset(copy);
+    }
+#endif
     FILE* closing = file_;
     file_ = nullptr;
     if (fclose(closing) != 0)
       FAILURE(Runtime, "Unable to finish writing system state");
   }
 
-  void publish(bool replace = true)
+  void publish()
   {
     finish();
 #if defined(_WIN32)
-    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
-    if (!MoveFileExA(temporary_.c_str(), destination_.c_str(), flags))
+    if (!replace_)
+    {
+      // Publish without replacing a saved session, then drop the temporary link.
+      if (!CreateHardLinkA(destination_.c_str(), temporary_.c_str(), nullptr))
+      {
+        const DWORD error = GetLastError();
+        FAILURE(Runtime, "Unable to link saved session " + destination_ +
+          " (Windows error " + std::to_string(error) + ")");
+      }
+      session_.reset();
+      return;
+    }
+    if (!MoveFileExA(temporary_.c_str(), destination_.c_str(), MOVEFILE_WRITE_THROUGH | MOVEFILE_REPLACE_EXISTING))
     {
       const DWORD error = GetLastError();
       FAILURE(Runtime, "Unable to publish state file " + destination_ +
         " (Windows error " + std::to_string(error) + ")");
     }
 #else
-    if (!replace)
+    if (!replace_)
     {
       // Leave the temporary name for the destructor to remove.
       if (link(temporary_.c_str(), destination_.c_str()) != 0)
@@ -235,7 +266,39 @@ public:
   }
 
 private:
+#if defined(_WIN32)
+  // Force Stop bypasses destructors, so arm deletion before writing guest data.
+  bool open_session()
+  {
+    HANDLE handle = CreateFileA(temporary_.c_str(), GENERIC_WRITE | DELETE, 0, nullptr,
+      CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+      const DWORD error = GetLastError();
+      if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) return false;
+      FAILURE(Runtime, "Cannot create temporary saved session " + temporary_ +
+        " (Windows error " + std::to_string(error) + ")");
+    }
+
+    const int fd = _open_osfhandle((intptr_t)handle, _O_WRONLY | _O_BINARY | _O_NOINHERIT);
+    if (fd < 0)
+    {
+      CloseHandle(handle);
+      FAILURE(Runtime, "Cannot attach temporary saved session handle");
+    }
+    file_ = _fdopen(fd, "wb");
+    if (!file_)
+    {
+      _close(fd);
+      FAILURE(Runtime, "Cannot open temporary saved session stream");
+    }
+    return true;
+  }
+
+  std::unique_ptr<void, decltype(&CloseHandle)> session_{nullptr, &CloseHandle};
+#endif
   std::string destination_;
+  bool replace_;
   std::string temporary_;
   FILE* file_ = nullptr;
 };

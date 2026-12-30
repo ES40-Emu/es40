@@ -717,6 +717,101 @@ private:
 	int paint_width = 0, paint_height = 0;
 };
 
+// The display receives pointer events even while it owns mouse capture.
+struct win32_fullscreen_strip
+{
+	HWND popup = nullptr;
+	RECT bounds = {}, release = {}, exit = {};
+	const RECT* hot = nullptr;
+	const RECT* pressed = nullptr;
+	int dpi = 96;
+	bool captured = false;
+
+	int px(int value) const { return MulDiv(value, dpi, 96); }
+
+	void hide()
+	{
+		if (!popup) return;
+		if (captured && GetFocus() == GetWindow(popup, GW_OWNER)) SetCursor(nullptr);
+		DestroyWindow(popup);
+	}
+
+	void show(HWND display, const wchar_t* title, LONG width, bool grabbed)
+	{
+		static const wchar_t name[] = L"ES40 Fullscreen Strip";
+		WNDCLASSW wc = {};
+		wc.lpfnWndProc = procedure;
+		wc.hInstance = GetModuleHandle(nullptr);
+		wc.lpszClassName = name;
+		if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
+
+		dpi = (std::min)(win32_window_dpi(display), MulDiv(width, 96, 320));
+		const int w = (std::min)(px(510), (int)width), h = px(42);
+		bounds = { (width - w) / 2, 0, (width - w) / 2 + w, h };
+		exit = { w - px(139), px(5), w - px(5), h - px(5) };
+		release = { w - px(269), px(5), exit.left - px(5), exit.bottom };
+		POINT origin = { bounds.left, 0 };
+		if (!ClientToScreen(display, &origin)) return;
+		hot = pressed = nullptr;
+		captured = grabbed;
+		popup = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, name, title, WS_POPUP,
+			origin.x, origin.y, w, h, display, nullptr, wc.hInstance, this);
+		if (popup) ShowWindow(popup, SW_SHOWNOACTIVATE);
+	}
+
+	void paint(HWND hwnd, HDC dc)
+	{
+		RECT area;
+		GetClientRect(hwnd, &area);
+		FillRect(dc, &area, GetSysColorBrush(COLOR_BTNFACE));
+		FrameRect(dc, &area, GetSysColorBrush(COLOR_WINDOWFRAME));
+		HFONT font = win32_create_font(px(14), FW_NORMAL, L"Segoe UI");
+		HGDIOBJ old = SelectObject(dc, font);
+		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
+		const UINT flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
+		wchar_t title[256] = {};
+		GetWindowTextW(hwnd, title, _countof(title));
+		area.left = px(12);
+		area.right = release.left - px(8);
+		DrawTextW(dc, title, -1, &area, flags);
+		const auto button = [&](RECT& rect, const wchar_t* label)
+		{
+			if (hot == &rect)
+				FillRect(dc, &rect, GetSysColorBrush(COLOR_HIGHLIGHT));
+			else
+				DrawFrameControl(dc, &rect, DFC_BUTTON, DFCS_BUTTONPUSH);
+			SetTextColor(dc, GetSysColor(hot == &rect ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
+			DrawTextW(dc, label, -1, &rect, flags | DT_CENTER);
+		};
+		if (captured) button(release, L"Release input");
+		else DrawTextW(dc, L"Input released", -1, &release, flags | DT_CENTER);
+		button(exit, L"Exit full screen");
+		SelectObject(dc, old);
+		DeleteObject(font);
+	}
+
+	static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+	{
+		if (msg == WM_NCCREATE)
+			SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lparam)->lpCreateParams);
+		auto* self = reinterpret_cast<win32_fullscreen_strip*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+		if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+		if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+		if (msg == WM_SYSCOLORCHANGE) InvalidateRect(hwnd, nullptr, FALSE);
+		if (self && msg == WM_NCDESTROY) self->popup = nullptr;
+		if (self && msg == WM_PAINT)
+		{
+			PAINTSTRUCT ps;
+			HDC dc = BeginPaint(hwnd, &ps);
+			self->paint(hwnd, dc);
+			EndPaint(hwnd, &ps);
+			return 0;
+		}
+		return DefWindowProcW(hwnd, msg, wparam, lparam);
+	}
+};
+
 class bx_win32_gui_c : public bx_gui_c
 {
 public:
@@ -795,6 +890,7 @@ private:
 	};
 	bool apply_window(const window_state& state, const RECT* bounds);
 	void fit_fullscreen();
+	bool strip_event(UINT, WPARAM, LPARAM);
 	bool embedded() const { return embedded_host && !detached && !fullscreen; }
 	void change_window(bool full, bool separate, const POINT* drop = nullptr);
 	void toggle_fullscreen() { change_window(!fullscreen, detached); }
@@ -811,6 +907,7 @@ private:
 	u64 thumbnail_revision = 0;
 	win32_linear_filter thumbnail_filter;
 	win32_presenter presenter;
+	win32_fullscreen_strip strip;
 	unsigned width = 0, height = 0;
 	int driven_width = 0, driven_height = 0;
 	bool pending_guest_resize = false;
@@ -2571,6 +2668,7 @@ void win32_application::pause_input()
 {
 	cancel_release_chord();
 	input_paused = true;
+	if (auto* display = window_owner(GetFocus())) display->strip.hide();
 	set_keyboard_capture(false);
 	media.close();
 	for (const auto& display : displays) display->reset_absolute_mouse_position();
@@ -2578,6 +2676,7 @@ void win32_application::pause_input()
 
 void win32_application::release_media_input()
 {
+	if (auto* display = window_owner(GetFocus())) display->strip.hide();
 	// The file dialog runs its own message loop before the next panel update.
 	publish_controls();
 	release_input_session();
@@ -2917,6 +3016,7 @@ void win32_application::set_mouse_capture(bx_win32_gui_c* target)
 	capture_owner = nullptr;
 	if (previous)
 	{
+		previous->strip.hide();
 		previous->reset_absolute_mouse_position();
 		if (!mouse_absolute)
 		{
@@ -2928,6 +3028,7 @@ void win32_application::set_mouse_capture(bx_win32_gui_c* target)
 	if (target)
 	{
 		target->reset_absolute_mouse_position();
+		target->strip.hide();
 		target->wheel_remainder = 0;
 		// Continue guest-held buttons during a handoff. 
 		const unsigned ignored = win32_host_mouse_buttons() &
@@ -3826,6 +3927,7 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 	}
 	else target = detached && !separate ? docked : windowed;
 
+	strip.hide();
 	window_transition = true;
 	if (embedded_host) application.release_input_session();
 	const bool changed = apply_window(target, full || opening ? &bounds : nullptr);
@@ -3865,6 +3967,66 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 	}
 	else if (embedded() && GetFocus() == window) SetFocus(nullptr);
 	application.publish_controls();
+}
+
+bool bx_win32_gui_c::strip_event(UINT msg, WPARAM wparam, LPARAM lparam)
+{
+	if (!strip.popup)
+	{
+		if (msg != WM_MOUSEMOVE && msg != WM_MOUSEHOVER) return false;
+		const int y = GET_Y_LPARAM(lparam);
+		if (y < 0 || y > 2 || application.mouse_buttons || win32_host_mouse_buttons() ||
+			(wparam & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON)) || window_transition ||
+			application.input_paused || application.media.active() || GetFocus() != window ||
+			IsIconic(window) || !IsWindowVisible(window)) return false;
+		RECT client;
+		if (!GetClientRect(window, &client) || abs(GET_X_LPARAM(lparam) - client.right / 2) >
+			MulDiv(100, win32_window_dpi(window), 96)) return false;
+
+		// A captured pointer must pause at the edge before the controls appear.
+		const bool captured = application.capture_owner == this;
+		if (!captured && msg == WM_MOUSEHOVER) return false;
+		if (captured && msg == WM_MOUSEMOVE)
+		{
+			TRACKMOUSEEVENT hover = { sizeof(hover), TME_HOVER, window, 450 };
+			TrackMouseEvent(&hover);
+			return false;
+		}
+		wchar_t name[256] = {};
+		if (application.manager_host()) GetWindowTextW(application.manager_host(), name, _countof(name));
+		strip.show(window, *name ? name : window_title.c_str(), client.right, captured);
+		if (!strip.popup) return false;
+		TRACKMOUSEEVENT leave = { sizeof(leave), TME_LEAVE, window, 0 };
+		TrackMouseEvent(&leave);
+		reset_absolute_mouse_position();
+		SetCursor(LoadCursor(nullptr, IDC_ARROW));
+	}
+	if (msg == WM_INPUT || msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL) return true;
+	POINT pt = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+	if (!PtInRect(&strip.bounds, pt))
+	{
+		strip.hide();
+		return false;
+	}
+	pt.x -= strip.bounds.left;
+	const RECT* hit = nullptr;
+	if (PtInRect(&strip.exit, pt)) hit = &strip.exit;
+	if (strip.captured && PtInRect(&strip.release, pt)) hit = &strip.release;
+	if (hit != strip.hot)
+	{
+		strip.hot = hit;
+		InvalidateRect(strip.popup, nullptr, FALSE);
+	}
+	ignored_mouse_buttons = GET_KEYSTATE_WPARAM(wparam) & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON);
+	if (msg == WM_LBUTTONDOWN) strip.pressed = hit;
+	if (msg == WM_LBUTTONUP && hit && hit == strip.pressed)
+	{
+		strip.hide();
+		application.release_input_session();
+		if (hit == &strip.exit && fullscreen) toggle_fullscreen();
+	}
+	if (!(wparam & MK_LBUTTON)) strip.pressed = nullptr;
+	return true;
 }
 
 LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
@@ -3939,6 +4101,8 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		}
 	}
 	if (input_message && application.media.filter_message(msg, wparam, lparam)) return 0;
+	if (fullscreen && ((input_message && !key_message) || msg == WM_MOUSEHOVER) &&
+		strip_event(msg, wparam, lparam)) return 0;
 	switch (msg)
 	{
 	case win32_manager_command:
@@ -3998,6 +4162,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		}
 		return 0;
 	case WM_SHOWWINDOW:
+		if (!wparam) strip.hide();
 		if (wparam) InvalidateRect(hwnd, nullptr, FALSE);
 		if (!wparam && application.capture_owner == this) application.release_input_session();
 		break;
@@ -4029,14 +4194,20 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			application.set_mouse_capture(this);
 		return 0;
 	case WM_KILLFOCUS:
+		strip.hide();
 		reset_absolute_mouse_position();
 		application.cancel_release_chord();
 		if (!application.window_owner((HWND)wparam)) application.release_input_session();
 		return 0;
 	case WM_ACTIVATEAPP:
-		if (!wparam) application.release_input_session();
+		if (!wparam)
+		{
+			strip.hide();
+			application.release_input_session();
+		}
 		return 0;
 	case WM_CANCELMODE:
+		strip.hide();
 		application.release_input_session();
 		return 0;
 	case WM_CAPTURECHANGED:
@@ -4078,6 +4249,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	case win32_manager_host_moved:
 	case WM_MOVE:
 		if (window_transition) return 0;
+		strip.hide();
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
 		update_window_geometry(msg == WM_DPICHANGED || msg == WM_DISPLAYCHANGE);
@@ -4089,6 +4261,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		return 0;
 	case WM_SIZE:
 		if (window_transition || updating_scrollbars) return 0;
+		strip.hide();
 		reset_absolute_mouse_position();
 		if (fullscreen && wparam == SIZE_RESTORED) fit_fullscreen();
 		if (wparam != SIZE_MINIMIZED) application.claim_fullscreen_monitor(this);
@@ -4100,7 +4273,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		InvalidateRect(hwnd, nullptr, FALSE);
 		return 0;
 	case WM_SETCURSOR:
-		if (application.capture_owner == this && LOWORD(lparam) == HTCLIENT)
+		if (!strip.popup && application.capture_owner == this && LOWORD(lparam) == HTCLIENT)
 		{
 			SetCursor(nullptr);
 			return TRUE;
@@ -4131,6 +4304,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			GET_KEYSTATE_WPARAM(wparam), true);
 		return 0;
 	case WM_MOUSELEAVE:
+		strip.hide();
 		mouse_tracking = false;
 		reset_absolute_mouse_position();
 		return 0;

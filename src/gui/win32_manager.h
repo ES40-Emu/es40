@@ -221,7 +221,8 @@ enum win32_manager_action : WPARAM
     win32_manager_use_settings = 15,
     win32_manager_detach = 16,
     win32_manager_return = 17,
-    win32_manager_rename = 18
+    win32_manager_rename = 18,
+    win32_manager_detach_at = 19 // lParam: signed screen coordinates
 };
 
 enum win32_manager_request_kind : WPARAM

@@ -796,9 +796,9 @@ private:
 	bool apply_window(const window_state& state, const RECT* bounds);
 	void fit_fullscreen();
 	bool embedded() const { return embedded_host && !detached && !fullscreen; }
-	void change_window(bool full, bool separate);
+	void change_window(bool full, bool separate, const POINT* drop = nullptr);
 	void toggle_fullscreen() { change_window(!fullscreen, detached); }
-	void set_detached(bool separate);
+	void set_detached(bool separate, const POINT* drop = nullptr);
 	LRESULT window_event(HWND, UINT, WPARAM, LPARAM, bool synthetic_key = false);
 	win32_application& application;
 	HWND window = nullptr;
@@ -827,6 +827,8 @@ private:
 	bool fullscreen = false;
 	bool window_transition = false;
 	window_state docked, windowed;
+	HMONITOR detached_monitor = nullptr;
+	RECT detached_bounds = {}; // Relative to the monitor work area.
 };
 
 static std::unique_ptr<win32_application> win32_app;
@@ -3232,6 +3234,18 @@ void bx_win32_gui_c::scroll_view(int bar, int request, int lines)
 void bx_win32_gui_c::update_window_geometry(bool resized)
 {
 	if (resized) update_scrollbars();
+	if (detached && !fullscreen && !window_transition && !IsIconic(window) && !IsZoomed(window))
+	{
+		const HMONITOR screen = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+		MONITORINFO monitor = { sizeof(monitor) };
+		RECT rect;
+		if (screen && GetMonitorInfo(screen, &monitor) && GetWindowRect(window, &rect) && !IsRectEmpty(&rect))
+		{
+			OffsetRect(&rect, -monitor.rcWork.left, -monitor.rcWork.top);
+			detached_monitor = screen;
+			detached_bounds = rect;
+		}
+	}
 	if (application.media.active() && !IsIconic(window))
 		application.media.reposition(embedded_host && !application.output_count() ? embedded_host : window);
 	if (application.capture_owner == this)
@@ -3753,13 +3767,13 @@ bool bx_win32_gui_c::apply_window(const window_state& state, const RECT* bounds)
 	return SetWindowPos(window, nullptr, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE) && placed;
 }
 
-void bx_win32_gui_c::set_detached(bool separate)
+void bx_win32_gui_c::set_detached(bool separate, const POINT* drop)
 {
 	if (!embedded_host || separate == detached || (separate && fullscreen)) return;
-	if (application.guest_controls() & win32_manager_panel::video_ready) change_window(false, separate);
+	if (application.guest_controls() & win32_manager_panel::video_ready) change_window(false, separate, drop);
 }
 
-void bx_win32_gui_c::change_window(bool full, bool separate)
+void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 {
 	if (!window || retired || window_transition) return;
 	window_state before{ GetParent(window), GetFocus(), GetWindowLongPtr(window, GWL_STYLE) };
@@ -3773,7 +3787,10 @@ void bx_win32_gui_c::change_window(bool full, bool separate)
 	if (full || opening)
 	{
 		MONITORINFO monitor = { sizeof(monitor) };
-		if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+		HMONITOR screen = opening ? detached_monitor : nullptr;
+		if (drop) screen = MonitorFromPoint(*drop, MONITOR_DEFAULTTONEAREST);
+		if ((!screen || !GetMonitorInfo(screen, &monitor)) &&
+			!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
 		target.parent = nullptr;
 		target.focus = window;
 		target.style &= ~WS_CHILD;
@@ -3786,14 +3803,25 @@ void bx_win32_gui_c::change_window(bool full, bool separate)
 		{
 			target.style |= win32_window_style;
 			target.extended |= WS_EX_APPWINDOW;
-			bounds = { 0, 0, driven_width, driven_height };
-			if (!win32_adjust_window_rect(bounds, (DWORD)target.style, FALSE,
-				(DWORD)target.extended, win32_window_dpi(window))) return;
+			bounds = detached_bounds;
+			if (!detached_monitor)
+			{
+				bounds = { 0, 0, driven_width, driven_height };
+				if (!win32_adjust_window_rect(bounds, (DWORD)target.style, FALSE,
+					(DWORD)target.extended, win32_window_dpi(window))) return;
+			}
 			const RECT& work = monitor.rcWork;
 			const LONG w = (std::min)(bounds.right - bounds.left, work.right - work.left);
 			const LONG h = (std::min)(bounds.bottom - bounds.top, work.bottom - work.top);
+			LONG x = work.left + (detached_monitor ? bounds.left : (work.right - work.left - w) / 2);
+			LONG y = work.top + (detached_monitor ? bounds.top : (work.bottom - work.top - h) / 2);
+			if (drop)
+			{
+				x = drop->x - w / 2;
+				y = drop->y - win32_system_metric(SM_CYCAPTION, win32_window_dpi(window)) / 2;
+			}
 			bounds = { 0, 0, w, h };
-			OffsetRect(&bounds, work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2);
+			OffsetRect(&bounds, std::clamp(x, work.left, work.right - w), std::clamp(y, work.top, work.bottom - h));
 		}
 	}
 	else target = detached && !separate ? docked : windowed;
@@ -3938,6 +3966,12 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			application.toggle_media(embedded_host && !application.output_count() ? embedded_host : hwnd);
 			break;
 		case win32_manager_detach: set_detached(true); break;
+		case win32_manager_detach_at:
+		{
+			const POINT drop = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+			set_detached(true, &drop);
+			break;
+		}
 		case win32_manager_return: set_detached(false); break;
 		case win32_manager_rename: if (detached) update_title(); break;
 		case win32_manager_fullscreen:

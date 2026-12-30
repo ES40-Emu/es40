@@ -1583,6 +1583,9 @@ class win32_manager_window
     bool library_visible = true;
     int library_width = 330, drag_offset = -1;
     HWND machine_tabs = nullptr, close_tab = nullptr;
+    LPARAM drag_tab = 0;
+    DWORD drag_pid = 0;
+    POINT drag_start = {};
     HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
     HWND notes = nullptr, notes_label = nullptr;
@@ -1636,6 +1639,77 @@ class win32_manager_window
         TCITEMW tab = {};
         tab.mask = TCIF_PARAM;
         return index >= 0 && SendMessageW(machine_tabs, TCM_GETITEMW, index, (LPARAM)&tab) ? tab.lParam : 0;
+    }
+
+    void cancel_tab_drag()
+    {
+        if (exchange(drag_tab, 0) && GetCapture() == machine_tabs)
+        {
+            SetCursor(LoadCursor(nullptr, IDC_ARROW));
+            ReleaseCapture();
+        }
+    }
+
+    static LRESULT CALLBACK tab_procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+        UINT_PTR subclass, DWORD_PTR data)
+    {
+        auto& self = *reinterpret_cast<win32_manager_window*>(data);
+        const POINT pt = { (short)LOWORD(lparam), (short)HIWORD(lparam) };
+        if (message == WM_LBUTTONDOWN)
+        {
+            TCHITTESTINFO hit = { pt };
+            const LPARAM id = self.tab_id(TabCtrl_HitTest(hwnd, &hit));
+            // Let the tab control select the machine before checking its console.
+            const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
+            if (id && id == self.selected_id && self.command_ready(win32_manager_detach))
+            {
+                const DWORD pid = self.selected()->session.process_id();
+                SetCapture(hwnd);
+                if (GetCapture() == hwnd)
+                {
+                    self.drag_tab = id;
+                    self.drag_pid = pid;
+                    self.drag_start = pt;
+                }
+            }
+            return result;
+        }
+        if (message == WM_NCDESTROY) RemoveWindowSubclass(hwnd, tab_procedure, subclass);
+        if (message == WM_CAPTURECHANGED || message == WM_CANCELMODE || message == WM_KILLFOCUS ||
+            (message == WM_KEYDOWN && wparam == VK_ESCAPE)) self.cancel_tab_drag();
+        if (self.drag_tab && (message == WM_MOUSEMOVE || message == WM_LBUTTONUP))
+        {
+            RECT strip;
+            const bool outside = GetClientRect(hwnd, &strip) && !PtInRect(&strip, pt) &&
+                (abs(pt.x - self.drag_start.x) >= win32_system_metric(SM_CXDRAG, self.dpi) ||
+                 abs(pt.y - self.drag_start.y) >= win32_system_metric(SM_CYDRAG, self.dpi));
+            if (message == WM_MOUSEMOVE)
+            {
+                if (!(wparam & MK_LBUTTON)) self.cancel_tab_drag();
+                else if (outside)
+                {
+                    SetCursor(LoadCursor(nullptr, IDC_SIZEALL));
+                    return 0;
+                }
+                SetCursor(LoadCursor(nullptr, IDC_ARROW));
+                return DefSubclassProc(hwnd, message, wparam, lparam);
+            }
+
+            const LPARAM id = self.drag_tab;
+            const DWORD pid = self.drag_pid;
+            POINT drop = pt;
+            const bool detach = outside && GetCapture() == hwnd && ClientToScreen(hwnd, &drop);
+            self.cancel_tab_drag();
+            const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
+            if (detach && id == self.selected_id && self.command_ready(win32_manager_detach) &&
+                self.selected()->session.process_id() == pid)
+            {
+                try { self.console_command(win32_manager_detach_at, MAKELPARAM(drop.x, drop.y)); }
+                catch (const exception& error) { self.report(error.what()); }
+            }
+            return result;
+        }
+        return DefSubclassProc(hwnd, message, wparam, lparam);
     }
 
     int tab_index(LPARAM id) const
@@ -1811,7 +1885,7 @@ class win32_manager_window
         refresh();
     }
 
-    void console_command(win32_manager_action action)
+    void console_command(win32_manager_action action, LPARAM payload = 0)
     {
         auto* item = selected();
         if (action == win32_manager_reset_guest)
@@ -1830,7 +1904,7 @@ class win32_manager_window
         if (action == win32_manager_return || (!detached && (action == win32_manager_capture ||
             action == win32_manager_media || action == win32_manager_fullscreen || action == win32_manager_reset_size)))
             select_page(0);
-        if (action == win32_manager_detach || action == win32_manager_fullscreen)
+        if (action == win32_manager_detach || action == win32_manager_detach_at || action == win32_manager_fullscreen)
             AllowSetForegroundWindow(item->session.process_id());
         if (action == win32_manager_capture)
         {
@@ -1842,7 +1916,7 @@ class win32_manager_window
             SetForegroundWindow(root);
             SetFocus(display);
         }
-        if (!item->session.send(action)) throw runtime_error("Unable to send the command to the machine console.");
+        if (!item->session.send(action, payload)) throw runtime_error("Unable to send the command to the machine console.");
     }
 
     void create_menus()
@@ -2606,6 +2680,7 @@ class win32_manager_window
         bind_notes(item && item->page == 1 ? item : nullptr);
         if (id != selected_id)
         {
+            cancel_tab_drag();
             if (auto* old = selected()) old->session.send(win32_manager_release);
             const HWND focus = GetFocus();
             if (focus != library && IsChild(window, focus))
@@ -3085,6 +3160,7 @@ class win32_manager_window
             if (!lparam) return 0;
             if (HIWORD(wparam) && HIWORD(wparam) != dpi)
             {
+                cancel_tab_drag();
                 if (drag_offset >= 0) ReleaseCapture();
                 const int previous = dpi;
                 dpi = HIWORD(wparam);
@@ -3109,6 +3185,7 @@ class win32_manager_window
             }
             break;
         case WM_DISPLAYCHANGE:
+            cancel_tab_drag();
             win32_refit_window(hwnd);
             return 0;
         case WM_SIZE:
@@ -3148,10 +3225,12 @@ class win32_manager_window
             return 0;
         case WM_CAPTURECHANGED: drag_offset = -1; break;
         case WM_ENTERSIZEMOVE: release_input(); return 0;
+        case WM_CANCELMODE: cancel_tab_drag(); break;
         case WM_ACTIVATE:
-            if (LOWORD(wparam) != WA_INACTIVE && selected()) refresh();
+            if (LOWORD(wparam) == WA_INACTIVE) cancel_tab_drag();
+            else if (selected()) refresh();
             break;
-        case WM_ENTERMENULOOP: release_input(); return 0;
+        case WM_ENTERMENULOOP: cancel_tab_drag(); release_input(); return 0;
         case WM_INITMENUPOPUP: refresh(); return 0;
         case WM_SYSCOMMAND:
             if (((wparam & 0xfff0) == SC_SCREENSAVE || (wparam & 0xfff0) == SC_MONITORPOWER) && running()) return 0;
@@ -3239,7 +3318,7 @@ class win32_manager_window
                 release_input();
                 MessageBoxW(window, ES40_MANAGER_NAME L"\nNative Windows manager for ES40-Emu.\n\n"
                     L"Create or add a machine, edit its hardware in Settings, then select Start. "
-                    L"Use View > Open in own window to move display #0 out of Console. "
+                    L"Drag a machine tab out of the strip or use View > Open in own window to move display #0. "
                     L"Close that window to return it. Additional displays open separately.\n\n"
                     L"Use the Machine menu to capture or release input, and View for full screen. "
                     L"Console hotkeys follow the machine configuration.\n\n"
@@ -3629,6 +3708,8 @@ public:
         column.cx = px(136); column.pszText = const_cast<LPWSTR>(L"State");
         SendMessageW(library, LVM_INSERTCOLUMNW, 1, (LPARAM)&column);
         machine_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | TCS_TOOLTIPS, manager_machine_tabs);
+        if (!SetWindowSubclass(machine_tabs, tab_procedure, 0, (DWORD_PTR)this))
+            throw runtime_error("Unable to enable dragging machine tabs.");
         close_tab = control(L"BUTTON", manager_find_command(manager_close_tab)->button, WS_TABSTOP | BS_PUSHBUTTON, manager_close_tab);
         tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, manager_tabs);
         for (const auto* title : { L"Console", L"Machine details", L"Session log" })
@@ -3693,6 +3774,11 @@ public:
         int result;
         while ((result = GetMessageW(&message, nullptr, 0, 0)) > 0)
         {
+            if (drag_tab && message.message == WM_KEYDOWN && message.wParam == VK_ESCAPE)
+            {
+                cancel_tab_drag();
+                continue;
+            }
             // Guest keystrokes bypass manager dialog navigation.
             DWORD focus_pid = 0; GetWindowThreadProcessId(GetFocus(), &focus_pid);
             if (focus_pid == GetCurrentProcessId() && message.message == WM_KEYDOWN)

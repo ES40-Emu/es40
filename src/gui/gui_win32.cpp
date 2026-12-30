@@ -787,6 +787,13 @@ private:
 	void reset_absolute_mouse_position()
 		{ mouse_position_valid = false; raw_mouse_positions.clear(); }
 	bool confine_mouse();
+	struct window_state
+	{
+		HWND parent = nullptr, focus = nullptr;
+		LONG_PTR style = 0, extended = 0;
+		WINDOWPLACEMENT placement = { sizeof(WINDOWPLACEMENT) };
+	};
+	bool apply_window(const window_state& state, const RECT* bounds);
 	void fit_fullscreen();
 	void toggle_fullscreen();
 	LRESULT window_event(HWND, UINT, WPARAM, LPARAM, bool synthetic_key = false);
@@ -815,7 +822,7 @@ private:
 	bool retired = false;
 	bool fullscreen = false;
 	bool fullscreen_transition = false;
-	WINDOWPLACEMENT windowed_placement = { sizeof(WINDOWPLACEMENT) };
+	window_state windowed;
 };
 
 static std::unique_ptr<win32_application> win32_app;
@@ -3090,8 +3097,8 @@ void bx_win32_gui_c::resize_window_to_guest()
 	{
 		// A mode change while fullscreen must survive the return to a saved
 		// maximized/minimized window. A normal saved rectangle stays manual.
-		if (windowed_placement.showCmd == SW_SHOWMAXIMIZED ||
-			windowed_placement.showCmd == SW_SHOWMINIMIZED)
+		if (windowed.placement.showCmd == SW_SHOWMAXIMIZED ||
+			windowed.placement.showCmd == SW_SHOWMINIMIZED)
 			pending_guest_resize = true;
 		return;
 	}
@@ -3124,6 +3131,7 @@ void bx_win32_gui_c::reset_window_size()
 	if (!window || retired) return;
 	reset_absolute_mouse_position();
 	if (fullscreen) toggle_fullscreen();
+	if (fullscreen || !window) return;
 	if (IsZoomed(window) || IsIconic(window)) ShowWindow(window, SW_RESTORE);
 	// Manual resizing changes only the host window. 
 	// The framebuffer dimensions remain the guest-driven state.
@@ -3683,85 +3691,101 @@ void bx_win32_gui_c::fit_fullscreen()
 	if (fullscreen_transition || IsIconic(window)) return;
 	MONITORINFO monitor = { sizeof(monitor) };
 	RECT bounds;
-	if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) ||
-		!GetWindowRect(window, &bounds) || EqualRect(&bounds, &monitor.rcMonitor)) return;
+	if (!GetWindowRect(window, &bounds)) return;
+	if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return toggle_fullscreen();
 	const RECT& area = monitor.rcMonitor;
-	SetWindowPos(window, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top,
-		SWP_NOZORDER | SWP_NOACTIVATE);
+	if (!EqualRect(&bounds, &area) && !SetWindowPos(window, nullptr, area.left, area.top,
+		area.right - area.left, area.bottom - area.top, SWP_NOZORDER | SWP_NOACTIVATE)) toggle_fullscreen();
+}
+
+bool bx_win32_gui_c::apply_window(const window_state& state, const RECT* bounds)
+{
+	if (!window || (embedded_host && application.manager_stopped())) return false;
+	const auto reparent = [this](HWND parent)
+	{
+		SetLastError(0);
+		return SetParent(window, parent) || !GetLastError();
+	};
+	const auto set_style = [this](int index, LONG_PTR value)
+	{
+		if (GetWindowLongPtr(window, index) == value) return true;
+		SetLastError(0);
+		return SetWindowLongPtr(window, index, value) || !GetLastError();
+	};
+
+	// Detach before clearing WS_CHILD and restore it before attaching.
+	const HWND parent = GetAncestor(window, GA_PARENT);
+	if (!state.parent && parent != GetDesktopWindow() && !reparent(nullptr)) return false;
+	// Scroll bars follow the current viewport.
+	const LONG_PTR bars = WS_HSCROLL | WS_VSCROLL;
+	const LONG_PTR style = (state.style & ~(bars | WS_MAXIMIZE | WS_MINIMIZE)) |
+		(GetWindowLongPtr(window, GWL_STYLE) & bars);
+	if (!set_style(GWL_STYLE, style) || !set_style(GWL_EXSTYLE, state.extended)) return false;
+
+	RECT client;
+	if (state.parent)
+	{
+		if (parent != state.parent && !reparent(state.parent)) return false;
+		if (!GetClientRect(state.parent, &client)) return false;
+		bounds = &client;
+	}
+	const UINT flags = SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE;
+	if (bounds)
+		return SetWindowPos(window, nullptr, bounds->left, bounds->top,
+			bounds->right - bounds->left, bounds->bottom - bounds->top, flags);
+	const BOOL placed = SetWindowPlacement(window, &state.placement);
+	return SetWindowPos(window, nullptr, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE) && placed;
 }
 
 void bx_win32_gui_c::toggle_fullscreen()
 {
-	if (!window || retired) return;
-	if (embedded_host) application.release_input_session();
-	const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+	if (!window || retired || fullscreen_transition) return;
+	window_state before{ GetParent(window), GetFocus(), GetWindowLongPtr(window, GWL_STYLE) };
+	SetLastError(0);
+	before.extended = GetWindowLongPtr(window, GWL_EXSTYLE);
+	if ((!before.extended && GetLastError()) || !before.style || !GetWindowPlacement(window, &before.placement)) return;
+
+	window_state target = fullscreen ? windowed : before;
+	MONITORINFO monitor = { sizeof(monitor) };
 	if (!fullscreen)
 	{
-		MONITORINFO monitor = { sizeof(MONITORINFO) };
 		if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
-		if (!GetWindowPlacement(window, &windowed_placement)) return;
-		fullscreen_transition = true;
-		fullscreen = true;
-		SetWindowLongPtr(window, GWL_STYLE,
-			(style & ~(win32_window_style | WS_MAXIMIZE | WS_MINIMIZE | WS_CHILD)) | WS_POPUP);
-		if (embedded_host)
-		{
-			SetLastError(0);
-			if (!SetParent(window, nullptr) && GetLastError())
-			{
-				SetWindowLongPtr(window, GWL_STYLE, style);
-				fullscreen = fullscreen_transition = false;
-				return;
-			}
-		}
-		SetWindowPos(window, nullptr, monitor.rcMonitor.left, monitor.rcMonitor.top,
-			monitor.rcMonitor.right - monitor.rcMonitor.left,
-			monitor.rcMonitor.bottom - monitor.rcMonitor.top,
-			SWP_FRAMECHANGED | SWP_NOZORDER);
-		fullscreen_transition = false;
-		update_window_geometry();
-		application.claim_fullscreen_monitor(this);
-		if (embedded_host) { SetForegroundWindow(window); SetFocus(window); }
+		target.parent = nullptr;
+		target.focus = window;
+		target.style = (before.style & ~(win32_window_style | WS_CHILD)) | WS_POPUP;
 	}
-	else
+
+	fullscreen_transition = true;
+	if (embedded_host) application.release_input_session();
+	const bool changed = apply_window(target, fullscreen ? nullptr : &monitor.rcMonitor);
+	const bool valid = changed || apply_window(before, nullptr);
+	fullscreen_transition = false;
+	if (!window || (embedded_host && (!valid || application.manager_stopped())))
 	{
-		// Keep intermediate WM_SIZE notifications from consuming a deferred
-		// guest resize before the saved window placement has been restored.
-		fullscreen_transition = true;
-		if (embedded_host)
-		{
-			if (!IsWindow(embedded_host))
-			{
-				fullscreen_transition = false;
-				application.request_shutdown();
-				return;
-			}
-			SetWindowLongPtr(window, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_VISIBLE);
-			SetLastError(0);
-			if (!SetParent(window, embedded_host) && GetLastError())
-			{
-				SetWindowLongPtr(window, GWL_STYLE, style);
-				fullscreen_transition = false;
-				return;
-			}
-			fullscreen = fullscreen_transition = false;
-			resize_window_to_guest();
-			SetWindowPos(window, nullptr, 0, 0, 0, 0,
-				SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
-			update_window_geometry();
-			SetForegroundWindow(GetAncestor(embedded_host, GA_ROOT));
-			SetFocus(window);
-			return;
-		}
-		SetWindowLongPtr(window, GWL_STYLE, (style & ~WS_POPUP) | win32_window_style);
-		SetWindowPlacement(window, &windowed_placement);
-		SetWindowPos(window, nullptr, 0, 0, 0, 0,
-			SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
-		fullscreen = false;
-		fullscreen_transition = false;
-		if (pending_guest_resize) resize_window_to_guest();
-		update_window_geometry();
+		if (window) ShowWindow(window, SW_HIDE);
+		application.request_shutdown();
+		return;
 	}
+	if (changed)
+	{
+		if (!fullscreen) windowed = before;
+		fullscreen = !fullscreen;
+		if (!fullscreen && pending_guest_resize) resize_window_to_guest();
+	}
+	reset_absolute_mouse_position();
+	update_window_geometry();
+	if (fullscreen) application.claim_fullscreen_monitor(this);
+	InvalidateRect(window, nullptr, FALSE);
+	const HWND focus = changed ? target.focus : before.focus;
+	const HWND root = GetAncestor(window, GA_ROOT);
+	if (IsWindowVisible(window) && !IsIconic(root))
+	{
+		if (embedded_host) SetForegroundWindow(root);
+		if (focus && GetAncestor(focus, GA_ROOT) == root && IsWindowVisible(focus) && IsWindowEnabled(focus))
+			SetFocus(focus);
+		else if (embedded_host) SetFocus(window);
+	}
+	application.publish_controls();
 }
 
 LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
@@ -3941,6 +3965,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		return 0;
 	case WM_DPICHANGED:
 	case WM_DISPLAYCHANGE:
+		if (fullscreen_transition) return 0;
 		if (fullscreen)
 			fit_fullscreen();
 		else if (embedded_host)
@@ -3963,6 +3988,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		[[fallthrough]];
 	case win32_manager_host_moved:
 	case WM_MOVE:
+		if (fullscreen_transition) return 0;
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
 		update_window_geometry(msg == WM_DPICHANGED || msg == WM_DISPLAYCHANGE);
@@ -3973,7 +3999,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			scroll_view(msg == WM_HSCROLL ? SB_HORZ : SB_VERT, LOWORD(wparam));
 		return 0;
 	case WM_SIZE:
-		if (updating_scrollbars) return 0;
+		if (fullscreen_transition || updating_scrollbars) return 0;
 		reset_absolute_mouse_position();
 		if (fullscreen && wparam == SIZE_RESTORED) fit_fullscreen();
 		if (wparam != SIZE_MINIMIZED) application.claim_fullscreen_monitor(this);

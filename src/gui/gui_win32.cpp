@@ -2210,6 +2210,7 @@ void win32_application::dispatch_captured_keys()
 	if (!running.load(std::memory_order_acquire)) { set_keyboard_capture(false); return; }
 	if (keyboard_hook_failed)
 	{
+		cancel_release_chord();
 		set_keyboard_capture(false);
 		keyboard_hook_failed = false;
 		printf("%%WIN32-W-KEYBOARD: Keyboard capture queue failed; system shortcuts released.\n");
@@ -2523,6 +2524,7 @@ void win32_application::reconcile_keyboard_releases(unsigned current_key_scan)
 		// and then only repair releases missing from the guest stream.
 		if (scan == current_key_scan || !guest_keys[scan] || !key ||
 			guest_key_state_ambiguous[scan] || (keyboard_key_state(key) & 0x8000)) continue;
+		cancel_release_chord();
 		send_key(scan, true);
 		host_virtual_key_by_scan[scan] = 0;
 		reconciled_key_releases[scan] = true;
@@ -2722,11 +2724,10 @@ static const struct { unsigned scan; int key; unsigned modifier; } win32_modifie
 	{ 0x15b, VK_LWIN, WIN32_HOTKEY_GUI }, { 0x15c, VK_RWIN, WIN32_HOTKEY_GUI }
 };
 
-// Observe the same AltGr-filtered stream as the guest. Never consume a press:
-// the combination may still turn into a guest shortcut or Ctrl+Alt+End.
+// Let the guest see each press until the full chord is released.
 bool win32_application::release_chord_event(unsigned scan, unsigned held, bool released, bool repeat)
 {
-	if (!capture_owner || !hotkey_release_input.enabled) return false;
+	if (!capture_owner || keyboard_capture_starting || !hotkey_release_input.enabled) return false;
 	const unsigned chord = hotkey_release_input.modifiers;
 	unsigned modifier = 0;
 	for (const auto& key : win32_modifier_keys)
@@ -2744,10 +2745,15 @@ bool win32_application::release_chord_event(unsigned scan, unsigned held, bool r
 		return complete && !held;
 	}
 	if (repeat) return false;
+	// Each modifier must join the same press exactly once.
+	if ((release_keys & modifier) || held != (release_keys | modifier))
+	{
+		cancel_release_chord();
+		return false;
+	}
 	if (!release_keys)
 	{
 		// Include keys already down when the user entered the console.
-		if (held != modifier) return false;
 		for (unsigned key = VK_BACK; key < 256; ++key)
 		{
 			if (key == VK_CONTROL || key == VK_MENU || key == VK_SHIFT ||

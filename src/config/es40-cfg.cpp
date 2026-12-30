@@ -60,6 +60,7 @@
 #include "banner.h"
 #include "ISASlot.h"
 #include "io/SerialListenAddress.h"
+#include "gui/win32_hotkey.h"
 
 #ifdef _WIN32
 #pragma comment(lib, "winmm.lib")
@@ -177,15 +178,7 @@ struct GUIHotkeyPrompt
 	const char* config_name;
 	const char* description;
 	const char* default_binding;
-};
-
-static const GUIHotkeyPrompt gui_hotkey_prompts[] = {
-	{ "hotkey.mouse_capture", "Mouse capture", "Ctrl+F10" },
-	{ "hotkey.media", "Disk and media controls", "Ctrl+F11" },
-	{ "hotkey.ctrl_alt_delete", "Send Ctrl+Alt+Delete to the guest", "Ctrl+Alt+End" },
-	{ "hotkey.reset_window", "Reset window size", "Ctrl+Alt+Home" },
-	{ "hotkey.scale_up", "Increase runtime window scale", "Ctrl+PageUp" },
-	{ "hotkey.scale_down", "Decrease runtime window scale", "Ctrl+PageDown" }
+	bool modifiers_only = false;
 };
 
 #ifdef _WIN32
@@ -269,7 +262,9 @@ static string ask_hotkey_override(const GUIHotkeyPrompt& prompt)
 	hotkey_q.setQuestion(string(prompt.description) + " hotkey override "
 		"(runtime default " + prompt.default_binding +
 		"; Enter keeps default; 'none' disables)");
-	hotkey_q.setExplanation(
+	hotkey_q.setExplanation(prompt.modifiers_only ?
+		"Use at least two different modifiers from Ctrl, Alt, Shift and GUI. "
+		"Press them together, then release them without using another key." :
 		"Enter a modifier-first key combination such as Ctrl+F8 or "
 		"Command+Shift+M, without surrounding quotes. Press Enter to use the "
 		"runtime default, or enter 'none' to disable this keyboard binding. "
@@ -278,6 +273,12 @@ static string ask_hotkey_override(const GUIHotkeyPrompt& prompt)
 	for (;;)
 	{
 		string answer = trim_answer(hotkey_q.ask());
+		unsigned modifiers;
+		if (prompt.modifiers_only && !answer.empty() && !parse_win32_release_chord(answer, modifiers))
+		{
+			cout << "\nUse two or more different modifiers, such as Ctrl+Alt, or none.\n\n";
+			continue;
+		}
 		if (answer.find('"') == string::npos)
 			return answer;
 
@@ -814,13 +815,20 @@ int main(int argc, char* argv[])
 				os << "  mouse.capture_on_click = " << capture_q.ask() << ";\n";
 			}
 
+			vector<GUIHotkeyPrompt> hotkeys = {
+				{ "hotkey.mouse_capture", "Mouse capture", "Ctrl+F10" },
+				{ "hotkey.media", "Disk and media controls", "Ctrl+F11" },
+				{ "hotkey.ctrl_alt_delete", "Send Ctrl+Alt+Delete to the guest", "Ctrl+Alt+End" },
+				{ "hotkey.reset_window", "Reset window size", "Ctrl+Alt+Home" },
+				{ "hotkey.scale_up", "Increase runtime window scale", "Ctrl+PageUp" },
+				{ "hotkey.scale_down", "Decrease runtime window scale", "Ctrl+PageDown" }
+			};
+			if (win32_gui)
+				hotkeys.push_back({ "hotkey.release_input", "Release input (modifiers only)", "Ctrl+Alt", true });
+
 			cout << "\n" << gui_label << " GUI runtime hotkey defaults:\n";
-			for (size_t i = 0;
-				i < sizeof(gui_hotkey_prompts) / sizeof(gui_hotkey_prompts[0]); i++)
-			{
-				cout << "  " << gui_hotkey_prompts[i].description << ": "
-					<< gui_hotkey_prompts[i].default_binding << "\n";
-			}
+			for (const auto& prompt : hotkeys)
+				cout << "  " << prompt.description << ": " << prompt.default_binding << "\n";
 			cout << "\n";
 
 			MultipleChoiceQuestion customize_hotkeys_q;
@@ -831,20 +839,16 @@ int main(int argc, char* argv[])
 				"leave the answer blank to keep the built-in default or enter "
 				"'none' to disable that keyboard binding.");
 			customize_hotkeys_q.addAnswer("no", "no", "Use runtime defaults; write no hotkey settings.");
-			customize_hotkeys_q.addAnswer("yes", "yes", "Review all six shortcuts; Enter keeps each runtime default, and none disables it.");
+			customize_hotkeys_q.addAnswer("yes", "yes", "Review each shortcut. Press Enter to keep its default or type 'none' to disable it.");
 			customize_hotkeys_q.setDefault("no");
 
 			if (customize_hotkeys_q.ask() == "yes")
 			{
-				for (size_t i = 0;
-					i < sizeof(gui_hotkey_prompts) / sizeof(gui_hotkey_prompts[0]); i++)
+				for (const auto& prompt : hotkeys)
 				{
-					string answer = ask_hotkey_override(gui_hotkey_prompts[i]);
+					const string answer = ask_hotkey_override(prompt);
 					if (!answer.empty())
-					{
-						os << "  " << gui_hotkey_prompts[i].config_name
-							<< " = \"" << answer << "\";\n";
-					}
+						os << "  " << prompt.config_name << " = \"" << answer << "\";\n";
 				}
 			}
 		}

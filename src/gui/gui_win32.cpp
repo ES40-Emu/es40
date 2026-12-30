@@ -562,6 +562,7 @@ public:
 	void set_mouse_capture(bx_win32_gui_c* target);
 	void claim_fullscreen_monitor(bx_win32_gui_c* target);
 	void show_secondary_displays();
+	void set_view(win32_fit fit, bool click);
 	void copy_screen(const bx_win32_gui_c& display, DWORD id);
 	void release_input_session();
 	void release_media_input();
@@ -588,10 +589,12 @@ public:
 	win32_hotkey_binding hotkey_scale_up, hotkey_scale_down, hotkey_release_input;
 	int configured_scale = 1;
 	bool scale_change_enable = false;
+	win32_fit configured_fit = win32_fit::aspect;
 	win32_fit video_fit = win32_fit::aspect;
 	bool video_linear = true;
 	std::string video_renderer;
 	bool mouse_absolute = false;
+	bool configured_capture_on_click = true;
 	bool capture_on_click = true;
 	bool input_paused = false;
 	bool shutting_down = false;
@@ -1617,6 +1620,7 @@ void win32_application::initialize()
 	mouse_invert_y = cfg->get_bool_value("mouse.invert_y", false);
 	mouse_absolute = cfg->get_bool_value("mouse.absolute", false);
 	capture_on_click = cfg->get_bool_value("mouse.capture_on_click", true);
+	configured_capture_on_click = capture_on_click;
 	const u64 scale = cfg->get_num_value("video.scale_ratio", true, 0);
 	if (scale > 10)
 		printf("%%WIN32-W-SCALE: invalid video.scale_ratio %llu (valid: 0 - 10); "
@@ -1629,6 +1633,7 @@ void win32_application::initialize()
 	else if (!_stricmp(fit, "fill")) video_fit = win32_fit::fill;
 	else if (_stricmp(fit, "aspect"))
 		printf("%%WIN32-W-FIT: invalid video.fit \"%s\" (valid: aspect, fill, actual); using aspect.\n", fit);
+	configured_fit = video_fit;
 	video_linear = cfg->get_bool_value("video.linear", true);
 	video_renderer = cfg->get_text_value("video.renderer", "auto");
 	hotkey_mouse_capture = parse_win32_hotkey(cfg, "hotkey.mouse_capture", "Ctrl+F10");
@@ -2445,6 +2450,11 @@ LONG win32_application::guest_controls() const
 	if (keyboard) controls |= Panel::keyboard_ready;
 	if (outputs.empty() || !displays.front()->window || displays.front()->retired) return controls;
 	controls |= Panel::video_ready;
+	if (video_fit == win32_fit::fill) controls |= Panel::view_fill;
+	if (video_fit == win32_fit::actual) controls |= Panel::view_actual;
+	if (capture_on_click) controls |= Panel::capture_on_click;
+	if (video_fit != configured_fit || capture_on_click != configured_capture_on_click)
+		controls |= Panel::view_changed;
 	if (keyboard || mouse) controls |= Panel::capture_ready;
 	if (manager_panel && manager_panel->screen_key[0]) controls |= Panel::screen_ready;
 	if (outputs.size() > 1)
@@ -3133,8 +3143,19 @@ void bx_win32_gui_c::adjust_window_scale(int delta)
 
 void bx_win32_gui_c::update_scrollbars()
 {
-	if (application.video_fit != win32_fit::actual || !window || IsIconic(window) ||
-		fullscreen_transition || updating_scrollbars) return;
+	if (!window || fullscreen_transition || updating_scrollbars) return;
+	if (application.video_fit != win32_fit::actual)
+	{
+		scroll_remainder = 0;
+		if (!(GetWindowLongPtr(window, GWL_STYLE) & (WS_HSCROLL | WS_VSCROLL))) return;
+		SCROLLINFO info = { sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS };
+		updating_scrollbars = true;
+		SetScrollInfo(window, SB_HORZ, &info, TRUE);
+		SetScrollInfo(window, SB_VERT, &info, TRUE);
+		updating_scrollbars = false;
+		return;
+	}
+	if (IsIconic(window)) return;
 	RECT client;
 	if (!GetClientRect(window, &client)) return;
 
@@ -3634,6 +3655,29 @@ void win32_application::show_secondary_displays()
 			ShowWindow(display->window, IsIconic(display->window) ? SW_RESTORE : SW_SHOW);
 }
 
+void win32_application::set_view(win32_fit fit, bool click)
+{
+	const LONG controls = guest_controls();
+	if (!(controls & win32_manager_panel::video_ready)) return;
+	const bool change_click = click != capture_on_click;
+	if (change_click && !(controls & win32_manager_panel::capture_ready)) return;
+	const bool change_fit = fit != video_fit;
+	video_fit = fit;
+	capture_on_click = click;
+	for (const auto& display : displays)
+	{
+		if (!display->window || display->retired) continue;
+		if (change_fit)
+		{
+			display->reset_absolute_mouse_position();
+			display->update_window_geometry();
+			InvalidateRect(display->window, nullptr, FALSE);
+		}
+		if (change_click) display->update_title();
+	}
+	publish_controls();
+}
+
 void bx_win32_gui_c::fit_fullscreen()
 {
 	if (fullscreen_transition || IsIconic(window)) return;
@@ -3823,6 +3867,15 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			break;
 		case win32_manager_reset_size:
 			if (application.guest_controls() & win32_manager_panel::video_ready) reset_window_size();
+			break;
+		case win32_manager_fit: application.set_view(win32_fit::aspect, application.capture_on_click); break;
+		case win32_manager_fill: application.set_view(win32_fit::fill, application.capture_on_click); break;
+		case win32_manager_actual: application.set_view(win32_fit::actual, application.capture_on_click); break;
+		case win32_manager_capture_on_click:
+			application.set_view(application.video_fit, !application.capture_on_click);
+			break;
+		case win32_manager_use_settings:
+			application.set_view(application.configured_fit, application.configured_capture_on_click);
 			break;
 		case win32_manager_show_displays:
 			if (application.guest_controls() & win32_manager_panel::displays_ready) application.show_secondary_displays();

@@ -141,7 +141,8 @@ struct win32_manager_panel
     {
         media_ready = 1, keyboard_ready = 2, capture_ready = 4, reset_ready = 8,
         video_ready = 16, screen_ready = 32, displays_ready = 64,
-        captured = 128, focused = 256, fullscreen = 512
+        captured = 128, focused = 256, fullscreen = 512,
+        view_fill = 1024, view_actual = 2048, capture_on_click = 4096, view_changed = 8192
     };
     LONG controls;
     // Publish each bound endpoint once per launch, with the port written last.
@@ -211,7 +212,12 @@ enum win32_manager_action : WPARAM
     win32_manager_reset_size = 7,
     win32_manager_show_displays = 8,
     win32_manager_copy_screen = 9,
-    win32_manager_reset_guest = 10
+    win32_manager_reset_guest = 10,
+    win32_manager_fit = 11,
+    win32_manager_fill = 12,
+    win32_manager_actual = 13,
+    win32_manager_capture_on_click = 14,
+    win32_manager_use_settings = 15
 };
 
 enum win32_manager_request_kind : WPARAM

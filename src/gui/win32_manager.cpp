@@ -66,11 +66,12 @@ enum win32_manager_control
     manager_add = 100, manager_start, manager_stop, manager_remove, manager_library,
     manager_settings, manager_new, manager_copy, manager_restart, manager_force_stop,
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
-    manager_fullscreen, manager_fit, manager_displays, manager_exit,
+    manager_fullscreen, manager_reset_size, manager_displays, manager_exit,
     manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
-    manager_filter, manager_show_library, manager_rename, manager_notes
+    manager_filter, manager_show_library, manager_rename, manager_notes,
+    manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -118,8 +119,15 @@ static constexpr manager_command manager_commands[] = {
     {view_menu, manager_show_library, L"&Machine list"},
     {view_menu, 0, nullptr},
     {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
-    {view_menu, manager_fit, L"Fit console to &window", nullptr, win32_manager_reset_size},
+    {view_menu, manager_reset_size, L"Reset console &window size", nullptr, win32_manager_reset_size},
     {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
+    {view_menu, 0, nullptr},
+    {view_menu, manager_fit, L"F&it guest to window", nullptr, win32_manager_fit},
+    {view_menu, manager_fill, L"Fi&ll window", nullptr, win32_manager_fill},
+    {view_menu, manager_actual, L"Actual &pixels", nullptr, win32_manager_actual},
+    {view_menu, 0, nullptr},
+    {view_menu, manager_capture_on_click, L"Capture input on clic&k", nullptr, win32_manager_capture_on_click},
+    {view_menu, manager_use_settings, L"&Use machine settings", nullptr, win32_manager_use_settings},
     {view_menu, 0, nullptr},
     {view_menu, manager_copy_screen, L"&Copy guest screen"},
     {view_menu, manager_save_screen, L"&Save guest screen as PNG..."},
@@ -1724,6 +1732,11 @@ class win32_manager_window
         case win32_manager_release: return controls & Panel::captured;
         case win32_manager_show_displays: return controls & Panel::displays_ready;
         case win32_manager_copy_screen: return (controls & Panel::screen_ready) && !item->session.screen_pending();
+        case win32_manager_capture_on_click: return controls & Panel::capture_ready;
+        case win32_manager_use_settings: return controls & Panel::view_changed;
+        case win32_manager_fit:
+        case win32_manager_fill:
+        case win32_manager_actual:
         case win32_manager_fullscreen:
         case win32_manager_reset_size: return controls & Panel::video_ready;
         default: return false;
@@ -2396,9 +2409,28 @@ class win32_manager_window
             if (HWND button = GetDlgItem(window, command.id)) EnableWindow(button, enabled);
             if (menu) EnableMenuItem(menu, command.id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
         }
-        const bool fullscreen = console_ready(item) && (item->session.controls() & win32_manager_panel::fullscreen);
-        if (menu) CheckMenuItem(menu, manager_fullscreen, MF_BYCOMMAND | (fullscreen ? MF_CHECKED : MF_UNCHECKED));
-        if (menu) CheckMenuItem(menu, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
+        if (menu)
+        {
+            using Panel = win32_manager_panel;
+            const LONG controls = console_ready(item) ? item->session.controls() : 0;
+            const HMENU view = GetSubMenu(menu, view_menu);
+            if (controls & Panel::video_ready)
+            {
+                int mode = manager_fit;
+                if (controls & Panel::view_fill) mode = manager_fill;
+                if (controls & Panel::view_actual) mode = manager_actual;
+                CheckMenuRadioItem(view, manager_fit, manager_actual, mode, MF_BYCOMMAND);
+            }
+            else
+            {
+                for (int id = manager_fit; id <= manager_actual; ++id)
+                    CheckMenuItem(view, id, MF_BYCOMMAND | MF_UNCHECKED);
+            }
+            CheckMenuItem(view, manager_capture_on_click, MF_BYCOMMAND |
+                (controls & Panel::capture_on_click ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(view, manager_fullscreen, MF_BYCOMMAND | (controls & Panel::fullscreen ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(view, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
+        }
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());

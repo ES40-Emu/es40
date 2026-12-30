@@ -108,8 +108,8 @@ static LRESULT CALLBACK win32_window_proc(HWND, UINT, WPARAM, LPARAM);
 static LRESULT CALLBACK win32_dispatch_proc(HWND, UINT, WPARAM, LPARAM);
 static LRESULT CALLBACK win32_keyboard_proc(int, WPARAM, LPARAM);
 static win32_application* win32_keyboard_application = nullptr;
-static const char win32_window_class[] = "ES40 Display";
-static const char win32_dispatch_class[] = "ES40 Display Dispatcher";
+static const wchar_t win32_window_class[] = L"ES40 Display";
+static const wchar_t win32_dispatch_class[] = L"ES40 Display Dispatcher";
 static constexpr DWORD win32_window_style = WS_OVERLAPPEDWINDOW;
 static constexpr UINT win32_invoke_message = WM_APP + 1;
 static constexpr UINT win32_wake_message = WM_APP + 2;
@@ -721,7 +721,7 @@ class bx_win32_gui_c : public bx_gui_c
 {
 public:
 	bx_win32_gui_c(win32_application& app, std::size_t ordinal)
-		: application(app), window_title("ES40 - Output " + std::to_string(ordinal)), primary(ordinal == 0) {}
+		: application(app), window_title(L"ES40 - Output " + std::to_wstring(ordinal)), primary(ordinal == 0) {}
 	void specific_init(unsigned, unsigned) override;
 	// GPU renderers submit complete ARGB frames, including VGA text, as with SDL.
 	void text_update(u8*, u8*, unsigned long, unsigned long,
@@ -795,11 +795,14 @@ private:
 	};
 	bool apply_window(const window_state& state, const RECT* bounds);
 	void fit_fullscreen();
-	void toggle_fullscreen();
+	bool embedded() const { return embedded_host && !detached && !fullscreen; }
+	void change_window(bool full, bool separate);
+	void toggle_fullscreen() { change_window(!fullscreen, detached); }
+	void set_detached(bool separate);
 	LRESULT window_event(HWND, UINT, WPARAM, LPARAM, bool synthetic_key = false);
 	win32_application& application;
 	HWND window = nullptr;
-	const std::string window_title;
+	const std::wstring window_title;
 	const bool primary;
 	HWND embedded_host = nullptr;
 	std::shared_ptr<std::vector<u32>> pixels;
@@ -820,9 +823,10 @@ private:
 	int wheel_remainder = 0;
 	unsigned ignored_mouse_buttons = 0;
 	bool retired = false;
+	bool detached = false;
 	bool fullscreen = false;
-	bool fullscreen_transition = false;
-	window_state windowed;
+	bool window_transition = false;
+	window_state docked, windowed;
 };
 
 static std::unique_ptr<win32_application> win32_app;
@@ -1586,14 +1590,14 @@ static void win32_probe_device(bool hardware, bool swap, bool fail, bool removed
 }
 #endif
 
-static void register_win32_class(const char* name, WNDPROC proc)
+static void register_win32_class(const wchar_t* name, WNDPROC proc)
 {
-	WNDCLASS wc = {};
+	WNDCLASSW wc = {};
 	wc.lpfnWndProc = proc;
 	wc.hInstance = GetModuleHandle(nullptr);
 	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
 	wc.lpszClassName = name;
-	if (!RegisterClass(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+	if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
 		FAILURE(Win32, "Unable to register display window class");
 }
 
@@ -1685,7 +1689,7 @@ void win32_application::initialize()
 		printf("%%WIN32-W-INPUT: Both click capture and the capture hotkey are disabled.\n");
 	register_win32_class(win32_window_class, win32_window_proc);
 	register_win32_class(win32_dispatch_class, win32_dispatch_proc);
-	dispatcher = CreateWindowEx(0, win32_dispatch_class, "", 0, 0, 0,
+	dispatcher = CreateWindowExW(0, win32_dispatch_class, L"", 0, 0, 0,
 		0, 0, HWND_MESSAGE, nullptr, GetModuleHandle(nullptr), this);
 	if (!dispatcher)
 		FAILURE(Win32, "Unable to create display dispatcher");
@@ -1919,7 +1923,7 @@ static LRESULT CALLBACK win32_dispatch_proc(HWND hwnd, UINT msg,
 {
 	if (msg == WM_NCCREATE)
 		SetWindowLongPtr(hwnd, GWLP_USERDATA,
-			(LONG_PTR)reinterpret_cast<CREATESTRUCT*>(lparam)->lpCreateParams);
+			(LONG_PTR)reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);
 	if (msg == win32_invoke_message)
 	{
 		auto& call = *reinterpret_cast<win32_call*>(lparam);
@@ -1946,7 +1950,7 @@ static LRESULT CALLBACK win32_dispatch_proc(HWND hwnd, UINT msg,
 		}
 		return 0;
 	}
-	return DefWindowProc(hwnd, msg, wparam, lparam);
+	return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
 static LRESULT CALLBACK win32_keyboard_proc(int code, WPARAM msg, LPARAM data)
@@ -2478,6 +2482,7 @@ void win32_application::publish_controls()
 	if (capture_owner) controls |= win32_manager_panel::captured;
 	if (window_owner(GetFocus())) controls |= win32_manager_panel::focused;
 	if (primary.fullscreen) controls |= win32_manager_panel::fullscreen;
+	if (primary.detached) controls |= win32_manager_panel::detached;
 	const LONG size = outputs.empty() ? 0 : MAKELONG(primary.width, primary.height);
 	InterlockedExchange(&manager_panel->dimensions, size);
 	InterlockedExchange(&manager_panel->controls, controls);
@@ -2872,7 +2877,7 @@ void win32_application::discard_raw_mouse_input(HWND window)
 	while (PeekMessage(&msg, window, WM_INPUT, WM_INPUT, PM_REMOVE | PM_QS_INPUT))
 	{
 		if (msg.message == WM_QUIT) request_shutdown();
-		else DefWindowProc(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+		else DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
 	}
 }
 
@@ -2987,7 +2992,7 @@ void bx_win32_gui_c::initialize_window()
 		rect = window_rect_for_client(driven_width, driven_height);
 	else if (!GetClientRect(embedded_host, &rect))
 		FAILURE(Win32, "Unable to size managed display");
-	HWND created = CreateWindowEx(0, win32_window_class, window_title.c_str(),
+	HWND created = CreateWindowExW(0, win32_window_class, window_title.c_str(),
 		style, embedded_host ? 0 : CW_USEDEFAULT, embedded_host ? 0 : CW_USEDEFAULT,
 		rect.right - rect.left, rect.bottom - rect.top, embedded_host, nullptr, GetModuleHandle(nullptr), this);
 	if (!created)
@@ -3004,22 +3009,33 @@ void bx_win32_gui_c::update_title()
 {
 	if (!window) return;
 	// Same supported hints and ordering as SDL's build_window_titles().
-	std::string title = window_title;
-	const auto append_hint = [&](const win32_hotkey_binding& binding, const char* hint)
+	std::wstring title;
+	if (detached)
 	{
-		if (binding.enabled) title += " - " + binding.display + " " + hint;
+		title.resize(GetWindowTextLengthW(embedded_host) + 1);
+		title.resize(GetWindowTextW(embedded_host, title.data(), (int)title.size()));
+		if (!title.empty()) title += L" - ";
+	}
+	title += window_title;
+	const auto append_hint = [&](const win32_hotkey_binding& binding, const wchar_t* hint)
+	{
+		if (!binding.enabled) return;
+		title += L" - ";
+		title.append(binding.display.begin(), binding.display.end());
+		title += L" ";
+		title += hint;
 	};
 	if (application.capture_owner == this)
 	{
-		append_hint(application.hotkey_release_input, "releases input");
-		append_hint(application.hotkey_mouse_capture, "releases input");
+		append_hint(application.hotkey_release_input, L"releases input");
+		append_hint(application.hotkey_mouse_capture, L"releases input");
 	}
 	else if (!application.capture_on_click)
-		append_hint(application.hotkey_mouse_capture, "captures input");
-	append_hint(application.hotkey_media, "media");
-	if (application.has_keyboard()) append_hint(application.hotkey_ctrl_alt_delete, "sends C+A+Del");
-	append_hint(application.hotkey_reset_window, "resets window");
-	SetWindowText(window, title.c_str());
+		append_hint(application.hotkey_mouse_capture, L"captures input");
+	append_hint(application.hotkey_media, L"media");
+	if (application.has_keyboard()) append_hint(application.hotkey_ctrl_alt_delete, L"sends C+A+Del");
+	append_hint(application.hotkey_reset_window, L"resets window");
+	SetWindowTextW(window, title.c_str());
 }
 
 void bx_win32_gui_c::dimension_update(unsigned x, unsigned y,
@@ -3084,7 +3100,7 @@ RECT bx_win32_gui_c::window_rect_for_client(int client_width, int client_height)
 void bx_win32_gui_c::resize_window_to_guest()
 {
 	if (!window || retired) return;
-	if (embedded_host && !fullscreen)
+	if (embedded())
 	{
 		RECT rect = {};
 		pending_guest_resize = false;
@@ -3151,7 +3167,7 @@ void bx_win32_gui_c::adjust_window_scale(int delta)
 
 void bx_win32_gui_c::update_scrollbars()
 {
-	if (!window || fullscreen_transition || updating_scrollbars) return;
+	if (!window || window_transition || updating_scrollbars) return;
 	if (application.video_fit != win32_fit::actual)
 	{
 		scroll_remainder = 0;
@@ -3639,7 +3655,7 @@ void bx_win32_gui_c::mouse_event(int x, int y, int z, unsigned flags, bool motio
 void win32_application::claim_fullscreen_monitor(bx_win32_gui_c* target)
 {
 	if (fullscreen_handoff || !target || !target->window || target->retired ||
-		!target->fullscreen || target->fullscreen_transition || IsIconic(target->window)) return;
+		!target->fullscreen || target->window_transition || IsIconic(target->window)) return;
 	const HMONITOR monitor = MonitorFromWindow(target->window, MONITOR_DEFAULTTONEAREST);
 	struct handoff_guard
 	{
@@ -3651,7 +3667,7 @@ void win32_application::claim_fullscreen_monitor(bx_win32_gui_c* target)
 	// the other output's fullscreen state so restoring it can claim it back.
 	for (const auto& display : displays)
 		if (display.get() != target && display->window && !display->retired &&
-			display->fullscreen && !display->fullscreen_transition && !IsIconic(display->window) &&
+			display->fullscreen && !display->window_transition && !IsIconic(display->window) &&
 			MonitorFromWindow(display->window, MONITOR_DEFAULTTONEAREST) == monitor)
 			ShowWindow(display->window, SW_MINIMIZE);
 }
@@ -3688,7 +3704,7 @@ void win32_application::set_view(win32_fit fit, bool click)
 
 void bx_win32_gui_c::fit_fullscreen()
 {
-	if (fullscreen_transition || IsIconic(window)) return;
+	if (window_transition || IsIconic(window)) return;
 	MONITORINFO monitor = { sizeof(monitor) };
 	RECT bounds;
 	if (!GetWindowRect(window, &bounds)) return;
@@ -3737,29 +3753,56 @@ bool bx_win32_gui_c::apply_window(const window_state& state, const RECT* bounds)
 	return SetWindowPos(window, nullptr, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE) && placed;
 }
 
-void bx_win32_gui_c::toggle_fullscreen()
+void bx_win32_gui_c::set_detached(bool separate)
 {
-	if (!window || retired || fullscreen_transition) return;
+	if (!embedded_host || separate == detached || (separate && fullscreen)) return;
+	if (application.guest_controls() & win32_manager_panel::video_ready) change_window(false, separate);
+}
+
+void bx_win32_gui_c::change_window(bool full, bool separate)
+{
+	if (!window || retired || window_transition) return;
 	window_state before{ GetParent(window), GetFocus(), GetWindowLongPtr(window, GWL_STYLE) };
 	SetLastError(0);
 	before.extended = GetWindowLongPtr(window, GWL_EXSTYLE);
 	if ((!before.extended && GetLastError()) || !before.style || !GetWindowPlacement(window, &before.placement)) return;
 
-	window_state target = fullscreen ? windowed : before;
-	MONITORINFO monitor = { sizeof(monitor) };
-	if (!fullscreen)
+	const bool opening = separate && !detached;
+	window_state target = before;
+	RECT bounds;
+	if (full || opening)
 	{
+		MONITORINFO monitor = { sizeof(monitor) };
 		if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
 		target.parent = nullptr;
 		target.focus = window;
-		target.style = (before.style & ~(win32_window_style | WS_CHILD)) | WS_POPUP;
+		target.style &= ~WS_CHILD;
+		if (full)
+		{
+			target.style = (target.style & ~win32_window_style) | WS_POPUP;
+			bounds = monitor.rcMonitor;
+		}
+		else
+		{
+			target.style |= win32_window_style;
+			target.extended |= WS_EX_APPWINDOW;
+			bounds = { 0, 0, driven_width, driven_height };
+			if (!win32_adjust_window_rect(bounds, (DWORD)target.style, FALSE,
+				(DWORD)target.extended, win32_window_dpi(window))) return;
+			const RECT& work = monitor.rcWork;
+			const LONG w = (std::min)(bounds.right - bounds.left, work.right - work.left);
+			const LONG h = (std::min)(bounds.bottom - bounds.top, work.bottom - work.top);
+			bounds = { 0, 0, w, h };
+			OffsetRect(&bounds, work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2);
+		}
 	}
+	else target = detached && !separate ? docked : windowed;
 
-	fullscreen_transition = true;
+	window_transition = true;
 	if (embedded_host) application.release_input_session();
-	const bool changed = apply_window(target, fullscreen ? nullptr : &monitor.rcMonitor);
+	const bool changed = apply_window(target, full || opening ? &bounds : nullptr);
 	const bool valid = changed || apply_window(before, nullptr);
-	fullscreen_transition = false;
+	window_transition = false;
 	if (!window || (embedded_host && (!valid || application.manager_stopped())))
 	{
 		if (window) ShowWindow(window, SW_HIDE);
@@ -3768,8 +3811,15 @@ void bx_win32_gui_c::toggle_fullscreen()
 	}
 	if (changed)
 	{
-		if (!fullscreen) windowed = before;
-		fullscreen = !fullscreen;
+		if (full) windowed = before;
+		if (opening) docked = before;
+		fullscreen = full;
+		if (detached != separate)
+		{
+			detached = separate;
+			pending_guest_resize = false;
+			update_title();
+		}
 		if (!fullscreen && pending_guest_resize) resize_window_to_guest();
 	}
 	reset_absolute_mouse_position();
@@ -3785,6 +3835,7 @@ void bx_win32_gui_c::toggle_fullscreen()
 			SetFocus(focus);
 		else if (embedded_host) SetFocus(window);
 	}
+	else if (embedded() && GetFocus() == window) SetFocus(nullptr);
 	application.publish_controls();
 }
 
@@ -3845,7 +3896,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		if (release)
 		{
 			application.release_input_session();
-			if (!application.capture_owner && embedded_host && !fullscreen && win32_display_active(hwnd))
+			if (!application.capture_owner && embedded() && win32_display_active(hwnd))
 				PostMessage(embedded_host, win32_manager_request, win32_manager_focus_shell, (LPARAM)hwnd);
 			return 0;
 		}
@@ -3886,6 +3937,9 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			// The selector restores focus to its owner. Keep it off a hidden command window.
 			application.toggle_media(embedded_host && !application.output_count() ? embedded_host : hwnd);
 			break;
+		case win32_manager_detach: set_detached(true); break;
+		case win32_manager_return: set_detached(false); break;
+		case win32_manager_rename: if (detached) update_title(); break;
 		case win32_manager_fullscreen:
 			if (application.guest_controls() & win32_manager_panel::video_ready) toggle_fullscreen();
 			break;
@@ -3921,12 +3975,13 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		raw_mouse_positions.erase((HANDLE)lparam);
 		return 0;
 	case WM_CLOSE:
-		if (application.manager_host() && !primary)
+		if (detached) set_detached(false);
+		else if (application.manager_host() && !primary)
 		{
 			application.release_input_session();
 			ShowWindow(hwnd, SW_HIDE);
 		}
-		else application.request_shutdown();
+		else if (!embedded()) application.request_shutdown();
 		return 0;
 	case WM_SYSCOMMAND:
 		// SetThreadExecutionState handles display power; screen savers also
@@ -3965,10 +4020,10 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		return 0;
 	case WM_DPICHANGED:
 	case WM_DISPLAYCHANGE:
-		if (fullscreen_transition) return 0;
+		if (window_transition) return 0;
 		if (fullscreen)
 			fit_fullscreen();
-		else if (embedded_host)
+		else if (embedded())
 			resize_window_to_guest();
 		else if (!IsIconic(hwnd) && (msg == WM_DPICHANGED || !IsZoomed(hwnd)))
 		{
@@ -3988,7 +4043,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		[[fallthrough]];
 	case win32_manager_host_moved:
 	case WM_MOVE:
-		if (fullscreen_transition) return 0;
+		if (window_transition) return 0;
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
 		update_window_geometry(msg == WM_DPICHANGED || msg == WM_DISPLAYCHANGE);
@@ -3999,7 +4054,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			scroll_view(msg == WM_HSCROLL ? SB_HORZ : SB_VERT, LOWORD(wparam));
 		return 0;
 	case WM_SIZE:
-		if (fullscreen_transition || updating_scrollbars) return 0;
+		if (window_transition || updating_scrollbars) return 0;
 		reset_absolute_mouse_position();
 		if (fullscreen && wparam == SIZE_RESTORED) fit_fullscreen();
 		if (wparam != SIZE_MINIMIZED) application.claim_fullscreen_monitor(this);
@@ -4123,6 +4178,9 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			}
 			return 0;
 		}
+		if (detached && !application.capture_owner && msg == WM_SYSKEYDOWN &&
+			wparam == VK_F4 && (HIWORD(lparam) & KF_ALTDOWN))
+			return DefWindowProcW(hwnd, msg, wparam, lparam);
 		if (wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN))
 		{
 			if (!(lparam & (1L << 30)))
@@ -4146,7 +4204,7 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 	case WM_SYSDEADCHAR:
 		return 0;
 	}
-	return DefWindowProc(hwnd, msg, wparam, lparam);
+	return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
 static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
@@ -4157,10 +4215,10 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 	if (msg == WM_NCCREATE)
 	{
 		owner = static_cast<bx_win32_gui_c*>(
-			reinterpret_cast<CREATESTRUCT*>(lparam)->lpCreateParams);
+			reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);
 		SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR)owner);
 	}
-	if (!owner) return DefWindowProc(hwnd, msg, wparam, lparam);
+	if (!owner) return DefWindowProcW(hwnd, msg, wparam, lparam);
 	try
 	{
 		if (msg == WM_NCCREATE)
@@ -4168,7 +4226,7 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 			owner->window = hwnd;
 			owner->application.windows.emplace(hwnd, owner);
 			owner->presenter.attach(hwnd, owner->application.video_renderer.c_str());
-			return DefWindowProc(hwnd, msg, wparam, lparam);
+			return DefWindowProcW(hwnd, msg, wparam, lparam);
 		}
 		// The manager can destroy a child window before the display exits.
 		if (msg == WM_DESTROY || msg == WM_NCDESTROY) owner->presenter.detach();
@@ -4177,10 +4235,10 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 			owner->application.windows.erase(hwnd);
 			SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
 			owner->window = nullptr;
-			return DefWindowProc(hwnd, msg, wparam, lparam);
+			return DefWindowProcW(hwnd, msg, wparam, lparam);
 		}
 		const LRESULT result = owner->window_event(hwnd, msg, wparam, lparam);
-		if (msg == WM_INPUT) DefWindowProc(hwnd, msg, wparam, lparam);
+		if (msg == WM_INPUT) DefWindowProcW(hwnd, msg, wparam, lparam);
 		return result;
 	}
 	catch (...)
@@ -4188,7 +4246,7 @@ static LRESULT CALLBACK win32_window_proc(HWND hwnd, UINT msg,
 		// Never unwind through a native callback. A display worker rethrows the
 		// first error through handle_events(), and main keeps serving shutdown.
 		owner->application.record_callback_error();
-		if (msg == WM_INPUT) DefWindowProc(hwnd, msg, wparam, lparam);
+		if (msg == WM_INPUT) DefWindowProcW(hwnd, msg, wparam, lparam);
 		return msg == WM_NCCREATE ? FALSE : 0;
 	}
 }

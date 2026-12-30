@@ -71,7 +71,8 @@ enum win32_manager_control
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
     manager_filter, manager_show_library, manager_rename, manager_notes,
-    manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings
+    manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings,
+    manager_detach, manager_return
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -118,6 +119,8 @@ static constexpr manager_command manager_commands[] = {
 
     {view_menu, manager_show_library, L"&Machine list"},
     {view_menu, 0, nullptr},
+    {view_menu, manager_detach, L"&Open in own window", nullptr, win32_manager_detach},
+    {view_menu, manager_return, L"&Return to manager", nullptr, win32_manager_return},
     {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
     {view_menu, manager_reset_size, L"Reset console &window size", nullptr, win32_manager_reset_size},
     {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
@@ -1732,6 +1735,8 @@ class win32_manager_window
         case win32_manager_release: return controls & Panel::captured;
         case win32_manager_show_displays: return controls & Panel::displays_ready;
         case win32_manager_copy_screen: return (controls & Panel::screen_ready) && !item->session.screen_pending();
+        case win32_manager_detach: return (controls & Panel::video_ready) && !(controls & (Panel::detached | Panel::fullscreen));
+        case win32_manager_return: return (controls & Panel::video_ready) && (controls & Panel::detached);
         case win32_manager_capture_on_click: return controls & Panel::capture_ready;
         case win32_manager_use_settings: return controls & Panel::view_changed;
         case win32_manager_fit:
@@ -1821,8 +1826,12 @@ class win32_manager_window
             item = selected();
             if (!window || selected_id != id || !command_ready(action) || item->log != log) return;
         }
-        if (action == win32_manager_capture || action == win32_manager_media ||
-            action == win32_manager_fullscreen || action == win32_manager_reset_size) select_page(0);
+        const bool detached = (item->session.controls() & win32_manager_panel::detached) != 0;
+        if (action == win32_manager_return || (!detached && (action == win32_manager_capture ||
+            action == win32_manager_media || action == win32_manager_fullscreen || action == win32_manager_reset_size)))
+            select_page(0);
+        if (action == win32_manager_detach || action == win32_manager_fullscreen)
+            AllowSetForegroundWindow(item->session.process_id());
         if (action == win32_manager_capture)
         {
             const HWND display = item->session.display();
@@ -2493,6 +2502,7 @@ class win32_manager_window
             if (item->output_count > 0 && item->dimensions)
                 text += L"  |  Display #0: " + to_wstring(LOWORD(item->dimensions)) + L" x " + to_wstring(HIWORD(item->dimensions));
             const LONG controls = console_ready(item) ? item->session.controls() : 0;
+            if (controls & win32_manager_panel::detached) text += L"  |  Console in own window";
             if (controls & win32_manager_panel::fullscreen) text += L"  |  Full screen";
             if (controls & win32_manager_panel::captured) text += L"  |  Input captured";
             else if (controls & win32_manager_panel::focused) text += L"  |  Guest focused";
@@ -2719,6 +2729,7 @@ class win32_manager_window
         win32_library_rename(store, item->configuration, name);
         item->name = move(name);
         SetWindowTextW(item->host, item->display_name().c_str());
+        if (item->session.controls() & win32_manager_panel::detached) item->session.send(win32_manager_rename);
         for (int i = 0; i < TabCtrl_GetItemCount(machine_tabs); ++i)
         {
             const auto* machine = machine_by_id(tab_id(i));
@@ -3228,7 +3239,8 @@ class win32_manager_window
                 release_input();
                 MessageBoxW(window, ES40_MANAGER_NAME L"\nNative Windows manager for ES40-Emu.\n\n"
                     L"Create or add a machine, edit its hardware in Settings, then select Start. "
-                    L"When present, display #0 stays in Console. Additional displays open separately.\n\n"
+                    L"Use View > Open in own window to move display #0 out of Console. "
+                    L"Close that window to return it. Additional displays open separately.\n\n"
                     L"Use the Machine menu to capture or release input, and View for full screen. "
                     L"Console hotkeys follow the machine configuration.\n\n"
                     L"Shut down the guest OS before Stop. Stop ends emulation and flushes storage.",
@@ -3507,6 +3519,8 @@ class win32_manager_window
                     const auto serial = item->session.serial_hint();
                     if (!serial.empty()) text += L"\n" + serial;
                 }
+                else if (item->session.controls() & win32_manager_panel::detached)
+                    text = L"The console is open in its own window.\nClose it or choose View > Return to manager.";
                 else if (item->session.running())
                     text = L"Starting machine...";
                 else if (item->saved)

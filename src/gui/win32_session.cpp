@@ -250,9 +250,13 @@ HWND win32_session::display() const
         WaitForSingleObject(impl->process.value, 0) != WAIT_TIMEOUT) return nullptr;
     const HWND parent = GetParent(window);
     if (parent == impl->host) return window;
-    // Fullscreen temporarily detaches the primary window from its host.
-    return !parent && (controls() & win32_manager_panel::fullscreen) &&
-        (GetWindowLongPtrW(window, GWL_STYLE) & WS_POPUP) ? window : nullptr;
+    if (parent) return nullptr;
+    const LONG flags = controls();
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    if (style & WS_CHILD) return nullptr;
+    if (flags & win32_manager_panel::fullscreen) return (style & WS_POPUP) ? window : nullptr;
+    return (flags & win32_manager_panel::detached) &&
+        (style & WS_OVERLAPPEDWINDOW) == WS_OVERLAPPEDWINDOW ? window : nullptr;
 }
 
 win32_manager_panel::reading win32_session::panel_reading() const { return impl->reading; }

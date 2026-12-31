@@ -534,7 +534,7 @@ public:
 	void request_shutdown();
 	void request_reset();
 	LONG guest_controls() const;
-	void publish_controls();
+	void publish_controls(win32_manager_action view = {});
 	bool has_keyboard() const { return keyboard != nullptr; }
 	bool accepts_key_press(const bx_win32_gui_c* display, unsigned scan, bool repeat) const
 	{
@@ -562,7 +562,6 @@ public:
 	void set_mouse_capture(bx_win32_gui_c* target);
 	void claim_fullscreen_monitor(bx_win32_gui_c* target);
 	void show_secondary_displays();
-	void set_view(win32_fit fit, bool click);
 	void copy_screen(const bx_win32_gui_c& display, DWORD id);
 	void release_input_session();
 	void release_media_input();
@@ -599,6 +598,7 @@ public:
 	bool input_paused = false;
 	bool shutting_down = false;
 private:
+	bool apply_view(LONG controls, win32_manager_action action);
 	void release_guest_keys();
 	void reconcile_keyboard_releases(unsigned current_key_scan);
 	void reconcile_mouse_releases();
@@ -2575,11 +2575,13 @@ LONG win32_application::guest_controls() const
 	return controls;
 }
 
-void win32_application::publish_controls()
+void win32_application::publish_controls(win32_manager_action view)
 {
 	if (!manager_panel || displays.empty()) return;
 	const auto& primary = *displays.front();
 	LONG controls = guest_controls();
+	if ((controls & win32_manager_panel::video_ready) && apply_view(controls, view))
+		controls = guest_controls();
 	if (capture_owner) controls |= win32_manager_panel::captured;
 	if (window_owner(GetFocus())) controls |= win32_manager_panel::focused;
 	if (primary.fullscreen) controls |= win32_manager_panel::fullscreen;
@@ -3814,13 +3816,45 @@ void win32_application::show_secondary_displays()
 			ShowWindow(display->window, IsIconic(display->window) ? SW_RESTORE : SW_SHOW);
 }
 
-void win32_application::set_view(win32_fit fit, bool click)
+bool win32_application::apply_view(LONG controls, win32_manager_action action)
 {
-	const LONG controls = guest_controls();
-	if (!(controls & win32_manager_panel::video_ready)) return;
+	using View = win32_view_overrides;
+	auto& pending = manager_panel->pending_view;
+	win32_fit fit = video_fit;
+	bool click = capture_on_click;
+	switch (InterlockedExchange(&pending.fit, 0))
+	{
+	case View::machine: fit = configured_fit; break;
+	case View::aspect: fit = win32_fit::aspect; break;
+	case View::fill: fit = win32_fit::fill; break;
+	case View::actual: fit = win32_fit::actual; break;
+	}
+	const bool can_capture = (controls & win32_manager_panel::capture_ready) != 0;
+	if (can_capture)
+	{
+		switch (InterlockedExchange(&pending.capture, 0))
+		{
+		case View::machine: click = configured_capture_on_click; break;
+		case View::capture_on: click = true; break;
+		case View::capture_off: click = false; break;
+		}
+	}
+
+	// Apply the session command after any pending global change.
+	switch (action)
+	{
+	case win32_manager_fit: fit = win32_fit::aspect; break;
+	case win32_manager_fill: fit = win32_fit::fill; break;
+	case win32_manager_actual: fit = win32_fit::actual; break;
+	case win32_manager_capture_on_click: if (can_capture) click = !click; break;
+	case win32_manager_use_settings:
+		fit = configured_fit;
+		if (can_capture) click = configured_capture_on_click;
+		break;
+	}
 	const bool change_click = click != capture_on_click;
-	if (change_click && !(controls & win32_manager_panel::capture_ready)) return;
 	const bool change_fit = fit != video_fit;
+	if (!change_click && !change_fit) return false;
 	video_fit = fit;
 	capture_on_click = click;
 	for (const auto& display : displays)
@@ -3834,7 +3868,7 @@ void win32_application::set_view(win32_fit fit, bool click)
 		}
 		if (change_click) display->update_title();
 	}
-	publish_controls();
+	return true;
 }
 
 void bx_win32_gui_c::fit_fullscreen()
@@ -4173,14 +4207,12 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		case win32_manager_reset_size:
 			if (application.guest_controls() & win32_manager_panel::video_ready) reset_window_size();
 			break;
-		case win32_manager_fit: application.set_view(win32_fit::aspect, application.capture_on_click); break;
-		case win32_manager_fill: application.set_view(win32_fit::fill, application.capture_on_click); break;
-		case win32_manager_actual: application.set_view(win32_fit::actual, application.capture_on_click); break;
+		case win32_manager_fit:
+		case win32_manager_fill:
+		case win32_manager_actual:
 		case win32_manager_capture_on_click:
-			application.set_view(application.video_fit, !application.capture_on_click);
-			break;
 		case win32_manager_use_settings:
-			application.set_view(application.configured_fit, application.configured_capture_on_click);
+			application.publish_controls((win32_manager_action)wparam);
 			break;
 		case win32_manager_show_displays:
 			if (application.guest_controls() & win32_manager_panel::displays_ready) application.show_secondary_displays();

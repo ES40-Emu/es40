@@ -267,7 +267,7 @@ win32_manager_activity::reading win32_session::activity() const
 }
 
 void win32_session::start(const filesystem::path& executable, const filesystem::path& configuration,
-    const filesystem::path& log, HWND host, bool resume)
+    const filesystem::path& log, HWND host, bool resume, win32_view_overrides view)
 {
     if (running()) throw std::logic_error("The machine session is already active.");
     DWORD host_pid = 0;
@@ -307,6 +307,7 @@ void win32_session::start(const filesystem::path& executable, const filesystem::
     if (!panel) session_error("Unable to map the operator panel");
     panel->configuration_lock = child_lock.value;
     panel->resume = resume;
+    panel->pending_view = view;
     GUID key;
     if (SUCCEEDED(CoCreateGuid(&key)))
         StringFromGUID2(key, panel->screen_key, _countof(panel->screen_key));
@@ -399,6 +400,14 @@ std::wstring win32_session::serial_hint(int port) const
         hint += endpoint.hint;
     }
     return hint;
+}
+
+void win32_session::set_view(win32_view_overrides view)
+{
+    if (!impl->panel || stopping()) return;
+    auto& pending = impl->panel->pending_view;
+    if (view.fit) InterlockedExchange(&pending.fit, view.fit);
+    if (view.capture) InterlockedExchange(&pending.capture, view.capture);
 }
 
 LONG win32_session::controls() const

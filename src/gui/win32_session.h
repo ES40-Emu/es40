@@ -93,7 +93,8 @@ public:
 
     void start(const std::filesystem::path& executable,
         const std::filesystem::path& configuration,
-        const std::filesystem::path& log, HWND host, bool resume = false);
+        const std::filesystem::path& log, HWND host, bool resume, win32_view_overrides view);
+    void set_view(win32_view_overrides view);
     bool attach_display(HWND display, DWORD announced_pid, int& outputs);
     DWORD display_size() const;
     LONG controls() const;

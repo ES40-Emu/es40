@@ -105,6 +105,13 @@ struct win32_suspend
     }
 };
 
+// Each nonzero request is consumed once when the corresponding control is ready.
+struct win32_view_overrides
+{
+    enum { machine = 1, aspect, fill, actual, capture_on, capture_off };
+    LONG fit, capture;
+};
+
 // One zero-filled mapping per launch. The child may replace an unread panel
 // message, but neither process waits for the other or sees a partial update.
 struct win32_manager_panel
@@ -155,6 +162,7 @@ struct win32_manager_panel
     PVOID command_window;
     int output_count;
     LONG dimensions;
+    win32_view_overrides pending_view;
 
     void screen_name(wchar_t (&name)[80], DWORD id) const
     {

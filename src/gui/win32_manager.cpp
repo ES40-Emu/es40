@@ -73,7 +73,29 @@ enum win32_manager_control
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
     manager_filter, manager_show_library, manager_rename, manager_notes,
     manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings,
-    manager_detach, manager_return, manager_autofit
+    manager_detach, manager_return, manager_autofit,
+    manager_machine_fit, manager_all_fit, manager_all_fill, manager_all_actual,
+    manager_machine_capture, manager_all_capture, manager_no_capture
+};
+
+struct manager_view_choice
+{
+    int id;
+    const wchar_t* caption;
+    const wchar_t* setting;
+    LONG value;
+};
+
+static constexpr manager_view_choice picture_choices[] = {
+    {manager_machine_fit, L"Use machine &picture setting", nullptr, win32_view_overrides::machine},
+    {manager_all_fit, L"F&it guest to window", L"aspect", win32_view_overrides::aspect},
+    {manager_all_fill, L"Fi&ll window", L"fill", win32_view_overrides::fill},
+    {manager_all_actual, L"&Actual pixels", L"actual", win32_view_overrides::actual}
+};
+static constexpr manager_view_choice capture_choices[] = {
+    {manager_machine_capture, L"Use machine &capture setting", nullptr, win32_view_overrides::machine},
+    {manager_all_capture, L"Capture input on clic&k", L"1", win32_view_overrides::capture_on},
+    {manager_no_capture, L"Require &manual capture", L"0", win32_view_overrides::capture_off}
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -1594,6 +1616,9 @@ class win32_manager_window
     HWND filter = nullptr, divider = nullptr;
     RECT splitter = {};
     bool library_visible = true, autofit = false;
+    HMENU all_machines = nullptr;
+    const manager_view_choice* picture = picture_choices;
+    const manager_view_choice* capture = capture_choices;
     int library_width = 330, drag_offset = -1;
     HWND machine_tabs = nullptr, close_tab = nullptr;
     LPARAM drag_tab = 0;
@@ -1940,11 +1965,11 @@ class win32_manager_window
             ~menu_guard() { if (value) DestroyMenu(value); }
         } menu;
         if (!menu.value) throw runtime_error("Unable to create the manager menu.");
-        const auto popup = [&](const wchar_t* title)
+        const auto popup = [&](const wchar_t* title, HMENU parent = nullptr)
         {
             HMENU child = CreatePopupMenu();
             if (!child) throw runtime_error("Unable to create a manager submenu.");
-            if (!AppendMenuW(menu.value, MF_POPUP, (UINT_PTR)child, title))
+            if (!AppendMenuW(parent ? parent : menu.value, MF_POPUP, (UINT_PTR)child, title))
             { DestroyMenu(child); throw runtime_error("Unable to attach a manager submenu."); }
             return child;
         };
@@ -1958,6 +1983,19 @@ class win32_manager_window
                 keys.push_back({ (BYTE)(FVIRTKEY | command.modifiers), command.key, (WORD)command.id });
             if (!AppendMenuW(menus[command.menu], command.id ? MF_STRING : MF_SEPARATOR, command.id, caption.c_str()))
                 throw runtime_error("Unable to add a manager menu item.");
+            if (command.id == manager_use_settings)
+            {
+                all_machines = popup(L"All machi&nes", menus[view_menu]);
+                const auto add = [&](const auto& choices)
+                {
+                    for (const auto& choice : choices)
+                        if (!AppendMenuW(all_machines, MF_STRING, choice.id, choice.caption))
+                            throw runtime_error("Unable to add a View setting.");
+                };
+                add(picture_choices);
+                AppendMenuW(all_machines, MF_SEPARATOR, 0, nullptr);
+                add(capture_choices);
+            }
         }
         accelerators = CreateAcceleratorTableW(keys.data(), (int)keys.size());
         if (!accelerators) throw runtime_error("Unable to create manager shortcuts.");
@@ -2240,6 +2278,16 @@ class win32_manager_window
         if (!error) WritePrivateProfileStringW(L"Window", name, value, layout_file.c_str());
     }
 
+    template<size_t N>
+    const manager_view_choice* view_preference(const wchar_t* name, const manager_view_choice (&choices)[N]) const
+    {
+        wchar_t text[32] = {};
+        GetPrivateProfileStringW(L"Window", name, L"", text, _countof(text), layout_file.c_str());
+        for (const auto& choice : choices)
+            if (choice.setting && !_wcsicmp(text, choice.setting)) return &choice;
+        return &choices[0];
+    }
+
     void save_layout() const
     {
         WINDOWPLACEMENT placement = { sizeof(placement) };
@@ -2252,6 +2300,8 @@ class win32_manager_window
 
     void restore_layout()
     {
+        picture = view_preference(L"Fit", picture_choices);
+        capture = view_preference(L"CaptureOnClick", capture_choices);
         autofit = GetPrivateProfileIntW(L"Window", L"Autofit", 0, layout_file.c_str()) == 1;
         wchar_t text[128];
         const DWORD length = GetPrivateProfileStringW(L"Window", L"Layout", L"", text, _countof(text), layout_file.c_str());
@@ -2650,6 +2700,8 @@ class win32_manager_window
             CheckMenuItem(view, manager_fullscreen, MF_BYCOMMAND | (controls & Panel::fullscreen ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_autofit, MF_BYCOMMAND | (autofit ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuRadioItem(all_machines, manager_machine_fit, manager_all_actual, picture->id, MF_BYCOMMAND);
+            CheckMenuRadioItem(all_machines, manager_machine_capture, manager_no_capture, capture->id, MF_BYCOMMAND);
         }
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
@@ -3115,7 +3167,7 @@ class win32_manager_window
             filesystem::create_directories(store / L"logs");
             auto log = store / L"logs" / (L"session-" + to_wstring(GetCurrentProcessId()) + L"-" +
                 to_wstring(GetTickCount64()) + L"-" + to_wstring(++sequence) + L".log");
-            item.session.start(executable, item.configuration, log, item.host, resume);
+            item.session.start(executable, item.configuration, log, item.host, resume, { picture->value, capture->value });
             item.log = move(log);
             item.failure.clear();
             item.resuming = resume;
@@ -3418,7 +3470,27 @@ class win32_manager_window
                 sync_library(true);
                 return 0;
             }
-            const auto* command = manager_find_command(LOWORD(wparam));
+            const int id = LOWORD(wparam);
+            if (id >= manager_machine_fit && id <= manager_no_capture)
+            {
+                win32_view_overrides change = {};
+                if (id <= manager_all_actual)
+                {
+                    picture = &picture_choices[id - manager_machine_fit];
+                    save_preference(L"Fit", picture->setting);
+                    change.fit = picture->value;
+                }
+                else
+                {
+                    capture = &capture_choices[id - manager_machine_capture];
+                    save_preference(L"CaptureOnClick", capture->setting);
+                    change.capture = capture->value;
+                }
+                for (const auto& item : machines) item->session.set_view(change);
+                refresh();
+                return 0;
+            }
+            const auto* command = manager_find_command(id);
             if (!command || !command_enabled(*command)) return 0;
             if (command->action) { console_command(command->action); return 0; }
             switch (command->id)

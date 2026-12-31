@@ -4139,6 +4139,24 @@ static bool check_file_paths(CConfigurator& board, unsigned displays)
     return show_menu("Conflicting file paths", entries, std::size(entries), MENU_2ND_LEVEL) == 1;
 }
 
+/** Each enabled AHA-1742A floppy controller needs its own port range. **/
+static vector<string> aha_floppy_choices(CConfigurator *system)
+{
+    vector<string> choices = {"primary", "secondary"};
+    for (auto *card : system->find_children_myValue("aha1742"))
+    {
+        const char *mode = card->get_text_value("floppy", "primary");
+        if (!strcasecmp(mode, "disabled")) continue;
+        auto it = find_if(choices.begin(), choices.end(), [mode](const string& choice) {
+            return !strcasecmp(mode, choice.c_str());
+        });
+        if (it == choices.end()) return {};
+        choices.erase(it);
+    }
+    choices.push_back("disabled");
+    return choices;
+}
+
 /** Check the exact text that will be written, without changing the open document. **/
 static bool validate_configuration(string& text)
 {
@@ -4160,6 +4178,8 @@ static bool validate_configuration(string& text)
             if (!draft.get_gui_name()) throw runtime_error("The gui block requires a GUI backend.");
         }
         draft.initialize();
+        if (board.id == c_jensen && aha_floppy_choices(draft.find_direct_child("sys0")).empty())
+            throw runtime_error("Set AHA-1742A floppy to primary, secondary or disabled. Each port range can be used only once.");
         return check_graphics(draft, info.display_count) &&
                check_file_paths(*draft.find_direct_child("sys0"), info.display_count);
     }
@@ -4433,13 +4453,21 @@ static bool jensen_has_vga()
     return sys0->find_child_myValue("number9_gxe") || sys0->find_child_myValue("cirrus");
 }
 
+/** ISA and EISA cards share the same slot names. **/
+static vector<string> free_eisa_slots(const set<unsigned>& used)
+{
+    vector<string> slots;
+    for (const auto& [bus, slot] : expansion_slots("eisa"))
+        if (!used.count(slot)) slots.push_back("isa" + to_string(bus) + "." + to_string(slot));
+    return slots;
+}
+
 /** Suggest vacant EISA positions without limiting logical ISA slot numbers. **/
 static void jensen_video_slot(EditorField *field)
 {
     const auto used = used_isa_slots(0);
     field->type = EditorField::Type::EditableChoice;
-    for (const auto& [bus, slot] : expansion_slots("eisa"))
-        if (!used.count(slot)) field->choices.push_back("isa" + to_string(bus) + "." + to_string(slot));
+    field->choices = free_eisa_slots(used);
     if (field->choices.empty())
     {
         unsigned next = 1;
@@ -4475,6 +4503,39 @@ static bool add_jensen_video(classid id, const vector<EditorField>& fields)
     card->set_value(strdup("rom"), strdup(rom.c_str()));
     sys0->attach_child(std::move(card));
     return true;
+}
+
+static bool add_aha1742(const vector<EditorField>& fields)
+{
+    const auto& slot = fields[0].value;
+    const auto& floppy = fields[1].value;
+    const auto slots = free_eisa_slots(used_isa_slots(0));
+    const auto choices = aha_floppy_choices(sys0);
+    if (find(slots.begin(), slots.end(), slot) == slots.end())
+        throw runtime_error("Choose a free EISA slot.");
+    if (find(choices.begin(), choices.end(), floppy) == choices.end())
+        throw runtime_error("Choose an unused floppy port range or disable the floppy controller.");
+
+    auto card = new_device(sys0, slot, registered_class(c_aha1742).name);
+    if (floppy != "primary") card->set_value(strdup("floppy"), strdup(floppy.c_str()));
+    sys0->attach_child(std::move(card));
+    return true;
+}
+
+static void offer_aha1742(vector<EditorDevice>& items)
+{
+    EditorField slot, floppy;
+    slot.choices = free_eisa_slots(used_isa_slots(0));
+    floppy.choices = aha_floppy_choices(sys0);
+    if (slot.choices.empty() || floppy.choices.empty()) return;
+
+    slot.type = floppy.type = EditorField::Type::Choice;
+    slot.value = slot.choices.front();
+    floppy.value = floppy.choices.front() == "primary" ? "primary" : "disabled";
+    items.push_back({config_class_label(c_aha1742).model, "Select the new adapter in the tree to add SCSI drives.", {
+        {"EISA slot", nullptr, nullptr, "Only vacant EISA slots are listed.", nullptr},
+        {"Floppy controller", nullptr, "floppy", "Disabling the floppy controller identifies the card as an AHA-1740A.", nullptr}
+    }, {slot, floppy}, add_aha1742});
 }
 
 static function<void()> system_add_action(classid board)
@@ -4517,6 +4578,7 @@ static function<void()> system_add_action(classid board)
             items.push_back(std::move(card));
         }
     }
+    if (board == c_jensen) offer_aha1742(items);
     if (!find_first_free_pcislot().empty())
         for (const auto& card : pci_card_editors)
             offer(config_class_label(card.id).model, card.description, [card] {

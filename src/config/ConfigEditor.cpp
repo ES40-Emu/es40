@@ -4629,6 +4629,98 @@ static const char *free_kdm70_slot()
     return nullptr;
 }
 
+/** Clipper already exposes both UARTs in the hardware tree. **/
+static vector<string> free_serial_ports(set<unsigned>& used_tcp)
+{
+    vector<string> ports;
+    switch (registered_class(sys0->get_myValue()).id)
+    {
+    case c_jensen: ports = {"serial0", "serial1"}; break;
+    case c_pelican: ports = {"onboard.scc0.b"}; break;
+    case c_sandpiper:
+    case c_flamingo: ports = {"onboard.scc0.b", "onboard.scc1.b"}; break;
+    case c_ruby: ports = {"onboard.scc0.a"}; break;
+    default: return {};
+    }
+
+    for (auto *node : sys0->find_children_myValue("serial"))
+    {
+        auto slot = find_if(ports.begin(), ports.end(), [node](const string& name) {
+            return !strcasecmp(name.c_str(), node->get_myName());
+        });
+        if (slot == ports.end() || node->editor_child_count()) return {};
+        const auto number = slot - ports.begin();
+        slot->clear();
+        try
+        {
+            if (node->get_bool_value("disabled") || node->get_bool_value("null_attach")) continue;
+            vector<string> addresses;
+            string error;
+            if (!serial_parse_listen_addresses(node->get_text_value("listen_address", ""), addresses, error))
+                return {};
+            for (const auto& address : addresses)
+                if (address == "127.0.0.1" || address == "0.0.0.0")
+                    used_tcp.insert((unsigned)node->get_num_value("port", false, 8000 + number));
+        }
+        catch (const CConfigurationException&) { return {}; }
+    }
+    ports.erase(remove_if(ports.begin(), ports.end(), [](const string& name) {
+        return name.empty() || sys0->find_direct_child(name.c_str());
+    }), ports.end());
+    return ports;
+}
+
+static bool add_serial_port(const vector<EditorField>& fields)
+{
+    const auto& name = fields[0].value;
+    const auto& port = fields[1].value;
+    set<unsigned> used;
+    const auto ports = free_serial_ports(used);
+    if (find(ports.begin(), ports.end(), name) == ports.end())
+        throw runtime_error("Choose an unconfigured onboard serial port.");
+
+    const auto number = strtoul(port.c_str(), nullptr, 10);
+    if (port.find_first_not_of("0123456789") != string::npos || !number || number > USHRT_MAX)
+    {
+        show_text("Invalid TCP port", "Enter a decimal port number from 1 to 65535.");
+        return false;
+    }
+    if (used.count((unsigned)number))
+    {
+        show_text("TCP port in use", "Another serial port on this machine already listens on this TCP port.");
+        return false;
+    }
+
+    auto serial = new_device(sys0, name, "serial");
+    serial->set_value(strdup("port"), strdup(port.c_str()));
+    serial->set_value(strdup("listen_address"), strdup("127.0.0.1"));
+    sys0->attach_child(std::move(serial));
+    return true;
+}
+
+static void offer_serial_ports(vector<EditorDevice>& items, classid board)
+{
+    EditorField slot, tcp;
+    set<unsigned> used;
+    slot.choices = free_serial_ports(used);
+    if (slot.choices.empty()) return;
+    slot.type = EditorField::Type::Choice;
+    slot.value = slot.choices.front();
+    unsigned number = 21264;
+    while (used.count(number)) ++number;
+    validation_serial_port(&tcp);
+    tcp.value = to_string(number);
+
+    const char *help = board == c_jensen ? "serial0 is COM1. serial1 is COM2." :
+        board == c_ruby ? "SCC0-A is the console terminal." :
+        board == c_pelican ? "SCC0-B is the communications port." :
+        "SCC0-B is the communications port. SCC1-B is the printer and console port.";
+    items.push_back({config_class_label(c_serial).model, "Listen on 127.0.0.1. Use Advanced to change the connection settings.", {
+        {"Onboard port", nullptr, nullptr, help, nullptr},
+        {"TCP port", nullptr, "port", "Choose a local TCP port from 1 to 65535.", validation_serial_port}
+    }, {slot, tcp}, add_serial_port});
+}
+
 static function<void()> system_add_action(classid board)
 {
     vector<EditorDevice> items;
@@ -4711,6 +4803,7 @@ static function<void()> system_add_action(classid board)
             {"MAC address", "", "mac", "Leave blank to use the board's default address.", nullptr}
         }, {{}}, add_lance});
 
+    offer_serial_ports(items, board);
     if (items.empty() || !editor_ui->choose_device) return {};
     return [items = std::move(items)]() mutable { editor_ui->choose_device(items); };
 }

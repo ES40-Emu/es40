@@ -283,6 +283,7 @@ struct manager_machine_settings
     unsigned tc_slot = 0;
     wstring boot_rom, feprom, flash0, flash2, grom;
     bool ev6v = false;
+    bool cdrom = true;
 };
 
 static wstring manager_memory_size(int bits)
@@ -331,6 +332,8 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
             L"; listen_address = \"127.0.0.1\"; }\r\n"
             L"  xmi0.4 = kdm70\r\n  {\r\n" + disk + L"  }\r\n}\r\n";
     }
+    const wstring cdrom = settings.cdrom ?
+        wstring(settings.board == c_clipper ? L"    disk1.0" : L"    disk0.4") + L" = file { cdrom = true; }\r\n" : L"";
     if (dec3000)
     {
         const wstring boot = settings.boot_rom.empty() ? L"  boot.direct_srm = true;\r\n" :
@@ -354,8 +357,7 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
             L"  rom.flash0 = " + quote(settings.flash0) + L";\r\n"
             L"  rom.flash2 = " + quote(settings.flash2) + L";\r\n" + toy +
             L"  cpu0 = ev4 { speed = " + to_wstring(speed) + L"M; }\r\n" + console +
-            L"  scsi0 = tcds\r\n  {\r\n" + disk +
-            L"    disk0.4 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+            L"  scsi0 = tcds\r\n  {\r\n" + disk + cdrom + L"  }\r\n}\r\n";
     }
 
     const auto eisa = [](unsigned number)
@@ -374,8 +376,7 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
             L"  rom.flash1 = " + quote(settings.feprom) + L";\r\n"
             L"  rom.flash1.nvram = " + quote(files.flash) + L";\r\n" + toy +
             L"  cpu0 = ev4 { speed = 150M; }\r\n" + console +
-            eisa(2) + L" = aha1742\r\n  {\r\n" + disk +
-            L"    disk0.4 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+            eisa(2) + L" = aha1742\r\n  {\r\n" + disk + cdrom + L"  }\r\n}\r\n";
     }
 
     const wstring srm = settings.boot_rom.empty() ? L"" : L"  rom.srm = " + quote(settings.boot_rom) + L";\r\n";
@@ -388,8 +389,7 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         L"  pci0.7 = ali { vga_console = " + (settings.serial_port ? L"false" : L"true") + L"; }\r\n"
         L"  pci0.19 = ali_usb {}\r\n"
         L"  pci0.17 = ali_pmu {}\r\n" + console +
-        L"  pci0.15 = ali_ide\r\n  {\r\n" + disk +
-        L"    disk1.0 = file { cdrom = true; }\r\n  }\r\n}\r\n";
+        L"  pci0.15 = ali_ide\r\n  {\r\n" + disk + cdrom + L"  }\r\n}\r\n";
 }
 
 static string manager_config_bytes(const wstring& text)
@@ -417,7 +417,7 @@ struct manager_new_machine_dialog
     enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
         processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, controller,
         srom, srom_browse, srom_label, card_label, rom_label, console_group,
-        slot, eprom, eprom_browse, eprom_label, port_label, slot_label };
+        slot, eprom, eprom_browse, eprom_label, port_label, slot_label, cdrom };
     static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
 
     struct adapter
@@ -627,6 +627,8 @@ struct manager_new_machine_dialog
         choices(window, processors, limits.max_cpus, settings.processors - 1,
             [&](int i) { return to_wstring(i + 1) + (limits.cpu == c_ev4 && !ruby() ? L" (EV4)" : L""); });
         EnableWindow(GetDlgItem(window, processors), limits.max_cpus > 1);
+        EnableWindow(GetDlgItem(window, cdrom), !ruby());
+        CheckDlgButton(window, cdrom, !ruby() && settings.cdrom ? BST_CHECKED : BST_UNCHECKED);
         choices(window, memory, limits.max_bits - min_bits() + 1, settings.memory_bits - min_bits(),
             [&](int i) { return manager_memory_size(min_bits() + i); });
         choices(window, card, (int)current->cards.size(), current->selected, [&](int i) { return current->cards[i].name; });
@@ -677,10 +679,11 @@ struct manager_new_machine_dialog
         file_row(L"", feprom, L"Brows&e...", feprom_browse, 98, feprom_label);
 
         control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 131, 304, 42);
-        combo(processors, L"&Processors", 18, 142, 88);
-        combo(memory, L"&Memory", 116, 142, 88);
-        combo(disk, L"Hard &disk", 214, 142, 88);
+        combo(processors, L"&Processors", 18, 142, 60);
+        combo(memory, L"&Memory", 88, 142, 60);
+        combo(disk, L"Hard &disk", 158, 142, 60);
         choices(window, disk, _countof(disks), 2, [](int i) { return i ? to_wstring(disks[i]) + L" GiB" : L"None"; });
+        control(L"BUTTON", L"CD-ROM dri&ve", WS_TABSTOP | BS_AUTOCHECKBOX, cdrom, 228, 154, 74, 14);
 
         control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 175, 304, 97);
         combo(card, L"", 18, 186, 186, card_label);
@@ -803,6 +806,7 @@ struct manager_new_machine_dialog
         {
             current->settings.processors = index(processors) + 1;
             current->settings.memory_bits = min_bits() + index(memory);
+            current->settings.cdrom = !ruby() && IsDlgButtonChecked(window, cdrom) == BST_CHECKED;
             if (kn15()) current->settings.tc_slot = index(slot);
         }
         if (id == model && event == CBN_SELCHANGE)
@@ -3107,6 +3111,7 @@ class win32_manager_window
         if (settings.disk_gib)
             message += L"The " + to_wstring(settings.disk_gib) + L" GiB disk is created on first start.\n";
         else message += L"No hard disk is attached.\n";
+        if (settings.cdrom) message += L"An empty CD-ROM drive is attached.\n";
         if (!dialog.flash_image.empty()) message += L"Programmed flash copied to " + files.flash + L".\n";
         if (dialog.serial())
             message += L"\nAfter Start, connect via Telnet to 127.0.0.1:" + to_wstring(settings.serial_port) + L".";

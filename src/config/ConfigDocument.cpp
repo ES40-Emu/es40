@@ -504,7 +504,8 @@ static void inspect_board(ConfigMachineInfo& info)
     if (board == c_jensen) lines.push_back("DECpc AXP 150 hardware: 150 MHz, 16/32/64/80/128 MiB");
     if (board == c_clipper) lines.push_back("ES40 hardware: up to 16 GiB (Model 1) or 32 GiB (Model 2)");
     if (board == c_ruby) lines.push_back("LSB: eight slots shared by CPUs and memory");
-    lines.push_back("Memory: " + board_memory(info.system, limits));
+    info.memory = board_memory(info.system, limits);
+    lines.push_back("Memory: " + info.memory);
     lines.push_back("Emulator memory options: " + std::to_string(1 << (limits.min_bits - 20)) + "-" +
         std::to_string(1 << (limits.max_bits - 20)) + " MiB in powers of two");
     if (board == c_pelican) lines.push_back("SIMM pairs: 1-4 of 64 or 16 MiB, largest first");

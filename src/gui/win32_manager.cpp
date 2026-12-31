@@ -83,7 +83,8 @@ enum win32_manager_control
     manager_off, manager_error,
     manager_show_console, manager_show_details, manager_show_log,
     manager_disk, manager_disk_active, manager_cd, manager_cd_active,
-    manager_floppy, manager_floppy_active, manager_network, manager_network_active, manager_pointer
+    manager_floppy, manager_floppy_active, manager_network, manager_network_active, manager_pointer,
+    manager_devices, manager_show_tree, manager_system, manager_memory, manager_cpu, manager_serial, manager_sound
 };
 
 struct manager_view_choice
@@ -163,6 +164,7 @@ static constexpr manager_command manager_commands[] = {
     {view_menu, manager_show_console, L"Consol&e", nullptr, {}, L'1'},
     {view_menu, manager_show_details, L"Machine &details", nullptr, {}, L'2'},
     {view_menu, manager_show_log, L"Session lo&g", nullptr, {}, L'3'},
+    {view_menu, manager_show_tree, L"Hardware &tree"},
     {view_menu, 0, nullptr},
     {view_menu, manager_detach, L"&Open in own window", nullptr, win32_manager_detach},
     {view_menu, manager_return, L"&Return to manager", nullptr, win32_manager_return},
@@ -200,6 +202,11 @@ static constexpr initializer_list<int> manager_tools = {
 
 static constexpr initializer_list<int> manager_tab_icons = {
     manager_home, manager_off, manager_start, manager_suspend, manager_error
+};
+
+static constexpr initializer_list<int> manager_device_icons = {
+    manager_system, manager_memory, manager_cpu, manager_disk, manager_cd, manager_floppy,
+    manager_network, manager_show_console, manager_sound, manager_serial, manager_settings
 };
 
 // Idle and active pairs follow the device order in win32_manager_activity.
@@ -295,6 +302,26 @@ static void manager_draw_tool(HDC dc, int id)
         {
             box(7, 3, 13, 6, true); box(2, 13, 7, 17, true); box(13, 13, 18, 17, true);
         }
+        break;
+    case manager_system:
+        box(5, 1, 15, 19); box(6, 2, 14, 18, true);
+        box(8, 5, 12, 6); box(8, 8, 12, 9); box(9, 14, 11, 16);
+        break;
+    case manager_memory:
+        box(1, 5, 19, 14); box(2, 6, 18, 13, true);
+        for (int x = 4; x <= 16; x += 4) { box(x, 8, x + 1, 11); box(x, 14, x + 1, 16); }
+        break;
+    case manager_cpu:
+        for (int i = 6; i <= 14; i += 4) { box(i, 1, i + 1, 19); box(1, i, 19, i + 1); }
+        box(4, 4, 16, 16); box(5, 5, 15, 15, true); box(8, 8, 12, 12);
+        break;
+    case manager_serial:
+        box(1, 5, 19, 15); box(2, 6, 18, 14, true);
+        for (int x = 4; x <= 16; x += 4) box(x, 9, x + 1, 11);
+        break;
+    case manager_sound:
+        shape({{2, 7}, {6, 7}, {11, 2}, {11, 18}, {6, 13}, {2, 13}});
+        box(14, 7, 15, 13); box(17, 5, 18, 15);
         break;
     case manager_pointer:
     case manager_capture:
@@ -1620,10 +1647,41 @@ struct manager_config_preview
     vector<filesystem::path> companions;
     win32_manager_activity::reading devices{};
 
-    void collect_devices(const ConfigDeviceInfo& device, classid parent = c_none)
+    struct device_row
+    {
+        int icon;
+        wstring name, value;
+    };
+    vector<device_row> summary;
+
+    void describe_system(const ConfigMachineInfo& info)
+    {
+        summary.push_back({ manager_system, L"System", win32_config_text(info.system.model) });
+        if (!info.memory.empty()) summary.push_back({ manager_memory, L"Memory", win32_config_text(info.memory) });
+        wstring cpu;
+        for (const auto& device : info.system.children)
+        {
+            if (!CConfigurator::is_cpu_class(device.class_name.c_str())) continue;
+            const auto model = win32_config_text(device.model);
+            if (cpu.empty()) cpu = model;
+            else if (cpu != model) { cpu = L"Mixed models"; break; }
+        }
+        if (info.cpu_count)
+            summary.push_back({ manager_cpu, L"Processors", to_wstring(info.cpu_count) + L" x " + cpu });
+        if (config_board_limits(registered_class(info.system.class_name.c_str()).id).cxturbo)
+            summary.push_back({ manager_show_console, L"Graphics", L"Onboard CXTurbo" });
+    }
+
+    void collect_devices(const ConfigDeviceInfo& device, bool describe, classid parent = c_none)
     {
         using Activity = win32_manager_activity;
         const auto& type = registered_class(device.class_name.c_str());
+        const auto setting = [&](const char* name)
+        {
+            for (const auto& [key, value] : device.values)
+                if (!_stricmp(key.c_str(), name)) return win32_config_text(value);
+            return wstring();
+        };
         if (type.is_disk())
         {
             auto kind = parent == c_floppy ? Activity::floppy : Activity::disk;
@@ -1634,9 +1692,36 @@ struct manager_config_preview
                 break;
             }
             devices[kind] = Activity::idle;
+            if (describe)
+            {
+                const bool floppy = kind == Activity::floppy, cd = kind == Activity::cdrom;
+                wstring unit = win32_config_text(device.name);
+                if (!_wcsnicmp(unit.c_str(), L"disk", 4)) unit.erase(0, 4);
+                wstring image = setting(type.id == c_device ? "device" : "file");
+                if (image.empty()) image = type.id == c_ramdisk ? L"RAM disk" : floppy || cd ? L"Empty" : L"No image";
+                if (!floppy && parent != c_none)
+                    image += L" (" + win32_config_text(registered_class(parent).name) + L")";
+                summary.push_back({ floppy ? manager_floppy : cd ? manager_cd : manager_disk,
+                    (floppy ? L"Floppy drive " : cd ? L"CD-ROM " : L"Hard disk ") + unit, move(image) });
+            }
         }
         else if (type.id == c_dec21143 || type.id == c_de422 || type.id == c_lance)
+        {
             devices[Activity::network] = Activity::idle;
+            if (describe)
+            {
+                const auto backend = setting("type");
+                wstring model = win32_config_text(device.model);
+                if (!backend.empty()) model += L" (" + backend + L")";
+                summary.push_back({ manager_network, L"Network adapter", move(model) });
+            }
+        }
+        else if (describe && type.is_display())
+            summary.push_back({ manager_show_console, L"Graphics card", win32_config_text(device.model) });
+        else if (describe && (type.id == c_es1370 || type.id == c_es1371 || type.id == c_wss || type.id == c_mpu401))
+            summary.push_back({ manager_sound, L"Sound card", win32_config_text(device.model) });
+        else if (describe && type.id == c_none && parent != c_none)
+            summary.push_back({ manager_settings, win32_config_text(device.name), win32_config_text(device.class_name) + L" (unknown)" });
 
         for (const auto& [key, value] : device.values)
         {
@@ -1648,7 +1733,7 @@ struct manager_config_preview
                 (type.id == c_lsi53c1020 && is("flash")))
                 companions.emplace_back(win32_editor::wide(value));
         }
-        for (const auto& child : device.children) collect_devices(child, type.id);
+        for (const auto& child : device.children) collect_devices(child, describe, type.id);
     }
 };
 
@@ -1679,28 +1764,41 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         const auto info = inspect_machine_config(bytes);
         preview.parsed = true;
         preview.enclosure = manager_enclosure(info);
-        preview.collect_devices(info.system);
+        if (!enclosure_only) preview.describe_system(info);
+        preview.collect_devices(info.system, !enclosure_only);
         for (const auto& device : info.system.children)
         {
             if (_stricmp(device.class_name.c_str(), "serial")) continue;
             const auto* name = device.name.c_str();
+            bool disabled = false;
+            const string* literal = nullptr;
             int port = !_stricmp(name, "serial1") || !_stricmp(name, "onboard.scc1.b") ? 8001 : 8000;
             for (const auto& [key, value] : device.values)
             {
                 if ((!_stricmp(key.c_str(), "disabled") || !_stricmp(key.c_str(), "null_attach")) &&
                     !value.empty() && strchr("tTyY1", value.front()))
                 {
-                    port = 0;
+                    disabled = true;
                     break;
                 }
                 if (!_stricmp(key.c_str(), "port"))
                 {
                     char* end;
                     port = (int)strtoul(value.c_str(), &end, 10);
-                    if (*end) port = 0;
+                    literal = *end ? &value : nullptr;
+                    if (literal) port = 0;
                 }
             }
-            if (port > 0 && port <= 65535) preview.serial_ports.push_back(port);
+            const bool valid = port > 0 && port <= 65535;
+            if (!disabled && valid) preview.serial_ports.push_back(port);
+            if (!enclosure_only)
+            {
+                wstring value;
+                if (disabled) value = L"Not connected";
+                else if (literal) value = L"Port setting " + win32_config_text(*literal);
+                else value = valid ? L"TCP port " + to_wstring(port) : L"Invalid port";
+                preview.summary.push_back({ manager_serial, L"Serial port", move(value) });
+            }
         }
         if (enclosure_only) return preview;
         const wstring model = info.model ? win32_config_text(info.model) :
@@ -2041,6 +2139,9 @@ class win32_manager_window
         { manager_settings, L"Change s&ettings" }
     };
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
+    HWND devices = nullptr;
+    HFONT device_font = nullptr;
+    bool show_tree = false;
     HWND notes = nullptr, notes_label = nullptr;
     LPARAM notes_id = 0;
     HWND thumbnail = nullptr;
@@ -2513,6 +2614,7 @@ class win32_manager_window
             if (menu) CheckMenuItem(menu, id, MF_BYCOMMAND | (active ? MF_CHECKED : MF_UNCHECKED));
         };
         check(manager_show_library, library_visible);
+        check(manager_show_tree, show_tree);
         check(manager_fullscreen, (controls & win32_manager_panel::fullscreen) != 0);
         const int page = current_page();
         for (int id : { manager_show_console, manager_show_details, manager_show_log })
@@ -2578,6 +2680,8 @@ class win32_manager_window
         TabCtrl_SetImageList(machine_tabs, images);
         if (tab_images) ImageList_Destroy(tab_images);
         tab_images = images;
+        if (HIMAGELIST icons = manager_images(manager_device_icons, px(16), tool_color))
+            if (HIMAGELIST old = ListView_SetImageList(devices, icons, LVSIL_SMALL)) ImageList_Destroy(old);
         if (HIMAGELIST icons = manager_images(manager_status_icons, px(16), tool_color))
         {
             HICON old[manager_status_icons.size()]{};
@@ -2658,10 +2762,11 @@ class win32_manager_window
     void update_fonts()
     {
         win32_replace_font(window, font, win32_create_font(px(14), FW_NORMAL, L"Segoe UI"));
+        win32_replace_font(window, device_font, win32_create_font(px(12), FW_NORMAL, L"Segoe UI"));
         win32_replace_font(window, heading_font, win32_create_font(px(22), FW_SEMIBOLD, L"Segoe UI"));
         win32_replace_font(window, log_font, win32_create_font(px(14), FW_NORMAL, L"Consolas"));
         win32_replace_font(window, panel_font, win32_create_font(px(20), FW_NORMAL, L"Consolas"));
-        if (!font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
+        if (!font || !device_font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
     }
 
     HWND control(const wchar_t* type, const wchar_t* text, DWORD style, int id = 0, DWORD extended = 0)
@@ -2814,7 +2919,8 @@ class win32_manager_window
     void show_inspector(bool visible)
     {
         const auto row = TreeView_GetSelection(hardware);
-        const bool device = visible && !preview_dirty && row && row != TreeView_GetRoot(hardware) && row != console_node;
+        const bool device = visible && show_tree && !preview_dirty && row &&
+            row != TreeView_GetRoot(hardware) && row != console_node;
         ShowWindow(inspector, device ? SW_SHOWNA : SW_HIDE);
         ShowWindow(details, visible && !device ? SW_SHOWNA : SW_HIDE);
     }
@@ -3009,7 +3115,8 @@ class win32_manager_window
             ShowWindow(item->host, item.get() == current && page == manager_show_console ? SW_SHOWNA : SW_HIDE);
             fit_display(*item);
         }
-        const bool show_hardware = show_details && !preview_dirty && !config_preview.tree.rows.empty();
+        const bool show_hardware = show_details && !preview_dirty &&
+            (show_tree ? !config_preview.tree.rows.empty() : !config_preview.summary.empty());
         const bool show_modules = show_hardware && last_panel.type == win32_manager_panel::kind::ruby;
         if (show_details)
         {
@@ -3024,7 +3131,13 @@ class win32_manager_window
             const int notes_top = bottom - px(12) - notes_height;
             const int space = max(1, notes_top - px(26) - tree_top);
             const int modules = show_modules ? min(px(150), space * 3 / 5) : 0;
-            MoveWindow(hardware, x, tree_top, column, space - modules, TRUE);
+            MoveWindow(show_tree ? hardware : devices, x, tree_top, column, space - modules, TRUE);
+            if (!show_tree)
+            {
+                const int label = column * 45 / 100;
+                ListView_SetColumnWidth(devices, 0, label);
+                ListView_SetColumnWidth(devices, 1, max(1, column - label - win32_system_metric(SM_CXVSCROLL, dpi) - px(4)));
+            }
             if (show_modules) MoveWindow(module_leds, x, tree_top + space - modules, column, modules, TRUE);
             MoveWindow(notes_label, x, notes_top - px(20), column, px(20), TRUE);
             MoveWindow(notes, x, notes_top, column, notes_height, TRUE);
@@ -3038,7 +3151,8 @@ class win32_manager_window
         }
         ShowWindow(notes_label, show_details ? SW_SHOWNA : SW_HIDE);
         ShowWindow(notes, show_details ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(hardware, show_hardware ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(hardware, show_hardware && show_tree ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(devices, show_hardware && !show_tree ? SW_SHOWNA : SW_HIDE);
         ShowWindow(module_leds, show_modules ? SW_SHOWNA : SW_HIDE);
         ShowWindow(thumbnail, show_details ? SW_SHOWNA : SW_HIDE);
         watch_thumbnail(show_details && IsWindowVisible(thumbnail));
@@ -3069,6 +3183,31 @@ class win32_manager_window
         refresh(); update_output();
     }
 
+    /** Group devices by icon, preserving configuration order within each group. **/
+    bool populate_devices()
+    {
+        if (!ListView_DeleteAllItems(devices)) return false;
+        int image = 0;
+        for (int icon : manager_device_icons)
+        {
+            for (auto& row : config_preview.summary)
+            {
+                if (row.icon != icon) continue;
+                LVITEMW entry = {};
+                entry.mask = LVIF_TEXT | LVIF_IMAGE;
+                entry.iItem = ListView_GetItemCount(devices);
+                entry.iImage = image;
+                entry.pszText = row.name.data();
+                if (SendMessageW(devices, LVM_INSERTITEMW, 0, (LPARAM)&entry) == -1) return false;
+                entry.iSubItem = 1;
+                entry.pszText = row.value.data();
+                if (!SendMessageW(devices, LVM_SETITEMTEXTW, entry.iItem, (LPARAM)&entry)) return false;
+            }
+            ++image;
+        }
+        return true;
+    }
+
     void rebuild_hardware()
     {
         console_node = nullptr;
@@ -3086,6 +3225,11 @@ class win32_manager_window
             }
         }
 
+        if (!populate_devices())
+        {
+            config_preview.summary.clear();
+            config_preview.details += L"\r\nDevice list unavailable. See View > Hardware tree.";
+        }
         const auto handles = config_preview.tree.populate(hardware);
         if (handles.empty())
         {
@@ -3298,6 +3442,7 @@ class win32_manager_window
         case manager_show_log:
         case manager_rename:
         case manager_close_tab: return item && !closing;
+        case manager_show_tree: return current_page() == manager_show_details && !closing;
         case manager_remove: return can_manage(item);
         case manager_resume:
         case manager_discard: return can_manage(item) && item->saved.recoverable();
@@ -4256,6 +4401,12 @@ class win32_manager_window
             case manager_show_console:
             case manager_show_details:
             case manager_show_log: select_page(id); break;
+            case manager_show_tree:
+                show_tree = !show_tree;
+                layout(); refresh();
+                if (IsWindowVisible(hardware)) SetFocus(hardware);
+                else if (IsWindowVisible(devices)) SetFocus(devices);
+                break;
             case manager_rename: rename_machine(); break;
             case manager_close_tab: select(remove_tab(selected_id)); break;
             case manager_remove: remove_configuration(); break;
@@ -4645,6 +4796,7 @@ public:
         if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
         if (font) DeleteObject(font);
+        if (device_font) DeleteObject(device_font);
         if (heading_font) DeleteObject(heading_font);
         if (panel_font) DeleteObject(panel_font);
         if (log_font) DeleteObject(log_font);
@@ -4731,6 +4883,18 @@ public:
             link.button = control(L"BUTTON", link.title, WS_TABSTOP | BS_COMMANDLINK, link.id);
             if (!SendMessageW(link.button, BCM_SETNOTE, 0, (LPARAM)link.note))
                 SendMessageW(link.button, BM_SETSTYLE, BS_PUSHBUTTON, TRUE);
+        }
+        devices = control(WC_LISTVIEWW, L"Devices", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
+            LVS_SINGLESEL, manager_devices);
+        SendMessageW(devices, WM_SETFONT, (WPARAM)device_font, FALSE);
+        ListView_SetExtendedListViewStyle(devices, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
+        for (int i = 0; i < 2; ++i)
+        {
+            LVCOLUMNW column = {};
+            column.mask = LVCF_WIDTH;
+            column.cx = px(150);
+            if (SendMessageW(devices, LVM_INSERTCOLUMNW, i, (LPARAM)&column) == -1)
+                throw runtime_error("Unable to create the device list.");
         }
         hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
             TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware);

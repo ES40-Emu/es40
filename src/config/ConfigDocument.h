@@ -56,6 +56,7 @@ struct ConfigMachineInfo
     ConfigDeviceInfo system;
     const char *model = nullptr;
     unsigned cpu_count = 0, display_count = 0;
+    std::string memory;
     std::vector<std::string> board_details;
     void include_onboard_ide();
 };

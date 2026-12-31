@@ -1047,6 +1047,7 @@ public:
 
 int main(int, char**)
 {
+    win32_enable_dpi_awareness();
     HWND owner = nullptr;
     try
     {

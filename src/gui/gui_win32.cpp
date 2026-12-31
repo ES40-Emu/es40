@@ -1263,6 +1263,7 @@ int libwin32_LTX_plugin_init(CConfigurator* cfg)
 {
 	if (bx_gui || win32_app)
 		FAILURE(Configuration, "A GUI application is already installed");
+	win32_enable_dpi_awareness();
 	auto app = std::make_unique<win32_application>(cfg);
 	// Devices may wait for input before main_thread_init().
 	app->connect_manager();
@@ -3730,13 +3731,15 @@ void bx_win32_gui_c::raw_mouse_event(HRAWINPUT handle)
 		position.mode == mode && position.screen_width == screen_width &&
 		position.screen_height == screen_height && position.screen_left == screen_left &&
 		position.screen_top == screen_top;
-	const long long dx = x - position.x, dy = y - position.y;
+	// Keep tablet motion and the jump threshold in 96-DPI units.
+	const double scale = 96.0 / win32_window_dpi(window);
+	const double dx = (x - position.x) * scale, dy = (y - position.y) * scale;
 	position = { x, y, screen_width, screen_height, screen_left, screen_top, mode, true };
 	// Seed a new source/coordinate space, and ignore tablet lift/drop jumps.
 	// Retain the new position after a rejected jump so normal motion resumes.
 	if (!continue_motion || dx < -32 || dx > 32 || dy < -32 || dy > 32) return;
 	if (dx || dy)
-		application.send_host_mouse((double)dx, -(double)dy, 0, application.mouse_buttons);
+		application.send_host_mouse(dx, -dy, 0, application.mouse_buttons);
 }
 
 void bx_win32_gui_c::mouse_event(int x, int y, int z, unsigned flags, bool motion)
@@ -3883,6 +3886,7 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 	if ((!before.extended && GetLastError()) || !before.style || !GetWindowPlacement(window, &before.placement)) return;
 
 	const bool opening = separate && !detached;
+	const int frame_dpi = opening ? win32_window_dpi(window) : 0;
 	window_state target = before;
 	RECT bounds;
 	if (full || opening)
@@ -3909,7 +3913,7 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 			{
 				bounds = { 0, 0, driven_width, driven_height };
 				if (!win32_adjust_window_rect(bounds, (DWORD)target.style, FALSE,
-					(DWORD)target.extended, win32_window_dpi(window))) return;
+					(DWORD)target.extended, frame_dpi)) return;
 			}
 			const RECT& work = monitor.rcWork;
 			const LONG w = (std::min)(bounds.right - bounds.left, work.right - work.left);
@@ -3919,7 +3923,7 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 			if (drop)
 			{
 				x = drop->x - w / 2;
-				y = drop->y - win32_system_metric(SM_CYCAPTION, win32_window_dpi(window)) / 2;
+				y = drop->y - win32_system_metric(SM_CYCAPTION, frame_dpi) / 2;
 			}
 			bounds = { 0, 0, w, h };
 			OffsetRect(&bounds, std::clamp(x, work.left, work.right - w), std::clamp(y, work.top, work.bottom - h));
@@ -3930,7 +3934,15 @@ void bx_win32_gui_c::change_window(bool full, bool separate, const POINT* drop)
 	strip.hide();
 	window_transition = true;
 	if (embedded_host) application.release_input_session();
-	const bool changed = apply_window(target, full || opening ? &bounds : nullptr);
+	bool changed = apply_window(target, full || opening ? &bounds : nullptr);
+	// A first drop can cross monitors while DPI messages are suppressed.
+	if (changed && opening && !detached_monitor && frame_dpi != win32_window_dpi(window))
+	{
+		RECT frame = { 0, 0, driven_width, driven_height };
+		changed = win32_adjust_window_rect(frame, (DWORD)target.style, FALSE,
+			(DWORD)target.extended, win32_window_dpi(window)) &&
+			win32_set_dpi_bounds(window, bounds, { frame.right - frame.left, frame.bottom - frame.top }, true);
+	}
 	const bool valid = changed || apply_window(before, nullptr);
 	window_transition = false;
 	if (!window || (embedded_host && (!valid || application.manager_stopped())))
@@ -4246,13 +4258,14 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 			win32_set_dpi_bounds(hwnd, bounds, fixed, application.video_fit == win32_fit::actual);
 		}
 		[[fallthrough]];
+	case WM_DPICHANGED_AFTERPARENT:
 	case win32_manager_host_moved:
 	case WM_MOVE:
 		if (window_transition) return 0;
 		strip.hide();
 		reset_absolute_mouse_position();
 		application.claim_fullscreen_monitor(this);
-		update_window_geometry(msg == WM_DPICHANGED || msg == WM_DISPLAYCHANGE);
+		update_window_geometry(msg != WM_MOVE && msg != win32_manager_host_moved);
 		return 0;
 	case WM_HSCROLL:
 	case WM_VSCROLL:

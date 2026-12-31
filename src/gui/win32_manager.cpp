@@ -643,33 +643,33 @@ struct manager_new_machine_dialog
             control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, id, x, y + 12, width, 150);
         };
 
-        control(L"BUTTON", L"Machine", BS_GROUPBOX, -1, 8, 6, 304, 132);
-        combo(model, L"Mode&l", 18, 19, 146);
+        control(L"BUTTON", L"Machine", BS_GROUPBOX, -1, 8, 3, 304, 126);
+        combo(model, L"Mode&l", 18, 14, 146);
         choices(window, model, _countof(models), 0, [&](int i) { return models[i].name; });
-        combo(source, L"&Firmware source", 174, 19, 128, source_label);
-        control(L"STATIC", L"", SS_LEFT, controller, 174, 19, 128, 26);
-        file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 48);
-        file_row(L"", firmware, L"Brow&se...", firmware_browse, 77, firmware_label);
-        control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 108, 284, 20);
-        file_row(L"", feprom, L"Brows&e...", feprom_browse, 106, feprom_label);
+        combo(source, L"&Firmware source", 174, 14, 128, source_label);
+        control(L"STATIC", L"", SS_LEFT, controller, 174, 14, 128, 26);
+        file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 42);
+        file_row(L"", firmware, L"Brow&se...", firmware_browse, 70, firmware_label);
+        control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 100, 284, 20);
+        file_row(L"", feprom, L"Brows&e...", feprom_browse, 98, feprom_label);
 
-        control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 144, 304, 46);
-        combo(processors, L"&Processors", 18, 157, 88);
-        combo(memory, L"&Memory", 116, 157, 88);
-        combo(disk, L"Hard &disk", 214, 157, 88);
+        control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 131, 304, 42);
+        combo(processors, L"&Processors", 18, 142, 88);
+        combo(memory, L"&Memory", 116, 142, 88);
+        combo(disk, L"Hard &disk", 214, 142, 88);
         choices(window, disk, _countof(disks), 2, [](int i) { return i ? to_wstring(disks[i]) + L" GiB" : L"None"; });
 
-        control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 196, 304, 100);
-        combo(card, L"", 18, 209, 186, card_label);
-        control(L"STATIC", L"Telnet por&t", SS_LEFT, port_label, 214, 209, 88, 10);
-        control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 221, 88, 14, WS_EX_CLIENTEDGE);
-        combo(slot, L"&TC slot", 214, 209, 88, slot_label);
-        file_row(L"Video &ROM", rom, L"&Browse...", browse, 237, rom_label);
-        file_row(L"", eprom, L"C&hoose...", eprom_browse, 265, eprom_label);
-        file_row(L"M300 CPU S&ROM (8 KiB, cold boot only)", srom, L"&Browse...", srom_browse, 241, srom_label);
-        control(L"STATIC", L"", SS_LEFT, hint, 18, 272, 284, 20);
-        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 304, 54, 16);
-        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 304, 54, 16);
+        control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 175, 304, 97);
+        combo(card, L"", 18, 186, 186, card_label);
+        control(L"STATIC", L"Telnet por&t", SS_LEFT, port_label, 214, 186, 88, 10);
+        control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 198, 88, 14, WS_EX_CLIENTEDGE);
+        combo(slot, L"&TC slot", 214, 186, 88, slot_label);
+        file_row(L"Video &ROM", rom, L"&Browse...", browse, 214, rom_label);
+        file_row(L"", eprom, L"C&hoose...", eprom_browse, 242, eprom_label);
+        file_row(L"M300 CPU S&ROM (8 KiB, cold boot only)", srom, L"&Browse...", srom_browse, 218, srom_label);
+        control(L"STATIC", L"", SS_LEFT, hint, 18, 247, 284, 20);
+        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 278, 54, 16);
+        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 278, 54, 16);
         SendMessageW(window, DM_SETDEFID, IDOK, 0);
         display_model(window);
         SetFocus(GetDlgItem(window, model));
@@ -960,7 +960,7 @@ struct manager_new_machine_dialog
             WORD menu, window_class, title, points;
             wchar_t font[LF_FACESIZE];
         } page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
-            0, 0, 0, 0, 320, 328 }, 0, 0, 0, 9, L"Segoe UI" };
+            0, 0, 0, 0, 320, 300 }, 0, 0, 0, 9, L"Segoe UI" };
         const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, owner,
             procedure, (LPARAM)this);
         if (result == -1) throw runtime_error("Unable to open the New machine dialog.");
@@ -3753,7 +3753,7 @@ public:
         if (!arguments.values || (!initial_config && (argc < 2 || argc > 3 || wcscmp(arguments.values[1], L"--manager"))))
             throw runtime_error("Usage: es40.exe --manager [configuration.cfg]");
         dpi = win32_window_dpi(nullptr);
-        update_fonts(); update_colors();
+        update_colors();
         INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES |
             ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES };
         if (!InitCommonControlsEx(&controls)) throw runtime_error("Unable to initialize the manager controls.");
@@ -3775,6 +3775,8 @@ public:
             work.left + (work.right - work.left - width) / 2, work.top + (work.bottom - work.top - height) / 2,
             width, height, nullptr, nullptr, GetModuleHandleW(nullptr), this);
         if (!window) throw runtime_error("Unable to create the manager window.");
+        dpi = win32_window_dpi(window);
+        update_fonts();
         heading = control(L"STATIC", ES40_MANAGER_NAME, SS_LEFT);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
         subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX);
@@ -3940,6 +3942,7 @@ public:
 
 int win32_manager_main(const char* initial_config)
 {
+    win32_enable_dpi_awareness();
     try { win32_manager_window manager; return manager.run(initial_config); }
     catch (const exception& error)
     {

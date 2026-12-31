@@ -24,6 +24,21 @@
 #include <windows.h>
 #include <algorithm>
 
+// Set the process policy before creating any native windows.
+inline void win32_enable_dpi_awareness()
+{
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    using set_context = BOOL (WINAPI*)(HANDLE);
+    const auto set = reinterpret_cast<set_context>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 on older SDKs.
+    const auto per_monitor_v2 = reinterpret_cast<HANDLE>(static_cast<INT_PTR>(-4));
+    if (set && (set(per_monitor_v2) || GetLastError() == ERROR_ACCESS_DENIED)) return;
+
+    using set_aware = BOOL (WINAPI*)();
+    const auto legacy = reinterpret_cast<set_aware>(GetProcAddress(user32, "SetProcessDPIAware"));
+    if (legacy) legacy();
+}
+
 inline int win32_window_dpi(HWND window)
 {
     using query_dpi = UINT (WINAPI*)(HWND);
@@ -67,6 +82,9 @@ inline BOOL win32_adjust_window_rect(RECT& bounds, DWORD style, BOOL menu, DWORD
 
 #ifndef WM_DPICHANGED
 #define WM_DPICHANGED 0x02E0
+#endif
+#ifndef WM_DPICHANGED_AFTERPARENT
+#define WM_DPICHANGED_AFTERPARENT 0x02E3
 #endif
 
 inline RECT win32_work_area(HWND window)

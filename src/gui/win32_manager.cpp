@@ -368,12 +368,15 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         if (!config_slot(c_jensen, "eisa", 0, number)) throw runtime_error("Invalid Jensen EISA slot.");
         return L"  isa0." + to_wstring(number);
     };
-    const wstring layout = jensen || settings.rom_layout.empty() ? L"" :
-        L" rom_layout = " + quote(settings.rom_layout) + L";";
+    wstring card_options;
+    if (jensen && device && wstring_view(device) == L"cirrus")
+        card_options = L" model = \"GD5428\";";
+    else if (!jensen && !settings.rom_layout.empty())
+        card_options = L" rom_layout = " + quote(settings.rom_layout) + L";";
     const wstring console = settings.serial_port ?
         L"  serial0 = serial { port = " + to_wstring(settings.serial_port) +
             L"; listen_address = \"127.0.0.1\"; " + (jensen ? L"}\r\n" : L"wait_for_connection = true; }\r\n") :
-        (jensen ? eisa(1) : L"  pci0.2") + L" = " + device + L" { rom = " + quote(video_rom) + L";" + layout + L" }\r\n";
+        (jensen ? eisa(1) : L"  pci0.2") + L" = " + device + L" { rom = " + quote(video_rom) + L";" + card_options + L" }\r\n";
     if (jensen)
     {
         return header + L"sys0 = jensen\r\n{\r\n" + memory +
@@ -465,6 +468,8 @@ struct manager_new_machine_dialog
         { L"DECpc AXP 150 (Jensen)", L"Jensen.cfg", {c_jensen, config_board_limits(c_jensen).default_bits}, {
             { L"number9_gxe", L"Number Nine GXE", L"Choose the Number Nine GXE option ROM",
                 L"Use the Number Nine GXE option ROM for the card at isa0.1.", 0 },
+            { L"cirrus", L"Cirrus Logic GD5428 (ISA)", L"Choose the Cirrus Logic GD5428 video BIOS",
+                L"Use the Cirrus Logic GD5428 ISA video BIOS for the card at isa0.1.", 0 },
             { nullptr, L"None (serial console)", nullptr,
                 L"Jensen starts without waiting. Connect via Telnet to 127.0.0.1 on this port.", 0 }
         } },
@@ -978,14 +983,14 @@ struct manager_new_machine_dialog
             ifstream image(path, ios::binary | ios::ate);
             const streamoff size = image.tellg();
             if (size <= 0) throw runtime_error("Cannot read the video ROM or the file is empty.");
-            if (jensen())
+            if (clipper()) settings.rom_layout = pci_rom_layout(graphics().device, image, size);
+            else if (wstring_view(graphics().device) == L"number9_gxe")
             {
                 unsigned char header[3];
                 if (!image.seekg(0).read((char*)header, sizeof(header)) || header[0] != 0x55 || header[1] != 0xaa ||
                     !header[2] || header[2] * 512 > min<streamoff>(size, 32768))
                     throw runtime_error("Invalid Number Nine GXE option ROM.");
             }
-            else settings.rom_layout = pci_rom_layout(graphics().device, image, size);
             if (graphics().max_rom && size > graphics().max_rom)
                 throw runtime_error("The Generic PCI VGA video ROM exceeds 64 KiB.");
             manager_config_bytes(path.wstring());

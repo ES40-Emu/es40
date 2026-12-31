@@ -391,6 +391,7 @@ class Win32EditorUI final : public EditorUI
         }
         std::vector<size_t> menu_indices;
         size_t menu_current = 0;
+        const std::vector<EditorDevice>* devices = nullptr;
         int action = pending_action;
         bool main_menu = false;
     };
@@ -475,6 +476,20 @@ class Win32EditorUI final : public EditorUI
     void update_description()
     {
         if (!active || !description || active->type == kind::text) return;
+        if (active->devices)
+        {
+            const auto& item = active->devices->at(active->menu_current);
+            SetWindowTextW(subtitle, wide(item.label).c_str());
+            SetWindowTextW(description, control_text(item.help).c_str());
+            if (viewport)
+            {
+                const auto& section = active->sections.at(active->menu_current);
+                ShowWindow(viewport, section.count ? SW_SHOWNA : SW_HIDE);
+                if (section.count) active->surface->show_rows(section.first, section.count, wide(item.help));
+            }
+            layout();
+            return;
+        }
         const char* body = "";
         if (active->type == kind::menu && !active->menu_indices.empty())
             body = active->menu_entries[active->menu_indices[active->menu_current]].description;
@@ -486,6 +501,18 @@ class Win32EditorUI final : public EditorUI
         if (!active || !heading) return;
         RECT bounds; GetClientRect(window, &bounds);
         const int width = bounds.right, height = bounds.bottom, margin = px(20);
+        if (active->devices)
+        {
+            const int left = width / 3 + margin, right = width - margin, bottom = height - px(60);
+            MoveWindow(heading, margin, margin, left - 2 * margin, px(32), TRUE);
+            MoveWindow(list, margin, px(62), left - 2 * margin, bottom - px(76), TRUE);
+            MoveWindow(subtitle, left, margin, right - left, px(32), TRUE);
+            MoveWindow(description, left, px(62), right - left, px(94), TRUE);
+            if (viewport) MoveWindow(viewport, left - px(12), px(168), right - left + px(28), bottom - px(182), TRUE);
+            MoveWindow(GetDlgItem(window, IDOK), right - px(204), bottom + px(8), px(96), px(32), TRUE);
+            MoveWindow(GetDlgItem(window, IDCANCEL), right - px(96), bottom + px(8), px(96), px(32), TRUE);
+            return;
+        }
         MoveWindow(heading, margin, px(16), width - margin * 2, px(32), TRUE);
         MoveWindow(subtitle, margin, px(52), width - margin * 2, px(26), TRUE);
         const bool wrap = (tree || GetDlgItem(window, id_quit)) && width < px(tree ? 760 : 610);
@@ -523,10 +550,18 @@ class Win32EditorUI final : public EditorUI
         SendMessageW(heading, WM_SETFONT, (WPARAM)title_font, TRUE);
         subtitle = current.source ? add_control(L"STATIC", current.source->requested_path.wstring(), SS_PATHELLIPSIS | SS_NOPREFIX, 102) :
             add_control(L"STATIC", wide(current.title), SS_LEFT, 102);
-        if (current.type == kind::menu)
+        if (current.devices)
+        {
+            SetWindowTextW(heading, L"Add a device");
+            SendMessageW(subtitle, WM_SETFONT, (WPARAM)title_font, TRUE);
+        }
+        if (current.type == kind::menu || current.devices)
         {
             list = add_control(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP,
                 id_menu, WS_EX_CLIENTEDGE);
+            if (current.devices)
+                for (const auto& item : *current.devices)
+                    SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)wide(item.label).c_str());
             for (size_t index : current.menu_indices)
             {
                 const auto& item = current.menu_entries[index];
@@ -549,20 +584,26 @@ class Win32EditorUI final : public EditorUI
         }
         if (current.surface)
         {
-            viewport = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_CLIENTEDGE, form_window_class, L"",
+            const DWORD edge = current.devices ? 0 : WS_EX_CLIENTEDGE;
+            viewport = CreateWindowExW(WS_EX_CONTROLPARENT | edge, form_window_class, L"",
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 1, 1, window, nullptr, GetModuleHandleW(nullptr), this);
             if (!viewport) throw std::runtime_error("Unable to create the settings form.");
             controls.push_back(viewport);
         }
         const DWORD style = current.source ? ES_WANTRETURN | ES_AUTOHSCROLL | WS_HSCROLL : ES_READONLY;
-        description = add_control(L"EDIT", L"",
-            ES_MULTILINE | style | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
-        SendMessageW(description, EM_SETLIMITTEXT, current.source ? 0 : 1024 * 1024, 0);
+        if (current.devices)
+            description = add_control(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 103);
+        else
+        {
+            description = add_control(L"EDIT", L"",
+                ES_MULTILINE | style | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, WS_EX_CLIENTEDGE);
+            SendMessageW(description, EM_SETLIMITTEXT, current.source ? 0 : 1024 * 1024, 0);
+        }
         if (current.surface) current.surface->create(viewport, description, font, dpi);
-        const auto caption = tree || current.source ? L"&Save" : current.type == kind::menu ? L"&Open" :
+        const auto caption = current.devices ? L"&Add" : tree || current.source ? L"&Save" : current.type == kind::menu ? L"&Open" :
             current.type == kind::form ? L"&Apply" : L"&Close";
         add_control(L"BUTTON", caption, WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
-        if (current.source) add_control(L"BUTTON", L"&Cancel", WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
+        if (current.source || current.devices) add_control(L"BUTTON", L"&Cancel", WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
         else if (current.type != kind::text)
         {
             add_control(L"BUTTON", current.type == kind::form ? L"&Cancel" : current.main_menu ? L"&Save and close" : L"&Back",
@@ -580,7 +621,7 @@ class Win32EditorUI final : public EditorUI
                 (current.source && window_text(description) != current.body))
                 throw std::runtime_error("Unable to display the complete text.");
         }
-        else if (current.type == kind::menu) update_description();
+        else if (list) update_description();
         InvalidateRect(window, nullptr, TRUE);
         if (tree)
         {
@@ -588,7 +629,7 @@ class Win32EditorUI final : public EditorUI
             SetFocus(tree);
         }
         else if (current.source) SetFocus(description);
-        else if (current.type == kind::menu) SetFocus(list);
+        else if (list) SetFocus(list);
         else if (current.surface && !current.surface->empty()) current.surface->focus();
         else SetFocus(GetDlgItem(window, IDOK));
         UpdateWindow(window);
@@ -680,7 +721,7 @@ class Win32EditorUI final : public EditorUI
                 const LRESULT selected = SendMessageW(list, LB_GETCURSEL, 0, 0);
                 if (selected != LB_ERR) active->menu_current = selected;
                 update_description();
-                if (notification == LBN_DBLCLK) active->action = IDOK;
+                if (notification == LBN_DBLCLK) SendMessageW(window, WM_COMMAND, IDOK, 0);
                 return 0;
             }
             if (id == id_quit) { closed = true; return 0; }
@@ -703,11 +744,13 @@ class Win32EditorUI final : public EditorUI
                 }
                 auto reveal = [&](size_t field)
                 {
+                    if (!tree) return;
                     for (const auto& item : active->sections)
                         if (field >= item.first && field < item.first + item.count)
                             TreeView_SelectItem(tree, nodes.at(item.node));
                 };
-                if (!active->surface || active->surface->collect(reveal)) active->action = IDOK;
+                if (!active->surface || (active->devices && !IsWindowVisible(viewport)) ||
+                    active->surface->collect(reveal)) active->action = IDOK;
                 return 0;
             }
             break;
@@ -721,11 +764,16 @@ class Win32EditorUI final : public EditorUI
             { active->surface->wheel(GET_WHEEL_DELTA_WPARAM(wparam)); return 0; }
             break;
         case WM_CTLCOLORSTATIC:
-            if ((HWND)lparam == heading || (HWND)lparam == subtitle)
+            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (active && active->devices))
             { SetTextColor((HDC)wparam, RGB(35,48,66)); SetBkColor((HDC)wparam, RGB(245,247,250)); return (LRESULT)background; }
             break;
         case WM_ERASEBKGND:
-        { RECT bounds; GetClientRect(hwnd, &bounds); FillRect((HDC)wparam, &bounds, hwnd == viewport ? (HBRUSH)(COLOR_WINDOW + 1) : background); return 1; }
+        {
+            RECT bounds; GetClientRect(hwnd, &bounds);
+            const bool inset = hwnd == viewport && active && !active->devices;
+            FillRect((HDC)wparam, &bounds, inset ? GetSysColorBrush(COLOR_WINDOW) : background);
+            return 1;
+        }
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
@@ -763,9 +811,8 @@ class Win32EditorUI final : public EditorUI
                         else SetFocus(description);
                         continue;
                     }
-                    if (message.wParam == VK_RETURN && !dropdown && GetFocus() == list)
-                    { current.action = IDOK; continue; }
-                    if (message.wParam == VK_RETURN && !dropdown && current.surface && current.surface->input_focused())
+                    if (message.wParam == VK_RETURN && !dropdown &&
+                        (GetFocus() == list || (current.surface && current.surface->input_focused())))
                     { SendMessageW(window, WM_COMMAND, IDOK, 0); continue; }
                 }
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
@@ -867,6 +914,30 @@ public:
             entries[selected].select_callback(entries[selected].text);
         }
     }
+    /** Keep field drafts when switching devices. **/
+    size_t add_device(std::vector<EditorDevice>& devices, size_t selected)
+    {
+        page current;
+        current.type = kind::form;
+        current.devices = &devices;
+        current.menu_current = selected;
+        std::vector<FormEntry_t> entries;
+        std::vector<EditorField> fields;
+        for (const auto& item : devices)
+        {
+            current.sections.push_back({current.sections.size(), fields.size(), item.fields.size(), nullptr});
+            entries.insert(entries.end(), item.entries.begin(), item.entries.end());
+            fields.insert(fields.end(), item.fields.begin(), item.fields.end());
+        }
+        Win32Form surface(entries.data(), fields);
+        if (!fields.empty()) current.surface = &surface;
+        if (run_form(current) != IDOK) return MENU_SEL_EXIT;
+        const auto& section = current.sections.at(current.menu_current);
+        auto first = fields.begin() + section.first;
+        devices[current.menu_current].fields.assign(first, first + section.count);
+        return current.menu_current;
+    }
+
     bool edit_machine(EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
     {
         Win32Form surface(entries, fields);
@@ -977,7 +1048,12 @@ private:
             const int action = run_page(current);
             if (action == help_action)
             {
-                if (current.actions.remove)
+                if (current.devices)
+                {
+                    const auto& item = current.devices->at(current.menu_current);
+                    text(item.label, item.help);
+                }
+                else if (current.actions.remove)
                     text("Machine settings", "Remove asks before detaching this device and its children. Image files are kept.\n"
                          "Where available, Add lists vacant drive positions. F2 saves changes. Escape in the tree cancels them.");
                 else if (current.actions.add && !current.settings(selected_node))
@@ -1097,6 +1173,7 @@ int main(int, char**)
         {
             Win32EditorDiagnostics capture(values.size() != 3 || values[2] != "-");
             Win32EditorUI ui(owner, values.size() > 1 ? wide(values[1]) : L"es40.cfg");
+            ui.choose_device = [&ui](auto& devices, size_t selected) { return ui.add_device(devices, selected); };
             if (machine) ui.machine = [&ui](auto& draft, auto entries, auto& fields)
             {
                 return ui.edit_machine(draft, entries, fields);

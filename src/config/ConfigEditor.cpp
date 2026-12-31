@@ -4184,16 +4184,8 @@ static void edit_display_rom(const char *title, CConfigurator *node)
     }
 }
 
-/** Check a newly selected image without starting the display or touching guest state. **/
-static void check_display_rom(CConfigurator *node)
+static vector<u8> read_display_rom(classid id, const char *name)
 {
-    const auto id = registered_class(node->get_myValue()).id;
-    const char *name = node->get_text_value("rom");
-    const bool gloria = id == c_gloria, radeon = id == c_radeon, storm = id == c_powerstorm;
-    const bool subsystem = gloria && node->get_bool_value("subsystem_from_rom", false);
-    if (subsystem && (node->get_text_value("subsystem_vendor") || node->get_text_value("subsystem_device")))
-        throw runtime_error("Choose either ROM or explicit subsystem IDs.");
-    if (!subsystem && (!name || (!*name && (gloria || radeon || storm)))) return;
     const auto path = configuration_directory / (name ? name : "");
     error_code ec;
     if (!filesystem::is_regular_file(path, ec)) throw runtime_error("Select an existing display ROM file.");
@@ -4206,14 +4198,24 @@ static void check_display_rom(CConfigurator *node)
     const size_t n = window && size > window ? window : (size_t)size;
     vector<u8> raw(n);
     if (!file.seekg(0).read((char *)raw.data(), n)) throw runtime_error("Cannot read the display ROM.");
-    if (id == c_s3 || id == c_cirrus || id == c_vga) return;
-    if (id == c_hx)
-    {
-        if (n != 128 * 1024 || memcmp(&raw[0xf8], "\x01\x04\x10\x01\x55\x00\xaa\xff", 8) ||
-            memcmp(&raw[0x108], "DEC     PMAGB-BATCF0", 20))
-            throw runtime_error("HX requires a 128 KiB DEC PMAGB-BA ROM.");
-        return;
-    }
+    if (id == c_hx && !es40_flash::is_hx_rom(raw.data(), raw.size()))
+        throw runtime_error("HX requires a 128 KiB DEC PMAGB-BA ROM.");
+    return raw;
+}
+
+/** Check a newly selected image without starting the display or touching guest state. **/
+static void check_display_rom(CConfigurator *node)
+{
+    const auto id = registered_class(node->get_myValue()).id;
+    const char *name = node->get_text_value("rom");
+    const bool gloria = id == c_gloria, radeon = id == c_radeon, storm = id == c_powerstorm;
+    const bool subsystem = gloria && node->get_bool_value("subsystem_from_rom", false);
+    if (subsystem && (node->get_text_value("subsystem_vendor") || node->get_text_value("subsystem_device")))
+        throw runtime_error("Choose either ROM or explicit subsystem IDs.");
+    if (!subsystem && (!name || (!*name && (gloria || radeon || storm)))) return;
+    const auto raw = read_display_rom(id, name);
+    if (id == c_s3 || id == c_cirrus || id == c_vga || id == c_hx) return;
+    const size_t n = raw.size();
     if (id == c_number9_gxe)
     {
         if (n < 3 || get_le16(raw.data()) != 0xaa55 || !raw[2] || raw[2] * 512u > n)
@@ -4385,6 +4387,8 @@ void EditorMachine::apply(const function<void()>& action, vector<size_t>& path)
     for (auto& slot : cpu_slots) rebind(slot);
     for (auto& port : serial) rebind(port);
     if (!path.empty() && path.front() < before.size()) rebind(path.front());
+    if (path.empty() && (size_t)sys0->editor_child_count() == before.size() + 1)
+        path.push_back(before.size());
 }
 
 static void add_drive(CConfigurator *controller, const vector<ConfigDriveSlot>& slots)
@@ -4401,14 +4405,50 @@ static void add_first_drive(const char *name, classid type)
     attach_drive_controller(std::move(controller), type);
 }
 
+/** Validate the option ROM before attaching the card to the draft. **/
+static bool add_hx(const vector<EditorField>& fields)
+{
+    const auto& slot = fields[0].value;
+    const auto& rom = fields[1].value;
+    const auto& slots = fields[0].choices;
+    if (find(slots.begin(), slots.end(), slot) == slots.end() || sys0->find_direct_child(slot.c_str()))
+        throw runtime_error("Choose a free TURBOchannel slot.");
+    try { read_display_rom(c_hx, rom.c_str()); }
+    catch (const runtime_error& error)
+    {
+        show_text("HX option ROM", error.what());
+        return false;
+    }
+    auto card = new_device(sys0, slot, registered_class(c_hx).name);
+    card->set_value(strdup("rom"), strdup(rom.c_str()));
+    sys0->attach_child(std::move(card));
+    return true;
+}
+
 static function<void()> system_add_action(classid board)
 {
-    vector<MenuEntry_t> items;
-    vector<function<void()>> actions;
+    vector<EditorDevice> items;
     auto offer = [&](const char *label, const char *help, function<void()> action) {
-        items.push_back({label, help, nullptr});
-        actions.push_back(std::move(action));
+        items.push_back({label, help, {}, {}, [action](const auto&) { action(); return true; }});
     };
+    vector<string> slots;
+    for (const auto& [bus, slot] : expansion_slots("tc"))
+    {
+        const string name = "tc" + to_string(slot);
+        if (!sys0->find_direct_child(name.c_str())) slots.push_back(name);
+    }
+    if (!slots.empty())
+    {
+        EditorDevice hx{config_class_label(c_hx).model, "Enable multihead graphics when using more than one display.", {
+            {"TURBOchannel slot", nullptr, nullptr, "Only vacant TURBOchannel slots are listed.", nullptr},
+            {"ROM file", "pmagb-ba-rom.img", "rom", "Select a 128 KiB DEC PMAGB-BA option ROM.", validation_file}
+        }, {}, add_hx};
+        for (const auto& entry : hx.entries) hx.fields.push_back(prepare_editor_field(entry, nullptr));
+        hx.fields[0].type = EditorField::Type::Choice;
+        hx.fields[0].value = slots.front();
+        hx.fields[0].choices = std::move(slots);
+        items.push_back(std::move(hx));
+    }
     if (!find_first_free_pcislot().empty())
         for (const auto& card : pci_card_editors)
             offer(config_class_label(card.id).model, card.description, [card] {
@@ -4438,10 +4478,14 @@ static function<void()> system_add_action(classid board)
         sys0->find_children_myValue("tcds").empty())
         offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
 
-    if (items.empty()) return {};
-    return [items, actions]() mutable {
-        const auto sel = show_menu("Add device", items.data(), items.size(), MENU_2ND_LEVEL);
-        if (sel < actions.size()) actions[sel]();
+    if (items.empty() || !editor_ui->choose_device) return {};
+    return [items = std::move(items)]() mutable {
+        size_t selected = 0;
+        for (;;)
+        {
+            selected = editor_ui->choose_device(items, selected);
+            if (selected >= items.size() || items[selected].add(items[selected].fields)) return;
+        }
     };
 }
 

@@ -1458,7 +1458,7 @@ static wstring manager_resume_failure(const filesystem::path& log)
 
 static constexpr DWORD manager_preview_limit = 128 * 1024;
 
-enum class manager_icon { generic, clipper, jensen, pelican, sandpiper, flamingo, ruby, running, count };
+enum class manager_icon { generic, clipper, jensen, pelican, sandpiper, flamingo, ruby, running, home, count };
 
 static manager_icon manager_enclosure(const ConfigMachineInfo& info)
 {
@@ -1473,7 +1473,7 @@ static manager_icon manager_enclosure(const ConfigMachineInfo& info)
     return manager_icon::generic;
 }
 
-// Front elevations on a 24-unit grid. The state column has its own image.
+// Machine silhouettes and library icons on a 24-unit grid.
 static void manager_draw_icon(HDC dc, manager_icon icon)
 {
     const HBRUSH ink = GetSysColorBrush(COLOR_WINDOWTEXT);
@@ -1516,6 +1516,10 @@ static void manager_draw_icon(HDC dc, manager_icon icon)
         box(3, 2, 18, 19); bar(4, 5, 16, 1);
         for (int y = 11; y <= 18; y += 2) bar(5, y, 14, 1);
         bar(4, 21, 3, 1); bar(17, 21, 3, 1);
+        break;
+    case manager_icon::home:
+        for (int i = 0; i < 7; ++i) bar(11 - i, 5 + i, 2 + 2 * i, 1);
+        bar(7, 12, 10, 2); bar(7, 14, 4, 4); bar(13, 14, 4, 4);
         break;
     case manager_icon::running:
         for (int i = 0; i < 6; ++i) bar(9, 6 + i, 2 + 2 * i, 12 - 2 * i);
@@ -1810,6 +1814,7 @@ struct win32_manager_machine
     filesystem::path configuration, log;
     manager_icon enclosure = manager_icon::generic;
     HWND host = nullptr;
+    HTREEITEM library_row = nullptr;
     win32_session session;
     win32_settings_session settings;
     win32_saved_session saved;
@@ -1901,7 +1906,9 @@ class win32_manager_window
     HMENU all_machines = nullptr;
     const manager_view_choice* picture = picture_choices;
     const manager_view_choice* capture = capture_choices;
-    int library_width = 330, drag_offset = -1;
+    static constexpr int library_min = 204;
+    int library_width = 230, drag_offset = -1;
+    HIMAGELIST library_images = nullptr;
     HWND machine_tabs = nullptr, close_tab = nullptr;
     LPARAM drag_tab = 0;
     DWORD drag_pid = 0;
@@ -2046,6 +2053,21 @@ class win32_manager_window
         return DefSubclassProc(hwnd, message, wparam, lparam);
     }
 
+    static LRESULT CALLBACK library_procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+        UINT_PTR subclass, DWORD_PTR data)
+    {
+        auto& self = *reinterpret_cast<win32_manager_window*>(data);
+        // The tree selects its root on focus when the active machine is filtered out.
+        if (message != WM_SETFOCUS || !self.selected_id || TreeView_GetSelection(hwnd))
+            return DefSubclassProc(hwnd, message, wparam, lparam);
+
+        const bool previous = exchange(self.changing_selection, true);
+        const auto result = DefSubclassProc(hwnd, message, wparam, lparam);
+        TreeView_SelectItem(hwnd, nullptr);
+        self.changing_selection = previous;
+        return result;
+    }
+
     int tab_index(LPARAM id) const
     {
         const int count = TabCtrl_GetItemCount(machine_tabs);
@@ -2097,18 +2119,12 @@ class win32_manager_window
         return tab_id(min(index, TabCtrl_GetItemCount(machine_tabs) - 1));
     }
 
-    LPARAM library_id(int index) const
+    LPARAM library_id(HTREEITEM row) const
     {
-        LVITEMW row = {};
-        row.mask = LVIF_PARAM; row.iItem = index;
-        return index >= 0 && SendMessageW(library, LVM_GETITEMW, 0, (LPARAM)&row) ? row.lParam : 0;
-    }
-
-    int library_row(LPARAM id) const
-    {
-        LVFINDINFOW find = {};
-        find.flags = LVFI_PARAM; find.lParam = id;
-        return id ? (int)SendMessageW(library, LVM_FINDITEMW, (WPARAM)-1, (LPARAM)&find) : -1;
+        TVITEMW entry = {};
+        entry.mask = TVIF_PARAM;
+        entry.hItem = row;
+        return row && SendMessageW(library, TVM_GETITEMW, 0, (LPARAM)&entry) ? entry.lParam : 0;
     }
 
     bool running() const
@@ -2397,9 +2413,13 @@ class win32_manager_window
         HIMAGELIST icons = ImageList_Create(size, size, ILC_COLOR24 | ILC_MASK, count, 0);
         if (icons)
         {
-            // The list owns the installed images. Only release the list we replace.
             if (ImageList_AddMasked(icons, strip, GetSysColor(COLOR_WINDOW)) >= 0)
-                icons = ListView_SetImageList(library, icons, LVSIL_SMALL);
+            {
+                TreeView_SetImageList(library, icons, TVSIL_NORMAL);
+                swap(icons, library_images);
+                TreeView_SetIndent(library, px(16));
+                TreeView_SetItemHeight(library, size);
+            }
             if (icons) ImageList_Destroy(icons);
         }
         DeleteObject(strip);
@@ -2495,9 +2515,9 @@ class win32_manager_window
             if (library_visible)
             {
                 // The machine list can occupy at most half the new client width.
-                const int sidebar = splitter.left - px(16);
+                const int sidebar = splitter.left;
                 const int rest = client.right - sidebar + width - (outer.right - outer.left);
-                width += clamp(rest, px(248), px(library_width)) - sidebar;
+                width += clamp(rest, px(library_min), px(library_width)) - sidebar;
             }
             if (actual && width > work.right - work.left) height += win32_system_metric(SM_CYHSCROLL, dpi);
             const SIZE size = { max(width, minimum.x), max(height, minimum.y) };
@@ -2677,7 +2697,7 @@ class win32_manager_window
         wistringstream input(text);
         if (!(input >> r.left >> r.top >> r.right >> r.bottom >> sidebar) || !(input >> ws).eof() ||
             IsRectEmpty(&r) || (long long)r.right - r.left > SHRT_MAX || (long long)r.bottom - r.top > SHRT_MAX ||
-            sidebar < 248 || sidebar > SHRT_MAX) return;
+            sidebar < library_min || sidebar > SHRT_MAX) return;
         library_width = sidebar;
         if (!MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) return;
         placement.showCmd = SW_HIDE;
@@ -2720,15 +2740,13 @@ class win32_manager_window
         int left = margin;
         if (library_visible)
         {
-            const int sidebar = clamp(px(library_width), px(248), max(px(248), width / 2));
-            const int gap = px(36);
-            MoveWindow(filter, margin, top, sidebar, px(28), TRUE);
-            MoveWindow(library, margin, top + gap, sidebar, max(1, content_height - gap), TRUE);
-            if (sidebar != splitter.left - margin)
-                ListView_SetColumnWidth(library, 0, max(px(90), sidebar - ListView_GetColumnWidth(library, 1) - px(22)));
-            left += sidebar + margin;
-            splitter = { left - margin, top, left, top + content_height };
-            MoveWindow(divider, left - margin / 2, top, px(2), content_height, TRUE);
+            const int sidebar = clamp(px(library_width), px(library_min), max(px(library_min), width / 2));
+            const int gap = px(33);
+            MoveWindow(filter, px(6), top + px(3), sidebar - px(6), px(24), TRUE);
+            MoveWindow(library, 0, top + gap, sidebar, max(1, height - top - gap - footer_height), TRUE);
+            left = sidebar + px(5);
+            splitter = { sidebar, top, left, height - footer_height };
+            MoveWindow(divider, sidebar + px(2), top, px(1), splitter.bottom - top, TRUE);
         }
         const int content_width = max(1, width - left - margin);
         const auto* current = selected();
@@ -2833,7 +2851,7 @@ class win32_manager_window
         if (item && !item->session.running() && item->enclosure != config_preview.enclosure)
         {
             item->enclosure = config_preview.enclosure;
-            update_library_row(*item);
+            InvalidateRect(library, nullptr, FALSE);
         }
 
         const auto handles = config_preview.tree.populate(hardware);
@@ -2970,17 +2988,47 @@ class win32_manager_window
         }
     }
 
-    void update_library_row(const win32_manager_machine& item, int index = -1)
+    /** Reserve the right edge for the state, even when the name is long. **/
+    LRESULT draw_library(const NMCUSTOMDRAW& draw) const
     {
-        LVITEMW row = {};
-        row.iItem = index < 0 ? library_row(item.id) : index;
-        if (row.iItem < 0) return;
-        row.mask = LVIF_IMAGE;
-        row.iImage = (int)item.enclosure;
-        SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
-        row.mask |= LVIF_TEXT; row.iSubItem = 1;
-        row.pszText = const_cast<LPWSTR>(item.state(&row.iImage));
-        SendMessageW(library, LVM_SETITEMW, 0, (LPARAM)&row);
+        if (draw.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+        if (draw.dwDrawStage != CDDS_ITEMPREPAINT) return CDRF_DODEFAULT;
+        const auto* item = machine_by_id(draw.lItemlParam);
+        if (!item) return CDRF_DODEFAULT;
+
+        RECT row = {}, label = {};
+        GetClientRect(library, &row);
+        if (!TreeView_GetItemRect(library, (HTREEITEM)draw.dwItemSpec, &label, TRUE)) return CDRF_DODEFAULT;
+        row.top = label.top;
+        row.bottom = label.bottom;
+        const bool selected = (draw.uItemState & CDIS_SELECTED) != 0;
+        const bool focused = selected && GetFocus() == library;
+        FillRect(draw.hdc, &row, GetSysColorBrush(focused ? COLOR_HIGHLIGHT : selected ? COLOR_BTNFACE : COLOR_WINDOW));
+        const int size = px(24);
+        ImageList_Draw(library_images, (int)item->enclosure, draw.hdc, label.left - size, row.top, ILD_TRANSPARENT);
+
+        int image;
+        const auto* state = item->state(&image);
+        SIZE extent = {};
+        GetTextExtentPoint32W(draw.hdc, state, lstrlenW(state), &extent);
+        RECT status = {row.right - px(8) - extent.cx, row.top, row.right - px(8), row.bottom};
+        label.left += px(3);
+        label.right = status.left - px(8);
+        if (image != I_IMAGENONE && label.right - label.left >= size + px(24))
+        {
+            ImageList_Draw(library_images, image, draw.hdc, status.left - size, row.top, ILD_TRANSPARENT);
+            label.right -= size;
+        }
+        const int mode = SetBkMode(draw.hdc, TRANSPARENT);
+        const bool hot = (draw.uItemState & CDIS_HOT) != 0;
+        const auto color = SetTextColor(draw.hdc, GetSysColor(focused ? COLOR_HIGHLIGHTTEXT : hot ? COLOR_HOTLIGHT : COLOR_WINDOWTEXT));
+        const UINT format = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
+        DrawTextW(draw.hdc, item->display_name().c_str(), -1, &label, format | DT_END_ELLIPSIS);
+        DrawTextW(draw.hdc, state, -1, &status, format | DT_RIGHT);
+        SetTextColor(draw.hdc, color);
+        SetBkMode(draw.hdc, mode);
+        if (focused) DrawFocusRect(draw.hdc, &row);
+        return CDRF_SKIPDEFAULT;
     }
 
     bool can_manage(const win32_manager_machine* item) const
@@ -3088,11 +3136,8 @@ class win32_manager_window
         const wstring title = item ? item->display_name() + L" - " ES40_MANAGER_NAME : ES40_MANAGER_NAME;
         SetWindowTextW(window, title.c_str());
         update_panel();
-        for (const auto& machine : machines)
-        {
-            update_library_row(*machine);
-            InvalidateRect(machine->host, nullptr, TRUE);
-        }
+        InvalidateRect(library, nullptr, FALSE);
+        for (const auto& machine : machines) InvalidateRect(machine->host, nullptr, TRUE);
         refresh_status();
         update_details();
     }
@@ -3228,20 +3273,29 @@ class win32_manager_window
         if (library_visible) SendMessageW(library, WM_SETREDRAW, FALSE, 0);
         wchar_t query[256] = {};
         GetWindowTextW(filter, query, _countof(query));
-        ListView_DeleteAllItems(library);
-        int index = 0;
+        for (const auto& item : machines) item->library_row = nullptr;
+        TreeView_DeleteAllItems(library);
+        const auto insert = [&](HTREEITEM parent, const wchar_t* name, LPARAM id, manager_icon icon)
+        {
+            TVINSERTSTRUCTW row = {};
+            row.hParent = parent;
+            row.hInsertAfter = TVI_LAST;
+            row.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE;
+            row.item.lParam = id;
+            row.item.pszText = const_cast<LPWSTR>(name);
+            row.item.iImage = row.item.iSelectedImage = (int)icon;
+            const auto handle = (HTREEITEM)SendMessageW(library, TVM_INSERTITEMW, 0, (LPARAM)&row);
+            if (!handle) throw runtime_error("Unable to display the machine library.");
+            return handle;
+        };
+        const auto root = insert(TVI_ROOT, L"Machines", 0, manager_icon::home);
         for (const auto& item : machines)
         {
             const wstring name = item->display_name();
             if (*query && FindStringOrdinal(FIND_FROMSTART, name.c_str(), -1, query, -1, TRUE) < 0) continue;
-            LVITEMW row = {};
-            row.mask = LVIF_TEXT | LVIF_PARAM; row.iItem = index++;
-            row.lParam = item->id;
-            row.pszText = const_cast<LPWSTR>(name.c_str());
-            if (SendMessageW(library, LVM_INSERTITEMW, 0, (LPARAM)&row) < 0)
-                throw runtime_error("Unable to display the machine library.");
-            update_library_row(*item, row.iItem);
+            item->library_row = insert(root, name.c_str(), item->id, item->enclosure);
         }
+        TreeView_Expand(library, root, TVE_EXPAND);
     }
 
     void select(LPARAM id, bool rebuild = false)
@@ -3267,14 +3321,11 @@ class win32_manager_window
     void sync_library(bool rebuild)
     {
         if (rebuild) rebuild_library();
-        const int index = library_row(selected_id);
+        const auto* item = selected();
+        const auto row = item ? item->library_row : TreeView_GetRoot(library);
         changing_selection = true;
-        ListView_SetItemState(library, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
-        if (index >= 0)
-        {
-            ListView_SetItemState(library, index, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-            ListView_EnsureVisible(library, index, FALSE);
-        }
+        TreeView_SelectItem(library, row);
+        if (row) TreeView_EnsureVisible(library, row);
         changing_selection = false;
     }
 
@@ -3353,12 +3404,14 @@ class win32_manager_window
     {
         release_input();
         if (!library_visible) SendMessageW(window, WM_COMMAND, manager_show_library, 0);
-        if (library_row(selected_id) < 0) SetWindowTextW(filter, L"");
-        const int row = library_row(selected_id);
-        if (row < 0) return;
+        const auto* item = selected();
+        if (!item) return;
+        if (!item->library_row) SetWindowTextW(filter, L"");
+        if (!item->library_row) return;
         SetFocus(library);
+        TreeView_EnsureVisible(library, item->library_row);
         renaming_id = selected_id;
-        if (!SendMessageW(library, LVM_EDITLABELW, row, 0)) renaming_id = 0;
+        if (!SendMessageW(library, TVM_EDITLABELW, 0, (LPARAM)item->library_row)) renaming_id = 0;
     }
 
     void finish_rename(const wchar_t* label)
@@ -3739,13 +3792,11 @@ class win32_manager_window
             {
                 cancel_tab_drag();
                 if (drag_offset >= 0) ReleaseCapture();
-                const int previous = dpi;
                 dpi = HIWORD(wparam);
                 update_fonts();
                 if (toolbar) update_toolbar();
                 set_edit_margins();
                 update_library_icons();
-                ListView_SetColumnWidth(library, 1, MulDiv(ListView_GetColumnWidth(library, 1), dpi, previous));
                 splitter = {};
             }
             win32_set_dpi_bounds(hwnd, *reinterpret_cast<const RECT*>(lparam));
@@ -3788,7 +3839,7 @@ class win32_manager_window
             POINT pt = { (short)LOWORD(lparam), (short)HIWORD(lparam) };
             if (!library_visible || !PtInRect(&splitter, pt)) break;
             release_input();
-            drag_offset = pt.x - splitter.left + px(16);
+            drag_offset = pt.x - splitter.left;
             SetCapture(hwnd);
             return 0;
         }
@@ -3798,7 +3849,7 @@ class win32_manager_window
             RECT bounds = {};
             GetClientRect(hwnd, &bounds);
             library_width = clamp(MulDiv((short)LOWORD(lparam) - drag_offset, 96, dpi),
-                248, max(248, MulDiv(bounds.right / 2, 96, dpi)));
+                library_min, max(library_min, MulDiv(bounds.right / 2, 96, dpi)));
             layout();
             return 0;
         }
@@ -3982,27 +4033,50 @@ class win32_manager_window
                 return 0;
             }
             if (notice->idFrom != manager_library) break;
-            if (notice->code == LVN_BEGINLABELEDITW)
-                return !renaming_id || renaming_id != library_id(reinterpret_cast<NMLVDISPINFOW*>(lparam)->item.iItem);
-            if (notice->code == LVN_ENDLABELEDITW)
+            if (notice->code == NM_CUSTOMDRAW)
+                return draw_library(reinterpret_cast<NMTVCUSTOMDRAW*>(lparam)->nmcd);
+            if (notice->code == TVN_BEGINLABELEDITW)
+                return !renaming_id || renaming_id != library_id(reinterpret_cast<NMTVDISPINFOW*>(lparam)->item.hItem);
+            if (notice->code == TVN_ENDLABELEDITW)
             {
-                finish_rename(reinterpret_cast<NMLVDISPINFOW*>(lparam)->item.pszText);
+                finish_rename(reinterpret_cast<NMTVDISPINFOW*>(lparam)->item.pszText);
                 return FALSE;
             }
-            if (changing_selection) break;
-            if (notice->code == LVN_ITEMCHANGED)
+            if (notice->code == TVN_GETINFOTIPW)
             {
-                const auto* change = reinterpret_cast<NMLISTVIEW*>(lparam);
-                if ((change->uChanged & LVIF_STATE) && ((change->uNewState ^ change->uOldState) & LVIS_SELECTED))
+                auto& tip = *reinterpret_cast<NMTVGETINFOTIPW*>(lparam);
+                if (const auto* item = machine_by_id(tip.lParam))
                 {
-                    const auto id = library_id(ListView_GetNextItem(library, -1, LVNI_SELECTED));
-                    if (id != selected_id) select(id);
+                    const wstring text = item->display_name() + L"  /  " + item->state() + L"\r\n" + item->configuration.wstring();
+                    lstrcpynW(tip.pszText, text.c_str(), tip.cchTextMax);
                 }
             }
-            else if (notice->code == NM_DBLCLK)
+            if (changing_selection) break;
+            if (notice->code == TVN_SELCHANGEDW)
             {
-                const auto id = library_id(reinterpret_cast<NMITEMACTIVATE*>(lparam)->iItem);
-                if (id) { select(id); select_page(0); SendMessageW(window, WM_COMMAND, manager_start, 0); }
+                const auto id = reinterpret_cast<NMTREEVIEWW*>(lparam)->itemNew.lParam;
+                if (id != selected_id) select(id);
+            }
+            else if (notice->code == NM_DBLCLK || notice->code == NM_RCLICK)
+            {
+                const DWORD pos = GetMessagePos();
+                const POINT point = { (short)LOWORD(pos), (short)HIWORD(pos) };
+                TVHITTESTINFO hit = { point };
+                ScreenToClient(library, &hit.pt);
+                const auto id = library_id(TreeView_HitTest(library, &hit));
+                if (!id || !(hit.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT))) break;
+                if (notice->code == NM_RCLICK)
+                {
+                    select(id);
+                    TrackPopupMenu(GetSubMenu(GetMenu(window), machine_menu), TPM_RIGHTBUTTON, point.x, point.y, 0, window, nullptr);
+                    return TRUE;
+                }
+                if (id == selected_id)
+                {
+                    select_page(0);
+                    SendMessageW(window, WM_COMMAND, manager_start, 0);
+                    return TRUE;
+                }
             }
             return 0;
         }
@@ -4266,6 +4340,7 @@ public:
         if (tools) ImageList_Destroy(tools);
         if (disabled_tools) ImageList_Destroy(disabled_tools);
         if (tab_images) ImageList_Destroy(tab_images);
+        if (library_images) ImageList_Destroy(library_images);
         for (const auto& link : links) if (link.icon) DestroyIcon(link.icon);
         if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
@@ -4334,19 +4409,16 @@ public:
         SendMessageW(toolbar, TB_SETUNICODEFORMAT, TRUE, 0);
         SendMessageW(toolbar, TB_SETEXTENDEDSTYLE, 0, TBSTYLE_EX_MIXEDBUTTONS);
         divider = control(L"STATIC", L"", SS_ETCHEDVERT);
-        filter = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, manager_filter, WS_EX_CLIENTEDGE);
-        SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Filter machines");
+        filter = control(L"EDIT", L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, manager_filter);
+        SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Find a machine");
         SendMessageW(filter, EM_SETLIMITTEXT, 255, 0);
-        library = control(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
-            LVS_SHOWSELALWAYS | LVS_EDITLABELS, manager_library, WS_EX_CLIENTEDGE);
-        ListView_SetExtendedListViewStyle(library, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_SUBITEMIMAGES);
+        library = control(WC_TREEVIEWW, L"Machine list", WS_TABSTOP | TVS_HASBUTTONS | TVS_LINESATROOT |
+            TVS_FULLROWSELECT | TVS_SHOWSELALWAYS | TVS_EDITLABELS | TVS_TRACKSELECT | TVS_INFOTIP | TVS_NOHSCROLL, manager_library);
+        if (!SetWindowSubclass(library, library_procedure, 0, (DWORD_PTR)this))
+            throw runtime_error("Unable to initialize machine selection.");
+        SendMessageW(library, TVM_SETUNICODEFORMAT, TRUE, 0);
+        SendMessageW(library, TVM_SETEXTENDEDSTYLE, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
         update_library_icons();
-        LVCOLUMNW column = {};
-        column.mask = LVCF_TEXT | LVCF_WIDTH; column.cx = px(172);
-        column.pszText = const_cast<LPWSTR>(L"Virtual machine");
-        SendMessageW(library, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
-        column.cx = px(136); column.pszText = const_cast<LPWSTR>(L"State");
-        SendMessageW(library, LVM_INSERTCOLUMNW, 1, (LPARAM)&column);
         machine_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | TCS_TOOLTIPS, manager_machine_tabs);
         TCITEMW home_tab = {};
         home_tab.mask = TCIF_TEXT | TCIF_PARAM | TCIF_IMAGE;
@@ -4395,6 +4467,7 @@ public:
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");
         DragAcceptFiles(window, TRUE);
         restore_layout();
+        sync_library(true);
         layout(); refresh();
         ShowWindow(window, window_flag(L"Maximized") ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
         UpdateWindow(window);
@@ -4436,7 +4509,7 @@ public:
             DWORD focus_pid = 0; GetWindowThreadProcessId(GetFocus(), &focus_pid);
             if (focus_pid == GetCurrentProcessId() && message.message == WM_KEYDOWN)
             {
-                if (message.hwnd == ListView_GetEditControl(library))
+                if (message.hwnd == TreeView_GetEditControl(library))
                 {
                     TranslateMessage(&message); DispatchMessageW(&message);
                     continue;
@@ -4458,8 +4531,8 @@ public:
                 if (message.hwnd == library && message.wParam == VK_RETURN &&
                     GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0)
                 {
-                    const int row = ListView_GetNextItem(library, -1, LVNI_SELECTED);
-                    if (row >= 0 && library_id(row) == selected_id && !(message.lParam & (1L << 30)))
+                    const auto row = TreeView_GetSelection(library);
+                    if (selected_id && library_id(row) == selected_id && !(message.lParam & (1L << 30)))
                         SendMessageW(window, WM_COMMAND, manager_start, 0);
                     continue;
                 }

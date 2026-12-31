@@ -72,7 +72,7 @@ enum win32_manager_control
     manager_settings, manager_new, manager_copy, manager_restart, manager_force_stop,
     manager_media, manager_capture, manager_release, manager_ctrl_alt_delete,
     manager_fullscreen, manager_reset_size, manager_displays, manager_exit,
-    manager_tabs, manager_folder, manager_open_log, manager_about, manager_hardware,
+    manager_folder = 119, manager_open_log, manager_about, manager_hardware,
     manager_copy_screen, manager_save_screen, manager_thumbnail, manager_resume, manager_discard, manager_suspend,
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
     manager_filter, manager_show_library, manager_rename, manager_notes,
@@ -80,7 +80,8 @@ enum win32_manager_control
     manager_detach, manager_return, manager_autofit,
     manager_machine_fit, manager_all_fit, manager_all_fill, manager_all_actual,
     manager_machine_capture, manager_all_capture, manager_no_capture, manager_home,
-    manager_off, manager_error
+    manager_off, manager_error,
+    manager_show_console, manager_show_details, manager_show_log
 };
 
 struct manager_view_choice
@@ -129,7 +130,7 @@ static constexpr manager_command manager_commands[] = {
     {file_menu, manager_new, L"&New machine...", L"&New...", {}, L'N'},
     {file_menu, manager_add, L"&Add configuration...", L"&Add...", {}, L'O'},
     {file_menu, manager_copy, L"&Copy configuration..."},
-    {file_menu, manager_close_tab, L"Close &tab", L"Close tab", {}, L'W'},
+    {file_menu, manager_close_tab, L"Close &tab", nullptr, {}, L'W'},
     {file_menu, manager_remove, L"&Remove from library"},
     {file_menu, 0, nullptr},
     {file_menu, manager_folder, L"Open machine &folder"},
@@ -157,6 +158,9 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_ctrl_alt_delete, L"Send Ctrl+Alt+&Delete", nullptr, win32_manager_ctrl_alt_delete},
 
     {view_menu, manager_show_library, L"&Machine list"},
+    {view_menu, manager_show_console, L"Consol&e", nullptr, {}, L'1'},
+    {view_menu, manager_show_details, L"Machine &details", nullptr, {}, L'2'},
+    {view_menu, manager_show_log, L"Session lo&g", nullptr, {}, L'3'},
     {view_menu, 0, nullptr},
     {view_menu, manager_detach, L"&Open in own window", nullptr, win32_manager_detach},
     {view_menu, manager_return, L"&Return to manager", nullptr, win32_manager_return},
@@ -188,7 +192,8 @@ static constexpr initializer_list<int> manager_tools = {
     manager_new, manager_add, 0,
     manager_start, manager_resume, manager_suspend, manager_stop, manager_restart, 0,
     manager_ctrl_alt_delete, manager_capture, manager_media, manager_settings, 0,
-    manager_show_library, manager_reset_size, manager_fullscreen
+    manager_show_library, manager_show_console, manager_show_details, manager_show_log, 0,
+    manager_reset_size, manager_fullscreen
 };
 
 static constexpr initializer_list<int> manager_tab_icons = {
@@ -262,6 +267,22 @@ static void manager_draw_tool(HDC dc, int id)
         break;
     case manager_show_library:
         box(1, 4, 19, 16); box(7, 5, 18, 15, true);
+        break;
+    case manager_show_console:
+        box(1, 3, 19, 15); box(3, 5, 17, 13, true);
+        box(8, 15, 12, 17); box(5, 17, 15, 18);
+        break;
+    case manager_show_details:
+        for (int y = 4; y <= 14; y += 5)
+        {
+            box(2, y, 5, y + 3);
+            box(7, y, 18, y + 2);
+        }
+        break;
+    case manager_show_log:
+        box(1, 3, 19, 17); box(2, 4, 18, 16, true);
+        shape({{4, 6}, {6, 6}, {10, 10}, {6, 14}, {4, 14}, {8, 10}});
+        box(10, 12, 16, 14);
         break;
     case manager_reset_size:
         box(1, 4, 19, 16); box(2, 5, 18, 15, true); box(6, 8, 14, 12);
@@ -1831,7 +1852,7 @@ struct win32_manager_machine
     win32_saved_session saved;
     wstring name, failure, notes;
     bool notes_pending = false;
-    int page = 0;
+    int page = manager_show_console;
     DWORD dimensions = 0;
     int waiting_port = -1;
     int output_count = -1; // Unknown until the running child reports its bindings.
@@ -1929,11 +1950,11 @@ class win32_manager_window
     static constexpr int library_min = 204;
     int library_width = 230, drag_offset = -1;
     HIMAGELIST library_images = nullptr;
-    HWND machine_tabs = nullptr, close_tab = nullptr;
+    HWND machine_tabs = nullptr;
     LPARAM drag_tab = 0;
     DWORD drag_pid = 0;
     POINT drag_start = {};
-    HWND tabs = nullptr, details = nullptr, heading = nullptr, subtitle = nullptr;
+    HWND details = nullptr, heading = nullptr, subtitle = nullptr;
     RECT home = {};
     struct home_link
     {
@@ -1992,7 +2013,7 @@ class win32_manager_window
     int current_page() const
     {
         const auto* item = selected();
-        return item ? item->page : -1;
+        return item ? item->page : manager_home;
     }
 
     LPARAM tab_id(int index) const
@@ -2346,7 +2367,7 @@ class win32_manager_window
         const bool detached = (item->session.controls() & win32_manager_panel::detached) != 0;
         if (action == win32_manager_return || (!detached && (action == win32_manager_capture ||
             action == win32_manager_media || action == win32_manager_fullscreen || action == win32_manager_reset_size)))
-            select_page(0);
+            select_page(manager_show_console);
         if (action == win32_manager_detach || action == win32_manager_detach_at || action == win32_manager_fullscreen)
             AllowSetForegroundWindow(item->session.process_id());
         if (action == win32_manager_capture)
@@ -2408,10 +2429,19 @@ class win32_manager_window
         menu.value = nullptr;
     }
 
-    void check_toolbar(LONG controls)
+    void check_views(LONG controls)
     {
-        SendMessageW(toolbar, TB_CHECKBUTTON, manager_show_library, library_visible);
-        SendMessageW(toolbar, TB_CHECKBUTTON, manager_fullscreen, (controls & win32_manager_panel::fullscreen) != 0);
+        const HMENU menu = GetMenu(window);
+        const auto check = [&](int id, bool active)
+        {
+            SendMessageW(toolbar, TB_CHECKBUTTON, id, active);
+            if (menu) CheckMenuItem(menu, id, MF_BYCOMMAND | (active ? MF_CHECKED : MF_UNCHECKED));
+        };
+        check(manager_show_library, library_visible);
+        check(manager_fullscreen, (controls & win32_manager_panel::fullscreen) != 0);
+        const int page = current_page();
+        for (int id : { manager_show_console, manager_show_details, manager_show_log })
+            check(id, page == id);
     }
 
     void update_toolbar()
@@ -2456,7 +2486,7 @@ class win32_manager_window
                     throw runtime_error("Unable to create the manager toolbar.");
             }
             const auto* item = selected();
-            check_toolbar(console_ready(item) ? item->session.controls() : 0);
+            check_views(console_ready(item) ? item->session.controls() : 0);
         }
         for (auto& link : links)
         {
@@ -2569,9 +2599,10 @@ class win32_manager_window
 
     POINT minimum_size(HWND hwnd) const
     {
-        const int width = library_visible ? 980 : 650;
-        RECT bounds = { 0, 0, px(width), px(540) };
-        POINT size = { px(width + 30), px(590) };
+        // Allow a 720 x 400 console beside the default library at 96 DPI.
+        const int width = library_visible ? 940 : 650;
+        RECT bounds = { 0, 0, px(width), px(480) };
+        POINT size = { px(width + 30), px(530) };
         if (win32_adjust_window_rect(bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
             (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), dpi))
             size = { max(size.x, bounds.right - bounds.left), max(size.y, bounds.bottom - bounds.top) };
@@ -2582,7 +2613,7 @@ class win32_manager_window
     void match_window(win32_manager_machine& item, HWND display, LPARAM scale)
     {
         using Panel = win32_manager_panel;
-        if (&item != selected() || item.page != 0 || IsIconic(window) || !graphics_ready() ||
+        if (&item != selected() || item.page != manager_show_console || IsIconic(window) || !graphics_ready() ||
             scale < 1 || scale > 10 || display != item.session.display() || GetParent(display) != item.host) return;
 
         const LONG controls = item.session.controls();
@@ -2807,7 +2838,6 @@ class win32_manager_window
         RECT footer = {};
         GetWindowRect(status, &footer);
         const int footer_height = footer.bottom - footer.top;
-        const int margin = px(16);
         const int bar_width = max(1, width - px(12));
         MoveWindow(toolbar, px(6), px(3), bar_width, px(30), FALSE);
         SendMessageW(toolbar, TB_AUTOSIZE, 0, 0);
@@ -2820,17 +2850,16 @@ class win32_manager_window
         int tools_width = bar_width;
         if (last_panel.type != win32_manager_panel::kind::none)
         {
-            const int panel_x = width - px(216), label_x = panel_x - px(200);
+            const int panel_x = width - px(216), label_x = panel_x - px(180);
             const bool below = last.top >= px(30) || last.right + px(12) > label_x;
             const int y = below ? top : px(3);
             if (below) top += px(36);
             else tools_width = label_x - px(6);
-            MoveWindow(panel_label, label_x, y, px(200), px(30), TRUE);
+            MoveWindow(panel_label, label_x, y, panel_x - label_x, px(30), TRUE);
             MoveWindow(panel, panel_x, y, px(208), px(30), TRUE);
         }
         MoveWindow(toolbar, px(6), px(3), tools_width, bar_height, TRUE);
-        const int content_height = max(1, height - top - footer_height - margin);
-        int left = margin;
+        int left = 0;
         if (library_visible)
         {
             const int sidebar = clamp(px(library_width), px(library_min), max(px(library_min), width / 2));
@@ -2841,21 +2870,15 @@ class win32_manager_window
             splitter = { sidebar, top, left, height - footer_height };
             MoveWindow(divider, sidebar + px(2), top, px(1), splitter.bottom - top, TRUE);
         }
-        const int content_width = max(1, width - left - margin);
         const auto* current = selected();
-        const int page = current ? current->page : -1;
-        const int strip = px(36);
-        MoveWindow(machine_tabs, left, top, max(1, content_width - (current ? px(100) : 0)), px(30), TRUE);
-        MoveWindow(close_tab, left + content_width - px(92), top, px(92), px(28), TRUE);
-        ShowWindow(close_tab, current ? SW_SHOWNA : SW_HIDE);
-        SetWindowPos(tabs, HWND_BOTTOM, left, top + strip, content_width, max(1, content_height - strip), SWP_NOACTIVATE);
-        ShowWindow(tabs, current ? SW_SHOWNA : SW_HIDE);
-        RECT content = {};
-        GetClientRect(tabs, &content);
-        TabCtrl_AdjustRect(tabs, FALSE, &content);
-        MapWindowPoints(tabs, window, reinterpret_cast<POINT*>(&content), 2);
-        const int page_width = max(1L, content.right - content.left), page_height = max(1L, content.bottom - content.top);
-        const RECT page_bounds = current ? RECT{} : RECT{left, top + px(30), width, height - footer_height};
+        const int page = current ? current->page : manager_home;
+        RECT tab = {};
+        const int strip = TabCtrl_GetItemRect(machine_tabs, 0, &tab) ? tab.bottom + px(2) : px(30);
+        const int page_width = max(1, width - left);
+        MoveWindow(machine_tabs, left, top, page_width, strip, TRUE);
+        const RECT content = { left, top + strip, width, height - footer_height };
+        const int page_height = max(1L, content.bottom - content.top);
+        const RECT page_bounds = current ? RECT{} : content;
         if (!EqualRect(&home, &page_bounds))
         {
             InvalidateRect(window, &home, TRUE);
@@ -2882,10 +2905,11 @@ class win32_manager_window
         for (const auto& item : machines)
         {
             MoveWindow(item->host, content.left, content.top, page_width, page_height, TRUE);
-            ShowWindow(item->host, item.get() == current && page == 0 ? SW_SHOWNA : SW_HIDE);
+            ShowWindow(item->host, item.get() == current && page == manager_show_console ? SW_SHOWNA : SW_HIDE);
             fit_display(*item);
         }
-        const bool show_hardware = page == 1 && !preview_dirty && !config_preview.tree.rows.empty();
+        const bool show_details = page == manager_show_details;
+        const bool show_hardware = show_details && !preview_dirty && !config_preview.tree.rows.empty();
         const bool show_modules = show_hardware && last_panel.type == win32_manager_panel::kind::ruby;
         const int gap = show_hardware ? px(6) : 0;
         const int tree_width = show_hardware ? min(px(360), page_width * 2 / 5) : 0;
@@ -2896,8 +2920,8 @@ class win32_manager_window
         const int notes_width = show_hardware ? tree_width : page_width;
         MoveWindow(notes_label, content.left, content.bottom - notes_height, notes_width, px(22), TRUE);
         MoveWindow(notes, content.left, content.bottom - notes_height + px(22), notes_width, max(1, notes_height - px(22)), TRUE);
-        ShowWindow(notes_label, page == 1 ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(notes, page == 1 ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(notes_label, show_details ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(notes, show_details ? SW_SHOWNA : SW_HIDE);
         if (show_hardware)
         {
             const int module_height = show_modules ? min(px(150), page_height / 2) : 0;
@@ -2914,24 +2938,20 @@ class win32_manager_window
         MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
             max(1, (show_hardware ? page_height : above_notes) - inspector_height - gap), TRUE);
         MoveWindow(output, content.left, content.top, page_width, page_height, TRUE);
-        ShowWindow(details, page == 1 ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(output, page == 2 ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(details, show_details ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(output, page == manager_show_log ? SW_SHOWNA : SW_HIDE);
     }
 
-    void select_page(int index)
+    void select_page(int page)
     {
         auto* item = selected();
-        if (!item || index < 0 || index > 2) return;
-        bind_notes(index == 1 ? item : nullptr);
-        if (item->page != index)
-        {
-            item->session.send(win32_manager_release);
-            SetFocus(tabs);
-        }
-        item->page = index;
-        TabCtrl_SetCurSel(tabs, index);
+        if (!item || item->page == page) return;
+        bind_notes(page == manager_show_details ? item : nullptr);
+        item->session.send(win32_manager_release);
+        SetFocus(machine_tabs);
+        item->page = page;
         preview_dirty = true;
-        layout(); update_details(); update_output();
+        layout(); refresh(); update_output();
     }
 
     void rebuild_hardware()
@@ -2960,7 +2980,7 @@ class win32_manager_window
 
     void update_details()
     {
-        if (current_page() != 1) return;
+        if (current_page() != manager_show_details) return;
         if (preview_dirty) rebuild_hardware();
         // Display #0 is a runtime binding. Onboard graphics may have no device row.
         const bool graphics = graphics_ready();
@@ -3148,6 +3168,9 @@ class win32_manager_window
         case manager_copy:
         case manager_edit_text:
         case manager_start: return can_manage(item) && !item->saved;
+        case manager_show_console:
+        case manager_show_details:
+        case manager_show_log:
         case manager_rename:
         case manager_close_tab: return item && !closing;
         case manager_remove: return can_manage(item);
@@ -3219,9 +3242,7 @@ class win32_manager_window
             }
             CheckMenuItem(view, manager_capture_on_click, MF_BYCOMMAND |
                 (controls & Panel::capture_on_click ? MF_CHECKED : MF_UNCHECKED));
-            check_toolbar(controls);
-            CheckMenuItem(view, manager_fullscreen, MF_BYCOMMAND | (controls & Panel::fullscreen ? MF_CHECKED : MF_UNCHECKED));
-            CheckMenuItem(view, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
+            check_views(controls);
             CheckMenuItem(view, manager_autofit, MF_BYCOMMAND | (autofit ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuRadioItem(all_machines, manager_machine_fit, manager_all_actual, picture->id, MF_BYCOMMAND);
             CheckMenuRadioItem(all_machines, manager_machine_capture, manager_no_capture, capture->id, MF_BYCOMMAND);
@@ -3312,7 +3333,7 @@ class win32_manager_window
 
     void update_output()
     {
-        if (current_page() != 2) return;
+        if (current_page() != manager_show_log) return;
         wstring text;
         if (const auto* item = selected())
         {
@@ -3396,7 +3417,7 @@ class win32_manager_window
     {
         auto* item = machine_by_id(id);
         const int tab = item ? open_tab(*item) : 0;
-        bind_notes(item && item->page == 1 ? item : nullptr);
+        bind_notes(item && item->page == manager_show_details ? item : nullptr);
         if (id != selected_id)
         {
             cancel_tab_drag();
@@ -3406,7 +3427,6 @@ class win32_manager_window
             selected_id = id;
         }
         TabCtrl_SetCurSel(machine_tabs, tab);
-        if (item) TabCtrl_SetCurSel(tabs, item->page);
         sync_library(rebuild);
         preview_dirty = true;
         layout(); refresh(); update_output();
@@ -3900,7 +3920,7 @@ class win32_manager_window
             return 0;
         case WM_MOVE:
             // Moving the top-level window does not move the child within its host.
-            if (auto* item = selected(); item && item->page == 0)
+            if (auto* item = selected(); item && item->page == manager_show_console)
             {
                 HWND display = item->session.display();
                 if (display && GetParent(display) == item->host)
@@ -4058,6 +4078,9 @@ class win32_manager_window
                 }
                 layout(); refresh();
                 break;
+            case manager_show_console:
+            case manager_show_details:
+            case manager_show_log: select_page(id); break;
             case manager_rename: rename_machine(); break;
             case manager_close_tab: select(remove_tab(selected_id)); break;
             case manager_remove: remove_configuration(); break;
@@ -4116,14 +4139,12 @@ class win32_manager_window
                     reinterpret_cast<NMTTDISPINFOW*>(lparam)->lpszText = const_cast<LPWSTR>(item->configuration.c_str());
                 return 0;
             }
-            if (notice->idFrom == manager_tabs && notice->code == TCN_SELCHANGE)
-            { select_page(TabCtrl_GetCurSel(tabs)); return 0; }
             if (notice->idFrom == manager_hardware && notice->code == TVN_SELCHANGEDW)
             {
                 const size_t index = (size_t)reinterpret_cast<NMTREEVIEWW*>(lparam)->itemNew.lParam;
                 if (!preview_dirty && index && index <= config_preview.tree.rows.size())
                     SetWindowTextW(inspector, config_preview.tree.rows[index - 1].inspector.c_str());
-                if (!preview_dirty && current_page() == 1) show_inspector(true);
+                if (!preview_dirty && current_page() == manager_show_details) show_inspector(true);
                 return 0;
             }
             if (notice->idFrom != manager_library) break;
@@ -4167,7 +4188,7 @@ class win32_manager_window
                 }
                 if (id == selected_id)
                 {
-                    select_page(0);
+                    select_page(manager_show_console);
                     SendMessageW(window, WM_COMMAND, manager_start, 0);
                     return TRUE;
                 }
@@ -4362,7 +4383,7 @@ class win32_manager_window
                 const HWND display = item->session.display();
                 DWORD pid = 0;
                 if (wparam == win32_manager_focus_shell && item == self->selected() &&
-                    item->page == 0 && self->graphics_ready() && display == (HWND)lparam &&
+                    item->page == manager_show_console && self->graphics_ready() && display == (HWND)lparam &&
                     GetWindowThreadProcessId(display, &pid) && pid == item->session.process_id() &&
                     GetParent(display) == hwnd && GetForegroundWindow() == self->window && GetFocus() == display)
                     SetFocus(self->library_visible ? self->library : self->machine_tabs);
@@ -4513,7 +4534,7 @@ public:
         SendMessageW(library, TVM_SETUNICODEFORMAT, TRUE, 0);
         SendMessageW(library, TVM_SETEXTENDEDSTYLE, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
         update_library_icons();
-        machine_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | TCS_TOOLTIPS, manager_machine_tabs);
+        machine_tabs = control(WC_TABCONTROLW, L"Open machines", WS_TABSTOP | TCS_TOOLTIPS, manager_machine_tabs);
         TCITEMW home_tab = {};
         home_tab.mask = TCIF_TEXT | TCIF_PARAM | TCIF_IMAGE;
         home_tab.pszText = const_cast<LPWSTR>(L"Home");
@@ -4521,15 +4542,6 @@ public:
             throw runtime_error("Unable to create the Home tab.");
         if (!SetWindowSubclass(machine_tabs, tab_procedure, 0, (DWORD_PTR)this))
             throw runtime_error("Unable to enable dragging machine tabs.");
-        close_tab = control(L"BUTTON", manager_find_command(manager_close_tab)->button, WS_TABSTOP | BS_PUSHBUTTON, manager_close_tab);
-        tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, manager_tabs);
-        for (const auto* title : { L"Console", L"Machine details", L"Session log" })
-        {
-            TCITEMW tab = {};
-            tab.mask = TCIF_TEXT; tab.pszText = const_cast<LPWSTR>(title);
-            if (SendMessageW(tabs, TCM_INSERTITEMW, TabCtrl_GetItemCount(tabs), (LPARAM)&tab) < 0)
-                throw runtime_error("Unable to create the manager tabs.");
-        }
         hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
             TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware, WS_EX_CLIENTEDGE);
         SendMessageW(hardware, TVM_SETUNICODEFORMAT, TRUE, 0);
@@ -4634,7 +4646,8 @@ public:
                 const bool close_tab_key = message.wParam == manager_find_command(manager_close_tab)->key &&
                     GetKeyState(VK_CONTROL) < 0;
                 if (close_tab_key && (message.lParam & (1L << 30))) continue;
-                if (!editing && (!read_only || close_tab_key || message.wParam == VK_F2) &&
+                const bool page_key = message.wParam >= '1' && message.wParam <= '3';
+                if (!editing && (!read_only || page_key || close_tab_key || message.wParam == VK_F2) &&
                     TranslateAcceleratorW(window, accelerators, &message)) continue;
             }
             if (focus_pid == GetCurrentProcessId() && message.message == WM_SYSCHAR &&

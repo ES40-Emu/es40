@@ -79,7 +79,8 @@ enum win32_manager_control
     manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings,
     manager_detach, manager_return, manager_autofit,
     manager_machine_fit, manager_all_fit, manager_all_fill, manager_all_actual,
-    manager_machine_capture, manager_all_capture, manager_no_capture, manager_home
+    manager_machine_capture, manager_all_capture, manager_no_capture, manager_home,
+    manager_off, manager_error
 };
 
 struct manager_view_choice
@@ -190,6 +191,10 @@ static constexpr initializer_list<int> manager_tools = {
     manager_show_library, manager_reset_size, manager_fullscreen
 };
 
+static constexpr initializer_list<int> manager_tab_icons = {
+    manager_home, manager_off, manager_start, manager_suspend, manager_error
+};
+
 /** Draw a monochrome icon mask on a 20-unit grid. **/
 static void manager_draw_tool(HDC dc, int id)
 {
@@ -207,6 +212,12 @@ static void manager_draw_tool(HDC dc, int id)
     case manager_home:
         shape({{1, 10}, {10, 2}, {19, 10}, {16, 10}, {16, 18}, {4, 18}, {4, 10}});
         box(9, 13, 11, 18, true);
+        break;
+    case manager_off:
+        box(4, 4, 16, 16); box(5, 5, 15, 15, true);
+        break;
+    case manager_error:
+        box(9, 3, 11, 12); box(9, 15, 11, 18);
         break;
     case manager_new:
         box(2, 9, 18, 11); box(9, 2, 11, 18);
@@ -1876,6 +1887,15 @@ struct win32_manager_machine
         if (!session.running()) enclosure = manager_configuration_preview(configuration, true).enclosure;
     }
 
+    int tab_image() const
+    {
+        int icon = manager_off;
+        if (session.running()) icon = manager_start;
+        else if (!failure.empty() || (saved && saved.error)) icon = manager_error;
+        else if (saved) icon = manager_suspend;
+        return (int)(find(manager_tab_icons.begin(), manager_tab_icons.end(), icon) - manager_tab_icons.begin());
+    }
+
     const wchar_t* state(int* image = nullptr) const
     {
         if (image) *image = I_IMAGENONE;
@@ -1991,11 +2011,65 @@ class win32_manager_window
         }
     }
 
+    void tab_menu(LPARAM id, POINT point)
+    {
+        select(id);
+        const auto* item = selected();
+        if (!item || item->id != id || closing) return;
+        const DWORD pid = item->session.process_id();
+        const bool detached = (item->session.controls() & win32_manager_panel::detached) != 0;
+        const auto* action = manager_find_command(detached ? manager_return : manager_detach);
+        const auto close_label = manager_find_command(manager_close_tab)->label();
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return;
+        AppendMenuW(menu, MF_STRING | (command_enabled(*action) ? MF_ENABLED : MF_GRAYED) |
+            (detached ? MF_CHECKED : MF_UNCHECKED), action->id, manager_find_command(manager_detach)->caption);
+        AppendMenuW(menu, MF_STRING, manager_close_tab, close_label.c_str());
+        const int command = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+            point.x, point.y, 0, window, nullptr);
+        DestroyMenu(menu);
+        // The menu can pump a session exit or a change of selection.
+        const auto* current = selected();
+        if (command && window && current && current->id == id &&
+            (command == manager_close_tab || current->session.process_id() == pid))
+            SendMessageW(window, WM_COMMAND, command, 0);
+    }
+
     static LRESULT CALLBACK tab_procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
         UINT_PTR subclass, DWORD_PTR data)
     {
         auto& self = *reinterpret_cast<win32_manager_window*>(data);
         const POINT pt = { (short)LOWORD(lparam), (short)HIWORD(lparam) };
+        // Closing a background tab must not take focus from an editor.
+        if (message == WM_MBUTTONDOWN || message == WM_MBUTTONDBLCLK) return 0;
+        const bool keyboard_menu = (message == WM_CONTEXTMENU && lparam == -1) ||
+            (message == WM_KEYUP && wparam == VK_APPS) ||
+            (message == WM_KEYDOWN && wparam == VK_F10 && GetKeyState(VK_SHIFT) < 0 && !(lparam & (1L << 30)));
+        if (message == WM_MBUTTONUP || message == WM_RBUTTONUP || keyboard_menu)
+        {
+            self.cancel_tab_drag();
+            TCHITTESTINFO hit = { pt };
+            const int index = keyboard_menu ? TabCtrl_GetCurSel(hwnd) : TabCtrl_HitTest(hwnd, &hit);
+            const LPARAM id = self.tab_id(index);
+            if (!id || self.closing) return 0;
+            if (keyboard_menu)
+            {
+                RECT bounds;
+                if (!TabCtrl_GetItemRect(hwnd, index, &bounds)) return 0;
+                hit.pt = { bounds.left, bounds.bottom };
+            }
+            try
+            {
+                if (message == WM_MBUTTONUP)
+                {
+                    if (id == self.selected_id) SendMessageW(self.window, WM_COMMAND, manager_close_tab, 0);
+                    else self.remove_tab(id);
+                }
+                else if (ClientToScreen(hwnd, &hit.pt)) self.tab_menu(id, hit.pt);
+            }
+            catch (const exception& error) { self.report(error.what()); }
+            return 0;
+        }
         if (message == WM_LBUTTONDOWN)
         {
             TCHITTESTINFO hit = { pt };
@@ -2099,12 +2173,30 @@ class win32_manager_window
         wstring title = tab_title(item);
         TCITEMW tab = {};
         tab.mask = TCIF_TEXT | TCIF_PARAM | TCIF_IMAGE;
-        tab.iImage = -1;
+        tab.iImage = item.tab_image();
         tab.pszText = title.data();
         tab.lParam = item.id;
         const int added = (int)SendMessageW(machine_tabs, TCM_INSERTITEMW, TabCtrl_GetItemCount(machine_tabs), (LPARAM)&tab);
         if (added < 0) throw runtime_error("Unable to open the machine tab.");
         return added;
+    }
+
+    void update_tab_images()
+    {
+        const int count = TabCtrl_GetItemCount(machine_tabs);
+        for (int i = 1; i < count; ++i)
+        {
+            TCITEMW tab = {};
+            tab.mask = TCIF_PARAM | TCIF_IMAGE;
+            if (!SendMessageW(machine_tabs, TCM_GETITEMW, i, (LPARAM)&tab)) continue;
+            const auto* machine = machine_by_id(tab.lParam);
+            if (!machine) continue;
+            const int image = machine->tab_image();
+            if (tab.iImage == image) continue;
+            tab.mask = TCIF_IMAGE;
+            tab.iImage = image;
+            SendMessageW(machine_tabs, TCM_SETITEMW, i, (LPARAM)&tab);
+        }
     }
 
     // Tabs only refer to library entries. Their sessions stay with the machines.
@@ -2376,7 +2468,8 @@ class win32_manager_window
             if (link.icon) DestroyIcon(link.icon);
             link.icon = icon;
         }
-        HIMAGELIST images = manager_images({manager_home}, px(16), tool_color);
+        HIMAGELIST images = manager_images(manager_tab_icons, px(16), tool_color);
+        TabCtrl_SetPadding(machine_tabs, px(10), px(3));
         TabCtrl_SetImageList(machine_tabs, images);
         if (tab_images) ImageList_Destroy(tab_images);
         tab_images = images;
@@ -3086,6 +3179,7 @@ class win32_manager_window
         auto* item = selected();
         EnableWindow(notes, notes_id && !closing);
         if (item) item->saved = win32_saved_session(item->configuration);
+        update_tab_images();
         const HMENU menu = GetMenu(window);
         for (const auto& command : manager_commands)
         {

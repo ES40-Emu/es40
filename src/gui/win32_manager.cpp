@@ -2288,6 +2288,24 @@ class win32_manager_window
         return &choices[0];
     }
 
+    bool window_flag(const wchar_t* name, bool fallback = false) const
+    {
+        wchar_t value[3] = {};
+        GetPrivateProfileStringW(L"Window", name, L"", value, _countof(value), layout_file.c_str());
+        if (!wcscmp(value, L"0")) return false;
+        if (!wcscmp(value, L"1")) return true;
+        return fallback;
+    }
+
+    void show_library(bool visible)
+    {
+        library_visible = visible;
+        if (!visible && (GetFocus() == filter || GetFocus() == library))
+            SetFocus(selected() ? machine_tabs : GetDlgItem(window, manager_add));
+        for (HWND control : { filter, library, divider })
+            ShowWindow(control, visible ? SW_SHOWNA : SW_HIDE);
+    }
+
     void save_layout() const
     {
         WINDOWPLACEMENT placement = { sizeof(placement) };
@@ -2296,13 +2314,17 @@ class win32_manager_window
         wchar_t text[128];
         swprintf_s(text, L"%ld %ld %ld %ld %d", r.left, r.top, r.right, r.bottom, library_width);
         save_preference(L"Layout", text);
+        const bool maximized = placement.showCmd == SW_SHOWMAXIMIZED ||
+            (placement.showCmd == SW_SHOWMINIMIZED && (placement.flags & WPF_RESTORETOMAXIMIZED));
+        save_preference(L"Maximized", maximized ? L"1" : L"0");
     }
 
     void restore_layout()
     {
         picture = view_preference(L"Fit", picture_choices);
         capture = view_preference(L"CaptureOnClick", capture_choices);
-        autofit = GetPrivateProfileIntW(L"Window", L"Autofit", 0, layout_file.c_str()) == 1;
+        autofit = window_flag(L"Autofit");
+        show_library(window_flag(L"Library", true));
         wchar_t text[128];
         const DWORD length = GetPrivateProfileStringW(L"Window", L"Layout", L"", text, _countof(text), layout_file.c_str());
         if (!length || length == _countof(text) - 1) return;
@@ -3504,7 +3526,8 @@ class win32_manager_window
                 refresh();
                 break;
             case manager_show_library:
-                library_visible = !library_visible;
+                show_library(!library_visible);
+                save_preference(L"Library", library_visible ? L"1" : L"0");
                 if (library_visible && !IsZoomed(window) && !IsIconic(window))
                 {
                     RECT outer;
@@ -3512,10 +3535,6 @@ class win32_manager_window
                     if (GetWindowRect(window, &outer) && outer.right - outer.left < minimum.x)
                         win32_set_dpi_bounds(window, outer, { minimum.x, outer.bottom - outer.top }, true);
                 }
-                if (!library_visible && (GetFocus() == filter || GetFocus() == library))
-                    SetFocus(selected() ? machine_tabs : GetDlgItem(window, manager_add));
-                for (HWND control : { filter, library, divider })
-                    ShowWindow(control, library_visible ? SW_SHOWNA : SW_HIDE);
                 layout(); refresh();
                 break;
             case manager_rename: rename_machine(); break;
@@ -3986,7 +4005,9 @@ public:
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");
         DragAcceptFiles(window, TRUE);
         restore_layout();
-        layout(); refresh(); ShowWindow(window, SW_SHOWNORMAL); UpdateWindow(window);
+        layout(); refresh();
+        ShowWindow(window, window_flag(L"Maximized") ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+        UpdateWindow(window);
         try
         {
             for (const auto& configuration : win32_library_load(store)) load_configuration(configuration, false);

@@ -81,7 +81,9 @@ enum win32_manager_control
     manager_machine_fit, manager_all_fit, manager_all_fill, manager_all_actual,
     manager_machine_capture, manager_all_capture, manager_no_capture, manager_home,
     manager_off, manager_error,
-    manager_show_console, manager_show_details, manager_show_log
+    manager_show_console, manager_show_details, manager_show_log,
+    manager_disk, manager_disk_active, manager_cd, manager_cd_active,
+    manager_floppy, manager_floppy_active, manager_network, manager_network_active, manager_pointer
 };
 
 struct manager_view_choice
@@ -200,6 +202,14 @@ static constexpr initializer_list<int> manager_tab_icons = {
     manager_home, manager_off, manager_start, manager_suspend, manager_error
 };
 
+// Idle and active pairs follow the device order in win32_manager_activity.
+static constexpr initializer_list<int> manager_status_icons = {
+    manager_disk, manager_disk_active, manager_cd, manager_cd_active,
+    manager_floppy, manager_floppy_active, manager_network, manager_network_active,
+    manager_pointer, manager_capture
+};
+static_assert(manager_status_icons.size() == 2 * (win32_manager_activity::count + 1));
+
 /** Draw a monochrome icon mask on a 20-unit grid. **/
 static void manager_draw_tool(HDC dc, int id)
 {
@@ -255,8 +265,46 @@ static void manager_draw_tool(HDC dc, int id)
         for (int x = 4; x < 17; x += 5) box(x, 8, x + 2, 10);
         box(6, 12, 14, 13);
         break;
+    case manager_disk:
+    case manager_disk_active:
+        box(2, 5, 18, 15);
+        if (id == manager_disk) box(3, 6, 17, 14, true);
+        box(13, 10, 16, 13, id == manager_disk_active);
+        break;
+    case manager_cd:
+    case manager_cd_active:
+        Ellipse(dc, 2, 2, 18, 18);
+        SelectObject(dc, GetStockObject(BLACK_BRUSH));
+        if (id == manager_cd) Ellipse(dc, 3, 3, 17, 17);
+        else Ellipse(dc, 8, 8, 12, 12);
+        SelectObject(dc, GetStockObject(WHITE_BRUSH));
+        if (id == manager_cd) Ellipse(dc, 8, 8, 12, 12);
+        break;
+    case manager_floppy:
+    case manager_floppy_active:
+        box(2, 2, 18, 18);
+        if (id == manager_floppy) box(3, 3, 17, 17, true);
+        box(6, 3, 14, 8, id == manager_floppy_active);
+        box(6, 13, 14, 15, id == manager_floppy_active);
+        break;
+    case manager_network:
+    case manager_network_active:
+        box(9, 7, 11, 10); box(4, 9, 16, 10); box(4, 10, 5, 12); box(15, 10, 16, 12);
+        box(6, 2, 14, 7); box(1, 12, 8, 18); box(12, 12, 19, 18);
+        if (id == manager_network)
+        {
+            box(7, 3, 13, 6, true); box(2, 13, 7, 17, true); box(13, 13, 18, 17, true);
+        }
+        break;
+    case manager_pointer:
     case manager_capture:
         shape({{4, 1}, {16, 12}, {11, 12}, {14, 18}, {11, 19}, {8, 13}, {4, 17}});
+        if (id == manager_pointer)
+        {
+            SelectObject(dc, GetStockObject(BLACK_BRUSH));
+            shape({{5, 4}, {13, 11}, {8, 11}, {5, 14}});
+            SelectObject(dc, GetStockObject(WHITE_BRUSH));
+        }
         break;
     case manager_media:
         shape({{10, 3}, {18, 12}, {2, 12}}); box(2, 14, 18, 16);
@@ -1570,10 +1618,26 @@ struct manager_config_preview
     Win32HardwareTree tree;
     vector<int> serial_ports;
     vector<filesystem::path> companions;
+    win32_manager_activity::reading devices{};
 
-    void collect_companions(const ConfigDeviceInfo& device)
+    void collect_devices(const ConfigDeviceInfo& device, classid parent = c_none)
     {
+        using Activity = win32_manager_activity;
         const auto& type = registered_class(device.class_name.c_str());
+        if (type.is_disk())
+        {
+            auto kind = parent == c_floppy ? Activity::floppy : Activity::disk;
+            for (const auto& [key, value] : device.values)
+            {
+                if (_stricmp(key.c_str(), "cdrom")) continue;
+                if (kind == Activity::disk && !value.empty() && strchr("tTyY1", value.front())) kind = Activity::cdrom;
+                break;
+            }
+            devices[kind] = Activity::idle;
+        }
+        else if (type.id == c_dec21143 || type.id == c_de422 || type.id == c_lance)
+            devices[Activity::network] = Activity::idle;
+
         for (const auto& [key, value] : device.values)
         {
             if (value.empty()) continue;
@@ -1584,7 +1648,7 @@ struct manager_config_preview
                 (type.id == c_lsi53c1020 && is("flash")))
                 companions.emplace_back(win32_editor::wide(value));
         }
-        for (const auto& child : device.children) collect_companions(child);
+        for (const auto& child : device.children) collect_devices(child, type.id);
     }
 };
 
@@ -1615,7 +1679,7 @@ static manager_config_preview manager_configuration_preview(const filesystem::pa
         const auto info = inspect_machine_config(bytes);
         preview.parsed = true;
         preview.enclosure = manager_enclosure(info);
-        preview.collect_companions(info.system);
+        preview.collect_devices(info.system);
         for (const auto& device : info.system.children)
         {
             if (_stricmp(device.class_name.c_str(), "serial")) continue;
@@ -1847,6 +1911,7 @@ struct win32_manager_machine
     manager_icon enclosure = manager_icon::generic;
     HWND host = nullptr;
     HTREEITEM library_row = nullptr;
+    win32_manager_activity::reading devices{};
     win32_session session;
     win32_settings_session settings;
     win32_saved_session saved;
@@ -1905,7 +1970,12 @@ struct win32_manager_machine
     void reload_enclosure()
     {
         saved = win32_saved_session(configuration);
-        if (!session.running()) enclosure = manager_configuration_preview(configuration, true).enclosure;
+        if (!session.running())
+        {
+            const auto preview = manager_configuration_preview(configuration, true);
+            enclosure = preview.enclosure;
+            devices = preview.devices;
+        }
     }
 
     int tab_image() const
@@ -1989,6 +2059,8 @@ class win32_manager_window
     wstring last_output, last_details;
     win32_manager_panel::reading last_panel{};
     win32_manager_activity::reading last_activity{};
+    HICON status_icons[manager_status_icons.size()]{};
+    int status_actions[win32_manager_activity::count + 4]{};
     manager_config_preview config_preview;
     LPARAM last_machine_id = 0, selected_id = 0, output_id = 0;
     LPARAM renaming_id = 0;
@@ -2503,6 +2575,16 @@ class win32_manager_window
         TabCtrl_SetImageList(machine_tabs, images);
         if (tab_images) ImageList_Destroy(tab_images);
         tab_images = images;
+        if (HIMAGELIST icons = manager_images(manager_status_icons, px(16), tool_color))
+        {
+            HICON old[manager_status_icons.size()]{};
+            for (int i = 0; i < _countof(status_icons); ++i)
+                if (HICON icon = ImageList_GetIcon(icons, i, ILD_TRANSPARENT))
+                    old[i] = exchange(status_icons[i], icon);
+            ImageList_Destroy(icons);
+            if (status) update_activity(true);
+            for (auto icon : old) if (icon) DestroyIcon(icon);
+        }
         // Adding named buttons can change the native button width.
         if (tools) SendMessageW(toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(px(30), px(30)));
     }
@@ -2834,6 +2916,7 @@ class win32_manager_window
         RECT bounds = {};
         GetClientRect(window, &bounds);
         const int width = bounds.right, height = bounds.bottom;
+        SendMessageW(status, SB_SETMINHEIGHT, px(20), 0);
         SendMessageW(status, WM_SIZE, 0, 0);
         RECT footer = {};
         GetWindowRect(status, &footer);
@@ -2961,10 +3044,14 @@ class win32_manager_window
         SetWindowTextW(inspector, L"");
         auto* item = selected();
         config_preview = item ? manager_configuration_preview(item->configuration) : manager_config_preview{};
-        if (item && !item->session.running() && item->enclosure != config_preview.enclosure)
+        if (item && !item->session.running())
         {
-            item->enclosure = config_preview.enclosure;
-            InvalidateRect(library, nullptr, FALSE);
+            item->devices = config_preview.devices;
+            if (item->enclosure != config_preview.enclosure)
+            {
+                item->enclosure = config_preview.enclosure;
+                InvalidateRect(library, nullptr, FALSE);
+            }
         }
 
         const auto handles = config_preview.tree.populate(hardware);
@@ -3011,6 +3098,8 @@ class win32_manager_window
             }
             else if (item->completed) text += L"\r\nLast exit code: " + to_wstring(item->session.exit_code());
             if (item->output_count >= 0) text += L"\r\nGraphics outputs: " + to_wstring(item->output_count);
+            if (item->session.running() && item->suspend == win32_suspend::unsupported)
+                text += L"\r\nSuspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
             text += config_preview.details + L"\r\nConfiguration: " + item->configuration.wstring() +
                 L"\r\nWorking folder: " + item->configuration.parent_path().wstring() + L"\r\n";
             if (item->saved && !item->session.running()) text += L"\r\n" + win32_config_text(item->saved.message()) + L"\r\n";
@@ -3257,78 +3346,103 @@ class win32_manager_window
         update_details();
     }
 
-    void update_activity(bool resize = false)
+    /** Keep the device parts in the same order as the activity readings. **/
+    void update_activity(bool force = false)
     {
         using Activity = win32_manager_activity;
-        const auto* item = selected();
-        const auto value = item && !closing ? item->session.activity() : Activity::reading{};
-        if (!resize && value == last_activity) return;
+        const auto* item = closing ? nullptr : selected();
+        Activity::reading value{};
+        if (item) value = item->output_count < 0 ? item->devices : item->session.activity();
+        if (!force && value == last_activity) return;
         last_activity = value;
 
-        wstring text;
-        const auto indicator = [&](Activity::device device, const wchar_t* name)
-        {
-            if (value[device] == Activity::absent) return;
-            if (!text.empty()) text += L"   ";
-            text += value[device] == Activity::active ? L"\u25cf " : L"\u25cb ";
-            text += name;
-        };
-        indicator(Activity::disk, L"Disk");
-        indicator(Activity::cdrom, L"CD");
-        indicator(Activity::floppy, L"Floppy");
-        indicator(Activity::network, L"Network");
-
-        SIZE extent = {};
-        if (HDC dc = GetDC(status))
-        {
-            const auto previous = SelectObject(dc, font);
-            GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
-            SelectObject(dc, previous);
-            ReleaseDC(status, dc);
-        }
         RECT bounds = {};
         GetClientRect(status, &bounds);
-        int parts[] = { text.empty() ? -1 : max(1, (int)(bounds.right - extent.cx) - px(32)), -1 };
-        SendMessageW(status, SB_SETPARTS, text.empty() ? 1 : 2, (LPARAM)parts);
-        if (!text.empty()) SendMessageW(status, SB_SETTEXTW, 1, (LPARAM)text.c_str());
+        const int grip = px(4) + (IsZoomed(window) ? 0 : win32_system_metric(SM_CXVSCROLL, dpi));
+        const int count = (item ? 1 : 0) + (int)count_if(value.begin(), value.end(),
+            [](auto state) { return state != Activity::absent; });
+        int edges[Activity::count + 4];
+        const int right = max(2, (int)bounds.right - grip - count * px(28));
+        edges[0] = max(1, right - px(110));
+        edges[1] = right;
+        for (int i = 0; i < count; ++i) edges[i + 2] = right + (i + 1) * px(28);
+        edges[count + 2] = -1;
+        SendMessageW(status, SB_SETPARTS, count + 3, (LPARAM)edges);
+
+        int part = 2;
+        const auto indicator = [&](int kind, bool active, const wchar_t* tip, int command = 0)
+        {
+            const auto icon = status_icons[2 * kind + active];
+            status_actions[part] = icon ? command : 0;
+            SendMessageW(status, SB_SETTEXTW, part | SBT_NOBORDERS, (LPARAM)L"");
+            SendMessageW(status, SB_SETICON, part, (LPARAM)icon);
+            SendMessageW(status, SB_SETTIPTEXTW, part, (LPARAM)tip);
+            ++part;
+        };
+        if (item)
+        {
+            const bool media = command_ready(win32_manager_media);
+            const wchar_t* tips[] = { L"Disk activity", media ? L"CD-ROM. Click to change media." : L"CD-ROM",
+                media ? L"Floppy. Click to change media." : L"Floppy", L"Network activity" };
+            for (int i = 0; i < Activity::count; ++i)
+                if (value[i] != Activity::absent)
+                    indicator(i, value[i] == Activity::active, tips[i],
+                        media && (i == Activity::cdrom || i == Activity::floppy) ? manager_media : 0);
+
+            const bool captured = command_ready(win32_manager_release);
+            const bool capture = command_ready(win32_manager_capture);
+            indicator(Activity::count, captured, captured ? L"Input captured by the guest." :
+                capture ? L"Click to give the guest the keyboard and mouse." : L"Input capture unavailable.",
+                capture ? manager_capture : 0);
+        }
+        // The resize grip may have been an indicator on the previous machine.
+        status_actions[part] = 0;
+        SendMessageW(status, SB_SETICON, part, 0);
+        SendMessageW(status, SB_SETTIPTEXTW, part, (LPARAM)L"");
     }
 
     void refresh_status()
     {
-        wstring text = machines.empty() ? L"Set up a machine or drop a .cfg file here to add it to the list." :
-            library_visible ? L"Select a machine to open its tab. Closing a tab leaves the machine running." :
+        wstring size;
+        wstring text = machines.empty() ? L"Set up a machine or drop a .cfg file here." :
+            library_visible ? L"Choose a machine from the list." :
             L"Choose View > Machine list to reopen a machine.";
         if (const auto* item = selected())
         {
+            using Panel = win32_manager_panel;
             text = item->display_name() + L"  |  " + item->state();
-            const auto serial = item->session.serial_hint(item->waiting_port);
-            if (!serial.empty()) text += L"  |  " + serial;
-            if (item->output_count >= 0) text += L"  |  Graphics outputs: " + to_wstring(item->output_count);
             if (item->output_count > 0 && item->dimensions)
-                text += L"  |  Display #0: " + to_wstring(LOWORD(item->dimensions)) + L" x " + to_wstring(HIWORD(item->dimensions));
+                size = to_wstring(LOWORD(item->dimensions)) + L" x " + to_wstring(HIWORD(item->dimensions));
             const LONG controls = console_ready(item) ? item->session.controls() : 0;
-            if (controls & win32_manager_panel::detached) text += L"  |  Console in own window";
-            if (controls & win32_manager_panel::fullscreen) text += L"  |  Full screen";
-            if (controls & win32_manager_panel::captured) text += L"  |  Input captured";
-            else if (controls & win32_manager_panel::focused) text += L"  |  Guest focused";
             if (item->halt == win32_halt::requested) text = L"Requesting a hardware halt.";
             else if (item->halt == win32_halt::pending) text = L"Waiting for firmware to acknowledge the Halt switch.";
             else if (!item->failure.empty()) text = item->failure;
-            else if (item->screen_status && !item->session.stopping()) text += wstring(L"  |  ") + item->screen_status;
+            else if (item->screen_status && !item->session.stopping()) text = item->screen_status;
             else if (can_halt(item) && item->halt == win32_halt::expired) text = L"No Halt acknowledgement. Check the firmware and console.";
             else if (can_halt(item) && item->halt == win32_halt::busy) text = L"Machine busy. Retry Halt when the guest is running.";
             else if (item->halt == win32_halt::masked) text += L"  |  Ctrl/P halt is disabled on UART0A.";
             else if (item->halt == win32_halt::asserted) text += L"  |  A halt request is already latched.";
-            else if (item->session.running() && item->suspend == win32_suspend::unsupported)
-                text += L"  |  Suspend requires a single-CPU ES40, file-backed drives and either S3 graphics or a serial0 console.";
-            else if (command_ready(win32_manager_capture)) text += L"  |  Machine > Capture input, or use the configured capture hotkey.";
+            else if (item->waiting_port >= 0 || item->output_count == 0)
+            {
+                const auto serial = item->session.serial_hint(item->waiting_port);
+                if (!serial.empty()) text += L"  |  " + serial;
+            }
+            else if (controls & Panel::captured) text = L"Input captured by the guest.";
+            else if (controls & Panel::fullscreen) text += L"  |  Full screen";
+            else if (controls & Panel::detached) text += L"  |  Console in own window";
+            else if (controls & Panel::focused) text += L"  |  Guest focused";
+            else if (item->page == manager_show_console && command_ready(win32_manager_capture))
+                text += controls & Panel::capture_on_click ? L"  |  Click the screen to capture input." :
+                    L"  |  Click the pointer icon to capture input.";
         }
         for (const auto& item : machines)
             if (item->notes_pending) { text = L"Unsaved notes for " + item->display_name() + L"  |  " + text; break; }
         if (closing == close_suspend) text = L"Suspending all running machines before close.";
         if (closing == close_stop) text = L"Stopping before close. Machine > Force Stop remains available.";
-        update_activity();
-        SendMessageW(status, SB_SETTEXTW, 0, (LPARAM)text.c_str());
+        update_activity(true);
+        SendMessageW(status, SB_SETTEXTW, SBT_NOBORDERS, (LPARAM)text.c_str());
+        SendMessageW(status, SB_SETTIPTEXTW, 0, (LPARAM)text.c_str());
+        SendMessageW(status, SB_SETTEXTW, 1 | SBT_NOBORDERS, (LPARAM)size.c_str());
     }
 
     void update_output()
@@ -4116,6 +4230,13 @@ class win32_manager_window
         case WM_NOTIFY:
         {
             const auto* notice = reinterpret_cast<NMHDR*>(lparam);
+            if (notice->hwndFrom == status && notice->code == NM_CLICK)
+            {
+                const auto part = reinterpret_cast<NMMOUSE*>(lparam)->dwItemSpec;
+                if (part < _countof(status_actions) && status_actions[part])
+                    SendMessageW(window, WM_COMMAND, status_actions[part], 0);
+                return TRUE;
+            }
             if (notice->hwndFrom == toolbar && notice->code == TBN_GETINFOTIPW)
             {
                 auto& tip = *reinterpret_cast<NMTBGETINFOTIPW*>(lparam);
@@ -4456,6 +4577,7 @@ public:
         if (disabled_tools) ImageList_Destroy(disabled_tools);
         if (tab_images) ImageList_Destroy(tab_images);
         if (library_images) ImageList_Destroy(library_images);
+        for (auto icon : status_icons) if (icon) DestroyIcon(icon);
         for (const auto& link : links) if (link.icon) DestroyIcon(link.icon);
         if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
@@ -4568,7 +4690,7 @@ public:
                 SendMessageW(link.button, BM_SETSTYLE, BS_PUSHBUTTON, TRUE);
         }
         update_toolbar();
-        status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP);
+        status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP | SBARS_TOOLTIPS);
         create_menus();
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");
         DragAcceptFiles(window, TRUE);

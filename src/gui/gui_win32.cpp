@@ -3252,6 +3252,12 @@ void bx_win32_gui_c::reset_window_size()
 	reset_absolute_mouse_position();
 	if (fullscreen) toggle_fullscreen();
 	if (fullscreen || !window) return;
+	if (embedded())
+	{
+		application.publish_controls();
+		PostMessage(embedded_host, win32_manager_display_size, (WPARAM)window, window_scale());
+		return;
+	}
 	if (IsZoomed(window) || IsIconic(window)) ShowWindow(window, SW_RESTORE);
 	// Manual resizing changes only the host window. 
 	// The framebuffer dimensions remain the guest-driven state.

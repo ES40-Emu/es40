@@ -134,7 +134,7 @@ static constexpr manager_command manager_commands[] = {
     {view_menu, manager_detach, L"&Open in own window", nullptr, win32_manager_detach},
     {view_menu, manager_return, L"&Return to manager", nullptr, win32_manager_return},
     {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
-    {view_menu, manager_reset_size, L"Reset console &window size", nullptr, win32_manager_reset_size},
+    {view_menu, manager_reset_size, L"Match &window to picture", L"Match window", win32_manager_reset_size},
     {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
     {view_menu, 0, nullptr},
     {view_menu, manager_fit, L"F&it guest to window", nullptr, win32_manager_fit},
@@ -1972,7 +1972,7 @@ class win32_manager_window
         SendMessageW(toolbar, TB_SETPADDING, 0, MAKELPARAM(px(18), px(12)));
         SendMessageW(toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(0, px(32)));
         const int tools[] = { manager_new, manager_add, manager_settings, 0, manager_start, manager_resume,
-            manager_suspend, manager_stop, manager_restart, 0, manager_media, manager_fullscreen };
+            manager_suspend, manager_stop, manager_restart, 0, manager_media, manager_fullscreen, manager_reset_size };
         for (int id : tools)
         {
             TBBUTTON button = {};
@@ -2073,6 +2073,57 @@ class win32_manager_window
         RECT bounds = {};
         if (GetClientRect(item.host, &bounds))
             SetWindowPos(display, nullptr, 0, 0, bounds.right, bounds.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    POINT minimum_size(HWND hwnd) const
+    {
+        const int width = library_visible ? 980 : 650;
+        RECT bounds = { 0, 0, px(width), px(540) };
+        POINT size = { px(width + 30), px(590) };
+        if (win32_adjust_window_rect(bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
+            (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), dpi))
+            size = { max(size.x, bounds.right - bounds.left), max(size.y, bounds.bottom - bounds.top) };
+        const RECT work = win32_work_area(hwnd);
+        return { min(size.x, work.right - work.left), min(size.y, work.bottom - work.top) };
+    }
+
+    void match_window(win32_manager_machine& item, HWND display, LPARAM scale)
+    {
+        using Panel = win32_manager_panel;
+        if (&item != selected() || item.page != 0 || IsIconic(window) || !graphics_ready() ||
+            scale < 1 || scale > 10 || display != item.session.display() || GetParent(display) != item.host) return;
+
+        const LONG controls = item.session.controls();
+        const DWORD pixels = item.session.display_size();
+        if (!pixels || !(controls & Panel::video_ready) || (controls & (Panel::detached | Panel::fullscreen))) return;
+        const bool actual = (controls & Panel::view_actual) != 0;
+        const int factor = actual ? 1 : (int)scale;
+
+        if (IsZoomed(window)) ShowWindow(window, SW_RESTORE);
+        if (IsZoomed(window) || IsIconic(window)) return;
+        const RECT work = win32_work_area(window);
+        const POINT minimum = minimum_size(window);
+
+        // Measure again if the toolbar wraps at the new width.
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            RECT outer, host, client;
+            if (!GetWindowRect(window, &outer) || !GetClientRect(item.host, &host) ||
+                !GetClientRect(window, &client) || IsRectEmpty(&host)) return;
+            LONG width = outer.right - outer.left + LOWORD(pixels) * factor - host.right;
+            LONG height = outer.bottom - outer.top + HIWORD(pixels) * factor - host.bottom;
+            if (actual && height > work.bottom - work.top) width += win32_system_metric(SM_CXVSCROLL, dpi);
+            if (library_visible)
+            {
+                // The machine list can occupy at most half the new client width.
+                const int sidebar = splitter.left - px(16);
+                const int rest = client.right - sidebar + width - (outer.right - outer.left);
+                width += clamp(rest, px(248), px(library_width)) - sidebar;
+            }
+            if (actual && width > work.right - work.left) height += win32_system_metric(SM_CYHSCROLL, dpi);
+            const SIZE size = { max(width, minimum.x), max(height, minimum.y) };
+            if (!win32_set_dpi_bounds(window, outer, size, true) || size.cx == outer.right - outer.left) return;
+        }
     }
 
     void watch_thumbnail(bool visible)
@@ -2234,9 +2285,11 @@ class win32_manager_window
         const int bar_width = max(1, width - 2 * margin);
         MoveWindow(toolbar, margin, px(78), bar_width, px(32), FALSE);
         SendMessageW(toolbar, TB_AUTOSIZE, 0, 0);
-        SIZE bar = {};
-        SendMessageW(toolbar, TB_GETMAXSIZE, 0, (LPARAM)&bar);
-        const int bar_height = max(px(32), (int)bar.cy);
+        // TB_GETMAXSIZE misses wrapped rows.
+        RECT last = {};
+        const int count = (int)SendMessageW(toolbar, TB_BUTTONCOUNT, 0, 0);
+        if (count) SendMessageW(toolbar, TB_GETITEMRECT, count - 1, (LPARAM)&last);
+        const int bar_height = max(px(32), (int)last.bottom);
         MoveWindow(toolbar, margin, px(78), bar_width, bar_height, TRUE);
         const int top = px(90) + bar_height, content_height = max(1, height - top - footer_height - margin);
         int left = margin;
@@ -3336,17 +3389,8 @@ class win32_manager_window
             return 1;
         }
         case WM_GETMINMAXINFO:
-        {
-            RECT bounds = { 0, 0, px(980), px(540) };
-            auto& size = reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize;
-            size = { px(1010), px(590) };
-            if (win32_adjust_window_rect(bounds, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), GetMenu(hwnd) != nullptr,
-                (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), dpi))
-                size = { max(size.x, bounds.right - bounds.left), max(size.y, bounds.bottom - bounds.top) };
-            const RECT work = win32_work_area(hwnd);
-            size = { min(size.x, work.right - work.left), min(size.y, work.bottom - work.top) };
+            reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = minimum_size(hwnd);
             return 0;
-        }
         case WM_COMMAND:
         {
             if (LOWORD(wparam) == manager_notes)
@@ -3375,6 +3419,13 @@ class win32_manager_window
             case manager_add: choose_configuration(); break;
             case manager_show_library:
                 library_visible = !library_visible;
+                if (library_visible && !IsZoomed(window) && !IsIconic(window))
+                {
+                    RECT outer;
+                    const POINT minimum = minimum_size(window);
+                    if (GetWindowRect(window, &outer) && outer.right - outer.left < minimum.x)
+                        win32_set_dpi_bounds(window, outer, { minimum.x, outer.bottom - outer.top }, true);
+                }
                 if (!library_visible && (GetFocus() == filter || GetFocus() == library))
                     SetFocus(selected() ? machine_tabs : GetDlgItem(window, manager_add));
                 for (HWND control : { filter, library, divider })
@@ -3649,6 +3700,9 @@ class win32_manager_window
                 return 0;
             case win32_manager_screen_ready:
                 self->screen_ready(*item, (HWND)wparam, lparam);
+                return 0;
+            case win32_manager_display_size:
+                self->match_window(*item, (HWND)wparam, lparam);
                 return 0;
             case win32_manager_request:
             {

@@ -2936,6 +2936,18 @@ static const IsaCardEditor isa_card_editors[] = {
 #endif
 };
 
+static set<unsigned> used_isa_slots(unsigned isa_bus)
+{
+    set<unsigned> used_slots;
+    for (int i = 0; i < sys0->editor_child_count(); ++i)
+    {
+        unsigned bus, slot;
+        if (parse_isa_slot(sys0->editor_child(i)->get_myName(), bus, slot) && bus == isa_bus)
+            used_slots.insert(slot);
+    }
+    return used_slots;
+}
+
 static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
 {
     const bool is_mpu = editor.id == c_mpu401;
@@ -2951,13 +2963,7 @@ static void edit_isa_card(CConfigurator *card, const IsaCardEditor& editor)
         return range.bus_type == "isa" && range.kind == SLOT_LOGICAL;
     });
     if (isa == ranges.end()) return;
-    set<unsigned> used_slots;
-    for (int i = 0; i < sys0->editor_child_count(); ++i)
-    {
-        unsigned bus, slot;
-        if (parse_isa_slot(sys0->editor_child(i)->get_myName(), bus, slot) && bus == isa->bus)
-            used_slots.insert(slot);
-    }
+    const auto used_slots = used_isa_slots(isa->bus);
     unsigned next_slot = 1;
     while (used_slots.count(next_slot)) ++next_slot;
     unsigned bus, slot;
@@ -4198,6 +4204,8 @@ static vector<u8> read_display_rom(classid id, const char *name)
     const size_t n = window && size > window ? window : (size_t)size;
     vector<u8> raw(n);
     if (!file.seekg(0).read((char *)raw.data(), n)) throw runtime_error("Cannot read the display ROM.");
+    if (id == c_number9_gxe && (n < 3 || get_le16(raw.data()) != 0xaa55 || !raw[2] || raw[2] * 512u > n))
+        throw runtime_error("Invalid Number Nine GXE option ROM.");
     if (id == c_hx && !es40_flash::is_hx_rom(raw.data(), raw.size()))
         throw runtime_error("HX requires a 128 KiB DEC PMAGB-BA ROM.");
     return raw;
@@ -4214,14 +4222,8 @@ static void check_display_rom(CConfigurator *node)
         throw runtime_error("Choose either ROM or explicit subsystem IDs.");
     if (!subsystem && (!name || (!*name && (gloria || radeon || storm)))) return;
     const auto raw = read_display_rom(id, name);
-    if (id == c_s3 || id == c_cirrus || id == c_vga || id == c_hx) return;
+    if (id == c_s3 || id == c_cirrus || id == c_vga || id == c_hx || id == c_number9_gxe) return;
     const size_t n = raw.size();
-    if (id == c_number9_gxe)
-    {
-        if (n < 3 || get_le16(raw.data()) != 0xaa55 || !raw[2] || raw[2] * 512u > n)
-            throw runtime_error("Invalid Number Nine GXE option ROM.");
-        return;
-    }
 
     const string layout = node->get_text_value("rom_layout", "exact");
     if (gloria)
@@ -4425,6 +4427,56 @@ static bool add_hx(const vector<EditorField>& fields)
     return true;
 }
 
+/** Both ISA displays decode the same VGA ports on Jensen. **/
+static bool jensen_has_vga()
+{
+    return sys0->find_child_myValue("number9_gxe") || sys0->find_child_myValue("cirrus");
+}
+
+/** Suggest vacant EISA positions without limiting logical ISA slot numbers. **/
+static void jensen_video_slot(EditorField *field)
+{
+    const auto used = used_isa_slots(0);
+    field->type = EditorField::Type::EditableChoice;
+    for (const auto& [bus, slot] : expansion_slots("eisa"))
+        if (!used.count(slot)) field->choices.push_back("isa" + to_string(bus) + "." + to_string(slot));
+    if (field->choices.empty())
+    {
+        unsigned next = 1;
+        while (used.count(next)) ++next;
+        field->choices.push_back("isa0." + to_string(next));
+    }
+    field->value = field->choices.front();
+}
+
+static const vector<string> isa_cirrus_models = {"GD5428", "GD5401", "AVGA1"};
+
+static bool add_jensen_video(classid id, const vector<EditorField>& fields)
+{
+    if (jensen_has_vga()) throw runtime_error("Jensen already has a VGA card.");
+    const auto slot = config_slot_name(fields.front().value);
+    const auto& rom = fields.back().value;
+    if (const char *error = sys0->isa_card_config_error(nullptr, slot.c_str(), id, nullptr))
+    {
+        show_text("ISA slot", error);
+        return false;
+    }
+    if (id == c_cirrus &&
+        find(isa_cirrus_models.begin(), isa_cirrus_models.end(), fields[1].value) == isa_cirrus_models.end())
+        throw runtime_error("Choose an ISA Cirrus model.");
+    try { read_display_rom(id, rom.c_str()); }
+    catch (const runtime_error& error)
+    {
+        show_text(config_class_label(id).model, error.what());
+        return false;
+    }
+    auto card = new_device(sys0, slot, registered_class(id).name);
+    if (id == c_cirrus) card->set_value(strdup("model"), strdup(fields[1].value.c_str()));
+    card->set_value(strdup("rom"), strdup(rom.c_str()));
+    sys0->attach_child(std::move(card));
+    return true;
+}
+
 static function<void()> system_add_action(classid board)
 {
     vector<EditorDevice> items;
@@ -4448,6 +4500,22 @@ static function<void()> system_add_action(classid board)
         hx.fields[0].value = slots.front();
         hx.fields[0].choices = std::move(slots);
         items.push_back(std::move(hx));
+    }
+    if (board == c_jensen && !jensen_has_vga())
+    {
+        for (auto id : {c_number9_gxe, c_cirrus})
+        {
+            EditorDevice card{config_class_label(id).model, "Jensen supports one ISA VGA card.", {
+                {"ISA slot", nullptr, nullptr, "Choose a vacant slot or enter a logical slot such as isa0.1.", jensen_video_slot}
+            }, {}, [id](const auto& fields) { return add_jensen_video(id, fields); }};
+            if (id == c_cirrus)
+                card.entries.push_back({"Model", "GD5428", "model", "Select the ISA graphics chip.",
+                                        nullptr, &isa_cirrus_models});
+            card.entries.push_back({"ROM file", "vgabios.bin", "rom", id == c_cirrus ?
+                "Select the video BIOS for this Cirrus model." : "Select the Number Nine GXE option ROM.", validation_file});
+            for (const auto& entry : card.entries) card.fields.push_back(prepare_editor_field(entry, nullptr));
+            items.push_back(std::move(card));
+        }
     }
     if (!find_first_free_pcislot().empty())
         for (const auto& card : pci_card_editors)
@@ -4479,14 +4547,7 @@ static function<void()> system_add_action(classid board)
         offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
 
     if (items.empty() || !editor_ui->choose_device) return {};
-    return [items = std::move(items)]() mutable {
-        size_t selected = 0;
-        for (;;)
-        {
-            selected = editor_ui->choose_device(items, selected);
-            if (selected >= items.size() || items[selected].add(items[selected].fields)) return;
-        }
-    };
+    return [items = std::move(items)]() mutable { editor_ui->choose_device(items); };
 }
 
 /** Exclude the fixed devices that share the PCI bus with add-in cards. **/

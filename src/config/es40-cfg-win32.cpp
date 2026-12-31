@@ -335,12 +335,13 @@ public:
         viewport = description = nullptr;
     }
 
-    /** Publish the draft only after every field validates. **/
-    bool collect(const std::function<void(size_t)>& on_error = {})
+    /** Add validates only the selected device. Save validates the entire machine. **/
+    bool collect(const std::function<void(size_t)>& on_error = {}, bool adding = false)
     {
         auto proposal = fields;
         for (size_t i = 0; i < proposal.size(); ++i)
         {
+            if (adding && !IsWindowVisible(rows[i].input)) continue;
             try
             {
                 const auto text = value(i);
@@ -750,7 +751,7 @@ class Win32EditorUI final : public EditorUI
                             TreeView_SelectItem(tree, nodes.at(item.node));
                 };
                 if (!active->surface || (active->devices && !IsWindowVisible(viewport)) ||
-                    active->surface->collect(reveal)) active->action = IDOK;
+                    active->surface->collect(reveal, active->devices != nullptr)) active->action = IDOK;
                 return 0;
             }
             break;
@@ -818,7 +819,8 @@ class Win32EditorUI final : public EditorUI
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
             }
             if (current.surface && (current.action == help_action || current.action == id_add ||
-                                    current.action == id_remove || current.action == id_edit || current.action == id_advanced))
+                                    current.action == id_remove || current.action == id_edit || current.action == id_advanced ||
+                                    (current.devices && current.action == IDOK)))
                 current.surface->save_drafts();
         }
         catch (...) { active = nullptr; destroy_controls(); throw; }
@@ -915,12 +917,11 @@ public:
         }
     }
     /** Keep field drafts when switching devices. **/
-    size_t add_device(std::vector<EditorDevice>& devices, size_t selected)
+    void add_device(std::vector<EditorDevice>& devices)
     {
         page current;
         current.type = kind::form;
         current.devices = &devices;
-        current.menu_current = selected;
         std::vector<FormEntry_t> entries;
         std::vector<EditorField> fields;
         for (const auto& item : devices)
@@ -931,11 +932,14 @@ public:
         }
         Win32Form surface(entries.data(), fields);
         if (!fields.empty()) current.surface = &surface;
-        if (run_form(current) != IDOK) return MENU_SEL_EXIT;
-        const auto& section = current.sections.at(current.menu_current);
-        auto first = fields.begin() + section.first;
-        devices[current.menu_current].fields.assign(first, first + section.count);
-        return current.menu_current;
+        while (run_form(current) == IDOK)
+        {
+            const auto& section = current.sections.at(current.menu_current);
+            auto& device = devices[current.menu_current];
+            auto first = fields.begin() + section.first;
+            device.fields.assign(first, first + section.count);
+            if (device.add(device.fields)) return;
+        }
     }
 
     bool edit_machine(EditorMachine& draft, FormEntry_t entries[], std::vector<EditorField>& fields)
@@ -1173,7 +1177,7 @@ int main(int, char**)
         {
             Win32EditorDiagnostics capture(values.size() != 3 || values[2] != "-");
             Win32EditorUI ui(owner, values.size() > 1 ? wide(values[1]) : L"es40.cfg");
-            ui.choose_device = [&ui](auto& devices, size_t selected) { return ui.add_device(devices, selected); };
+            ui.choose_device = [&ui](auto& devices) { ui.add_device(devices); };
             if (machine) ui.machine = [&ui](auto& draft, auto entries, auto& fields)
             {
                 return ui.edit_machine(draft, entries, fields);

@@ -144,7 +144,7 @@ class EditorUI
 public:
     virtual ~EditorUI() = default;
     std::function<bool(EditorMachine&, FormEntry_t[], std::vector<EditorField>&)> machine;
-    std::function<size_t(std::vector<EditorDevice>&, size_t)> choose_device;
+    std::function<void(std::vector<EditorDevice>&)> choose_device;
     virtual void initialize() = 0;
     virtual void shutdown() = 0;
     virtual void banner() = 0;

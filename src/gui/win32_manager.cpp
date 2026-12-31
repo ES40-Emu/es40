@@ -47,6 +47,7 @@
 #include <climits>
 #include <cstdlib>
 #include <fstream>
+#include <initializer_list>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -180,6 +181,142 @@ static const manager_command* manager_find_command(int id)
     for (const auto& command : manager_commands)
         if (id && command.id == id) return &command;
     return nullptr;
+}
+
+static constexpr int manager_tools[] = {
+    manager_new, manager_add, 0,
+    manager_start, manager_resume, manager_suspend, manager_stop, manager_restart, 0,
+    manager_ctrl_alt_delete, manager_capture, manager_media, manager_settings, 0,
+    manager_show_library, manager_reset_size, manager_fullscreen
+};
+
+/** Draw a monochrome toolbar mask on a 20-unit grid. **/
+static void manager_draw_tool(HDC dc, int id)
+{
+    const auto box = [&](int left, int top, int right, int bottom, bool clear = false)
+    {
+        RECT bounds = {left, top, right, bottom};
+        FillRect(dc, &bounds, (HBRUSH)GetStockObject(clear ? BLACK_BRUSH : WHITE_BRUSH));
+    };
+    const auto shape = [&](initializer_list<POINT> points)
+    {
+        Polygon(dc, points.begin(), (int)points.size());
+    };
+    switch (id)
+    {
+    case manager_new:
+        box(2, 9, 18, 11); box(9, 2, 11, 18);
+        break;
+    case manager_add:
+        box(1, 4, 9, 8); box(1, 6, 19, 17); box(3, 8, 17, 15, true);
+        break;
+    case manager_start:
+        shape({{5, 3}, {16, 10}, {5, 17}});
+        break;
+    case manager_resume:
+        box(3, 4, 5, 16); shape({{8, 4}, {17, 10}, {8, 16}});
+        break;
+    case manager_suspend:
+        box(5, 4, 9, 16); box(11, 4, 15, 16);
+        break;
+    case manager_stop:
+        box(4, 4, 16, 16);
+        break;
+    case manager_restart:
+        Ellipse(dc, 2, 3, 18, 19);
+        SelectObject(dc, GetStockObject(BLACK_BRUSH));
+        Ellipse(dc, 4, 5, 16, 17);
+        SelectObject(dc, GetStockObject(WHITE_BRUSH));
+        box(10, 0, 20, 10, true);
+        shape({{10, 0}, {16, 4}, {10, 8}});
+        break;
+    case manager_ctrl_alt_delete:
+        box(1, 5, 19, 16); box(2, 6, 18, 15, true);
+        for (int x = 4; x < 17; x += 5) box(x, 8, x + 2, 10);
+        box(6, 12, 14, 13);
+        break;
+    case manager_capture:
+        shape({{4, 1}, {16, 12}, {11, 12}, {14, 18}, {11, 19}, {8, 13}, {4, 17}});
+        break;
+    case manager_media:
+        shape({{10, 3}, {18, 12}, {2, 12}}); box(2, 14, 18, 16);
+        break;
+    case manager_settings:
+        for (int y = 5; y <= 15; y += 5) box(2, y, 18, y + 1);
+        box(5, 3, 8, 8); box(12, 8, 15, 13); box(7, 13, 10, 18);
+        break;
+    case manager_show_library:
+        box(1, 4, 19, 16); box(7, 5, 18, 15, true);
+        break;
+    case manager_reset_size:
+        box(1, 4, 19, 16); box(2, 5, 18, 15, true); box(6, 8, 14, 12);
+        break;
+    case manager_fullscreen:
+        box(2, 2, 18, 18); box(4, 4, 16, 16, true);
+        box(8, 2, 12, 18, true); box(2, 8, 18, 12, true);
+        break;
+    }
+}
+
+/** Downsample the masks into premultiplied toolbar images. **/
+static HIMAGELIST manager_tool_images(int size, COLORREF color, unsigned opacity)
+{
+    constexpr int scale = 4;
+    const int width = size * scale;
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    const auto bitmap = [&](int side, void** pixels)
+    {
+        info.bmiHeader.biWidth = side;
+        info.bmiHeader.biHeight = -side;
+        return CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, pixels, nullptr, 0);
+    };
+    void *samples = nullptr, *pixels = nullptr;
+    HBITMAP mask = bitmap(width, &samples), image = bitmap(size, &pixels);
+    HDC dc = CreateCompatibleDC(nullptr);
+    HIMAGELIST icons = nullptr;
+    if (dc && mask && image && SelectObject(dc, mask))
+    {
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetWindowExtEx(dc, 20, 20, nullptr);
+        SetViewportExtEx(dc, width, width, nullptr);
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        SelectObject(dc, GetStockObject(WHITE_BRUSH));
+        icons = ImageList_Create(size, size, ILC_COLOR32, _countof(manager_tools), 0);
+        for (int id : manager_tools)
+        {
+            if (!icons || !id) continue;
+            PatBlt(dc, 0, 0, 20, 20, BLACKNESS);
+            manager_draw_tool(dc, id);
+            GdiFlush();
+            for (int y = 0; y < size; ++y)
+            {
+                for (int x = 0; x < size; ++x)
+                {
+                    const auto* block = (const DWORD*)samples + (y * width + x) * scale;
+                    unsigned coverage = 0;
+                    for (int i = 0; i < scale; ++i)
+                        for (int j = 0; j < scale; ++j)
+                            coverage += block[i * width + j] != 0;
+                    const DWORD a = coverage * opacity / (scale * scale);
+                    ((DWORD*)pixels)[y * size + x] = (a << 24) | (GetRValue(color) * a / 255 << 16) |
+                        (GetGValue(color) * a / 255 << 8) | (GetBValue(color) * a / 255);
+                }
+            }
+            if (ImageList_Add(icons, image, nullptr) < 0)
+            {
+                ImageList_Destroy(icons);
+                icons = nullptr;
+                break;
+            }
+        }
+    }
+    if (dc) DeleteDC(dc);
+    if (mask) DeleteObject(mask);
+    if (image) DeleteObject(image);
+    return icons;
 }
 
 static constexpr wchar_t manager_config_filter[] = L"ES40 configuration (*.cfg)\0*.cfg\0All files\0*.*\0";
@@ -1782,6 +1919,8 @@ class win32_manager_window
     filesystem::path executable, store, layout_file;
     vector<unique_ptr<win32_manager_machine>> machines;
     HWND toolbar = nullptr;
+    HIMAGELIST tools = nullptr, disabled_tools = nullptr;
+    COLORREF tool_color = 0;
     HACCEL accelerators = nullptr;
     wstring last_output, last_details;
     win32_manager_panel::reading last_panel{};
@@ -2144,30 +2283,58 @@ class win32_manager_window
         menu.value = nullptr;
     }
 
+    void check_toolbar(LONG controls)
+    {
+        SendMessageW(toolbar, TB_CHECKBUTTON, manager_show_library, library_visible);
+        SendMessageW(toolbar, TB_CHECKBUTTON, manager_fullscreen, (controls & win32_manager_panel::fullscreen) != 0);
+    }
+
     void update_toolbar()
     {
-        // Native text buttons cache their widths across font changes.
-        for (int i = (int)SendMessageW(toolbar, TB_BUTTONCOUNT, 0, 0) - 1; i >= 0; --i)
-            SendMessageW(toolbar, TB_DELETEBUTTON, i, 0);
-        SendMessageW(toolbar, TB_SETPADDING, 0, MAKELPARAM(px(18), px(12)));
-        SendMessageW(toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(0, px(32)));
-        const int tools[] = { manager_new, manager_add, manager_settings, 0, manager_start, manager_resume,
-            manager_suspend, manager_stop, manager_restart, 0, manager_media, manager_fullscreen, manager_reset_size };
-        for (int id : tools)
+        const int size = px(20);
+        HIMAGELIST normal = manager_tool_images(size, tool_color, 255);
+        HIMAGELIST faded = manager_tool_images(size, tool_color, 90);
+        if (!normal || !faded)
         {
-            TBBUTTON button = {};
-            button.fsStyle = BTNS_SEP;
-            if (const auto* command = manager_find_command(id))
-            {
-                button.idCommand = id;
-                button.fsState = command_enabled(*command) ? TBSTATE_ENABLED : 0;
-                button.iBitmap = I_IMAGENONE;
-                button.fsStyle = BTNS_AUTOSIZE | BTNS_SHOWTEXT;
-                button.iString = (INT_PTR)(command->button ? command->button : command->caption);
-            }
-            if (!SendMessageW(toolbar, TB_ADDBUTTONSW, 1, (LPARAM)&button))
-                throw runtime_error("Unable to create the manager toolbar.");
+            if (normal) ImageList_Destroy(normal);
+            if (faded) ImageList_Destroy(faded);
+            normal = faded = nullptr;
         }
+        const bool rebuild = !tools || !normal;
+        SendMessageW(toolbar, TB_SETIMAGELIST, 0, (LPARAM)normal);
+        SendMessageW(toolbar, TB_SETDISABLEDIMAGELIST, 0, (LPARAM)faded);
+        if (tools) ImageList_Destroy(tools);
+        if (disabled_tools) ImageList_Destroy(disabled_tools);
+        tools = normal;
+        disabled_tools = faded;
+
+        SendMessageW(toolbar, TB_SETPADDING, 0, MAKELPARAM(px(10), px(10)));
+        if (rebuild)
+        {
+            for (int i = (int)SendMessageW(toolbar, TB_BUTTONCOUNT, 0, 0) - 1; i >= 0; --i)
+                SendMessageW(toolbar, TB_DELETEBUTTON, i, 0);
+            int image = 0;
+            for (int id : manager_tools)
+            {
+                TBBUTTON button = {};
+                button.fsStyle = BTNS_SEP;
+                if (const auto* command = manager_find_command(id))
+                {
+                    button.idCommand = id;
+                    button.fsState = command_enabled(*command) ? TBSTATE_ENABLED : 0;
+                    button.iBitmap = tools ? image++ : I_IMAGENONE;
+                    button.fsStyle = tools ? BTNS_BUTTON : BTNS_AUTOSIZE | BTNS_SHOWTEXT;
+                    // Keep the full name available to accessibility tools.
+                    button.iString = (INT_PTR)(!tools && command->button ? command->button : command->caption);
+                }
+                if (!SendMessageW(toolbar, TB_ADDBUTTONSW, 1, (LPARAM)&button))
+                    throw runtime_error("Unable to create the manager toolbar.");
+            }
+            const auto* item = selected();
+            check_toolbar(console_ready(item) ? item->session.controls() : 0);
+        }
+        // Adding named buttons can change the native button width.
+        if (tools) SendMessageW(toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(px(30), px(30)));
     }
 
     void update_library_icons()
@@ -2214,6 +2381,7 @@ class win32_manager_window
             (contrast.dwFlags & HCF_HIGHCONTRASTON);
         background_color = high_contrast ? GetSysColor(COLOR_WINDOW) : RGB(245, 247, 250);
         text_color = high_contrast ? GetSysColor(COLOR_WINDOWTEXT) : RGB(35, 48, 66);
+        tool_color = high_contrast ? GetSysColor(COLOR_BTNTEXT) : RGB(64, 64, 64);
         HBRUSH brush = CreateSolidBrush(background_color);
         if (!brush) throw runtime_error("Unable to create the manager background.");
         if (background) DeleteObject(background);
@@ -2496,22 +2664,28 @@ class win32_manager_window
         GetWindowRect(status, &footer);
         const int footer_height = footer.bottom - footer.top;
         const int margin = px(16);
-        const int panel_width = px(208), panel_x = width - margin - panel_width;
-        const int title_width = max(1, (last_panel.type == win32_manager_panel::kind::none ? width : panel_x) - 2 * margin);
-        MoveWindow(heading, margin, px(14), title_width, px(30), TRUE);
-        MoveWindow(subtitle, margin, px(48), title_width, px(24), TRUE);
-        MoveWindow(panel_label, panel_x, px(12), panel_width, px(20), TRUE);
-        MoveWindow(panel, panel_x, px(34), panel_width, px(34), TRUE);
-        const int bar_width = max(1, width - 2 * margin);
-        MoveWindow(toolbar, margin, px(78), bar_width, px(32), FALSE);
+        const int bar_width = max(1, width - px(12));
+        MoveWindow(toolbar, px(6), px(3), bar_width, px(30), FALSE);
         SendMessageW(toolbar, TB_AUTOSIZE, 0, 0);
         // TB_GETMAXSIZE misses wrapped rows.
         RECT last = {};
         const int count = (int)SendMessageW(toolbar, TB_BUTTONCOUNT, 0, 0);
         if (count) SendMessageW(toolbar, TB_GETITEMRECT, count - 1, (LPARAM)&last);
-        const int bar_height = max(px(32), (int)last.bottom);
-        MoveWindow(toolbar, margin, px(78), bar_width, bar_height, TRUE);
-        const int top = px(90) + bar_height, content_height = max(1, height - top - footer_height - margin);
+        const int bar_height = max(px(30), (int)last.bottom);
+        int top = bar_height + px(6);
+        int tools_width = bar_width;
+        if (last_panel.type != win32_manager_panel::kind::none)
+        {
+            const int panel_x = width - px(216), label_x = panel_x - px(200);
+            const bool below = last.top >= px(30) || last.right + px(12) > label_x;
+            const int y = below ? top : px(3);
+            if (below) top += px(36);
+            else tools_width = label_x - px(6);
+            MoveWindow(panel_label, label_x, y, px(200), px(30), TRUE);
+            MoveWindow(panel, panel_x, y, px(208), px(30), TRUE);
+        }
+        MoveWindow(toolbar, px(6), px(3), tools_width, bar_height, TRUE);
+        const int content_height = max(1, height - top - footer_height - margin);
         int left = margin;
         if (library_visible)
         {
@@ -2540,7 +2714,11 @@ class win32_manager_window
         TabCtrl_AdjustRect(tabs, FALSE, &content);
         MapWindowPoints(tabs, window, reinterpret_cast<POINT*>(&content), 2);
         const int page_width = max(1L, content.right - content.left), page_height = max(1L, content.bottom - content.top);
-        const int center = content.left + page_width / 2, y = content.top + min(px(60), page_height / 4);
+        const int center = content.left + page_width / 2, y = content.top + px(96);
+        MoveWindow(heading, content.left, y - px(72), page_width, px(30), TRUE);
+        MoveWindow(subtitle, content.left, y - px(38), page_width, px(24), TRUE);
+        ShowWindow(heading, current ? SW_HIDE : SW_SHOWNA);
+        ShowWindow(subtitle, current ? SW_HIDE : SW_SHOWNA);
         MoveWindow(empty, content.left, y, page_width, px(48), TRUE);
         ShowWindow(empty, current ? SW_HIDE : SW_SHOWNA);
         const int action_width = min(px(180), max(1, page_width / 2 - px(6)));
@@ -2860,6 +3038,7 @@ class win32_manager_window
             }
             CheckMenuItem(view, manager_capture_on_click, MF_BYCOMMAND |
                 (controls & Panel::capture_on_click ? MF_CHECKED : MF_UNCHECKED));
+            check_toolbar(controls);
             CheckMenuItem(view, manager_fullscreen, MF_BYCOMMAND | (controls & Panel::fullscreen ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_autofit, MF_BYCOMMAND | (autofit ? MF_CHECKED : MF_UNCHECKED));
@@ -2867,8 +3046,8 @@ class win32_manager_window
             CheckMenuRadioItem(all_machines, manager_machine_capture, manager_no_capture, capture->id, MF_BYCOMMAND);
         }
         DrawMenuBar(window);
-        const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
-        SetWindowTextW(subtitle, title.c_str());
+        const wstring title = item ? item->display_name() + L" - " ES40_MANAGER_NAME : ES40_MANAGER_NAME;
+        SetWindowTextW(window, title.c_str());
         if (!item) SetWindowTextW(empty, machines.empty() ? L"Drop a .cfg file here to add it to the machine list." :
             library_visible ? L"Select a machine to open its tab.\r\nClosing a tab leaves the machine running." :
             L"Choose View > Machine list to reopen a machine.");
@@ -3599,7 +3778,10 @@ class win32_manager_window
             break;
         case WM_SETTINGCHANGE:
         case WM_THEMECHANGED:
-        case WM_SYSCOLORCHANGE: update_colors(); break;
+        case WM_SYSCOLORCHANGE:
+            update_colors();
+            if (toolbar) { update_toolbar(); layout(); }
+            break;
         case WM_CTLCOLORSTATIC:
             if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == panel_label ||
                 (HWND)lparam == notes_label || (HWND)lparam == empty)
@@ -4029,6 +4211,8 @@ public:
     ~win32_manager_window()
     {
         if (IsWindow(window)) DestroyWindow(window);
+        if (tools) ImageList_Destroy(tools);
+        if (disabled_tools) ImageList_Destroy(disabled_tools);
         if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
         if (font) DeleteObject(font);
@@ -4081,18 +4265,19 @@ public:
         if (!window) throw runtime_error("Unable to create the manager window.");
         dpi = win32_window_dpi(window);
         update_fonts();
-        heading = control(L"STATIC", ES40_MANAGER_NAME, SS_LEFT);
+        heading = control(L"STATIC", ES40_MANAGER_NAME, SS_CENTER);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
-        subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX);
-        panel_label = control(L"STATIC", L"", SS_CENTER);
+        subtitle = control(L"STATIC", L"AlphaServer virtual machines", SS_CENTER);
+        panel_label = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE);
         panel = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX | SS_SUNKEN);
         SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
         ShowWindow(panel_label, SW_HIDE);
         ShowWindow(panel, SW_HIDE);
-        toolbar = control(TOOLBARCLASSNAMEW, L"Machine commands", WS_TABSTOP | TBSTYLE_FLAT | TBSTYLE_LIST |
+        toolbar = control(TOOLBARCLASSNAMEW, L"Machine commands", WS_TABSTOP | TBSTYLE_FLAT |
             TBSTYLE_TOOLTIPS | TBSTYLE_WRAPABLE | CCS_NORESIZE | CCS_NOPARENTALIGN | CCS_NODIVIDER);
         SendMessageW(toolbar, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
         SendMessageW(toolbar, TB_SETUNICODEFORMAT, TRUE, 0);
+        SendMessageW(toolbar, TB_SETEXTENDEDSTYLE, 0, TBSTYLE_EX_MIXEDBUTTONS);
         update_toolbar();
         divider = control(L"STATIC", L"", SS_ETCHEDVERT);
         filter = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, manager_filter, WS_EX_CLIENTEDGE);

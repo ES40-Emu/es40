@@ -2025,17 +2025,20 @@ class win32_manager_window
     DWORD drag_pid = 0;
     POINT drag_start = {};
     HWND details = nullptr, heading = nullptr, subtitle = nullptr;
-    RECT home = {};
-    struct home_link
+    RECT page_background = {};
+    struct command_link
     {
         int id;
-        const wchar_t *title, *note;
+        const wchar_t *title, *note = L"";
         HWND button = nullptr;
         HICON icon = nullptr;
     };
-    home_link links[2] = {
+    command_link links[5] = {
         { manager_new, L"Set up a machi&ne", L"Choose a system, firmware, display and storage." },
-        { manager_add, L"Use &an existing configuration", L"Add an ES40 configuration file to the machine list." }
+        { manager_add, L"Use &an existing configuration", L"Add an ES40 configuration file to the machine list." },
+        { manager_start, L"&Start" },
+        { manager_resume, L"Res&ume" },
+        { manager_settings, L"Change s&ettings" }
     };
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
     HWND notes = nullptr, notes_label = nullptr;
@@ -2646,10 +2649,10 @@ class win32_manager_window
         if (window) RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     }
 
-    void set_edit_margins()
+    void update_details_metrics()
     {
-        for (HWND field : { inspector, details, notes })
-            SendMessageW(field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
+        TreeView_SetItemHeight(hardware, px(20));
+        SendMessageW(notes, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(px(6), px(6)));
     }
 
     void update_fonts()
@@ -2810,16 +2813,30 @@ class win32_manager_window
 
     void show_inspector(bool visible)
     {
-        const bool preview = visible && console_node && TreeView_GetSelection(hardware) == console_node;
-        ShowWindow(inspector, visible && !preview ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(thumbnail, preview ? SW_SHOWNA : SW_HIDE);
-        watch_thumbnail(preview && IsWindowVisible(thumbnail));
+        const auto row = TreeView_GetSelection(hardware);
+        const bool device = visible && !preview_dirty && row && row != TreeView_GetRoot(hardware) && row != console_node;
+        ShowWindow(inspector, device ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(details, visible && !device ? SW_SHOWNA : SW_HIDE);
     }
 
     void draw_thumbnail(const DRAWITEMSTRUCT& draw)
     {
         FillRect(draw.hDC, &draw.rcItem, (HBRUSH)GetStockObject(BLACK_BRUSH));
-        if (!thumbnail_image || !thumbnail_image->width || !thumbnail_image->height) return;
+        if (!thumbnail_image || !thumbnail_image->width || !thumbnail_image->height)
+        {
+            const auto* item = selected();
+            if (!item) return;
+            const auto text = item->session.running() && item->output_count == 0 ? L"No display" : item->state();
+            RECT area = draw.rcItem;
+            const int saved = SaveDC(draw.hDC);
+            if (!saved) return;
+            SelectObject(draw.hDC, font);
+            SetBkMode(draw.hDC, TRANSPARENT);
+            SetTextColor(draw.hDC, RGB(190, 200, 214));
+            DrawTextW(draw.hDC, text, -1, &area, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS);
+            RestoreDC(draw.hDC, saved);
+            return;
+        }
         const auto& image = *thumbnail_image;
         const int width = draw.rcItem.right, height = draw.rcItem.bottom;
         const double scale = min((double)width / image.width, (double)height / image.height);
@@ -2961,67 +2978,72 @@ class win32_manager_window
         MoveWindow(machine_tabs, left, top, page_width, strip, TRUE);
         const RECT content = { left, top + strip, width, height - footer_height };
         const int page_height = max(1L, content.bottom - content.top);
-        const RECT page_bounds = current ? RECT{} : content;
-        if (!EqualRect(&home, &page_bounds))
+        const bool show_details = page == manager_show_details;
+        const bool show_header = !current || show_details;
+        const RECT page_bounds = show_header ? content : RECT{};
+        if (!EqualRect(&page_background, &page_bounds))
         {
-            InvalidateRect(window, &home, TRUE);
-            home = page_bounds;
-            InvalidateRect(window, &home, TRUE);
+            InvalidateRect(window, &page_background, TRUE);
+            page_background = page_bounds;
+            InvalidateRect(window, &page_background, TRUE);
         }
-        if (!current)
+        const int margin = show_details && page_width < px(660) ? px(12) : px(28);
+        const int x = left + margin, line = max(margin + 2, page_width - 2 * margin);
+        if (show_header)
         {
-            const int x = left + px(28), line = max(1, width - x - px(28));
-            const int title_height = line < px(380) ? px(66) : px(36);
-            MoveWindow(heading, x, home.top + px(18), line, title_height, TRUE);
-            int y = home.top + px(18) + title_height;
-            MoveWindow(subtitle, x, y, line, px(44), TRUE);
-            y += px(50);
-            for (const auto& link : links)
+            const int title_height = !current && line < px(380) ? px(66) : px(36);
+            MoveWindow(heading, x, content.top + px(18), line, title_height, TRUE);
+            const int y = content.top + px(18) + title_height;
+            MoveWindow(subtitle, x, y, line, px(current ? 24 : 44), TRUE);
+            if (!current)
             {
-                MoveWindow(link.button, x - px(8), y, min(line, px(380)), px(66), TRUE);
-                y += px(72);
+                MoveWindow(GetDlgItem(window, manager_new), x - px(8), y + px(50), min(line, px(380)), px(66), TRUE);
+                MoveWindow(GetDlgItem(window, manager_add), x - px(8), y + px(122), min(line, px(380)), px(66), TRUE);
             }
         }
-        ShowWindow(heading, current ? SW_HIDE : SW_SHOWNA);
-        ShowWindow(subtitle, current ? SW_HIDE : SW_SHOWNA);
-        for (const auto& link : links) ShowWindow(link.button, current ? SW_HIDE : SW_SHOWNA);
+        ShowWindow(heading, show_header ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(subtitle, show_header ? SW_SHOWNA : SW_HIDE);
         for (const auto& item : machines)
         {
             MoveWindow(item->host, content.left, content.top, page_width, page_height, TRUE);
             ShowWindow(item->host, item.get() == current && page == manager_show_console ? SW_SHOWNA : SW_HIDE);
             fit_display(*item);
         }
-        const bool show_details = page == manager_show_details;
         const bool show_hardware = show_details && !preview_dirty && !config_preview.tree.rows.empty();
         const bool show_modules = show_hardware && last_panel.type == win32_manager_panel::kind::ruby;
-        const int gap = show_hardware ? px(6) : 0;
-        const int tree_width = show_hardware ? min(px(360), page_width * 2 / 5) : 0;
-        const int inspector_height = show_hardware ? min(px(190), page_height * 3 / 8) : 0;
-        const int right_x = content.left + tree_width + gap, right_width = max(1, page_width - tree_width - gap);
-        const int notes_height = min(px(132), page_height / (show_modules ? 4 : 3));
-        const int above_notes = page_height - notes_height - px(6);
-        const int notes_width = show_hardware ? tree_width : page_width;
-        MoveWindow(notes_label, content.left, content.bottom - notes_height, notes_width, px(22), TRUE);
-        MoveWindow(notes, content.left, content.bottom - notes_height + px(22), notes_width, max(1, notes_height - px(22)), TRUE);
+        if (show_details)
+        {
+            const int y = content.top + px(84), bottom = content.bottom;
+            const int column = min(px(380), (line - margin) * 55 / 100);
+            for (int id : { manager_start, manager_resume })
+                MoveWindow(GetDlgItem(window, id), x - px(8), y, column, px(40), TRUE);
+            MoveWindow(GetDlgItem(window, manager_settings), x - px(8), y + px(42), column, px(40), TRUE);
+
+            const int tree_top = y + px(94);
+            const int notes_height = clamp((bottom - tree_top) / 3, px(48), px(110));
+            const int notes_top = bottom - px(12) - notes_height;
+            const int space = max(1, notes_top - px(26) - tree_top);
+            const int modules = show_modules ? min(px(150), space * 3 / 5) : 0;
+            MoveWindow(hardware, x, tree_top, column, space - modules, TRUE);
+            if (show_modules) MoveWindow(module_leds, x, tree_top + space - modules, column, modules, TRUE);
+            MoveWindow(notes_label, x, notes_top - px(20), column, px(20), TRUE);
+            MoveWindow(notes, x, notes_top, column, notes_height, TRUE);
+
+            const int right = x + column + margin, available = line - column - margin;
+            const int preview = min({ available, px(400), max(1, (bottom - y) * 2 / 3) });
+            MoveWindow(thumbnail, right, y, preview, preview * 3 / 4, TRUE);
+            const int info = y + preview * 3 / 4 + px(12);
+            for (HWND field : { details, inspector })
+                MoveWindow(field, right, info, available, max(1, bottom - info - px(12)), TRUE);
+        }
         ShowWindow(notes_label, show_details ? SW_SHOWNA : SW_HIDE);
         ShowWindow(notes, show_details ? SW_SHOWNA : SW_HIDE);
-        if (show_hardware)
-        {
-            const int module_height = show_modules ? min(px(150), page_height / 2) : 0;
-            const int tree_height = max(1, above_notes - module_height - (show_modules ? gap : 0));
-            MoveWindow(hardware, content.left, content.top, tree_width, tree_height, TRUE);
-            if (show_modules)
-                MoveWindow(module_leds, content.left, content.top + tree_height + gap, tree_width, module_height, TRUE);
-            MoveWindow(inspector, right_x, content.top, right_width, inspector_height, TRUE);
-            MoveWindow(thumbnail, right_x, content.top, right_width, inspector_height, TRUE);
-        }
         ShowWindow(hardware, show_hardware ? SW_SHOWNA : SW_HIDE);
-        show_inspector(show_hardware);
         ShowWindow(module_leds, show_modules ? SW_SHOWNA : SW_HIDE);
-        MoveWindow(details, right_x, content.top + inspector_height + gap, right_width,
-            max(1, (show_hardware ? page_height : above_notes) - inspector_height - gap), TRUE);
+        ShowWindow(thumbnail, show_details ? SW_SHOWNA : SW_HIDE);
+        watch_thumbnail(show_details && IsWindowVisible(thumbnail));
+        show_inspector(show_details);
         MoveWindow(output, content.left, content.top, page_width, page_height, TRUE);
-        ShowWindow(details, show_details ? SW_SHOWNA : SW_HIDE);
         ShowWindow(output, page == manager_show_log ? SW_SHOWNA : SW_HIDE);
     }
 
@@ -3105,11 +3127,13 @@ class win32_manager_window
             if (item->saved && !item->session.running()) text += L"\r\n" + win32_config_text(item->saved.message()) + L"\r\n";
             if (!item->failure.empty()) text += L"\r\n" + item->failure + L"\r\n";
             if (!item->log.empty()) text += L"\r\nSession log: " + item->log.wstring() + L"\r\n";
+            if (!config_preview.tree.rows.empty()) text += L"\r\n" + config_preview.tree.rows.front().inspector;
             if (!config_preview.tree.paths.empty()) text += L"\r\nConfigured device paths:\r\n" + config_preview.tree.paths;
             text += L"\r\nConfiguration preview (use Settings to edit):\r\n\r\n" + config_preview.text;
         }
         if (text == last_details) return;
         last_details = text;
+        InvalidateRect(thumbnail, nullptr, FALSE);
         SetWindowTextW(details, text.c_str());
     }
 
@@ -3157,7 +3181,7 @@ class win32_manager_window
         else if (value.type == kind::ruby)
         {
             // CPU declaration order need not match the physical LSB slots.
-            wstring rows = L"\r\n  CPU module   Hex   LEDs 7-0";
+            wstring rows = L"  CPU module   Hex   LEDs 7-0";
             for (size_t slot = 0; slot < value.ruby_leds.size(); ++slot)
             {
                 const auto code = value.ruby_leds[slot];
@@ -3168,7 +3192,9 @@ class win32_manager_window
                 // Gbus$LEDs is active low (EK-KN7AA-TM, Table 7-4).
                 rows += value.populated(slot) ? panel_lights(~code, 8) : L"Empty";
             }
+            const auto first = SendMessageW(module_leds, EM_GETFIRSTVISIBLELINE, 0, 0);
             SetWindowTextW(module_leds, rows.c_str());
+            if (first) SendMessageW(module_leds, EM_LINESCROLL, 0, first);
         }
         else if (visible)
         {
@@ -3292,6 +3318,21 @@ class win32_manager_window
         EnableWindow(notes, notes_id && !closing);
         if (item) item->saved = win32_saved_session(item->configuration);
         update_tab_images();
+        const bool on_details = item && item->page == manager_show_details;
+        if (!item || on_details)
+        {
+            SetWindowTextW(heading, item ? item->display_name().c_str() : ES40_MANAGER_NAME);
+            SetWindowTextW(subtitle, item ? item->state() : L"Run DEC Alpha systems here. "
+                L"Each has its own console, settings and session log.");
+        }
+        const int launch = item && !item->session.running() && item->saved.recoverable() ? manager_resume : manager_start;
+        for (const auto& link : links)
+        {
+            const bool home = link.id == manager_new || link.id == manager_add;
+            const bool show = home ? !item : on_details && (link.id == launch || link.id == manager_settings);
+            if (!show && GetFocus() == link.button) SetFocus(machine_tabs);
+            ShowWindow(link.button, show ? SW_SHOWNA : SW_HIDE);
+        }
         const HMENU menu = GetMenu(window);
         for (const auto& command : manager_commands)
         {
@@ -3309,7 +3350,11 @@ class win32_manager_window
             }
             const bool enabled = command_enabled(command);
             SendMessageW(toolbar, TB_ENABLEBUTTON, command.id, enabled);
-            if (HWND button = GetDlgItem(window, command.id)) EnableWindow(button, enabled);
+            if (HWND button = GetDlgItem(window, command.id))
+            {
+                if (!enabled && GetFocus() == button) SetFocus(machine_tabs);
+                EnableWindow(button, enabled);
+            }
             if (menu) EnableMenuItem(menu, command.id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
         }
         if (menu)
@@ -4023,7 +4068,7 @@ class win32_manager_window
                 dpi = HIWORD(wparam);
                 update_fonts();
                 if (toolbar) update_toolbar();
-                set_edit_margins();
+                update_details_metrics();
                 update_library_icons();
                 splitter = {};
             }
@@ -4108,13 +4153,13 @@ class win32_manager_window
                 if ((HWND)lparam == link.button) return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
             break;
         case WM_CTLCOLORSTATIC:
-            if ((HWND)lparam == heading || (HWND)lparam == subtitle)
+            if ((HWND)lparam == heading || (HWND)lparam == subtitle || (HWND)lparam == notes_label)
             {
                 SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW));
                 SetTextColor((HDC)wparam, text_color);
                 return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
             }
-            if ((HWND)lparam == panel_label || (HWND)lparam == notes_label)
+            if ((HWND)lparam == panel_label)
             { SetBkColor((HDC)wparam, background_color); SetTextColor((HDC)wparam, text_color); return (LRESULT)background; }
             if ((HWND)lparam == inspector || (HWND)lparam == details || (HWND)lparam == output || (HWND)lparam == module_leds)
             { SetBkColor((HDC)wparam, GetSysColor(COLOR_WINDOW)); SetTextColor((HDC)wparam, GetSysColor(COLOR_WINDOWTEXT)); return (LRESULT)GetSysColorBrush(COLOR_WINDOW); }
@@ -4123,7 +4168,7 @@ class win32_manager_window
         {
             RECT bounds = {}; GetClientRect(hwnd, &bounds);
             FillRect((HDC)wparam, &bounds, background ? background : GetSysColorBrush(COLOR_WINDOW));
-            FillRect((HDC)wparam, &home, GetSysColorBrush(COLOR_WINDOW));
+            FillRect((HDC)wparam, &page_background, GetSysColorBrush(COLOR_WINDOW));
             return 1;
         }
         case WM_GETMINMAXINFO:
@@ -4131,6 +4176,11 @@ class win32_manager_window
             return 0;
         case WM_COMMAND:
         {
+            if (LOWORD(wparam) == manager_thumbnail && HIWORD(wparam) == STN_CLICKED)
+            {
+                if (current_page() == manager_show_details && graphics_ready()) select_page(manager_show_console);
+                return 0;
+            }
             if (LOWORD(wparam) == manager_notes)
             {
                 if (notes_id && HIWORD(wparam) == EN_CHANGE) SetWindowTextW(notes_label, L"Notes (edited)");
@@ -4263,7 +4313,7 @@ class win32_manager_window
             if (notice->idFrom == manager_hardware && notice->code == TVN_SELCHANGEDW)
             {
                 const size_t index = (size_t)reinterpret_cast<NMTREEVIEWW*>(lparam)->itemNew.lParam;
-                if (!preview_dirty && index && index <= config_preview.tree.rows.size())
+                if (!preview_dirty && index > 1 && index <= config_preview.tree.rows.size())
                     SetWindowTextW(inspector, config_preview.tree.rows[index - 1].inspector.c_str());
                 if (!preview_dirty && current_page() == manager_show_details) show_inspector(true);
                 return 0;
@@ -4631,10 +4681,9 @@ public:
         if (!window) throw runtime_error("Unable to create the manager window.");
         dpi = win32_window_dpi(window);
         update_fonts();
-        heading = control(L"STATIC", ES40_MANAGER_NAME, SS_LEFT);
+        heading = control(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS);
         SendMessageW(heading, WM_SETFONT, (WPARAM)heading_font, TRUE);
-        subtitle = control(L"STATIC", L"Run DEC Alpha systems here. "
-            L"Each has its own console, settings and session log.", SS_LEFT);
+        subtitle = control(L"STATIC", L"", SS_LEFT | SS_NOPREFIX);
         panel_label = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE);
         panel = control(L"STATIC", L"", SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX | SS_SUNKEN);
         SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
@@ -4664,31 +4713,32 @@ public:
             throw runtime_error("Unable to create the Home tab.");
         if (!SetWindowSubclass(machine_tabs, tab_procedure, 0, (DWORD_PTR)this))
             throw runtime_error("Unable to enable dragging machine tabs.");
-        hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
-            TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware, WS_EX_CLIENTEDGE);
-        SendMessageW(hardware, TVM_SETUNICODEFORMAT, TRUE, 0);
-        module_leds = control(L"STATIC", L"", WS_BORDER | SS_LEFTNOWORDWRAP | SS_NOPREFIX);
-        SendMessageW(module_leds, WM_SETFONT, (WPARAM)log_font, TRUE);
-        const DWORD read_only = WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
-        inspector = control(L"EDIT", L"", read_only);
-        thumbnail = control(L"STATIC", L"Console preview", SS_OWNERDRAW, manager_thumbnail);
-        details = control(L"EDIT", L"", read_only);
-        notes_label = control(L"STATIC", L"Machine notes", SS_LEFT);
-        notes = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
-            manager_notes, WS_EX_CLIENTEDGE);
-        SendMessageW(notes, EM_SETLIMITTEXT, 16 * 1024, 0);
-        set_edit_margins();
-        output = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
-            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL);
-        SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);
-        SendMessageW(output, EM_SETLIMITTEXT, 256 * 1024, 0);
-        SendMessageW(output, WM_SETFONT, (WPARAM)log_font, TRUE);
         for (auto& link : links)
         {
             link.button = control(L"BUTTON", link.title, WS_TABSTOP | BS_COMMANDLINK, link.id);
             if (!SendMessageW(link.button, BCM_SETNOTE, 0, (LPARAM)link.note))
                 SendMessageW(link.button, BM_SETSTYLE, BS_PUSHBUTTON, TRUE);
         }
+        hardware = control(WC_TREEVIEWW, L"", WS_TABSTOP | TVS_HASLINES | TVS_HASBUTTONS |
+            TVS_LINESATROOT | TVS_SHOWSELALWAYS, manager_hardware);
+        SendMessageW(hardware, TVM_SETUNICODEFORMAT, TRUE, 0);
+        const DWORD read_only = WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL;
+        module_leds = control(L"EDIT", L"", read_only | WS_HSCROLL | ES_AUTOHSCROLL);
+        inspector = control(L"EDIT", L"", read_only);
+        thumbnail = control(L"STATIC", L"Console preview", SS_OWNERDRAW | SS_NOTIFY, manager_thumbnail);
+        details = control(L"EDIT", L"", read_only);
+        for (HWND field : { module_leds, inspector, details })
+            SendMessageW(field, WM_SETFONT, (WPARAM)log_font, TRUE);
+        notes_label = control(L"STATIC", L"Machine notes", SS_LEFT);
+        notes = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE |
+            ES_AUTOVSCROLL | ES_WANTRETURN, manager_notes);
+        SendMessageW(notes, EM_SETLIMITTEXT, 16 * 1024, 0);
+        update_details_metrics();
+        output = control(L"EDIT", L"", WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL |
+            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL);
+        SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);
+        SendMessageW(output, EM_SETLIMITTEXT, 256 * 1024, 0);
+        SendMessageW(output, WM_SETFONT, (WPARAM)log_font, TRUE);
         update_toolbar();
         status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP | SBARS_TOOLTIPS);
         create_menus();
@@ -4735,6 +4785,8 @@ public:
             }
             // Guest keystrokes bypass manager dialog navigation.
             DWORD focus_pid = 0; GetWindowThreadProcessId(GetFocus(), &focus_pid);
+            const bool read_only = message.hwnd == inspector || message.hwnd == details ||
+                message.hwnd == module_leds || message.hwnd == output;
             if (focus_pid == GetCurrentProcessId() && message.message == WM_KEYDOWN)
             {
                 if (message.hwnd == TreeView_GetEditControl(library))
@@ -4764,7 +4816,6 @@ public:
                         SendMessageW(window, WM_COMMAND, manager_start, 0);
                     continue;
                 }
-                const bool read_only = message.hwnd == inspector || message.hwnd == details || message.hwnd == output;
                 const bool close_tab_key = message.wParam == manager_find_command(manager_close_tab)->key &&
                     GetKeyState(VK_CONTROL) < 0;
                 if (close_tab_key && (message.lParam & (1L << 30))) continue;
@@ -4783,7 +4834,7 @@ public:
             }
             // Keep Tab navigation in multiline fields.
             if (message.message == WM_KEYDOWN && message.wParam == VK_TAB && GetKeyState(VK_CONTROL) >= 0 &&
-                (message.hwnd == inspector || message.hwnd == details || message.hwnd == output || message.hwnd == notes))
+                (read_only || message.hwnd == notes))
             {
                 if (HWND next = GetNextDlgTabItem(window, message.hwnd, GetKeyState(VK_SHIFT) < 0)) SetFocus(next);
                 continue;

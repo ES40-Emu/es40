@@ -2630,23 +2630,20 @@ static void edit_network(const char *title, CConfigurator *c)
                 break;
             }
     }
+    // Clearing a single override restores the default MAC. Keep repeated keys intact.
+    int matches = 0;
+    for (int i = 0; i < c->editor_value_count(); ++i)
+        if (!strcasecmp(c->editor_value_name(i), "mac")) ++matches;
     auto check = check_network_mac;
-    if (nic.id == c_de422)
-    {
-        int matches = 0;
-        for (int i = 0; i < c->editor_value_count(); ++i)
-            if (!strcasecmp(c->editor_value_name(i), "mac")) ++matches;
-        // Clearing a single override restores the slot address. Keep repeated keys intact.
-        if (matches <= 1)
-            check = [](FormEntry_t entry[], size_t count, FormValues_t values) {
-                return !*values[fentry_index(entry, count, "mac")] || check_network_mac(entry, count, values);
-            };
-    }
+    if (matches <= 1)
+        check = [](FormEntry_t entry[], size_t count, FormValues_t values) {
+            return !*values[fentry_index(entry, count, "mac")] || check_network_mac(entry, count, values);
+        };
     if (auto values = show_form(title, fields.data(), nullptr, fields.size(), check))
     {
         for (size_t i = 0; i < fields.size(); ++i)
         {
-            if (nic.id == c_de422 && !strcmp(fields[i].name, "mac") && changed_fields[i] && !*values[i])
+            if (!strcmp(fields[i].name, "mac") && changed_fields[i] && !*values[i])
                 c->remove_value((char *)"mac");
             else
                 set_form_value(c, i, fields[i].name, values[i]);
@@ -4547,16 +4544,33 @@ static bool add_aha1742(const vector<EditorField>& fields)
     return true;
 }
 
-static bool add_de422(const vector<EditorField>& fields)
+static bool add_ethernet(unique_ptr<CConfigurator> card, const string& mac)
 {
-    const auto& mac = fields[1].value;
     if (!mac.empty() && !valid_network_mac(mac.c_str())) return false;
 
-    auto card = new_eisa_card(c_de422, fields[0].value);
     card->set_value(strdup("type"), strdup("disconnect"));
     if (!mac.empty()) card->set_value(strdup("mac"), strdup(mac.c_str()));
     sys0->attach_child(std::move(card));
     return true;
+}
+
+static bool add_de422(const vector<EditorField>& fields)
+{
+    return add_ethernet(new_eisa_card(c_de422, fields[0].value), fields[1].value);
+}
+
+/** Only Pelican and Sandpiper accept an onboard Ethernet configuration. **/
+static bool can_add_lance()
+{
+    const auto board = registered_class(sys0->get_myValue()).id;
+    return (board == c_pelican || board == c_sandpiper) &&
+        !sys0->find_direct_child("onboard.net0") && !sys0->find_child_myValue("lance");
+}
+
+static bool add_lance(const vector<EditorField>& fields)
+{
+    if (!can_add_lance()) throw runtime_error("Onboard Ethernet is unavailable or already configured.");
+    return add_ethernet(new_device(sys0, "onboard.net0", "lance"), fields[0].value);
 }
 
 static void offer_eisa_cards(vector<EditorDevice>& items)
@@ -4653,6 +4667,11 @@ static function<void()> system_add_action(classid board)
     if (!config_drive_slots(board, c_tcds).empty() && !sys0->find_direct_child("scsi0") &&
         sys0->find_children_myValue("tcds").empty())
         offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
+
+    if (can_add_lance())
+        items.push_back({config_class_label(c_lance).model, "Onboard Ethernet starts disconnected. Use Edit to choose a host connection.", {
+            {"MAC address", "", "mac", "Leave blank to use the board's default address.", nullptr}
+        }, {{}}, add_lance});
 
     if (items.empty() || !editor_ui->choose_device) return {};
     return [items = std::move(items)]() mutable { editor_ui->choose_device(items); };

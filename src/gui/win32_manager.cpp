@@ -34,6 +34,9 @@
 #include "config/Configurator.h"
 #include "config/Win32HardwareTree.h"
 #include "config/Win32EditorText.h"
+#include "graphics/GloriaSynergy.h"
+#include "graphics/PowerStorm3xx.h"
+#include "graphics/Radeon7500.h"
 #include "system/FlashImage.h"
 #include <commctrl.h>
 #include <commdlg.h>
@@ -281,7 +284,7 @@ struct manager_machine_settings
     classid board;
     int memory_bits, processors = 1, disk_gib = 2, serial_port = 0;
     unsigned tc_slot = 0;
-    wstring boot_rom, feprom, flash0, flash2, grom;
+    wstring boot_rom, feprom, flash0, flash2, grom, rom_layout;
     bool ev6v = false;
     bool cdrom = true;
 };
@@ -365,10 +368,12 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         if (!config_slot(c_jensen, "eisa", 0, number)) throw runtime_error("Invalid Jensen EISA slot.");
         return L"  isa0." + to_wstring(number);
     };
+    const wstring layout = jensen || settings.rom_layout.empty() ? L"" :
+        L" rom_layout = " + quote(settings.rom_layout) + L";";
     const wstring console = settings.serial_port ?
         L"  serial0 = serial { port = " + to_wstring(settings.serial_port) +
             L"; listen_address = \"127.0.0.1\"; " + (jensen ? L"}\r\n" : L"wait_for_connection = true; }\r\n") :
-        (jensen ? eisa(1) : L"  pci0.2") + L" = " + device + L" { rom = " + quote(video_rom) + L"; }\r\n";
+        (jensen ? eisa(1) : L"  pci0.2") + L" = " + device + L" { rom = " + quote(video_rom) + L";" + layout + L" }\r\n";
     if (jensen)
     {
         return header + L"sys0 = jensen\r\n{\r\n" + memory +
@@ -446,6 +451,14 @@ struct manager_new_machine_dialog
                 L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
             { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA",
                 L"Use a VGABIOS image up to 64 KiB for standard VGA modes.", 65536 },
+            { L"gloria", L"ELSA GLoria Synergy", L"Choose the GLoria Synergy PCI option ROM",
+                L"Use a 32 or 64 KiB GLoria Synergy PCI ROM. A 32 KiB image is mirrored.", 0 },
+            { L"radeon", L"ATI Radeon 7500", L"Choose the Radeon 7500 PCI option ROM",
+                L"Use a Radeon 7500 PCI option ROM between 2 KiB and 1 MiB.", 0 },
+            { L"powerstorm", L"Digital PowerStorm 300/350", L"Choose the PowerStorm option ROM",
+                L"Use a PowerStorm option ROM. The default is 300. Choose 350 in Settings.", 0 },
+            { L"cirrus", L"Cirrus Logic GD5430 (PCI)", L"Choose the Cirrus Logic GD5430 video BIOS",
+                L"Use the Cirrus Logic GD5430 PCI video BIOS.", 0 },
             { nullptr, L"None (serial console)", nullptr,
                 L"After Start, connect a Telnet client to 127.0.0.1 on this port to continue booting.", 0 }
         } },
@@ -714,6 +727,31 @@ struct manager_new_machine_dialog
             throw runtime_error("The Jensen firmware image is unreadable or blank.");
     }
 
+    /** Validate the PCI image and return any non-default ROM layout. **/
+    static wstring pci_rom_layout(wstring_view device, ifstream& image, streamoff size)
+    {
+        const bool gloria = device == L"gloria";
+        if (!gloria && device != L"radeon" && device != L"powerstorm") return {};
+        if (size > 1024 * 1024) throw runtime_error("The PCI option ROM exceeds 1 MiB.");
+        vector<u8> raw((size_t)size);
+        if (!image.seekg(0).read((char*)raw.data(), size))
+            throw runtime_error("Cannot read the PCI option ROM.");
+        if (gloria)
+        {
+            const bool mirror = size == 32768;
+            const auto parsed = CGloriaSynergy::OptionROM::parse(raw, mirror ? "mirror32" : "exact");
+            const CGloriaSynergy::PCIConfig pci;
+            if (parsed.agp_banner || parsed.vendor != pci.vendor || parsed.device != pci.device)
+                throw runtime_error("Choose a PCI option ROM for the GLoria Synergy.");
+            return mirror ? L"mirror32" : L"";
+        }
+        const bool pad = (size & (size - 1)) != 0;
+        const char* layout = pad ? "pad_ff" : "exact";
+        if (device == L"radeon") CRadeon7500::OptionROM::parse(raw, layout);
+        else CPowerStorm3xx::OptionROM::parse(raw, layout);
+        return pad ? L"pad_ff" : L"";
+    }
+
     void check_board_firmware(HWND window)
     {
         const auto read = [&](int field, wstring& name, size_t size, const string& message, size_t alternate = 0)
@@ -947,6 +985,7 @@ struct manager_new_machine_dialog
                     !header[2] || header[2] * 512 > min<streamoff>(size, 32768))
                     throw runtime_error("Invalid Number Nine GXE option ROM.");
             }
+            else settings.rom_layout = pci_rom_layout(graphics().device, image, size);
             if (graphics().max_rom && size > graphics().max_rom)
                 throw runtime_error("The Generic PCI VGA video ROM exceeds 64 KiB.");
             manager_config_bytes(path.wstring());

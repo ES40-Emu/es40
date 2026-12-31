@@ -1917,7 +1917,7 @@ struct win32_manager_machine
     win32_saved_session saved;
     wstring name, failure, notes;
     bool notes_pending = false;
-    int page = manager_show_console;
+    int page = manager_show_details;
     DWORD dimensions = 0;
     int waiting_port = -1;
     int output_count = -1; // Unknown until the running child reports its bindings.
@@ -3047,16 +3047,26 @@ class win32_manager_window
         ShowWindow(output, page == manager_show_log ? SW_SHOWNA : SW_HIDE);
     }
 
+    void set_machine_page(win32_manager_machine& item, int page)
+    {
+        if (item.page == page) return;
+        item.page = page;
+        if (item.id != selected_id) return;
+        bind_notes(page == manager_show_details ? &item : nullptr);
+        preview_dirty = true;
+        layout();
+        const HWND focus = GetFocus();
+        if (IsChild(window, focus) && !IsWindowVisible(focus)) SetFocus(machine_tabs);
+    }
+
     void select_page(int page)
     {
         auto* item = selected();
         if (!item || item->page == page) return;
-        bind_notes(page == manager_show_details ? item : nullptr);
         item->session.send(win32_manager_release);
+        set_machine_page(*item, page);
         SetFocus(machine_tabs);
-        item->page = page;
-        preview_dirty = true;
-        layout(); refresh(); update_output();
+        refresh(); update_output();
     }
 
     void rebuild_hardware()
@@ -3890,6 +3900,7 @@ class win32_manager_window
             refresh(); update_output();
             throw;
         }
+        set_machine_page(item, manager_show_console);
         refresh(); update_output();
     }
 
@@ -4357,10 +4368,10 @@ class win32_manager_window
                     TrackPopupMenu(GetSubMenu(GetMenu(window), machine_menu), TPM_RIGHTBUTTON, point.x, point.y, 0, window, nullptr);
                     return TRUE;
                 }
-                if (id == selected_id)
+                if (auto* item = selected(); item && item->id == id)
                 {
-                    select_page(manager_show_console);
-                    SendMessageW(window, WM_COMMAND, manager_start, 0);
+                    if (item->session.running()) select_page(manager_show_console);
+                    else SendMessageW(window, WM_COMMAND, manager_start, 0);
                     return TRUE;
                 }
             }
@@ -4410,6 +4421,8 @@ class win32_manager_window
                         try { start(*item); }
                         catch (const exception& error) { item->failure = win32_config_text(error.what()); }
                     }
+                    if (!item->session.running() && item->page == manager_show_console)
+                        set_machine_page(*item, manager_show_details);
                     changed = true;
                 }
                 const LONG controls = item->session.controls();
@@ -4756,7 +4769,8 @@ public:
         catch (const exception& error) { report(error.what()); }
         try
         {
-            if (!machines.empty()) select(initial_config || argc == 3 ? 0 : machines.front()->id, true);
+            if (!machines.empty())
+                select(machines.size() == 1 && !initial_config && argc == 2 ? machines.front()->id : 0, true);
             else if (!initial_config && argc == 2)
             {
                 for (const auto& directory : { filesystem::current_path(), executable.parent_path() })

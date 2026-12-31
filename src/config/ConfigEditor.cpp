@@ -629,16 +629,25 @@ bool editor_file_can_create(EditorField::File file, const FormEntry_t entries[],
     return create;
 }
 
+/** Disk-only controllers omit the CD-ROM selector. **/
+static size_t disk_kind_field(const FormEntry_t entry[], size_t count)
+{
+    for (size_t i = 0; i < count; ++i)
+        if (entry[i].validation_callback == validation_disk_hd_cd) return i;
+    return count;
+}
+
 static bool check_disk_values(FormEntry_t entry[], size_t num_entries, FormValues_t values, bool is_floppy)
 {
     const char *disk_type = values[fentry_index(entry, num_entries, "Type")];
     const bool file = !strcasecmp(disk_type, "file");
     const bool floppy_file = is_floppy && file;
     const char *floppy_media = is_floppy ? values[fentry_index(entry, num_entries, "Media")] : "";
+    const size_t kind = disk_kind_field(entry, num_entries);
     // Only the explicit empty-drive choice leaves a floppy without media.
     const bool removable_file = file &&
         (is_floppy ? !strcmp(floppy_media, "Empty drive") :
-         !strcmp(values[fentry_index(entry, num_entries, "Harddisk or CD-ROM")], "cd-rom"));
+         kind < num_entries && !strcmp(values[kind], "cd-rom"));
     const char *path = values[fentry_index(entry, num_entries, "File / Device name")];
     if ((file || !strcasecmp(disk_type, "device")) && !path[0] && !removable_file)
     {
@@ -743,7 +752,8 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
 {
     const ConfigDriveSlot& current = slots[sel];
     CConfigurator *c = disk_in_slot(parent, current);
-    const bool is_floppy = registered_class(parent->get_myValue()).id == c_floppy;
+    const auto controller = registered_class(parent->get_myValue()).id;
+    const bool is_floppy = controller == c_floppy;
     vector<FormEntry_t> entries = {
         {"Media", "Empty drive", NULL,
          "Empty drive: keep the drive attached with no disk inserted.\n"
@@ -813,9 +823,19 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
          "A missing overlay is created at the base image's size on first use.\n"
          "An existing overlay must already refer to this base image.",
          validation_output_file}};
-    // Floppies use the first field (media), IDE and SCSI drives the last (overlay).
+    // Floppies use the first field (media), other drives the last (overlay).
     if (is_floppy) entries.pop_back();
     else entries.erase(entries.begin());
+
+    // Keep a legacy CD-ROM setting visible until the user changes it.
+    if (controller == c_kdm70 && !(c && c->get_bool_value("cdrom")))
+    {
+        entries.erase(entries.begin() + disk_kind_field(entries.data(), entries.size()));
+        entries[fentry_index(entries.data(), entries.size(), "File / Device name")].description =
+            "Enter a hard disk image or device path. RAM disks ignore this field.";
+        entries[fentry_index(entries.data(), entries.size(), "Read-only?")].description =
+            "Write-protect this disk. RAM disks are always writable.";
+    }
 
     vector<string> positions;
     if (c)
@@ -937,12 +957,12 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
         const bool empty_floppy = floppy_file && !strcmp(values[media_idx], "Empty drive");
         const bool create_floppy = floppy_file && !strcmp(values[media_idx], "Create a new image");
 
-        idx = fentry_index(entry, num_entries, "Harddisk or CD-ROM");
-        bool is_cdrom = !strcmp(values[idx], "cd-rom");
+        const size_t kind = disk_kind_field(entry, num_entries);
+        bool is_cdrom = kind < num_entries && !strcmp(values[kind], "cd-rom");
         if (is_cdrom && (is_ramdisk || is_floppy))
         {
-            free(values[idx]);
-            values[idx] = strdup("disk");
+            free(values[kind]);
+            values[kind] = strdup("disk");
             is_cdrom = false;
         }
 
@@ -989,7 +1009,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
                     strcasecmp(disk_type, "file"))
                     continue;
                 set_form_value(c, i, entry[i].name, values[i], type_changed ||
-                    (!strcmp(entry[i].name, "read_only") && changed_fields[fentry_index(entry, num_entries, "Harddisk or CD-ROM")]));
+                    (!strcmp(entry[i].name, "read_only") && kind < num_entries && changed_fields[kind]));
                 continue;
             }
 
@@ -4598,6 +4618,17 @@ static void offer_eisa_cards(vector<EditorDevice>& items)
     }, {slot, {}}, add_de422});
 }
 
+/** Ruby has one fixed XMI position for the optional KDM70. **/
+static const char *free_kdm70_slot()
+{
+    const auto board = registered_class(sys0->get_myValue()).id;
+    for (const auto& slot : config_slot_ranges(board))
+        if (slot.kind == SLOT_FIXED && slot.device == c_kdm70 &&
+            !sys0->find_direct_child(slot.fixed_name) && !sys0->find_child_myValue("kdm70"))
+            return slot.fixed_name;
+    return nullptr;
+}
+
 static function<void()> system_add_action(classid board)
 {
     vector<EditorDevice> items;
@@ -4667,6 +4698,13 @@ static function<void()> system_add_action(classid board)
     if (!config_drive_slots(board, c_tcds).empty() && !sys0->find_direct_child("scsi0") &&
         sys0->find_children_myValue("tcds").empty())
         offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
+
+    if (free_kdm70_slot())
+        offer(config_class_label(c_kdm70).model, "Install at xmi0.4. Select the controller to add disks to units 0 and 1.", [] {
+            const char *slot = free_kdm70_slot();
+            if (!slot) throw runtime_error("The KDM70 slot is no longer available.");
+            sys0->attach_child(new_device(sys0, slot, "kdm70"));
+        });
 
     if (can_add_lance())
         items.push_back({config_class_label(c_lance).model, "Onboard Ethernet starts disconnected. Use Edit to choose a host connection.", {
@@ -4749,6 +4787,8 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
         vector<string> keys;
         if (root) keys = system_keys;
         else if (type.id == c_serial) keys = serial_keys;
+        else if (type.is_disk() && registered_class(node->get_myParent()->get_myValue()).id == c_kdm70)
+            keys.emplace_back("cdrom");
         else if (CConfigurator::is_cpu_class(node->get_myValue()))
         {
             // The shared processor form is based on cpu0. Other CPUs can override it.

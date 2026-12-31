@@ -73,7 +73,7 @@ enum win32_manager_control
     manager_halt, manager_reset, manager_edit_text, manager_machine_tabs, manager_close_tab,
     manager_filter, manager_show_library, manager_rename, manager_notes,
     manager_fit, manager_fill, manager_actual, manager_capture_on_click, manager_use_settings,
-    manager_detach, manager_return
+    manager_detach, manager_return, manager_autofit
 };
 
 enum manager_menu { file_menu, machine_menu, view_menu, help_menu };
@@ -135,6 +135,7 @@ static constexpr manager_command manager_commands[] = {
     {view_menu, manager_return, L"&Return to manager", nullptr, win32_manager_return},
     {view_menu, manager_fullscreen, L"&Full screen", L"Full screen", win32_manager_fullscreen},
     {view_menu, manager_reset_size, L"Match &window to picture", L"Match window", win32_manager_reset_size},
+    {view_menu, manager_autofit, L"Alwa&ys match window"},
     {view_menu, manager_displays, L"Show &additional displays", nullptr, win32_manager_show_displays},
     {view_menu, 0, nullptr},
     {view_menu, manager_fit, L"F&it guest to window", nullptr, win32_manager_fit},
@@ -1592,7 +1593,7 @@ class win32_manager_window
     HWND window = nullptr, library = nullptr, empty = nullptr, status = nullptr, output = nullptr;
     HWND filter = nullptr, divider = nullptr;
     RECT splitter = {};
-    bool library_visible = true;
+    bool library_visible = true, autofit = false;
     int library_width = 330, drag_offset = -1;
     HWND machine_tabs = nullptr, close_tab = nullptr;
     LPARAM drag_tab = 0;
@@ -2232,6 +2233,13 @@ class win32_manager_window
         if (saved) RestoreDC(draw.hDC, saved);
     }
 
+    void save_preference(const wchar_t* name, const wchar_t* value) const
+    {
+        error_code error;
+        filesystem::create_directories(store, error);
+        if (!error) WritePrivateProfileStringW(L"Window", name, value, layout_file.c_str());
+    }
+
     void save_layout() const
     {
         WINDOWPLACEMENT placement = { sizeof(placement) };
@@ -2239,13 +2247,12 @@ class win32_manager_window
         const RECT& r = placement.rcNormalPosition;
         wchar_t text[128];
         swprintf_s(text, L"%ld %ld %ld %ld %d", r.left, r.top, r.right, r.bottom, library_width);
-        error_code error;
-        filesystem::create_directories(store, error);
-        if (!error) WritePrivateProfileStringW(L"Window", L"Layout", text, layout_file.c_str());
+        save_preference(L"Layout", text);
     }
 
     void restore_layout()
     {
+        autofit = GetPrivateProfileIntW(L"Window", L"Autofit", 0, layout_file.c_str()) == 1;
         wchar_t text[128];
         const DWORD length = GetPrivateProfileStringW(L"Window", L"Layout", L"", text, _countof(text), layout_file.c_str());
         if (!length || length == _countof(text) - 1) return;
@@ -2588,6 +2595,7 @@ class win32_manager_window
         case manager_copy_screen:
         case manager_save_screen: return command_ready(win32_manager_copy_screen);
         case manager_show_library:
+        case manager_autofit:
         case manager_exit:
         case manager_about: return true;
         default: return false;
@@ -2641,6 +2649,7 @@ class win32_manager_window
                 (controls & Panel::capture_on_click ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_fullscreen, MF_BYCOMMAND | (controls & Panel::fullscreen ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(view, manager_show_library, MF_BYCOMMAND | (library_visible ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(view, manager_autofit, MF_BYCOMMAND | (autofit ? MF_CHECKED : MF_UNCHECKED));
         }
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
@@ -3417,6 +3426,11 @@ class win32_manager_window
             case manager_new: new_machine(); break;
             case manager_copy: copy_configuration(); break;
             case manager_add: choose_configuration(); break;
+            case manager_autofit:
+                autofit = !autofit;
+                save_preference(L"Autofit", autofit ? L"1" : L"0");
+                refresh();
+                break;
             case manager_show_library:
                 library_visible = !library_visible;
                 if (library_visible && !IsZoomed(window) && !IsIconic(window))
@@ -3701,6 +3715,9 @@ class win32_manager_window
             case win32_manager_screen_ready:
                 self->screen_ready(*item, (HWND)wparam, lparam);
                 return 0;
+            case win32_manager_auto_size:
+                if (!self->autofit || IsZoomed(self->window)) return 0;
+                [[fallthrough]];
             case win32_manager_display_size:
                 self->match_window(*item, (HWND)wparam, lparam);
                 return 0;

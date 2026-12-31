@@ -34,6 +34,7 @@ constexpr UINT win32_manager_display_ready = WM_APP + 0x240;
 constexpr UINT win32_manager_command = WM_APP + 0x241;
 // wParam is the primary display, lParam is its window scale.
 constexpr UINT win32_manager_display_size = WM_APP + 0x242;
+constexpr UINT win32_manager_auto_size = WM_APP + 0x243;
 constexpr UINT win32_manager_request = WM_APP + 0x244;
 // wParam is a port, a startup choice or -1 when the wait ends. lParam is the child PID.
 constexpr int win32_manager_choice = 65536;

@@ -618,6 +618,7 @@ private:
 	HANDLE manager_process = nullptr;
 	HANDLE manager_stop = nullptr;
 	win32_manager_panel::view manager_panel;
+	LONG reported_size = 0;
 	const char* suspend_config = nullptr;
 	ULONGLONG halt_deadline = 0;
 	std::atomic<bool> activity[win32_manager_activity::count]{};
@@ -2586,6 +2587,15 @@ void win32_application::publish_controls()
 	const LONG size = outputs.empty() ? 0 : MAKELONG(primary.width, primary.height);
 	InterlockedExchange(&manager_panel->dimensions, size);
 	InterlockedExchange(&manager_panel->controls, controls);
+
+	// The first size must follow the display-ready message.
+	if (size == reported_size || !manager_panel->command_window) return;
+	if (primary.embedded())
+	{
+		if (!(controls & win32_manager_panel::video_ready)) return;
+		PostMessage(managed_host, win32_manager_auto_size, (WPARAM)primary.window, primary.window_scale());
+	}
+	reported_size = size;
 }
 
 void win32_application::toggle_media(HWND parent)
@@ -3170,6 +3180,7 @@ void bx_win32_gui_c::dimension_update_impl(unsigned x, unsigned y)
 	update_driven_size();
 	resize_window_to_guest();
 	update_window_geometry();
+	if (embedded_host) application.publish_controls();
 }
 
 int bx_win32_gui_c::window_scale() const

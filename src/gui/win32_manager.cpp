@@ -339,6 +339,7 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         wstring(settings.board == c_clipper ? L"    disk1.0" : L"    disk0.4") + L" = file { cdrom = true; }\r\n" : L"";
     if (dec3000)
     {
+        const auto limits = config_board_limits(settings.board);
         const wstring boot = settings.boot_rom.empty() ? L"  boot.direct_srm = true;\r\n" :
             L"  rom.srom = " + quote(settings.boot_rom) + L";\r\n";
         wstring console;
@@ -351,15 +352,14 @@ static wstring manager_machine_configuration(const manager_machine_files& files,
         else if (device && *device)
         {
             if (!config_slot(settings.board, "tc", 0, settings.tc_slot)) throw runtime_error("Invalid HX slot.");
-            if (flamingo) console += L"  graphics.multihead = true;\r\n";
+            if (limits.cxturbo) console += L"  graphics.multihead = true;\r\n";
             console += L"  tc" + to_wstring(settings.tc_slot) + L" = hx { rom = " + quote(video_rom) + L"; }\r\n";
         }
-        const auto speed = config_board_limits(settings.board).default_mhz;
         const auto board = flamingo ? L"flamingo" : sandpiper ? L"sandpiper" : L"pelican";
         return header + L"sys0 = " + board + L"\r\n{\r\n" + memory + boot +
             L"  rom.flash0 = " + quote(settings.flash0) + L";\r\n"
             L"  rom.flash2 = " + quote(settings.flash2) + L";\r\n" + toy +
-            L"  cpu0 = ev4 { speed = " + to_wstring(speed) + L"M; }\r\n" + console +
+            L"  cpu0 = ev4 { speed = " + to_wstring(limits.default_mhz) + L"M; }\r\n" + console +
             L"  scsi0 = tcds\r\n  {\r\n" + disk + cdrom + L"  }\r\n}\r\n";
     }
 
@@ -476,6 +476,8 @@ struct manager_new_machine_dialog
         { L"DEC 3000 Model 300 (Pelican)", L"Pelican.cfg", {c_pelican, config_board_limits(c_pelican).default_bits}, {
             { L"", L"CXTurbo (onboard)", nullptr,
                 L"Onboard TCDS uses SCSI IDs 3 for the hard disk, 4 for the CD-ROM and 7 for the host.", 0 },
+            { L"hx", L"CXTurbo + HX (W2 graphics)", L"Choose the HX (PMAGB-BA) option ROM",
+                L"Add a second display in the selected TURBOchannel slot.", 0 },
             { nullptr, L"Serial (SCC0-B)", nullptr,
                 L"Connect via Telnet to 127.0.0.1 on this port. Onboard CXTurbo remains available.", 0 }
         } },
@@ -574,10 +576,9 @@ struct manager_new_machine_dialog
             SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (PELI_IO)" : L"&I/O flash 0 (PELI_IO I21F)");
             SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (PELI_SYS)" : L"S&ystem flash 2 (PELI_SYS S889)");
         }
-        for (int id : {srom_label, srom, srom_browse}) EnableWindow(GetDlgItem(window, id), cold);
-        const bool prom = kn15() && cold;
-        for (int id : {eprom_label, eprom, eprom_browse}) ShowWindow(GetDlgItem(window, id), prom ? SW_SHOW : SW_HIDE);
-        ShowWindow(GetDlgItem(window, hint), prom ? SW_HIDE : SW_SHOW);
+        for (int id : {srom_label, srom, srom_browse}) ShowWindow(GetDlgItem(window, id), pelican() && cold ? SW_SHOW : SW_HIDE);
+        for (int id : {eprom_label, eprom, eprom_browse}) ShowWindow(GetDlgItem(window, id), kn15() && cold ? SW_SHOW : SW_HIDE);
+        ShowWindow(GetDlgItem(window, hint), cold ? SW_HIDE : SW_SHOW);
         enable_create(window);
     }
 
@@ -586,6 +587,7 @@ struct manager_new_machine_dialog
         const bool show_slot = hx();
         for (int id : {slot_label, slot}) ShowWindow(GetDlgItem(window, id), show_slot ? SW_SHOW : SW_HIDE);
         for (int id : {port_label, port}) ShowWindow(GetDlgItem(window, id), show_slot ? SW_HIDE : SW_SHOW);
+        SetDlgItemTextW(window, rom_label, show_slot ? L"HX (PMAGB-BA) option &ROM (128 KiB)" : L"Video &ROM");
         SetDlgItemTextW(window, hint, graphics().help);
         EnableWindow(GetDlgItem(window, port), serial());
         EnableWindow(GetDlgItem(window, rom), graphics().prompt != nullptr);
@@ -611,8 +613,7 @@ struct manager_new_machine_dialog
             L"Disk controller\r\nKDM70 (xmi0.4)" : L"SCSI controller\r\nAHA-1742A (isa0.2)");
         show(firmware_hint, clipper());
         for (int id : {feprom_label, feprom, feprom_browse}) show(id, !clipper());
-        for (int id : {rom_label, rom, browse}) show(id, !pelican() && !ruby());
-        for (int id : {srom_label, srom, srom_browse}) show(id, pelican());
+        for (int id : {rom_label, rom, browse}) show(id, !ruby());
         SetDlgItemTextW(window, console_group, dec3000() ? L"Console and boot" : L"Console");
         SetDlgItemTextW(window, card_label, ruby() ? L"Console terminal" :
             kn15() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
@@ -631,11 +632,14 @@ struct manager_new_machine_dialog
             SetDlgItemTextW(window, firmware_label, jensen() ? L"CPU serial ROM (SROM) &image" : L"Firmware &image");
             SetDlgItemTextW(window, feprom_label, L"&FEPROM1 console image (1 MiB)");
         }
-        if (kn15())
+        if (dec3000())
         {
             const auto* tc = config_slot(settings.board, "tc", 0, 0);
             if (!tc) throw runtime_error("No TURBOchannel slots available.");
             choices(window, slot, tc->last + 1, settings.tc_slot, [](int i) { return L"tc" + to_wstring(i); });
+        }
+        if (kn15())
+        {
             SetDlgItemTextW(window, eprom_label, flamingo() ? L"500/500S CP&U EPROM (64 KiB)" : L"400/400S CP&U EPROM (64 KiB)");
             SetDlgItemTextW(window, eprom, current->eprom_path.c_str());
         }
@@ -710,7 +714,7 @@ struct manager_new_machine_dialog
         combo(slot, L"&TC slot", 214, 186, 88, slot_label);
         file_row(L"Video &ROM", rom, L"&Browse...", browse, 214, rom_label);
         file_row(L"", eprom, L"C&hoose...", eprom_browse, 242, eprom_label);
-        file_row(L"M300 CPU S&ROM (8 KiB, cold boot only)", srom, L"&Browse...", srom_browse, 218, srom_label);
+        file_row(L"M300 CP&U SROM (8 KiB)", srom, L"C&hoose...", srom_browse, 242, srom_label);
         control(L"STATIC", L"", SS_LEFT, hint, 18, 247, 284, 20);
         control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 278, 54, 16);
         control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 278, 54, 16);
@@ -850,7 +854,7 @@ struct manager_new_machine_dialog
             current->settings.processors = index(processors) + 1;
             current->settings.memory_bits = min_bits() + index(memory);
             current->settings.cdrom = !ruby() && IsDlgButtonChecked(window, cdrom) == BST_CHECKED;
-            if (kn15()) current->settings.tc_slot = index(slot);
+            if (dec3000()) current->settings.tc_slot = index(slot);
         }
         if (id == model && event == CBN_SELCHANGE)
         {

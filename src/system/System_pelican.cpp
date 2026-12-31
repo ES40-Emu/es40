@@ -210,6 +210,9 @@ void Pelican::attach_board_devices(CConfigurator* cfg)
   new Registers(cfg, *this);
   io_control = new PelicanIOCTL(cfg, dec3000_tc_slot<5, 4>(tc));
   graphics = new CXTurbo(cfg, dec3000_tc_slot<6, 2>(tc), CXTurbo::Mapping::WithSlotBaseAlias);
+  // Reserve the SRM display before an HX card claims the first output.
+  if (graphics_multihead_enabled())
+    graphics->bind_display();
   tcds = new TCDS53C94(cfg, dec3000_tc_slot<4, 3>(tc), TCDS53C94::Channels::A);
 }
 

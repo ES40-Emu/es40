@@ -2470,13 +2470,18 @@ static void network_adapters(EditorField *field)
 }
 #endif
 
+static bool valid_network_mac(const char *mac)
+{
+    DecStationRom rom;
+    if (build_dec_station_rom(rom, {}, mac)) return true;
+    show_text("Invalid MAC address", "Enter six hexadecimal pairs separated by dashes, colons or dots.");
+    return false;
+}
+
 static bool check_network_mac(FormEntry_t entry[], size_t count, FormValues_t values)
 {
     const auto index = fentry_index(entry, count, "mac");
-    DecStationRom rom;
-    if (!changed_fields[index] || build_dec_station_rom(rom, {}, values[index])) return true;
-    show_text("Invalid MAC address", "Enter six hexadecimal pairs separated by dashes, colons or dots.");
-    return false;
+    return !changed_fields[index] || valid_network_mac(values[index]);
 }
 
 void validation_pci_dec21143_queue(EditorField *field)
@@ -2625,11 +2630,26 @@ static void edit_network(const char *title, CConfigurator *c)
                 break;
             }
     }
-    if (auto values = show_form(title, fields.data(), nullptr, fields.size(), check_network_mac))
+    auto check = check_network_mac;
+    if (nic.id == c_de422)
+    {
+        int matches = 0;
+        for (int i = 0; i < c->editor_value_count(); ++i)
+            if (!strcasecmp(c->editor_value_name(i), "mac")) ++matches;
+        // Clearing a single override restores the slot address. Keep repeated keys intact.
+        if (matches <= 1)
+            check = [](FormEntry_t entry[], size_t count, FormValues_t values) {
+                return !*values[fentry_index(entry, count, "mac")] || check_network_mac(entry, count, values);
+            };
+    }
+    if (auto values = show_form(title, fields.data(), nullptr, fields.size(), check))
     {
         for (size_t i = 0; i < fields.size(); ++i)
         {
-            set_form_value(c, i, fields[i].name, values[i]);
+            if (nic.id == c_de422 && !strcmp(fields[i].name, "mac") && changed_fields[i] && !*values[i])
+                c->remove_value((char *)"mac");
+            else
+                set_form_value(c, i, fields[i].name, values[i]);
             free(values[i]);
         }
         free(values);
@@ -4505,37 +4525,63 @@ static bool add_jensen_video(classid id, const vector<EditorField>& fields)
     return true;
 }
 
-static bool add_aha1742(const vector<EditorField>& fields)
+/** Recheck the shared ISA address before attaching an EISA card. **/
+static unique_ptr<CConfigurator> new_eisa_card(classid id, const string& slot)
 {
-    const auto& slot = fields[0].value;
-    const auto& floppy = fields[1].value;
     const auto slots = free_eisa_slots(used_isa_slots(0));
-    const auto choices = aha_floppy_choices(sys0);
     if (find(slots.begin(), slots.end(), slot) == slots.end())
         throw runtime_error("Choose a free EISA slot.");
+    return new_device(sys0, slot, registered_class(id).name);
+}
+
+static bool add_aha1742(const vector<EditorField>& fields)
+{
+    const auto& floppy = fields[1].value;
+    const auto choices = aha_floppy_choices(sys0);
     if (find(choices.begin(), choices.end(), floppy) == choices.end())
         throw runtime_error("Choose an unused floppy port range or disable the floppy controller.");
 
-    auto card = new_device(sys0, slot, registered_class(c_aha1742).name);
+    auto card = new_eisa_card(c_aha1742, fields[0].value);
     if (floppy != "primary") card->set_value(strdup("floppy"), strdup(floppy.c_str()));
     sys0->attach_child(std::move(card));
     return true;
 }
 
-static void offer_aha1742(vector<EditorDevice>& items)
+static bool add_de422(const vector<EditorField>& fields)
 {
+    const auto& mac = fields[1].value;
+    if (!mac.empty() && !valid_network_mac(mac.c_str())) return false;
+
+    auto card = new_eisa_card(c_de422, fields[0].value);
+    card->set_value(strdup("type"), strdup("disconnect"));
+    if (!mac.empty()) card->set_value(strdup("mac"), strdup(mac.c_str()));
+    sys0->attach_child(std::move(card));
+    return true;
+}
+
+static void offer_eisa_cards(vector<EditorDevice>& items)
+{
+    const FormEntry_t position{"EISA slot", nullptr, nullptr, "Only vacant EISA slots are listed.", nullptr};
     EditorField slot, floppy;
     slot.choices = free_eisa_slots(used_isa_slots(0));
-    floppy.choices = aha_floppy_choices(sys0);
-    if (slot.choices.empty() || floppy.choices.empty()) return;
-
-    slot.type = floppy.type = EditorField::Type::Choice;
+    if (slot.choices.empty()) return;
+    slot.type = EditorField::Type::Choice;
     slot.value = slot.choices.front();
-    floppy.value = floppy.choices.front() == "primary" ? "primary" : "disabled";
-    items.push_back({config_class_label(c_aha1742).model, "Select the new adapter in the tree to add SCSI drives.", {
-        {"EISA slot", nullptr, nullptr, "Only vacant EISA slots are listed.", nullptr},
-        {"Floppy controller", nullptr, "floppy", "Disabling the floppy controller identifies the card as an AHA-1740A.", nullptr}
-    }, {slot, floppy}, add_aha1742});
+
+    floppy.choices = aha_floppy_choices(sys0);
+    if (!floppy.choices.empty())
+    {
+        floppy.type = EditorField::Type::Choice;
+        floppy.value = floppy.choices.front() == "primary" ? "primary" : "disabled";
+        items.push_back({config_class_label(c_aha1742).model, "Select the new adapter in the tree to add SCSI drives.", {
+            position,
+            {"Floppy controller", nullptr, "floppy", "Disabling the floppy controller identifies the card as an AHA-1740A.", nullptr}
+        }, {slot, floppy}, add_aha1742});
+    }
+    items.push_back({config_class_label(c_de422).model, "The card starts disconnected. Use Edit to choose a host connection.", {
+        position,
+        {"MAC address", "", "mac", "Leave blank to use the address assigned to this slot.", nullptr}
+    }, {slot, {}}, add_de422});
 }
 
 static function<void()> system_add_action(classid board)
@@ -4578,7 +4624,7 @@ static function<void()> system_add_action(classid board)
             items.push_back(std::move(card));
         }
     }
-    if (board == c_jensen) offer_aha1742(items);
+    if (board == c_jensen) offer_eisa_cards(items);
     if (!find_first_free_pcislot().empty())
         for (const auto& card : pci_card_editors)
             offer(config_class_label(card.id).model, card.description, [card] {

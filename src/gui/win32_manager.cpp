@@ -45,6 +45,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -83,7 +84,18 @@ struct manager_command
     const wchar_t* caption;
     const wchar_t* button = nullptr;
     win32_manager_action action = {};
-    wchar_t ctrl = 0;
+    WORD key = 0;
+    BYTE modifiers = FCONTROL;
+
+    wstring label() const
+    {
+        wstring text = caption ? caption : L"";
+        if (!key) return text;
+        text += modifiers & FCONTROL ? L"\tCtrl+" : L"\t";
+        if (key >= VK_F1 && key <= VK_F24) text += L"F" + to_wstring(key - VK_F1 + 1);
+        else text += (wchar_t)key;
+        return text;
+    }
 };
 
 static constexpr manager_command manager_commands[] = {
@@ -108,7 +120,7 @@ static constexpr manager_command manager_commands[] = {
     {machine_menu, manager_force_stop, L"&Force Stop..."},
     {machine_menu, manager_discard, L"Discard saved session..."},
     {machine_menu, 0, nullptr},
-    {machine_menu, manager_rename, L"Re&name\tF2"},
+    {machine_menu, manager_rename, L"Re&name", nullptr, {}, VK_F2, 0},
     {machine_menu, manager_settings, L"Machine s&ettings...", L"S&ettings..."},
     {machine_menu, manager_edit_text, L"Edit configuration as te&xt..."},
     {machine_menu, manager_media, L"Removable &media...", L"Media...", win32_manager_media},
@@ -1600,9 +1612,9 @@ class win32_manager_window
     HFONT font = nullptr, heading_font = nullptr, log_font = nullptr;
     HBRUSH background = nullptr;
     COLORREF background_color = RGB(245, 247, 250), text_color = RGB(35, 48, 66);
-    filesystem::path executable, store;
+    filesystem::path executable, store, layout_file;
     vector<unique_ptr<win32_manager_machine>> machines;
-    vector<HWND> buttons;
+    HWND toolbar = nullptr;
     HACCEL accelerators = nullptr;
     wstring last_output, last_details;
     win32_manager_panel::reading last_panel{};
@@ -1940,13 +1952,9 @@ class win32_manager_window
         for (const auto& command : manager_commands)
         {
             if (command.id == manager_halt) continue;
-            wstring caption = command.caption ? command.caption : L"";
-            if (command.ctrl)
-            {
-                caption += L"\tCtrl+";
-                caption += command.ctrl;
-                keys.push_back({ FVIRTKEY | FCONTROL, command.ctrl, (WORD)command.id });
-            }
+            const wstring caption = command.label();
+            if (command.key)
+                keys.push_back({ (BYTE)(FVIRTKEY | command.modifiers), command.key, (WORD)command.id });
             if (!AppendMenuW(menus[command.menu], command.id ? MF_STRING : MF_SEPARATOR, command.id, caption.c_str()))
                 throw runtime_error("Unable to add a manager menu item.");
         }
@@ -1954,6 +1962,32 @@ class win32_manager_window
         if (!accelerators) throw runtime_error("Unable to create manager shortcuts.");
         if (!SetMenu(window, menu.value)) throw runtime_error("Unable to attach the manager menu.");
         menu.value = nullptr;
+    }
+
+    void update_toolbar()
+    {
+        // Native text buttons cache their widths across font changes.
+        for (int i = (int)SendMessageW(toolbar, TB_BUTTONCOUNT, 0, 0) - 1; i >= 0; --i)
+            SendMessageW(toolbar, TB_DELETEBUTTON, i, 0);
+        SendMessageW(toolbar, TB_SETPADDING, 0, MAKELPARAM(px(18), px(12)));
+        SendMessageW(toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(0, px(32)));
+        const int tools[] = { manager_new, manager_add, manager_settings, 0, manager_start, manager_resume,
+            manager_suspend, manager_stop, manager_restart, 0, manager_media, manager_fullscreen };
+        for (int id : tools)
+        {
+            TBBUTTON button = {};
+            button.fsStyle = BTNS_SEP;
+            if (const auto* command = manager_find_command(id))
+            {
+                button.idCommand = id;
+                button.fsState = command_enabled(*command) ? TBSTATE_ENABLED : 0;
+                button.iBitmap = I_IMAGENONE;
+                button.fsStyle = BTNS_AUTOSIZE | BTNS_SHOWTEXT;
+                button.iString = (INT_PTR)(command->button ? command->button : command->caption);
+            }
+            if (!SendMessageW(toolbar, TB_ADDBUTTONSW, 1, (LPARAM)&button))
+                throw runtime_error("Unable to create the manager toolbar.");
+        }
     }
 
     void update_library_icons()
@@ -2147,6 +2181,39 @@ class win32_manager_window
         if (saved) RestoreDC(draw.hDC, saved);
     }
 
+    void save_layout() const
+    {
+        WINDOWPLACEMENT placement = { sizeof(placement) };
+        if (!status || !GetWindowPlacement(window, &placement)) return;
+        const RECT& r = placement.rcNormalPosition;
+        wchar_t text[128];
+        swprintf_s(text, L"%ld %ld %ld %ld %d", r.left, r.top, r.right, r.bottom, library_width);
+        error_code error;
+        filesystem::create_directories(store, error);
+        if (!error) WritePrivateProfileStringW(L"Window", L"Layout", text, layout_file.c_str());
+    }
+
+    void restore_layout()
+    {
+        wchar_t text[128];
+        const DWORD length = GetPrivateProfileStringW(L"Window", L"Layout", L"", text, _countof(text), layout_file.c_str());
+        if (!length || length == _countof(text) - 1) return;
+
+        // Keep the normal rectangle in Windows workspace coordinates, even when maximized.
+        WINDOWPLACEMENT placement = { sizeof(placement) };
+        if (!GetWindowPlacement(window, &placement)) return;
+        RECT& r = placement.rcNormalPosition;
+        int sidebar;
+        wistringstream input(text);
+        if (!(input >> r.left >> r.top >> r.right >> r.bottom >> sidebar) || !(input >> ws).eof() ||
+            IsRectEmpty(&r) || (long long)r.right - r.left > SHRT_MAX || (long long)r.bottom - r.top > SHRT_MAX ||
+            sidebar < 248 || sidebar > SHRT_MAX) return;
+        library_width = sidebar;
+        if (!MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) return;
+        placement.showCmd = SW_HIDE;
+        if (SetWindowPlacement(window, &placement)) win32_refit_window(window);
+    }
+
     void layout()
     {
         if (!library || !empty || !status) return;
@@ -2164,15 +2231,14 @@ class win32_manager_window
         MoveWindow(subtitle, margin, px(48), title_width, px(24), TRUE);
         MoveWindow(panel_label, panel_x, px(12), panel_width, px(20), TRUE);
         MoveWindow(panel, panel_x, px(34), panel_width, px(34), TRUE);
-        int x = margin, y = px(82);
-        for (HWND button : buttons)
-        {
-            const int button_width = px(GetDlgCtrlID(button) == manager_fullscreen ? 108 : 86);
-            if (x > margin && x + button_width > width - margin) { x = margin; y += px(38); }
-            MoveWindow(button, x, y, button_width, px(30), TRUE);
-            x += button_width + px(8);
-        }
-        const int top = y + px(44), content_height = max(1, height - top - footer_height - margin);
+        const int bar_width = max(1, width - 2 * margin);
+        MoveWindow(toolbar, margin, px(78), bar_width, px(32), FALSE);
+        SendMessageW(toolbar, TB_AUTOSIZE, 0, 0);
+        SIZE bar = {};
+        SendMessageW(toolbar, TB_GETMAXSIZE, 0, (LPARAM)&bar);
+        const int bar_height = max(px(32), (int)bar.cy);
+        MoveWindow(toolbar, margin, px(78), bar_width, bar_height, TRUE);
+        const int top = px(90) + bar_height, content_height = max(1, height - top - footer_height - margin);
         int left = margin;
         if (library_visible)
         {
@@ -2201,9 +2267,17 @@ class win32_manager_window
         TabCtrl_AdjustRect(tabs, FALSE, &content);
         MapWindowPoints(tabs, window, reinterpret_cast<POINT*>(&content), 2);
         const int page_width = max(1L, content.right - content.left), page_height = max(1L, content.bottom - content.top);
-        MoveWindow(empty, content.left + px(24), content.top + px(60), max(1, page_width - px(48)),
-            max(1, page_height - px(80)), TRUE);
+        const int center = content.left + page_width / 2, y = content.top + min(px(60), page_height / 4);
+        MoveWindow(empty, content.left, y, page_width, px(48), TRUE);
         ShowWindow(empty, current ? SW_HIDE : SW_SHOWNA);
+        const int action_width = min(px(180), max(1, page_width / 2 - px(6)));
+        for (int id : { manager_new, manager_add })
+        {
+            HWND action = GetDlgItem(window, id);
+            const int x = id == manager_new ? center - action_width - px(6) : center + px(6);
+            MoveWindow(action, x, y + px(56), action_width, px(34), TRUE);
+            ShowWindow(action, current ? SW_HIDE : SW_SHOWNA);
+        }
         for (const auto& item : machines)
         {
             MoveWindow(item->host, content.left, content.top, page_width, page_height, TRUE);
@@ -2489,6 +2563,7 @@ class win32_manager_window
                 if (!present) InsertMenuW(machine, manager_restart, MF_BYCOMMAND | MF_STRING, command.id, command.caption);
             }
             const bool enabled = command_enabled(command);
+            SendMessageW(toolbar, TB_ENABLEBUTTON, command.id, enabled);
             if (HWND button = GetDlgItem(window, command.id)) EnableWindow(button, enabled);
             if (menu) EnableMenuItem(menu, command.id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
         }
@@ -2517,6 +2592,9 @@ class win32_manager_window
         DrawMenuBar(window);
         const wstring title = item ? item->display_name() + L"  /  " + item->state() : L"AlphaServer virtual machines";
         SetWindowTextW(subtitle, title.c_str());
+        if (!item) SetWindowTextW(empty, machines.empty() ? L"Drop a .cfg file here to add it to the machine list." :
+            library_visible ? L"Select a machine to open its tab.\r\nClosing a tab leaves the machine running." :
+            L"Choose View > Machine list to reopen a machine.");
         update_panel();
         for (const auto& machine : machines)
         {
@@ -2684,7 +2762,7 @@ class win32_manager_window
             if (auto* old = selected()) old->session.send(win32_manager_release);
             const HWND focus = GetFocus();
             if (focus != library && IsChild(window, focus))
-                SetFocus(item ? machine_tabs : library_visible ? library : GetDlgItem(window, manager_add));
+                SetFocus(item ? machine_tabs : library_visible ? library : toolbar);
             selected_id = id;
         }
         TabCtrl_SetCurSel(machine_tabs, tab);
@@ -3165,6 +3243,7 @@ class win32_manager_window
                 const int previous = dpi;
                 dpi = HIWORD(wparam);
                 update_fonts();
+                if (toolbar) update_toolbar();
                 set_edit_margins();
                 update_library_icons();
                 ListView_SetColumnWidth(library, 1, MulDiv(ListView_GetColumnWidth(library, 1), dpi, previous));
@@ -3215,10 +3294,15 @@ class win32_manager_window
             return 0;
         }
         case WM_MOUSEMOVE:
+        {
             if (drag_offset < 0) break;
-            library_width = MulDiv((short)LOWORD(lparam) - drag_offset, 96, dpi);
+            RECT bounds = {};
+            GetClientRect(hwnd, &bounds);
+            library_width = clamp(MulDiv((short)LOWORD(lparam) - drag_offset, 96, dpi),
+                248, max(248, MulDiv(bounds.right / 2, 96, dpi)));
             layout();
             return 0;
+        }
         case WM_LBUTTONUP:
             if (drag_offset < 0) break;
             ReleaseCapture();
@@ -3332,6 +3416,18 @@ class win32_manager_window
         case WM_NOTIFY:
         {
             const auto* notice = reinterpret_cast<NMHDR*>(lparam);
+            if (notice->hwndFrom == toolbar && notice->code == TBN_GETINFOTIPW)
+            {
+                auto& tip = *reinterpret_cast<NMTBGETINFOTIPW*>(lparam);
+                if (const auto* command = manager_find_command(tip.iItem))
+                {
+                    wstring text = command->label();
+                    text.erase(remove(text.begin(), text.end(), L'&'), text.end());
+                    replace(text.begin(), text.end(), L'\t', L' ');
+                    lstrcpynW(tip.pszText, text.c_str(), tip.cchTextMax);
+                }
+                return 0;
+            }
             if (notice->idFrom == manager_machine_tabs && notice->code == TCN_SELCHANGE)
             {
                 select(tab_id(TabCtrl_GetCurSel(machine_tabs)));
@@ -3497,6 +3593,7 @@ class win32_manager_window
             for (const auto& item : machines) { item->restart = false; item->session.stop(); }
             return TRUE;
         case WM_DESTROY:
+            save_layout();
             KillTimer(hwnd, 1); window = nullptr; PostQuitMessage(0); return 0;
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -3646,6 +3743,7 @@ public:
         if (!length || length >= path.size()) throw runtime_error("Unable to locate the emulator executable.");
         executable = path.data();
         store = manager_store_directory();
+        layout_file = store / L"layout.ini";
         int argc = 0;
         struct arguments_guard
         {
@@ -3685,14 +3783,11 @@ public:
         SendMessageW(panel, WM_SETFONT, (WPARAM)panel_font, TRUE);
         ShowWindow(panel_label, SW_HIDE);
         ShowWindow(panel, SW_HIDE);
-        for (int id : { manager_new, manager_add, manager_settings, manager_start, manager_resume,
-            manager_suspend, manager_stop, manager_restart, manager_media, manager_fullscreen })
-        {
-            const auto* command = manager_find_command(id);
-            if (!command) throw runtime_error("Unknown manager button.");
-            buttons.push_back(control(L"BUTTON", command->button ? command->button : command->caption,
-                WS_TABSTOP | BS_PUSHBUTTON, id));
-        }
+        toolbar = control(TOOLBARCLASSNAMEW, L"Machine commands", WS_TABSTOP | TBSTYLE_FLAT | TBSTYLE_LIST |
+            TBSTYLE_TOOLTIPS | TBSTYLE_WRAPABLE | CCS_NORESIZE | CCS_NOPARENTALIGN | CCS_NODIVIDER);
+        SendMessageW(toolbar, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
+        SendMessageW(toolbar, TB_SETUNICODEFORMAT, TRUE, 0);
+        update_toolbar();
         divider = control(L"STATIC", L"", SS_ETCHEDVERT);
         filter = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, manager_filter, WS_EX_CLIENTEDGE);
         SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)L"Filter machines");
@@ -3738,12 +3833,14 @@ public:
         SendMessageW(details, EM_SETLIMITTEXT, 512 * 1024, 0);
         SendMessageW(output, EM_SETLIMITTEXT, 256 * 1024, 0);
         SendMessageW(output, WM_SETFONT, (WPARAM)log_font, TRUE);
-        empty = control(L"STATIC", L"Welcome to " ES40_MANAGER_NAME L"\r\n\r\nCreate a machine or add an existing configuration.\r\n\r\n"
-            L"Select a machine in the library to open its tab.\r\nClosing a tab leaves the machine running.", SS_CENTER);
+        empty = control(L"STATIC", L"", SS_CENTER);
+        for (int id : { manager_new, manager_add })
+            control(L"BUTTON", manager_find_command(id)->caption, WS_TABSTOP | BS_PUSHBUTTON, id);
         status = control(STATUSCLASSNAMEW, L"Ready", SBARS_SIZEGRIP);
         create_menus();
         if (!SetTimer(window, 1, 250, nullptr)) throw runtime_error("Unable to initialize session updates.");
         DragAcceptFiles(window, TRUE);
+        restore_layout();
         layout(); refresh(); ShowWindow(window, SW_SHOWNORMAL); UpdateWindow(window);
         try
         {
@@ -3788,13 +3885,10 @@ public:
                     TranslateMessage(&message); DispatchMessageW(&message);
                     continue;
                 }
-                if (message.wParam == VK_F2 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0)
-                {
-                    if (!(message.lParam & (1L << 30))) SendMessageW(window, WM_COMMAND, manager_rename, 0);
-                    continue;
-                }
+                const bool editing = message.hwnd == filter || message.hwnd == notes;
                 if (message.wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0)
                 {
+                    if (editing) continue;
                     const int count = TabCtrl_GetItemCount(machine_tabs);
                     if (count)
                     {
@@ -3813,10 +3907,12 @@ public:
                         SendMessageW(window, WM_COMMAND, manager_start, 0);
                     continue;
                 }
-                const bool text = message.hwnd == inspector || message.hwnd == details || message.hwnd == output || message.hwnd == notes;
-                const bool close_tab_key = message.wParam == L'W' && GetKeyState(VK_CONTROL) < 0;
+                const bool read_only = message.hwnd == inspector || message.hwnd == details || message.hwnd == output;
+                const bool close_tab_key = message.wParam == manager_find_command(manager_close_tab)->key &&
+                    GetKeyState(VK_CONTROL) < 0;
                 if (close_tab_key && (message.lParam & (1L << 30))) continue;
-                if ((!text || close_tab_key) && TranslateAcceleratorW(window, accelerators, &message)) continue;
+                if (!editing && (!read_only || close_tab_key || message.wParam == VK_F2) &&
+                    TranslateAcceleratorW(window, accelerators, &message)) continue;
             }
             if (focus_pid == GetCurrentProcessId() && message.message == WM_SYSCHAR &&
                 (message.wParam == L'f' || message.wParam == L'F' ||

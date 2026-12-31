@@ -422,10 +422,11 @@ static void manager_check_library_paths(const filesystem::path& configuration,
 
 struct manager_new_machine_dialog
 {
-    enum { card = 200, rom, browse, hint, config, config_browse, source, firmware, firmware_browse, firmware_hint,
-        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, controller,
-        srom, srom_browse, srom_label, card_label, rom_label, console_group,
+    enum { card = 200, rom, browse, model_label, config, config_browse, source, firmware, firmware_browse, processors_label,
+        processors, memory, disk, port, model, feprom, feprom_browse, source_label, firmware_label, feprom_label, description,
+        srom, srom_browse, srom_label, card_label, rom_label, config_label,
         slot, eprom, eprom_browse, eprom_label, port_label, slot_label, cdrom };
+    static constexpr UINT refit = WM_APP;
     static constexpr int disks[] = { 0, 1, 2, 4, 8, 16, 32 };
 
     struct adapter
@@ -442,6 +443,7 @@ struct manager_new_machine_dialog
     {
         const wchar_t* name;
         const wchar_t* filename;
+        const wchar_t* description;
         manager_machine_settings settings;
         vector<adapter> cards;
         int selected = 0;
@@ -449,7 +451,9 @@ struct manager_new_machine_dialog
         bool cold = false;
     };
     profile models[6] = {
-        { L"AlphaServer ES40 (Clipper)", L"AlphaServer.cfg", {c_clipper, 29}, {
+        { L"AlphaServer ES40 (Clipper)", L"AlphaServer.cfg",
+            L"PCI server with up to four processors.",
+            {c_clipper, 29}, {
             { L"s3", L"S3 Trio64", L"Choose the S3 Trio64 VGA BIOS",
                 L"Use the S3 Trio64 video BIOS. If you only have VGABIOS, choose Generic PCI VGA.", 0 },
             { L"vga", L"Generic PCI VGA", L"Choose the VGABIOS image for Generic PCI VGA",
@@ -465,7 +469,9 @@ struct manager_new_machine_dialog
             { nullptr, L"None (serial console)", nullptr,
                 L"After Start, connect a Telnet client to 127.0.0.1 on this port to continue booting.", 0 }
         } },
-        { L"DECpc AXP 150 (Jensen)", L"Jensen.cfg", {c_jensen, config_board_limits(c_jensen).default_bits}, {
+        { L"DECpc AXP 150 (Jensen)", L"Jensen.cfg",
+            L"EISA desktop with an AHA-1742A SCSI controller at isa0.2.",
+            {c_jensen, config_board_limits(c_jensen).default_bits}, {
             { L"number9_gxe", L"Number Nine GXE", L"Choose the Number Nine GXE option ROM",
                 L"Use the Number Nine GXE option ROM for the card at isa0.1.", 0 },
             { L"cirrus", L"Cirrus Logic GD5428 (ISA)", L"Choose the Cirrus Logic GD5428 video BIOS",
@@ -473,7 +479,9 @@ struct manager_new_machine_dialog
             { nullptr, L"None (serial console)", nullptr,
                 L"Jensen starts without waiting. Connect via Telnet to 127.0.0.1 on this port.", 0 }
         } },
-        { L"DEC 3000 Model 300 (Pelican)", L"Pelican.cfg", {c_pelican, config_board_limits(c_pelican).default_bits}, {
+        { L"DEC 3000 Model 300 (Pelican)", L"Pelican.cfg",
+            L"TURBOchannel workstation with onboard CXTurbo graphics.",
+            {c_pelican, config_board_limits(c_pelican).default_bits}, {
             { L"", L"CXTurbo (onboard)", nullptr,
                 L"Onboard TCDS uses SCSI IDs 3 for the hard disk, 4 for the CD-ROM and 7 for the host.", 0 },
             { L"hx", L"CXTurbo + HX (W2 graphics)", L"Choose the HX (PMAGB-BA) option ROM",
@@ -481,13 +489,17 @@ struct manager_new_machine_dialog
             { nullptr, L"Serial (SCC0-B)", nullptr,
                 L"Connect via Telnet to 127.0.0.1 on this port. Onboard CXTurbo remains available.", 0 }
         } },
-        { L"DEC 3000 Model 400/400S (Sandpiper)", L"Sandpiper.cfg", {c_sandpiper, config_board_limits(c_sandpiper).default_bits}, {
+        { L"DEC 3000 Model 400/400S (Sandpiper)", L"Sandpiper.cfg",
+            L"TURBOchannel workstation. Graphics require an HX card.",
+            {c_sandpiper, config_board_limits(c_sandpiper).default_bits}, {
             { nullptr, L"Serial (SCC1-B, S3 down)", nullptr,
                 L"Sandpiper starts without waiting. Connect via Telnet to 127.0.0.1 on this port.", 0 },
             { L"hx", L"HX (PMAGB-BA, S3 up)", L"Choose the HX (PMAGB-BA) option ROM",
                 L"Use the 128 KiB PMAGB-BA option ROM for the selected TURBOchannel slot.", 0 }
         } },
-        { L"DEC 3000 Model 500/500S (Flamingo)", L"Flamingo.cfg", {c_flamingo, config_board_limits(c_flamingo).default_bits}, {
+        { L"DEC 3000 Model 500/500S (Flamingo)", L"Flamingo.cfg",
+            L"TURBOchannel workstation with onboard CXTurbo graphics.",
+            {c_flamingo, config_board_limits(c_flamingo).default_bits}, {
             { L"", L"CXTurbo (onboard, S3 right)", nullptr,
                 L"Onboard TCDS uses SCSI IDs 3 and 4 on bus A. Both buses reserve ID 7 for the host.", 0 },
             { nullptr, L"Serial (SCC1-B, S3 left)", nullptr,
@@ -495,13 +507,21 @@ struct manager_new_machine_dialog
             { L"hx", L"CXTurbo + HX (S3 right)", L"Choose the HX (PMAGB-BA) option ROM",
                 L"Add a second display using the 128 KiB PMAGB-BA option ROM.", 0 }
         } },
-        { L"DEC 7000/10000 (Ruby)", L"Ruby.cfg", {c_ruby, config_board_limits(c_ruby).default_bits}, {
+        { L"DEC 7000/10000 (Ruby)", L"Ruby.cfg",
+            L"Server with up to six processors, a serial console and KDM70 at xmi0.4.",
+            {c_ruby, config_board_limits(c_ruby).default_bits}, {
             { nullptr, L"Serial (SCC0-A)", nullptr,
                 L"Ruby starts without waiting. Connect via Telnet to 127.0.0.1 on this port.\r\n"
                 L"On first boot, run BUILD EEPROM at >>>, restart, then run SET CONFIGURATION.", 0 }
         } }
     };
 
+    struct row
+    {
+        int id;
+        HWND label, field, button;
+    };
+    vector<row> rows;
     profile* current = &models[0];
     vector<filesystem::path> library;
     filesystem::path configuration, video_rom;
@@ -529,10 +549,15 @@ struct manager_new_machine_dialog
     }
     int console_port(int requested = 0) const;
 
-    const wchar_t* firmware_help() const
+    const wchar_t* field_help(int id)
     {
-        return programmed ? L"Copy the 2 MiB flash image for this machine. The original stays unchanged." :
-            L"Load cl67srmrom.exe from the selected file and start with blank flash.";
+        if (id == card || id == rom || id == slot || id == port) return graphics().help;
+        if (id == config) return L"Full path to a new .cfg file";
+        if (clipper() && (id == source || id == firmware))
+            return programmed ? L"Copy the 2 MiB flash image for this machine. The original stays unchanged." :
+                L"Load cl67srmrom.exe from the selected file and start with blank flash.";
+        if (id == source) return L"Start from the system flash or cold boot from a CPU serial ROM.";
+        return L"Full path or relative to the configuration folder";
     }
 
     template<class Name>
@@ -561,37 +586,33 @@ struct manager_new_machine_dialog
     void display_boot(HWND window)
     {
         const bool cold = current->cold;
-        if (flamingo())
+        if (clipper())
+            SetDlgItemTextW(window, firmware_label,
+                programmed ? L"Flash &image (flash.rom)" : L"SRM f&irmware (cl67srmrom.exe)");
+        else if (flamingo())
         {
-            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (FLAM_IO)" : L"&I/O flash 0 (FLAM_IO I21F)");
-            SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (FLAM_SYS)" : L"S&ystem flash 2 (FLAM_SYS S885)");
+            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash (FLAM_IO)" : L"&I/O flash (FLAM_IO I21F)");
+            SetDlgItemTextW(window, feprom_label, cold ? L"System fl&ash (FLAM_SYS)" : L"System fl&ash (FLAM_SYS S885)");
         }
         else if (sandpiper())
         {
-            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (SAND_IO)" : L"&I/O flash 0 (SAND_IO I21F)");
-            SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (SAND_SYS)" : L"S&ystem flash 2 (SAND_SYS S887)");
+            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash (SAND_IO)" : L"&I/O flash (SAND_IO I21F)");
+            SetDlgItemTextW(window, feprom_label, cold ? L"System fl&ash (SAND_SYS)" : L"System fl&ash (SAND_SYS S887)");
         }
         else if (pelican())
         {
-            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash 0 (PELI_IO)" : L"&I/O flash 0 (PELI_IO I21F)");
-            SetDlgItemTextW(window, feprom_label, cold ? L"S&ystem flash 2 (PELI_SYS)" : L"S&ystem flash 2 (PELI_SYS S889)");
+            SetDlgItemTextW(window, firmware_label, cold ? L"&I/O flash (PELI_IO)" : L"&I/O flash (PELI_IO I21F)");
+            SetDlgItemTextW(window, feprom_label, cold ? L"System fl&ash (PELI_SYS)" : L"System fl&ash (PELI_SYS S889)");
         }
-        for (int id : {srom_label, srom, srom_browse}) ShowWindow(GetDlgItem(window, id), pelican() && cold ? SW_SHOW : SW_HIDE);
-        for (int id : {eprom_label, eprom, eprom_browse}) ShowWindow(GetDlgItem(window, id), kn15() && cold ? SW_SHOW : SW_HIDE);
-        ShowWindow(GetDlgItem(window, hint), cold ? SW_HIDE : SW_SHOW);
-        enable_create(window);
     }
 
     void display_card(HWND window)
     {
-        const bool show_slot = hx();
-        for (int id : {slot_label, slot}) ShowWindow(GetDlgItem(window, id), show_slot ? SW_SHOW : SW_HIDE);
-        for (int id : {port_label, port}) ShowWindow(GetDlgItem(window, id), show_slot ? SW_HIDE : SW_SHOW);
-        SetDlgItemTextW(window, rom_label, show_slot ? L"HX (PMAGB-BA) option &ROM (128 KiB)" : L"Video &ROM");
-        SetDlgItemTextW(window, hint, graphics().help);
-        EnableWindow(GetDlgItem(window, port), serial());
-        EnableWindow(GetDlgItem(window, rom), graphics().prompt != nullptr);
-        EnableWindow(GetDlgItem(window, browse), graphics().prompt != nullptr);
+        if (graphics().prompt)
+        {
+            const wstring label = hx() ? L"HX (PMAGB-BA) &ROM (128 KiB)" : wstring(graphics().name) + L" &ROM";
+            SetDlgItemTextW(window, rom_label, label.c_str());
+        }
         SetDlgItemTextW(window, rom, graphics().path.c_str());
         if (serial() && !GetWindowTextLengthW(GetDlgItem(window, port)))
         {
@@ -604,36 +625,23 @@ struct manager_new_machine_dialog
     {
         const auto& settings = current->settings;
         const auto limits = config_board_limits(settings.board);
-        const auto show = [&](int id, bool visible) { ShowWindow(GetDlgItem(window, id), visible ? SW_SHOW : SW_HIDE); };
+        SetDlgItemTextW(window, description, current->description);
         const bool fixed = jensen() || ruby();
-        show(source_label, !fixed);
-        show(source, !fixed);
-        show(controller, fixed);
-        if (fixed) SetDlgItemTextW(window, controller, ruby() ?
-            L"Disk controller\r\nKDM70 (xmi0.4)" : L"SCSI controller\r\nAHA-1742A (isa0.2)");
-        show(firmware_hint, clipper());
-        for (int id : {feprom_label, feprom, feprom_browse}) show(id, !clipper());
-        for (int id : {rom_label, rom, browse}) show(id, !ruby());
-        SetDlgItemTextW(window, console_group, dec3000() ? L"Console and boot" : L"Console");
-        SetDlgItemTextW(window, card_label, ruby() ? L"Console terminal" :
-            kn15() ? L"S&3 console" : pelican() ? L"W&2 console" : L"&Graphics card");
-        if (ruby())
+        EnableWindow(GetDlgItem(window, source), !fixed);
+        if (fixed)
         {
-            SetDlgItemTextW(window, firmware_label, L"CPU SROM &image");
-            SetDlgItemTextW(window, feprom_label, L"Console &GROM image (896 KiB)");
+            choices(window, source, 1, 0,
+                [&](int) { return ruby() ? L"Serial ROM and console ROM" : L"Serial ROM and FEPROM"; });
+            SetDlgItemTextW(window, firmware_label, L"CPU ser&ial ROM (SROM)");
+            SetDlgItemTextW(window, feprom_label, ruby() ? L"Console &GROM (896 KiB)" : L"FEPROM1 console im&age (1 MiB)");
         }
-        else if (dec3000())
-        {
-            choices(window, source, 2, current->cold, [](int i) { return i ? L"Cold boot (SROM)" : L"Direct SRM (V7.0)"; });
-        }
+        else if (clipper())
+            choices(window, source, 2, programmed,
+                [](int i) { return i ? L"Programmed flash image" : L"SRM firmware file, with blank flash"; });
         else
         {
-            choices(window, source, 2, programmed, [](int i) { return i ? L"Programmed flash" : L"Separate SRM file"; });
-            SetDlgItemTextW(window, firmware_label, jensen() ? L"CPU serial ROM (SROM) &image" : L"Firmware &image");
-            SetDlgItemTextW(window, feprom_label, L"&FEPROM1 console image (1 MiB)");
-        }
-        if (dec3000())
-        {
+            choices(window, source, 2, current->cold,
+                [](int i) { return i ? L"Cold boot from the CPU serial ROM" : L"SRM from system flash (V7.0)"; });
             const auto* tc = config_slot(settings.board, "tc", 0, 0);
             if (!tc) throw runtime_error("No TURBOchannel slots available.");
             choices(window, slot, tc->last + 1, settings.tc_slot, [](int i) { return L"tc" + to_wstring(i); });
@@ -646,8 +654,9 @@ struct manager_new_machine_dialog
         display_boot(window);
         SetDlgItemTextW(window, feprom, current->second_path.c_str());
         SetDlgItemTextW(window, firmware, firmware_path().c_str());
+        const auto cpu = ruby() ? L"" : clipper() ? L" x EV68CB" : L" x EV4 (DECchip 21064)";
         choices(window, processors, limits.max_cpus, settings.processors - 1,
-            [&](int i) { return to_wstring(i + 1) + (limits.cpu == c_ev4 && !ruby() ? L" (EV4)" : L""); });
+            [&](int i) { return to_wstring(i + 1) + cpu; });
         EnableWindow(GetDlgItem(window, processors), limits.max_cpus > 1);
         EnableWindow(GetDlgItem(window, cdrom), !ruby());
         CheckDlgButton(window, cdrom, !ruby() && settings.cdrom ? BST_CHECKED : BST_UNCHECKED);
@@ -658,68 +667,138 @@ struct manager_new_machine_dialog
         display_card(window);
     }
 
+    /** Fit the dialog to the rows required by this system and console. **/
+    void layout(HWND window)
+    {
+        const int dpi = win32_window_dpi(window);
+        const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
+        const auto place = [&](HWND child, int x, int y, int width, int height, bool visible = true)
+        {
+            SetWindowPos(child, nullptr, px(x), px(y), px(width), px(height),
+                SWP_NOZORDER | SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+        };
+
+        const auto needed = [&](int id)
+        {
+            if (id == srom) return pelican() && current->cold;
+            if (id == eprom) return kn15() && current->cold;
+            if (id == feprom) return !clipper();
+            if (id == rom) return graphics().prompt != nullptr;
+            return true;
+        };
+
+        const int left = 16, field = 206, right = 628;
+        int y = 16;
+        for (const auto& r : rows)
+        {
+            if (!needed(r.id))
+            {
+                for (HWND child : {r.label, r.field, r.button}) ShowWindow(child, SW_HIDE);
+                continue;
+            }
+            place(r.label, left, y, field - left - 8, 24);
+            int width = right - field;
+            if (r.button)
+            {
+                width -= 92;
+                place(r.button, right - 84, y, 84, 24);
+            }
+            else if (r.id == card)
+            {
+                if (hx() || serial()) width -= 176;
+                place(GetDlgItem(window, slot_label), right - 164, y, 76, 24, hx());
+                place(GetDlgItem(window, slot), right - 84, y, 84, 260, hx());
+                place(GetDlgItem(window, port_label), right - 164, y, 76, 24, serial());
+                place(GetDlgItem(window, port), right - 84, y, 84, 24, serial());
+            }
+            else if (r.id == disk)
+            {
+                width = 120;
+                place(GetDlgItem(window, cdrom), field + width + 16, y, 160, 24);
+            }
+            place(r.field, field, y, width, r.button ? 24 : 260);
+            y += 32;
+            if (r.id == model)
+            {
+                place(GetDlgItem(window, description), field, y - 4, width, 20);
+                y += 24;
+            }
+        }
+        y += 8;
+        place(GetDlgItem(window, IDOK), right - 184, y, 88, 28);
+        place(GetDlgItem(window, IDCANCEL), right - 88, y, 88, 28);
+        RECT frame = {0, 0, px(right + left), px(y + 28 + 16)}, bounds = {};
+        win32_adjust_window_rect(frame, (DWORD)GetWindowLongPtrW(window, GWL_STYLE), FALSE,
+            (DWORD)GetWindowLongPtrW(window, GWL_EXSTYLE), dpi);
+        GetWindowRect(window, &bounds);
+        win32_set_dpi_bounds(window, bounds, {frame.right - frame.left, frame.bottom - frame.top});
+        InvalidateRect(window, nullptr, TRUE);
+        enable_create(window);
+    }
+
     void initialize(HWND window)
     {
         SetWindowTextW(window, L"New machine");
-        const auto control = [&](const wchar_t* type, const wchar_t* label, DWORD style, int id,
-            int x, int y, int width, int height, DWORD extended = 0)
+        const auto control = [&](const wchar_t* type, const wchar_t* label, DWORD style, int id, DWORD extended = 0)
         {
-            RECT bounds = { x, y, x + width, y + height };
-            MapDialogRect(window, &bounds);
-            HWND child = CreateWindowExW(extended, type, label, WS_CHILD | WS_VISIBLE | style,
-                bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+            HWND child = CreateWindowExW(extended, type, label, WS_CHILD | style, 0, 0, 1, 1,
                 window, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
             if (!child) throw runtime_error("Unable to create a New machine control.");
             SendMessageW(child, WM_SETFONT, SendMessageW(window, WM_GETFONT, 0, 0), FALSE);
             return child;
         };
-
-        const auto file_row = [&](const wchar_t* label, int input, const wchar_t* caption, int button, int y, int title = -1)
+        const auto label = [&](int id, const wchar_t* text)
         {
-            control(L"STATIC", label, SS_LEFT, title, 18, y, 284, 10);
-            HWND edit = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, input, 18, y + 12, 225, 14, WS_EX_CLIENTEDGE);
-            const wchar_t* cue = input == config ? L"Full path to a new .cfg file" :
-                L"Full path or relative to the configuration folder";
-            SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)cue);
-            control(L"BUTTON", caption, WS_TABSTOP, button, 248, y + 11, 54, 16);
+            return control(L"STATIC", text, SS_LEFT | SS_CENTERIMAGE, id);
+        };
+        const auto combo = [&](int id, int title, const wchar_t* text)
+        {
+            rows.push_back({id, label(title, text),
+                control(L"COMBOBOX", L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, id), nullptr});
+        };
+        const auto file_row = [&](int input, int title, const wchar_t* text, int button, const wchar_t* caption)
+        {
+            rows.push_back({input, label(title, text),
+                control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, input, WS_EX_CLIENTEDGE),
+                control(L"BUTTON", caption, WS_TABSTOP, button)});
         };
 
-        const auto combo = [&](int id, const wchar_t* label, int x, int y, int width, int title = -1)
-        {
-            control(L"STATIC", label, SS_LEFT, title, x, y, width, 10);
-            control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, id, x, y + 12, width, 150);
-        };
-
-        control(L"BUTTON", L"Machine", BS_GROUPBOX, -1, 8, 3, 304, 126);
-        combo(model, L"Mode&l", 18, 14, 146);
+        combo(model, model_label, L"S&ystem");
+        control(L"STATIC", L"", SS_LEFT, description);
         choices(window, model, _countof(models), 0, [&](int i) { return models[i].name; });
-        combo(source, L"&Firmware source", 174, 14, 128, source_label);
-        control(L"STATIC", L"", SS_LEFT, controller, 174, 14, 128, 26);
-        file_row(L"C&onfiguration file", config, L"Bro&wse...", config_browse, 42);
-        file_row(L"", firmware, L"Brow&se...", firmware_browse, 70, firmware_label);
-        control(L"STATIC", firmware_help(), SS_LEFT, firmware_hint, 18, 100, 284, 20);
-        file_row(L"", feprom, L"Brows&e...", feprom_browse, 98, feprom_label);
-
-        control(L"BUTTON", L"System and storage", BS_GROUPBOX, -1, 8, 131, 304, 42);
-        combo(processors, L"&Processors", 18, 142, 60);
-        combo(memory, L"&Memory", 88, 142, 60);
-        combo(disk, L"Hard &disk", 158, 142, 60);
+        combo(processors, processors_label, L"&Processors");
+        combo(source, source_label, L"Start &from");
+        file_row(srom, srom_label, L"M300 CP&U SROM (8 KiB)", srom_browse, L"Browse...");
+        file_row(eprom, eprom_label, L"", eprom_browse, L"Browse...");
+        file_row(firmware, firmware_label, L"", firmware_browse, L"Brow&se...");
+        file_row(feprom, feprom_label, L"", feprom_browse, L"Brows&e...");
+        combo(card, card_label, L"Disp&lay");
+        label(port_label, L"Telnet por&t");
+        control(L"EDIT", L"", WS_TABSTOP | ES_NUMBER, port, WS_EX_CLIENTEDGE);
+        label(slot_label, L"&TC slot");
+        control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, slot);
+        file_row(rom, rom_label, L"", browse, L"&Browse...");
+        combo(memory, -1, L"&Memory");
+        combo(disk, -1, L"Hard &disk");
         choices(window, disk, _countof(disks), 2, [](int i) { return i ? to_wstring(disks[i]) + L" GiB" : L"None"; });
-        control(L"BUTTON", L"CD-ROM dri&ve", WS_TABSTOP | BS_AUTOCHECKBOX, cdrom, 228, 154, 74, 14);
+        control(L"BUTTON", L"CD-ROM dri&ve", WS_TABSTOP | BS_AUTOCHECKBOX, cdrom);
+        file_row(config, config_label, L"C&onfiguration file", config_browse, L"Bro&wse...");
+        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK);
+        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL);
 
-        control(L"BUTTON", L"", BS_GROUPBOX, console_group, 8, 175, 304, 97);
-        combo(card, L"", 18, 186, 186, card_label);
-        control(L"STATIC", L"Telnet por&t", SS_LEFT, port_label, 214, 186, 88, 10);
-        control(L"EDIT", L"", WS_TABSTOP | WS_DISABLED | ES_NUMBER, port, 214, 198, 88, 14, WS_EX_CLIENTEDGE);
-        combo(slot, L"&TC slot", 214, 186, 88, slot_label);
-        file_row(L"Video &ROM", rom, L"&Browse...", browse, 214, rom_label);
-        file_row(L"", eprom, L"C&hoose...", eprom_browse, 242, eprom_label);
-        file_row(L"M300 CP&U SROM (8 KiB)", srom, L"C&hoose...", srom_browse, 242, srom_label);
-        control(L"STATIC", L"", SS_LEFT, hint, 18, 247, 284, 20);
-        control(L"BUTTON", L"&Create", WS_TABSTOP | BS_DEFPUSHBUTTON | WS_DISABLED, IDOK, 199, 278, 54, 16);
-        control(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 258, 278, 54, 16);
+        HWND tips = CreateWindowExW(0, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+            0, 0, 0, 0, window, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(tips, TTM_SETMAXTIPWIDTH, 0, MulDiv(480, win32_window_dpi(window), 96));
+        for (int id : {source, srom, eprom, firmware, feprom, card, port, slot, rom, config})
+        {
+            TOOLINFOW tool = {sizeof(tool), TTF_IDISHWND | TTF_SUBCLASS, window, (UINT_PTR)GetDlgItem(window, id)};
+            tool.lpszText = LPSTR_TEXTCALLBACKW;
+            tool.lParam = id;
+            SendMessageW(tips, TTM_ADDTOOLW, 0, (LPARAM)&tool);
+        }
         SendMessageW(window, DM_SETDEFID, IDOK, 0);
         display_model(window);
+        layout(window);
         SetFocus(GetDlgItem(window, model));
     }
 
@@ -874,7 +953,7 @@ struct manager_new_machine_dialog
         {
             firmware_path() = text(firmware);
             programmed = index(source) == 1;
-            SetDlgItemTextW(window, firmware_hint, firmware_help());
+            display_boot(window);
             SetDlgItemTextW(window, firmware, firmware_path().c_str());
         }
         else if (id == card && event == CBN_SELCHANGE)
@@ -1002,6 +1081,7 @@ struct manager_new_machine_dialog
             EndDialog(window, IDOK);
         }
         else if (id == IDCANCEL) EndDialog(window, IDCANCEL);
+        if (event == CBN_SELCHANGE && (id == model || id == source || id == card)) layout(window);
     }
 
     static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
@@ -1015,7 +1095,17 @@ struct manager_new_machine_dialog
                 reinterpret_cast<manager_new_machine_dialog*>(lparam)->initialize(window);
                 return FALSE;
             }
-            if (!self || message != WM_COMMAND) return FALSE;
+            if (!self) return FALSE;
+            // Refit after Windows has scaled the dialog font and controls.
+            if (message == WM_DPICHANGED) PostMessageW(window, refit, 0, 0);
+            if (message == refit) self->layout(window);
+            if (message == WM_NOTIFY && reinterpret_cast<NMHDR*>(lparam)->code == TTN_GETDISPINFOW)
+            {
+                auto& tip = *reinterpret_cast<NMTTDISPINFOW*>(lparam);
+                tip.lpszText = const_cast<wchar_t*>(self->field_help((int)tip.lParam));
+                return TRUE;
+            }
+            if (message != WM_COMMAND) return FALSE;
             self->command(window, LOWORD(wparam), HIWORD(wparam));
         }
         catch (const exception& error)
@@ -1029,13 +1119,12 @@ struct manager_new_machine_dialog
 
     bool show(HWND owner)
     {
-        // Create the controls in dialog units using the dialog's font.
         const struct alignas(DWORD) {
             DLGTEMPLATE dialog;
             WORD menu, window_class, title, points;
             wchar_t font[LF_FACESIZE];
         } page = { { WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT,
-            0, 0, 0, 0, 320, 300 }, 0, 0, 0, 9, L"Segoe UI" };
+            0, 0, 0, 0, 368, 203 }, 0, 0, 0, 9, L"Segoe UI" };
         const auto result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &page.dialog, owner,
             procedure, (LPARAM)this);
         if (result == -1) throw runtime_error("Unable to open the New machine dialog.");

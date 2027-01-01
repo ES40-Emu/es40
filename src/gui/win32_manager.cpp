@@ -2116,6 +2116,7 @@ class win32_manager_window
     const manager_view_choice* picture = picture_choices;
     const manager_view_choice* capture = capture_choices;
     static constexpr int library_min = 204;
+    static constexpr int library_icon_size = 22;
     int library_width = 230, drag_offset = -1;
     HIMAGELIST library_images = nullptr;
     HWND machine_tabs = nullptr;
@@ -2140,7 +2141,6 @@ class win32_manager_window
     };
     HWND hardware = nullptr, inspector = nullptr, module_leds = nullptr;
     HWND devices = nullptr;
-    HFONT device_font = nullptr;
     bool show_tree = false;
     HWND notes = nullptr, notes_label = nullptr;
     LPARAM notes_id = 0;
@@ -2699,7 +2699,7 @@ class win32_manager_window
     void update_library_icons()
     {
         if (!library) return;
-        const int size = px(24), count = (int)manager_icon::count;
+        const int size = px(library_icon_size), count = (int)manager_icon::count;
         HDC screen = GetDC(library);
         if (!screen) return;
         HDC dc = CreateCompatibleDC(screen);
@@ -2761,12 +2761,11 @@ class win32_manager_window
 
     void update_fonts()
     {
-        win32_replace_font(window, font, win32_create_font(px(14), FW_NORMAL, L"Segoe UI"));
-        win32_replace_font(window, device_font, win32_create_font(px(12), FW_NORMAL, L"Segoe UI"));
-        win32_replace_font(window, heading_font, win32_create_font(px(22), FW_SEMIBOLD, L"Segoe UI"));
-        win32_replace_font(window, log_font, win32_create_font(px(14), FW_NORMAL, L"Consolas"));
+        win32_replace_font(window, font, win32_create_font(px(12), FW_NORMAL, L"Segoe UI"));
+        win32_replace_font(window, heading_font, win32_create_font(px(24), FW_SEMIBOLD, L"Segoe UI"));
+        win32_replace_font(window, log_font, win32_create_font(px(12), FW_NORMAL, L"Consolas"));
         win32_replace_font(window, panel_font, win32_create_font(px(20), FW_NORMAL, L"Consolas"));
-        if (!font || !device_font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
+        if (!font || !heading_font || !log_font || !panel_font) throw runtime_error("Unable to create the manager fonts.");
     }
 
     HWND control(const wchar_t* type, const wchar_t* text, DWORD style, int id = 0, DWORD extended = 0)
@@ -3097,10 +3096,14 @@ class win32_manager_window
         const int x = left + margin, line = max(margin + 2, page_width - 2 * margin);
         if (show_header)
         {
-            const int title_height = !current && line < px(380) ? px(66) : px(36);
+            const bool wrap = !current && line < px(400);
+            const LONG_PTR style = GetWindowLongPtrW(heading, GWL_STYLE);
+            const LONG_PTR title_style = wrap ? style & ~SS_ENDELLIPSIS : style | SS_ENDELLIPSIS;
+            if (style != title_style) SetWindowLongPtrW(heading, GWL_STYLE, title_style);
+            const int title_height = px(wrap ? 66 : 34);
             MoveWindow(heading, x, content.top + px(18), line, title_height, TRUE);
-            const int y = content.top + px(18) + title_height;
-            MoveWindow(subtitle, x, y, line, px(current ? 24 : 44), TRUE);
+            const int y = content.top + px(20) + title_height;
+            MoveWindow(subtitle, x, y, line, px(current ? 20 : 40), TRUE);
             if (!current)
             {
                 MoveWindow(GetDlgItem(window, manager_new), x - px(8), y + px(50), min(line, px(380)), px(66), TRUE);
@@ -3139,7 +3142,7 @@ class win32_manager_window
                 ListView_SetColumnWidth(devices, 1, max(1, column - label - win32_system_metric(SM_CXVSCROLL, dpi) - px(4)));
             }
             if (show_modules) MoveWindow(module_leds, x, tree_top + space - modules, column, modules, TRUE);
-            MoveWindow(notes_label, x, notes_top - px(20), column, px(20), TRUE);
+            MoveWindow(notes_label, x, notes_top - px(20), column, px(18), TRUE);
             MoveWindow(notes, x, notes_top, column, notes_height, TRUE);
 
             const int right = x + column + margin, available = line - column - margin;
@@ -3386,7 +3389,7 @@ class win32_manager_window
         const bool selected = (draw.uItemState & CDIS_SELECTED) != 0;
         const bool focused = selected && GetFocus() == library;
         FillRect(draw.hdc, &row, GetSysColorBrush(focused ? COLOR_HIGHLIGHT : selected ? COLOR_BTNFACE : COLOR_WINDOW));
-        const int size = px(24);
+        const int size = px(library_icon_size);
         ImageList_Draw(library_images, (int)item->enclosure, draw.hdc, label.left - size, row.top, ILD_TRANSPARENT);
 
         int image;
@@ -4796,7 +4799,6 @@ public:
         if (accelerators) DestroyAcceleratorTable(accelerators);
         machines.clear();
         if (font) DeleteObject(font);
-        if (device_font) DeleteObject(device_font);
         if (heading_font) DeleteObject(heading_font);
         if (panel_font) DeleteObject(panel_font);
         if (log_font) DeleteObject(log_font);
@@ -4886,7 +4888,6 @@ public:
         }
         devices = control(WC_LISTVIEWW, L"Devices", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER |
             LVS_SINGLESEL, manager_devices);
-        SendMessageW(devices, WM_SETFONT, (WPARAM)device_font, FALSE);
         ListView_SetExtendedListViewStyle(devices, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
         for (int i = 0; i < 2; ++i)
         {

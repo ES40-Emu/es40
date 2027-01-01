@@ -192,9 +192,19 @@
 static const int nic_tx_capacity = 2048;
 static constexpr std::chrono::nanoseconds sia_autoneg_delay = std::chrono::milliseconds(50);
 
+// Two normal link pulses from the emulated partner, 16 ms apart.
+static constexpr std::chrono::nanoseconds sia_link_delay = std::chrono::milliseconds(32);
+
 static bool sia_autoneg_enabled(const u32* reg)
 {
 	return (reg[CSR_SIACONN / 8] & SIACONN_SRL) && (reg[CSR_SIATXRX / 8] & SIATXRX_ANE);
+}
+
+static bool sia_forced_10base_t(const u32* reg)
+{
+	return !(reg[CSR_OPMODE / 8] & (OPMODE_PS | OPMODE_OM)) &&
+		(reg[CSR_SIACONN / 8] & (SIACONN_SRL | SIACONN_AUI)) == SIACONN_SRL &&
+		(reg[CSR_SIATXRX / 8] & (SIATXRX_RSQ | SIATXRX_ANE)) == SIATXRX_RSQ;
 }
 
 #if defined(DEBUG_NIC)
@@ -362,24 +372,29 @@ void CDEC21143::run()
 			if (StopThread)
 				return;
 
-			/* Deferred SIA autoneg: complete outside the guest's CSR write. */
-			if (autoneg_pending.load(std::memory_order_acquire))
+			/* Deferred SIA link test or autoneg: complete outside the guest's CSR write. */
+			if (sia_pending.load(std::memory_order_acquire))
 			{
 				// Recheck for a cancelled or replaced deadline under the same lock used to freeze the timer.
 				std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
-				if (autoneg_pending && std::chrono::steady_clock::now() >= autoneg_complete_at)
+				if (state.sia_remaining_ns >= 0)
+					return;
+				const SiaTimer timer = sia_pending;
+				if (timer != SIA_IDLE && std::chrono::steady_clock::now() >= sia_complete_at)
 				{
-					if (sia_autoneg_enabled(state.reg))
+					if (timer == SIA_LINK_TEST && sia_forced_10base_t(state.reg))
+						complete_10base_t_link();
+					else if (timer == SIA_AUTONEG && sia_autoneg_enabled(state.reg))
 						complete_sia_autoneg();
 					else
-						cancel_sia_autoneg();
+						cancel_sia_timer();
 				}
 			}
 
 			receive_process();
 
-			if ((state.reg[CSR_OPMODE / 8] & OPMODE_ST))
-				while (dec21143_tx());
+			if (state.reg[CSR_OPMODE / 8] & OPMODE_ST)
+				while (sia_pending != SIA_LINK_TEST && dec21143_tx());
 
 			/* Normal and Abnormal interrupt summary (align with 21143/QEMU). */
 			update_irq();
@@ -564,13 +579,8 @@ void CDEC21143::start_threads()
 	{
 		{
 			std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
-			if (state.autoneg_remaining_ns >= 0)
-			{
-				autoneg_complete_at = std::chrono::steady_clock::now() +
-					std::chrono::nanoseconds(state.autoneg_remaining_ns);
-				state.autoneg_remaining_ns = -1;
-				autoneg_pending = true;
-			}
+			if (state.sia_remaining_ns >= 0)
+				start_sia_timer(std::chrono::nanoseconds(state.sia_remaining_ns));
 		}
 		myThread = new CThread("nic");
 		printf(" %s", myThread->getName().c_str());
@@ -620,11 +630,8 @@ void CDEC21143::stop_threads()
 	// Freeze the timer and release the bus before joining the worker.
 	{
 		std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
-		if (autoneg_pending)
-		{
-			state.autoneg_remaining_ns = sia_autoneg_remaining_ns();
-			autoneg_pending = false;
-		}
+		if (sia_pending)
+			state.sia_remaining_ns = sia_remaining_ns();
 	}
 	if (myThread)
 	{
@@ -639,6 +646,10 @@ void CDEC21143::stop_threads()
 	if (rx_wake_thread.joinable())
 		rx_wake_thread.join();
 #endif
+	// Keep the link test blocking RX and TX until the worker has left the backend.
+	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+	if (sia_pending && state.sia_remaining_ns >= 0)
+		sia_pending = SIA_IDLE;
 }
 
 /**
@@ -702,7 +713,7 @@ void CDEC21143::receive_process()
 	int       packet_len = 0;
 
 	// if receive process active
-	if (state.reg[CSR_OPMODE / 8] & OPMODE_SR)
+	if ((state.reg[CSR_OPMODE / 8] & OPMODE_SR) && sia_pending != SIA_LINK_TEST)
 	{
 
 		// get packets from host nic if not in internal loopback mode
@@ -711,6 +722,8 @@ void CDEC21143::receive_process()
 			bool activity = false;
 			while (net_backend->receive(&packet_data, &packet_len) > 0)
 			{
+				if (sia_pending == SIA_LINK_TEST)
+					break;
 				if (trace_packets)
 					trace_packet("RX", packet_data, packet_len);
 				bool  resl = rx_queue->add_tail(packet_data, packet_len,
@@ -728,7 +741,7 @@ void CDEC21143::receive_process()
 
 		// process a receive descriptor until we run out of
 		// descriptors or packets to process
-		while (dec21143_rx());
+		while (sia_pending != SIA_LINK_TEST && dec21143_rx());
 	}
 }
 
@@ -851,6 +864,8 @@ u32 CDEC21143::nic_read(u32 address, int dsize)
 void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 {
 	uint32_t  oldreg = 0;
+	const bool media_write = address == CSR_OPMODE || address == CSR_SIACONN || address == CSR_SIATXRX;
+	const bool was_10base_t = media_write && sia_forced_10base_t(state.reg);
 
 	int       regnr = (int)(address >> 3);
 
@@ -1059,12 +1074,6 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 
 	case CSR_SIATXRX: /*  csr14  */
 	case CSR_SIACONN: /*  csr13  */
-		if (sia_autoneg_enabled(state.reg))
-			start_sia_autoneg();
-		else
-			cancel_sia_autoneg();
-		break;
-
 	case CSR_SIAGEN:  /*  csr15  */
 		break;
 
@@ -1072,6 +1081,35 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 		printf("[ dec21143: write to unimplemented 0x%02x: 0x%02x ]\n", (int)address,
 			(int)data);
 	}
+
+	if (!media_write)
+		return;
+	if (sia_autoneg_enabled(state.reg))
+	{
+		if (address != CSR_OPMODE)
+			start_sia_autoneg();
+		return;
+	}
+
+	u32& sia = state.reg[CSR_SIASTAT / 8];
+	if (!sia_forced_10base_t(state.reg))
+	{
+		cancel_sia_timer();
+		if (was_10base_t)
+			sia |= SIASTAT_LS10;
+		return;
+	}
+
+	const bool test_disabled = address == CSR_SIATXRX && (oldreg & ~data & SIATXRX_LTE);
+	if (was_10base_t && !test_disabled)
+		return;
+
+	sia &= ~(SIASTAT_ANS | SIASTAT_LPN | SIASTAT_LPC);
+	sia |= SIASTAT_LS10 | SIASTAT_LS100;
+	if (state.reg[CSR_SIATXRX / 8] & SIATXRX_LTE)
+		start_sia_timer(sia_link_delay);
+	else
+		complete_10base_t_link();
 }
 
 void CDEC21143::set_tx_state(int tx_state)
@@ -1271,7 +1309,6 @@ void CDEC21143::mii_access(uint32_t oldreg, uint32_t idata)
 /* deferred autoneg instead of finishing it inside the CSR write */
 void CDEC21143::start_sia_autoneg()
 {
-	state.autoneg_remaining_ns = -1;
 	if (!autoneg_delay_enabled)
 	{
 		/* Default: legacy instant completion. */
@@ -1283,30 +1320,50 @@ void CDEC21143::start_sia_autoneg()
 	state.reg[CSR_SIASTAT / 8] &= ~(SIASTAT_ANS | SIASTAT_LPN);
 	state.reg[CSR_SIASTAT / 8] |= SIASTAT_ANS_ABD | SIASTAT_LS100 | SIASTAT_LS10;
 
-	autoneg_complete_at = std::chrono::steady_clock::now() + sia_autoneg_delay;
-	autoneg_pending.store(true, std::memory_order_release);
+	start_sia_timer(sia_autoneg_delay);
 }
 
-void CDEC21143::cancel_sia_autoneg()
+void CDEC21143::start_sia_timer(std::chrono::nanoseconds delay)
 {
-	if (autoneg_pending || state.autoneg_remaining_ns >= 0)
+	const bool negotiating = (state.reg[CSR_SIASTAT / 8] & SIASTAT_ANS) == SIASTAT_ANS_ABD;
+	state.sia_remaining_ns = -1;
+	sia_complete_at = std::chrono::steady_clock::now() + delay;
+	sia_pending.store(negotiating ? SIA_AUTONEG : SIA_LINK_TEST, std::memory_order_release);
+}
+
+void CDEC21143::cancel_sia_timer()
+{
+	if (sia_pending || state.sia_remaining_ns >= 0)
 	{
-		autoneg_pending = false;
-		state.autoneg_remaining_ns = -1;
+		sia_pending = SIA_IDLE;
+		state.sia_remaining_ns = -1;
 		state.reg[CSR_SIASTAT / 8] &= ~SIASTAT_ANS;
 	}
 }
 
-s32 CDEC21143::sia_autoneg_remaining_ns() const
+s32 CDEC21143::sia_remaining_ns() const
 {
-	const auto remaining = autoneg_complete_at - std::chrono::steady_clock::now();
+	const auto remaining = sia_complete_at - std::chrono::steady_clock::now();
 	return remaining > decltype(remaining)::zero() ?
 		(s32)std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() : 0;
 }
 
+void CDEC21143::complete_10base_t_link()
+{
+	sia_pending = SIA_IDLE;
+	state.sia_remaining_ns = -1;
+	state.reg[CSR_SIASTAT / 8] &= ~SIASTAT_LS10;
+
+	// CSR5 bit 4 reports link pass when autonegotiation is disabled.
+	state.reg[CSR_STATUS / 8] &= ~STATUS_LNF;
+	state.reg[CSR_STATUS / 8] |= STATUS_LNPANC;
+	update_irq();
+}
+
 void CDEC21143::complete_sia_autoneg()
 {
-	autoneg_pending = false;
+	sia_pending = SIA_IDLE;
+	state.sia_remaining_ns = -1;
 	const u32 link_partner =
 		((u32)(ANLPAR_ACK | ANLPAR_TX_FD | ANLPAR_TX |
 			ANLPAR_10_FD | ANLPAR_10 | ANLPAR_CSMA) << 16);
@@ -2159,7 +2216,7 @@ void CDEC21143::ResetNIC()
 	state.reg[CSR_MISSED / 8] = 0xE0000000;  /* csr8  */
 	state.reg[CSR_MIIROM / 8] = 0xFFF483FF;  /* csr9  */
 	state.reg[CSR_GPT / 8] = 0xFFFE0000;  /* csr11 */
-	state.reg[CSR_SIASTAT / 8] = 0x000000C6;  /* csr12 - link‑fail until autoneg */
+	state.reg[CSR_SIASTAT / 8] = 0x000000C6;  /* csr12 - link‑fail until link test or autoneg completes */
 	state.reg[CSR_SIACONN / 8] = 0xFFFF0000;  /* csr13 */
 	state.reg[CSR_SIATXRX / 8] = 0xFFFFFFFF;  /* csr14 */
 	state.reg[CSR_SIAGEN / 8] = 0x8FF00000;  /* csr15 */
@@ -2244,8 +2301,8 @@ void CDEC21143::ResetNIC()
 	/*  MII Management decoder initial state:  */
 	state.mii.state = MII_STATE_RESET;
 
-	autoneg_pending = false;
-	state.autoneg_remaining_ns = -1;
+	sia_pending = SIA_IDLE;
+	state.sia_remaining_ns = -1;
 
 	state.tx.suspend = false;
 
@@ -2332,8 +2389,8 @@ int CDEC21143::SaveState(FILE* f)
 	}
 
 	SNIC_state saved = state;
-	if (autoneg_pending)
-		saved.autoneg_remaining_ns = sia_autoneg_remaining_ns();
+	if (sia_pending && saved.sia_remaining_ns < 0)
+		saved.sia_remaining_ns = sia_remaining_ns();
 	saved.tx.cur_buf = nullptr;
 	saved.rx.cur_buf = nullptr;
 	saved.rx.cur_buf_len = 0;
@@ -2402,12 +2459,17 @@ int CDEC21143::RestoreState(FILE* f)
 		return -1;
 	}
 
-	const bool pending = restored.autoneg_remaining_ns >= 0;
-	if (restored.autoneg_remaining_ns < -1 || restored.autoneg_remaining_ns > sia_autoneg_delay.count() ||
-		pending != ((restored.reg[CSR_SIASTAT / 8] & SIASTAT_ANS) == SIASTAT_ANS_ABD) ||
-		(pending && !sia_autoneg_enabled(restored.reg)))
+	const u32 sia = restored.reg[CSR_SIASTAT / 8];
+	const bool negotiating = (sia & SIASTAT_ANS) == SIASTAT_ANS_ABD;
+	const bool forced = sia_forced_10base_t(restored.reg);
+	const bool testing_link = forced && (sia & SIASTAT_LS10);
+	const s32 remaining = restored.sia_remaining_ns;
+	if (remaining < -1 || (remaining >= 0) != (negotiating || testing_link) ||
+		(negotiating && (!sia_autoneg_enabled(restored.reg) || remaining > sia_autoneg_delay.count())) ||
+		(forced && (sia & (SIASTAT_ANS | SIASTAT_LPN | SIASTAT_LPC))) ||
+		(testing_link && (!(restored.reg[CSR_SIATXRX / 8] & SIATXRX_LTE) || remaining > sia_link_delay.count())))
 	{
-		printf("%s: invalid NIC autonegotiation state!\n", devid_string);
+		printf("%s: invalid NIC SIA timer state!\n", devid_string);
 		return -1;
 	}
 
@@ -2455,7 +2517,7 @@ int CDEC21143::RestoreState(FILE* f)
 	if (restored.tx.cur_buf_len != 0)
 		memcpy(restored.tx.cur_buf, tx_data, restored.tx.cur_buf_len);
 	free(state.rx.cur_buf);
-	autoneg_pending = false;
+	sia_pending = SIA_IDLE;
 	state = restored;
 
 	// These are host-side resources, not guest DMA state. Discard packets.

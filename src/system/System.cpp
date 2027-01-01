@@ -2101,7 +2101,8 @@ static const u32 system_state_magic = CSnapshotFile::state_magic;
 // 2.20 requires the DEC 21143 CFDD driver byte to be writable.
 // 2.21 saves the remaining DEC 21143 autonegotiation delay.
 // 2.22 requires pending DEC 21143 autonegotiation to be enabled and out of reset.
-static const u32 system_state_version = 0x00020016;
+// 2.23 saves the remaining DEC 21143 link test or autonegotiation delay.
+static const u32 system_state_version = 0x00020017;
 static const u32 snapshot_identity_limit = 65536;
 
 CSuspendMedia CSystem::CaptureSuspendMedia()

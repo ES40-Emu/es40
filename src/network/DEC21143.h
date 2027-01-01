@@ -178,14 +178,17 @@ private:
   void                mii_access(uint32_t oldreg, uint32_t idata);
   void                srom_access(uint32_t oldreg, uint32_t idata);
   void                start_sia_autoneg();
-  void                cancel_sia_autoneg();
+  void                start_sia_timer(std::chrono::nanoseconds delay);
+  void                cancel_sia_timer();
+  void                complete_10base_t_link();
   void                complete_sia_autoneg();
-  s32                 sia_autoneg_remaining_ns() const;
+  s32                 sia_remaining_ns() const;
   void                trace_packet(const char* dir, const u8* frame, int len);
 
   bool                autoneg_delay_enabled;  
-  std::atomic<bool>   autoneg_pending{false};
-  std::chrono::steady_clock::time_point autoneg_complete_at;
+  enum SiaTimer { SIA_IDLE, SIA_LINK_TEST, SIA_AUTONEG };
+  std::atomic<SiaTimer> sia_pending{SIA_IDLE};
+  std::chrono::steady_clock::time_point sia_complete_at;
 
   int                 dec21143_rx();
   int                 dec21143_tx();
@@ -206,7 +209,7 @@ private:
     u8    mac[6];             /**< ethernet address */
     u8    setup_filter[192];  /**< filter for perfect filtering */
     int   descr_skip;         // Descriptor Skip Length [DSL] (in bytes)
-    s32   autoneg_remaining_ns; // Frozen delay, -1 if not paused and 0 if due.
+    s32   sia_remaining_ns; // Frozen SIA delay, -1 if not paused and 0 if due.
 
     /// SROM emulation
     struct SNIC_srom

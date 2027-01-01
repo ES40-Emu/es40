@@ -195,6 +195,9 @@ static constexpr std::chrono::nanoseconds sia_autoneg_delay = std::chrono::milli
 // Two normal link pulses from the emulated partner, 16 ms apart.
 static constexpr std::chrono::nanoseconds sia_link_delay = std::chrono::milliseconds(32);
 
+// The 21143 requires 330 us of continuous signal detect on the SYM port.
+static constexpr std::chrono::nanoseconds sym_link_delay = std::chrono::microseconds(330);
+
 static bool sia_autoneg_enabled(const u32* reg)
 {
 	return (reg[CSR_SIACONN / 8] & SIACONN_SRL) && (reg[CSR_SIATXRX / 8] & SIATXRX_ANE);
@@ -205,6 +208,13 @@ static bool sia_forced_10base_t(const u32* reg)
 	return !(reg[CSR_OPMODE / 8] & (OPMODE_PS | OPMODE_OM)) &&
 		(reg[CSR_SIACONN / 8] & (SIACONN_SRL | SIACONN_AUI)) == SIACONN_SRL &&
 		(reg[CSR_SIATXRX / 8] & (SIATXRX_RSQ | SIATXRX_ANE)) == SIATXRX_RSQ;
+}
+
+static bool sia_100base_tx_signal(const u32* reg)
+{
+	// The copper transceiver supplies SD independently of port select (HRM Table 3-58).
+	return (reg[CSR_OPMODE / 8] & (OPMODE_PCS | OPMODE_SCR)) == (OPMODE_PCS | OPMODE_SCR) &&
+		!(reg[CSR_SIATXRX / 8] & SIATXRX_ANE) && !sia_forced_10base_t(reg);
 }
 
 #if defined(DEBUG_NIC)
@@ -379,16 +389,7 @@ void CDEC21143::run()
 				std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
 				if (state.sia_remaining_ns >= 0)
 					return;
-				const SiaTimer timer = sia_pending;
-				if (timer != SIA_IDLE && std::chrono::steady_clock::now() >= sia_complete_at)
-				{
-					if (timer == SIA_LINK_TEST && sia_forced_10base_t(state.reg))
-						complete_10base_t_link();
-					else if (timer == SIA_AUTONEG && sia_autoneg_enabled(state.reg))
-						complete_sia_autoneg();
-					else
-						cancel_sia_timer();
-				}
+				service_sia_timer();
 			}
 
 			receive_process();
@@ -399,7 +400,7 @@ void CDEC21143::run()
 			/* Normal and Abnormal interrupt summary (align with 21143/QEMU). */
 			update_irq();
 
-			mySemaphore.tryWait(10);
+			mySemaphore.tryWait(sia_pending == SIA_100BASE_TX ? 1 : 10);
 		}
 	}
 
@@ -707,13 +708,25 @@ void CDEC21143::check_state()
 		FAILURE(Thread, "NIC thread has died");
 }
 
+bool CDEC21143::link_test_blocks_rx() const
+{
+	const SiaTimer timer = sia_pending;
+	if (timer != SIA_100BASE_TX)
+		return timer == SIA_LINK_TEST;
+
+	// The guest can change ports without restarting signal detection.
+	std::lock_guard<std::recursive_mutex> bus_lock(cSystem->get_device_bus_mutex());
+	return sia_pending == SIA_LINK_TEST || (sia_pending == SIA_100BASE_TX &&
+		(state.reg[CSR_OPMODE / 8] & (OPMODE_PS | OPMODE_OM)) == OPMODE_PS);
+}
+
 void CDEC21143::receive_process()
 {
 	const u8* packet_data = NULL;
 	int       packet_len = 0;
 
 	// if receive process active
-	if ((state.reg[CSR_OPMODE / 8] & OPMODE_SR) && sia_pending != SIA_LINK_TEST)
+	if ((state.reg[CSR_OPMODE / 8] & OPMODE_SR) && !link_test_blocks_rx())
 	{
 
 		// get packets from host nic if not in internal loopback mode
@@ -722,7 +735,7 @@ void CDEC21143::receive_process()
 			bool activity = false;
 			while (net_backend->receive(&packet_data, &packet_len) > 0)
 			{
-				if (sia_pending == SIA_LINK_TEST)
+				if (link_test_blocks_rx())
 					break;
 				if (trace_packets)
 					trace_packet("RX", packet_data, packet_len);
@@ -741,7 +754,7 @@ void CDEC21143::receive_process()
 
 		// process a receive descriptor until we run out of
 		// descriptors or packets to process
-		while (sia_pending != SIA_LINK_TEST && dec21143_rx());
+		while (!link_test_blocks_rx() && dec21143_rx());
 	}
 }
 
@@ -841,6 +854,10 @@ u32 CDEC21143::nic_read(u32 address, int dsize)
 {
 	u32 data = 0;
 
+	// Guest polling can outpace the worker during the short SYM link test.
+	if ((address == CSR_STATUS || address == CSR_SIASTAT) && sia_pending == SIA_100BASE_TX)
+		service_sia_timer();
+
 	int regnr = (int)(address >> 3);
 
 	if ((address & 7) == 0 && regnr < 32)
@@ -866,6 +883,10 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 	uint32_t  oldreg = 0;
 	const bool media_write = address == CSR_OPMODE || address == CSR_SIACONN || address == CSR_SIATXRX;
 	const bool was_10base_t = media_write && sia_forced_10base_t(state.reg);
+	const bool was_100base_tx = media_write && sia_100base_tx_signal(state.reg);
+
+	if (sia_pending == SIA_100BASE_TX)
+		service_sia_timer();
 
 	int       regnr = (int)(address >> 3);
 
@@ -1092,6 +1113,20 @@ void CDEC21143::nic_write(u32 address, int dsize, u32 data)
 	}
 
 	u32& sia = state.reg[CSR_SIASTAT / 8];
+	if (sia_100base_tx_signal(state.reg))
+	{
+		// Keep a negotiated link when the driver switches to fixed SYM operation.
+		if (!was_100base_tx && (sia & SIASTAT_LS100))
+		{
+			sia &= ~(SIASTAT_ANS | SIASTAT_LPN | SIASTAT_LPC);
+			sia |= SIASTAT_LS10;
+			start_sia_timer(sym_link_delay);
+		}
+		return;
+	}
+	if (was_100base_tx)
+		set_100base_tx_link(false);
+
 	if (!sia_forced_10base_t(state.reg))
 	{
 		cancel_sia_timer();
@@ -1325,10 +1360,36 @@ void CDEC21143::start_sia_autoneg()
 
 void CDEC21143::start_sia_timer(std::chrono::nanoseconds delay)
 {
-	const bool negotiating = (state.reg[CSR_SIASTAT / 8] & SIASTAT_ANS) == SIASTAT_ANS_ABD;
+	SiaTimer timer = SIA_LINK_TEST;
+	if ((state.reg[CSR_SIASTAT / 8] & SIASTAT_ANS) == SIASTAT_ANS_ABD)
+		timer = SIA_AUTONEG;
+	else if (sia_100base_tx_signal(state.reg))
+		timer = SIA_100BASE_TX;
+
 	state.sia_remaining_ns = -1;
 	sia_complete_at = std::chrono::steady_clock::now() + delay;
-	sia_pending.store(negotiating ? SIA_AUTONEG : SIA_LINK_TEST, std::memory_order_release);
+	sia_pending.store(timer, std::memory_order_release);
+	if (timer == SIA_100BASE_TX)
+		mySemaphore.set();
+}
+
+void CDEC21143::service_sia_timer()
+{
+	const SiaTimer timer = sia_pending;
+	if (timer == SIA_IDLE || state.sia_remaining_ns >= 0 || std::chrono::steady_clock::now() < sia_complete_at)
+		return;
+
+	if (timer == SIA_LINK_TEST && sia_forced_10base_t(state.reg))
+		complete_10base_t_link();
+	else if (timer == SIA_AUTONEG && sia_autoneg_enabled(state.reg))
+		complete_sia_autoneg();
+	else if (timer == SIA_100BASE_TX && sia_100base_tx_signal(state.reg))
+	{
+		set_100base_tx_link(true);
+		sia_pending = SIA_IDLE;
+	}
+	else
+		cancel_sia_timer();
 }
 
 void CDEC21143::cancel_sia_timer()
@@ -1357,6 +1418,21 @@ void CDEC21143::complete_10base_t_link()
 	// CSR5 bit 4 reports link pass when autonegotiation is disabled.
 	state.reg[CSR_STATUS / 8] &= ~STATUS_LNF;
 	state.reg[CSR_STATUS / 8] |= STATUS_LNPANC;
+	update_irq();
+}
+
+void CDEC21143::set_100base_tx_link(bool up)
+{
+	u32& sia = state.reg[CSR_SIASTAT / 8];
+	const bool was_up = !(sia & SIASTAT_LS100);
+	if (up == was_up)
+		return;
+
+	if (up)
+		sia &= ~SIASTAT_LS100;
+	else
+		sia |= SIASTAT_LS100;
+	state.reg[CSR_STATUS / 8] |= STATUS_LC;
 	update_irq();
 }
 
@@ -2463,10 +2539,12 @@ int CDEC21143::RestoreState(FILE* f)
 	const bool negotiating = (sia & SIASTAT_ANS) == SIASTAT_ANS_ABD;
 	const bool forced = sia_forced_10base_t(restored.reg);
 	const bool testing_link = forced && (sia & SIASTAT_LS10);
+	const bool testing_sym = sia_100base_tx_signal(restored.reg) && (sia & SIASTAT_LS100);
 	const s32 remaining = restored.sia_remaining_ns;
-	if (remaining < -1 || (remaining >= 0) != (negotiating || testing_link) ||
+	if (remaining < -1 || (remaining >= 0) != (negotiating || testing_link || testing_sym) ||
 		(negotiating && (!sia_autoneg_enabled(restored.reg) || remaining > sia_autoneg_delay.count())) ||
-		(forced && (sia & (SIASTAT_ANS | SIASTAT_LPN | SIASTAT_LPC))) ||
+		((forced || testing_sym) && (sia & (SIASTAT_ANS | SIASTAT_LPN | SIASTAT_LPC))) ||
+		(testing_sym && (!(sia & SIASTAT_LS10) || remaining > sym_link_delay.count())) ||
 		(testing_link && (!(restored.reg[CSR_SIATXRX / 8] & SIATXRX_LTE) || remaining > sia_link_delay.count())))
 	{
 		printf("%s: invalid NIC SIA timer state!\n", devid_string);

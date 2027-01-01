@@ -179,14 +179,17 @@ private:
   void                srom_access(uint32_t oldreg, uint32_t idata);
   void                start_sia_autoneg();
   void                start_sia_timer(std::chrono::nanoseconds delay);
+  void                service_sia_timer();
   void                cancel_sia_timer();
   void                complete_10base_t_link();
+  void                set_100base_tx_link(bool up);
+  bool                link_test_blocks_rx() const;
   void                complete_sia_autoneg();
   s32                 sia_remaining_ns() const;
   void                trace_packet(const char* dir, const u8* frame, int len);
 
   bool                autoneg_delay_enabled;  
-  enum SiaTimer { SIA_IDLE, SIA_LINK_TEST, SIA_AUTONEG };
+  enum SiaTimer { SIA_IDLE, SIA_LINK_TEST, SIA_AUTONEG, SIA_100BASE_TX };
   std::atomic<SiaTimer> sia_pending{SIA_IDLE};
   std::chrono::steady_clock::time_point sia_complete_at;
 

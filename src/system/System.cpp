@@ -2103,7 +2103,8 @@ static const u32 system_state_magic = CSnapshotFile::state_magic;
 // 2.22 requires pending DEC 21143 autonegotiation to be enabled and out of reset.
 // 2.23 saves the remaining DEC 21143 link test or autonegotiation delay.
 // 2.24 saves the remaining DEC 21143 100BASE-TX signal detect delay.
-static const u32 system_state_version = 0x00020018;
+// 2.25 saves the DEC 21143 retry delay when no advertised media match.
+static const u32 system_state_version = 0x00020019;
 static const u32 snapshot_identity_limit = 65536;
 
 CSuspendMedia CSystem::CaptureSuspendMedia()

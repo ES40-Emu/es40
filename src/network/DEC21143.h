@@ -183,13 +183,13 @@ private:
   void                cancel_sia_timer();
   void                complete_10base_t_link();
   void                set_100base_tx_link(bool up);
-  bool                link_test_blocks_rx() const;
+  bool                link_test_blocks_data(bool receive) const;
   void                complete_sia_autoneg();
   s32                 sia_remaining_ns() const;
   void                trace_packet(const char* dir, const u8* frame, int len);
 
   bool                autoneg_delay_enabled;  
-  enum SiaTimer { SIA_IDLE, SIA_LINK_TEST, SIA_AUTONEG, SIA_100BASE_TX };
+  enum SiaTimer { SIA_IDLE, SIA_LINK_TEST, SIA_AUTONEG, SIA_AUTONEG_RETRY, SIA_100BASE_TX };
   std::atomic<SiaTimer> sia_pending{SIA_IDLE};
   std::chrono::steady_clock::time_point sia_complete_at;
 

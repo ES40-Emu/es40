@@ -179,6 +179,15 @@ bool validate_editor_field(EditorField& field, const EditorField *initial)
     }
 }
 
+static bool same_form_value(const EditorField& initial, const char *value)
+{
+    if (initial.value == value) return true;
+    if (initial.type == EditorField::Type::Choice) return !strcasecmp(initial.value.c_str(), value);
+    if (initial.type != EditorField::Type::Integer && initial.type != EditorField::Type::Number) return false;
+    auto before = initial;
+    return validate_editor_field(before) && strtod(before.value.c_str(), nullptr) == strtod(value, nullptr);
+}
+
 FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t preset,
                        size_t count, FormCheckFuncPtr check)
 {
@@ -198,19 +207,9 @@ FormValues_t show_form(const char *title, FormEntry_t entry[], FormValues_t pres
         if (!valid) continue;
         auto values = (FormValues_t)calloc(count, sizeof(char *));
         for (size_t i = 0; i < count; ++i) values[i] = strdup(fields[i].value.c_str());
-        changed_fields.assign(count, false);
+        changed_fields.resize(count);
         for (size_t i = 0; i < count; ++i)
-        {
-            bool same = initial[i].value == values[i];
-            if (!same && (initial[i].type == EditorField::Type::Integer || initial[i].type == EditorField::Type::Number))
-            {
-                auto before = initial[i];
-                same = validate_editor_field(before) && strtod(before.value.c_str(), nullptr) == strtod(values[i], nullptr);
-            }
-            if (initial[i].type == EditorField::Type::Choice)
-                same = !strcasecmp(initial[i].value.c_str(), values[i]);
-            changed_fields[i] = !same;
-        }
+            changed_fields[i] = !same_form_value(initial[i], values[i]);
         try
         {
             if (!check || check(entry, count, values))
@@ -1196,6 +1195,21 @@ void add_scsi_disks(CConfigurator *parent)
  * GUI configuration
  **/
 
+bool host_field(const FormEntry_t& entry, const char *backend)
+{
+    return backend && strcasecmp(backend, "null") && (!entry.backend || !strcasecmp(backend, entry.backend));
+}
+
+static const char *gui_error(const FormEntry_t& entry, const char *value, bool mapping)
+{
+    if (!strcmp(entry.name, "keyboard.map") && mapping && !*value)
+        return "No keyboard map has been specified.";
+    unsigned modifiers;
+    if (!strcmp(entry.name, "hotkey.release_input") && !parse_win32_release_chord(value, modifiers))
+        return "Use two or more different modifiers, such as Ctrl+Alt, or none.";
+    return nullptr;
+}
+
 #if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
 void validation_hotkey(EditorField *field)
 {
@@ -1214,21 +1228,25 @@ void validation_hotkey(EditorField *field)
     "Invalid or duplicate bindings are reported at runtime and\n"                         \
     "the affected actions are disabled."
 
-bool check_gui_keyboard(FormEntry_t entry[], size_t num_entries, FormValues_t values)
+static bool check_gui(FormEntry_t entry[], size_t count, FormValues_t values)
 {
-    if (!strcmp(values[fentry_index(entry, num_entries, "keyboard use mapping?")], STR_YES) &&
-        !strcmp(values[fentry_index(entry, num_entries, "keyboard map")], ""))
+    bool mapping = false;
+    for (size_t i = 0; i < count; ++i)
     {
-        show_text("Error", "No keyboard map has been specified.");
-        return false;
+        if (!strcmp(entry[i].name, "keyboard.use_mapping")) mapping = !strcmp(values[i], STR_YES);
+        if (changed_fields[i] || mapping)
+            if (auto error = gui_error(entry[i], values[i], mapping))
+            {
+                show_text("Error", error);
+                return false;
+            }
     }
     return true;
 }
 
-// Shared GUI keyboard and general hotkey settings.
-void edit_gui_keyboard(const char *title)
+static vector<FormEntry_t> gui_keyboard()
 {
-    FormEntry_t entry[] = {
+    return {
         {"keyboard use mapping?", STR_NO, "keyboard.use_mapping",
          "Use a keymap file to translate host keys to guest scancodes.\n"
          "Enable this if you use a non-US keyboard layout.\n"
@@ -1243,35 +1261,6 @@ void edit_gui_keyboard(const char *title)
         {"hotkey.ctrl_alt_delete", "Ctrl+Alt+End", "hotkey.ctrl_alt_delete",
          "Host key combination used to send Ctrl+Alt+Delete to the guest.\n" HOTKEY_HELP,
          validation_hotkey}};
-    const size_t num_entries = std::size(entry);
-    CConfigurator *c;
-    FormValues_t preset;
-
-    c = theConfig->find_direct_child("gui");
-    preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-
-    for (size_t i = 0; i < num_entries; ++i)
-    {
-        char *p;
-        if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
-            preset[i] = p;
-        else
-            preset[i] = (char *)entry[i].preset;
-    }
-
-    FormValues_t values = show_form(title, entry, preset, num_entries, check_gui_keyboard);
-
-    if (values != NULL)
-    {
-        for (size_t i = 0; i < num_entries; ++i)
-            set_form_value(c, i, entry[i].name, values[i]);
-
-        // Clean up
-        for (size_t i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
-    }
-    free(preset);
 }
 
 void validation_gui_mousespeed(EditorField *field)
@@ -1279,26 +1268,9 @@ void validation_gui_mousespeed(EditorField *field)
     editor_number(field, EditorField::Type::Number, 1, 0.1, 10.0);
 }
 
-static bool check_gui_mouse(FormEntry_t entry[], size_t count, FormValues_t values)
+static vector<FormEntry_t> gui_mouse()
 {
-    for (size_t i = 0; i < count; ++i)
-    {
-        if (!changed_fields[i] || strcmp(entry[i].name, "hotkey.release_input")) continue;
-        unsigned modifiers;
-        if (!parse_win32_release_chord(values[i], modifiers))
-        {
-            show_text("Invalid release shortcut",
-                      "Use two or more different modifiers, such as Ctrl+Alt, or none.");
-            return false;
-        }
-    }
-    return true;
-}
-
-// Shared GUI mouse settings.
-void edit_gui_mouse(const char *title)
-{
-    vector<FormEntry_t> entry = {
+    return {
         {"mouse speed factor", "1.0", "mouse.speed",
          "Multiplier applied to host mouse motion before it is passed to the guest.\n"
          "Use a value below 1.0 to slow the guest pointer down (e.g. 0.5 for half speed),\n"
@@ -1319,59 +1291,15 @@ void edit_gui_mouse(const char *title)
          validation_yes_no},
         {"hotkey.mouse_capture", "Ctrl+F10", "hotkey.mouse_capture",
          "Host key combination used to toggle mouse capture.\n" HOTKEY_HELP,
-         validation_hotkey}};
-    CConfigurator *c;
-    FormValues_t preset;
-
-    c = theConfig->find_direct_child("gui");
-    if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
-    {
-        entry.push_back({"capture input on click?", STR_YES, "mouse.capture_on_click",
-                         "Click the console to capture the keyboard and mouse.\n"
-                         "If disabled, use the capture hotkey or Machine > Capture input.",
-                         validation_yes_no});
-        entry.push_back({"hotkey.release_input", "Ctrl+Alt", "hotkey.release_input",
-                         "Press and release these keys together to release captured input.\n"
-                         "Use two or more different modifiers (Ctrl, Alt, Shift, GUI).\n"
-                         "Set to \"none\" to disable this shortcut.", nullptr});
-    }
-    const size_t num_entries = entry.size();
-    preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-
-    for (size_t i = 0; i < num_entries; ++i)
-    {
-        char *p;
-        if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
-        {
-            // Boolean configuration values also accept true/false and 1/0.
-            preset[i] = p;
-            if (entry[i].validation_callback == validation_yes_no)
-            {
-                if (!strcasecmp(p, "yes") || !strcasecmp(p, "true") ||
-                    !strcmp(p, "1"))
-                    preset[i] = (char *)STR_YES;
-                else if (!strcasecmp(p, "no") || !strcasecmp(p, "false") ||
-                         !strcmp(p, "0"))
-                    preset[i] = (char *)STR_NO;
-            }
-        }
-        else
-            preset[i] = (char *)entry[i].preset;
-    }
-
-    FormValues_t values = show_form(title, entry.data(), preset, num_entries, check_gui_mouse);
-
-    if (values != NULL)
-    {
-        for (size_t i = 0; i < num_entries; ++i)
-            set_form_value(c, i, entry[i].name, values[i]);
-
-        // Clean up
-        for (size_t i = 0; i < num_entries; ++i)
-            free(values[i]);
-        free(values);
-    }
-    free(preset);
+         validation_hotkey},
+        {"capture input on click?", STR_YES, "mouse.capture_on_click",
+         "Click the console to capture the keyboard and mouse.\n"
+         "If disabled, use the capture hotkey or Machine > Capture input.",
+         validation_yes_no, nullptr, "win32"},
+        {"hotkey.release_input", "Ctrl+Alt", "hotkey.release_input",
+         "Press and release these keys together to release captured input.\n"
+         "Use two or more different modifiers (Ctrl, Alt, Shift, GUI).\n"
+         "Set to \"none\" to disable this shortcut.", nullptr, nullptr, "win32"}};
 }
 
 void validation_gui_scaleratio(EditorField *field)
@@ -1387,10 +1315,11 @@ static void validation_gui_workstation(EditorField *field)
     editor_choices(field, choices);
 }
 
-// Shared GUI video settings.
-void edit_gui_video(const char *title)
+static vector<FormEntry_t> gui_video()
 {
-    vector<FormEntry_t> entry = {
+    static const vector<string> fit_modes = {"aspect", "fill", "actual"};
+    static const vector<string> renderers = {"auto", "hardware", "warp", "gdi"};
+    return {
         {"video linear", STR_YES, "video.linear",
          "Filtering used when the guest display is scaled to the window size:\n"
          "true = linear (smooth), false = nearest neighbor (sharp pixels).",
@@ -1415,62 +1344,49 @@ void edit_gui_video(const char *title)
          validation_hotkey},
         {"hotkey.reset_window", "Ctrl+Alt+Home", "hotkey.reset_window",
          "Host key combination used to reset window size.\n" HOTKEY_HELP,
-         validation_hotkey}};
-    CConfigurator *c;
-    FormValues_t preset;
+         validation_hotkey},
+        {"video fit", "aspect", "video.fit",
+         "aspect keeps the guest's proportions and adds black bars when needed.\n"
+         "fill stretches the picture to cover the entire window.\n"
+         "actual shows guest pixels at 1:1 with scroll bars when needed.", nullptr, &fit_modes, "win32"},
+        {"video renderer", "auto", "video.renderer",
+         "auto tries Direct3D 11 hardware, then WARP (software), then GDI.\n"
+         "hardware or warp tries only that driver before GDI.\n"
+         "gdi skips Direct3D. Each display falls back independently.", nullptr, &renderers, "win32"},
+        {"manager on startup", "disable", "workstation",
+         "enable opens ES40 Alpha Virtualization Platform before emulation starts.\n"
+         "disable keeps the traditional Win32 window. --run bypasses this setting.\n"
+         "This applies to standard Windows emulator builds.", validation_gui_workstation, nullptr, "win32"},
+        {"private colormap?", STR_YES, "private_colormap",
+         "Use a private X11 colormap.", validation_yes_no, nullptr, "X11"}};
+}
 
-    c = theConfig->find_direct_child("gui");
-    if (c != nullptr && !strcasecmp(c->get_myValue(), "win32"))
+static void edit_gui_section(const char *title, vector<FormEntry_t> entries, FormCheckFuncPtr check = nullptr)
+{
+    auto *gui = theConfig->find_direct_child("gui");
+    entries.erase(remove_if(entries.begin(), entries.end(), [&](const auto& entry) {
+        return !host_field(entry, gui->get_myValue());
+    }), entries.end());
+    vector<char *> preset;
+    for (const auto& entry : entries) preset.push_back(gui->get_text_value(entry.name));
+    if (auto values = show_form(title, entries.data(), preset.data(), entries.size(), check))
     {
-        static const vector<string> fit_modes = {"aspect", "fill", "actual"};
-        entry.push_back({"video fit", "aspect", "video.fit",
-                         "aspect keeps the guest's proportions and adds black bars when needed.\n"
-                         "fill stretches the picture to cover the entire window.\n"
-                         "actual shows guest pixels at 1:1 with scroll bars when needed.", nullptr, &fit_modes});
-        static const vector<string> renderers = {"auto", "hardware", "warp", "gdi"};
-        entry.push_back({"video renderer", "auto", "video.renderer",
-                         "auto tries Direct3D 11 hardware, then WARP (software), then GDI.\n"
-                         "hardware or warp tries only that driver before GDI.\n"
-                         "gdi skips Direct3D. Each display falls back independently.", nullptr, &renderers});
-        entry.push_back({"manager on startup", "disable", "workstation",
-                         "enable opens ES40 Alpha Virtualization Platform before emulation starts.\n"
-                         "disable keeps the traditional Win32 window. --run bypasses this setting.\n"
-                         "This applies to standard Windows emulator builds.", validation_gui_workstation});
-    }
-    if (c != nullptr && !strcasecmp(c->get_myValue(), "X11"))
-        entry.push_back({"private colormap?", STR_YES, "private_colormap",
-                         "Use a private X11 colormap.", validation_yes_no});
-    const size_t num_entries = entry.size();
-    preset = (FormValues_t)calloc(num_entries, sizeof(char *));
-
-    for (size_t i = 0; i < num_entries; ++i)
-    {
-        char *p;
-        if (entry[i].name != NULL && c != nullptr && (p = c->get_text_value(entry[i].name)) != NULL)
-            preset[i] = p;
-        else
-            preset[i] = (char *)entry[i].preset;
-    }
-
-    FormValues_t values = show_form(title, entry.data(), preset, num_entries, NULL);
-
-    if (values != NULL)
-    {
-        for (size_t i = 0; i < num_entries; ++i)
-            set_form_value(c, i, entry[i].name, values[i]);
-
-        // Clean up
-        for (size_t i = 0; i < num_entries; ++i)
+        for (size_t i = 0; i < entries.size(); ++i)
+        {
+            set_form_value(gui, i, entries[i].name, values[i]);
             free(values[i]);
+        }
         free(values);
     }
-    free(preset);
 }
 
 static MenuEntry_t gui_sections[] = {
-    {"Keyboard", "Edit the keyboard map and general shortcuts.", edit_gui_keyboard},
-    {"Mouse", "Edit pointer movement and input capture.", edit_gui_mouse},
-    {"Video", "Edit window scaling and display settings.", edit_gui_video}
+    {"Keyboard", "Edit the keyboard map and general shortcuts.",
+        [](const char *title) { edit_gui_section(title, gui_keyboard(), check_gui); }},
+    {"Mouse", "Edit pointer movement and input capture.",
+        [](const char *title) { edit_gui_section(title, gui_mouse(), check_gui); }},
+    {"Video", "Edit window scaling and display settings.",
+        [](const char *title) { edit_gui_section(title, gui_video()); }}
 };
 #endif
 
@@ -1487,7 +1403,14 @@ static const struct { const char *backend, *label, *description; } gui_choices[]
 #endif
 };
 
-static void choose_gui(const char *title, bool settings)
+const char *EditorMachine::window_system(const string& label) const
+{
+    for (const auto& choice : gui_choices)
+        if (label == choice.label) return choice.backend;
+    return nullptr;
+}
+
+void edit_gui(const char *title)
 {
     const auto& choices = gui_choices;
     const size_t num_entries = std::size(choices);
@@ -1516,15 +1439,12 @@ static void choose_gui(const char *title, bool settings)
         if (!current && theConfig->editor_child_count() >= CFG_MAX_CHILDREN)
             return show_text("Host", "No room for a new gui block.");
         edit_node(theConfig, current, "gui", choices[sel].backend);
-        if (!settings) return;
 #if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
         if (strcmp(choices[sel].backend, "null"))
             show_menu(choices[sel].label, gui_sections, std::size(gui_sections), MENU_3RD_LEVEL);
 #endif
     }
 }
-
-void edit_gui(const char *title) { choose_gui(title, true); }
 
 /**
  * Clipper system settings configuration
@@ -3502,6 +3422,49 @@ struct ProcessorForm
     }
 };
 
+/** Validate the active backend before applying any part of the machine draft. **/
+static function<void()> prepare_host(EditorMachine& machine, const vector<FormEntry_t>& entries,
+                                    const vector<EditorField>& fields)
+{
+    const size_t first = machine.host.front().first;
+    const auto *backend = machine.window_system(fields[first].value);
+    auto *gui = theConfig->find_direct_child("gui");
+    auto reject = [&](size_t index, const char *message) {
+        machine.invalid_host = index;
+        show_text("Window and input", message);
+        return function<void()>{};
+    };
+    if (!backend) return [] {};
+    if (!gui && theConfig->editor_child_count() >= CFG_MAX_CHILDREN)
+        return reject(first, "No room for a new gui block.");
+
+    int total = gui ? gui->editor_value_count() : 0;
+    vector<pair<const char *, string>> writes;
+    bool mapping = false, mapping_changed = false;
+    for (size_t i = first + 1; i < fields.size(); ++i)
+    {
+        const auto& entry = entries[i];
+        if (!host_field(entry, backend)) continue;
+        const auto& value = fields[i].value;
+        const bool changed = !same_form_value(machine.host_value(entry), value.c_str());
+        if (!strcmp(entry.name, "keyboard.use_mapping"))
+        {
+            mapping = value == STR_YES;
+            mapping_changed = changed;
+        }
+        if (!changed && !(mapping_changed && !strcmp(entry.name, "keyboard.map"))) continue;
+        if (auto error = gui_error(entry, value.c_str(), mapping)) return reject(i, error);
+        if (!changed) continue;
+        if ((!gui || !gui->get_text_value(entry.name)) && ++total > CFG_MAX_VALUES)
+            return reject(i, "The gui block already has the maximum number of settings.");
+        writes.emplace_back(entry.name, value);
+    }
+    return [=] {
+        auto *node = edit_node(theConfig, gui, "gui", backend);
+        for (const auto& [key, value] : writes) node->set_value(strdup(key), strdup(value.c_str()));
+    };
+}
+
 static bool edit_settings(const char *title, EditorMachine *machine, SystemForm system = {})
 {
     optional<SerialForm> form;
@@ -3547,12 +3510,20 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
         try { processors.append(*machine, entries, fields); }
         catch (const runtime_error& e) { machine->cpu_error = e.what(); }
         catch (const CException& e) { machine->cpu_error = e.message(); }
+        machine->append_host(entries, fields);
     }
     const auto initial = fields;
     while (machine ? editor_ui->machine(*machine, entries.data(), fields)
                    : editor_ui->form(title, entries.data(), fields))
     {
-        if (machine) machine->invalid_system = machine->invalid_cpu = false;
+        function<void()> apply_host;
+        if (machine)
+        {
+            machine->invalid_system = machine->invalid_cpu = false;
+            machine->invalid_port = machine->invalid_host = SIZE_MAX;
+            apply_host = prepare_host(*machine, entries, fields);
+            if (!apply_host) continue;
+        }
         int children = sys0->editor_child_count();
         if (machine && machine->cpu_fields)
         {
@@ -3581,6 +3552,7 @@ static bool edit_settings(const char *title, EditorMachine *machine, SystemForm 
         }
         if (machine && machine->cpu_fields) processors.apply();
         if (form) form->apply();
+        if (apply_host) apply_host();
         return true;
     }
     return false;
@@ -3834,7 +3806,7 @@ struct AdvancedValue
 };
 
 /** Match the first occurrence just as the emulator does. **/
-static vector<AdvancedValue> advanced_values(CConfigurator *node)
+static vector<AdvancedValue> advanced_values(CConfigurator *node, const vector<string>& inline_keys)
 {
     vector<AdvancedValue> values;
     for (auto key = registered_class(node->get_myValue()).known_values; key && *key; ++key)
@@ -3860,6 +3832,12 @@ static vector<AdvancedValue> advanced_values(CConfigurator *node)
             if (strlen(value) > 32767) values[key].read_only = "Value too long for the editor.";
         }
     }
+    // Pending inline fields own their keys until Save.
+    values.erase(remove_if(values.begin(), values.end(), [&](const AdvancedValue& key) {
+        for (const auto& name : inline_keys)
+            if (!strcasecmp(key.name, name.c_str())) return true;
+        return false;
+    }), values.end());
     return values;
 }
 
@@ -3934,13 +3912,7 @@ static void edit_advanced_block(CConfigurator *node, const string& title, const 
     size_t first = 0;
     for (;;)
     {
-        auto keys = advanced_values(node);
-        // Leave fields with a pending tree draft under their own form's control.
-        keys.erase(remove_if(keys.begin(), keys.end(), [&](const AdvancedValue& key) {
-            for (const auto& name : inline_keys)
-                if (!strcasecmp(key.name, name.c_str())) return true;
-            return false;
-        }), keys.end());
+        auto keys = advanced_values(node, inline_keys);
         if (keys.empty()) return show_text(title.c_str(), "This component has no settings.");
         vector<string> labels;
         for (const auto& key : keys)
@@ -4376,32 +4348,51 @@ static function<void()> checked_action(CConfigurator *node, const function<void(
 }
 
 /** Host settings belong to the top-level gui block, independent of sys0. **/
-vector<HostSection> EditorMachine::host() const
+void EditorMachine::append_host(vector<FormEntry_t>& entries, vector<EditorField>& fields)
 {
-    vector<HostSection> sections = {{"Host", "Choose the display backend for this machine.", {}}};
-    sections.front().actions.edit = [] { choose_gui("Host", false); };
     auto *gui = theConfig->find_direct_child("gui");
-    if (!gui) return sections;
+    EditorField window;
+    window.type = EditorField::Type::Choice;
+    window.value = gui ? string(gui->get_myValue()) + " (unavailable)" : "Not configured";
+    for (const auto& choice : gui_choices)
+    {
+        window.choices.push_back(choice.label);
+        if (gui && !strcasecmp(gui->get_myValue(), choice.backend)) window.value = choice.label;
+    }
+    if (!window_system(window.value)) window.choices.push_back(window.value);
+    host.push_back({"Window system", fields.size(), 1});
+    entries.push_back({"Window system", nullptr, nullptr,
+        "Draws the guest's displays and reads the keyboard and mouse.", nullptr});
+    fields.push_back(std::move(window));
 
-    const auto& type = registered_class(gui->get_myValue());
-    if (gui->editor_value_count() || (type.known_values && *type.known_values))
-        sections.front().actions.advanced = checked_action(gui, [gui] { edit_advanced_block(gui, "Host"); });
-
-    if (type.id == c_gui_null) return sections;
-    const bool available = any_of(begin(gui_choices), end(gui_choices), [gui](const auto& choice) {
-        return !strcasecmp(gui->get_myValue(), choice.backend);
-    });
-    if (!available)
-        sections.front().help = "This backend is unavailable in this build. Keep it or choose another.";
 #if defined(HAVE_SDL) || defined(_WIN32) || defined(HAVE_X11)
-    else
-        for (const auto& item : gui_sections)
+    auto append = [&](const char *title, const vector<FormEntry_t>& form) {
+        host.push_back({title, fields.size(), form.size()});
+        for (const auto& entry : form)
         {
-            auto edit = [item] { item.select_callback(item.text); };
-            sections.push_back({item.text, item.description, {checked_action(gui, edit), {}, {}}});
+            entries.push_back(entry);
+            fields.push_back(host_value(entry));
         }
+    };
+    append("Display", gui_video());
+    append("Keyboard", gui_keyboard());
+    append("Mouse", gui_mouse());
 #endif
-    return sections;
+}
+
+EditorField EditorMachine::host_value(const FormEntry_t& entry) const
+{
+    auto *gui = theConfig->find_direct_child("gui");
+    return prepare_editor_field(entry, gui ? gui->get_text_value(entry.name) : nullptr);
+}
+
+EditorActions EditorMachine::host_actions(const vector<string>& keys) const
+{
+    auto *gui = theConfig->find_direct_child("gui");
+    EditorActions actions;
+    if (gui && !advanced_values(gui, keys).empty())
+        actions.advanced = checked_action(gui, [gui, keys] { edit_advanced_block(gui, "Window system", keys); });
+    return actions;
 }
 
 /** A re-added device can render at its old position in the source. **/

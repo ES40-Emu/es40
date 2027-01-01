@@ -91,6 +91,13 @@ class Win32Form
     std::wstring inspector;
     int dpi = 96, offset = 0;
     bool compact = false;
+    size_t window_system = SIZE_MAX;
+    const char *backend = nullptr;
+
+    bool enabled(size_t index) const
+    {
+        return index <= window_system || host_field(entries[index], backend);
+    }
 
     int px(int value) const { return MulDiv(value, dpi, 96); }
     int row_height() const { return compact ? 52 : 76; }
@@ -106,6 +113,7 @@ class Win32Form
     std::wstring value(size_t index) const
     {
         const HWND input = rows[index].input;
+        if (!input) return drafts[index];
         if (!rows[index].label) return SendMessageW(input, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"yes" : L"no";
         return window_text(fields[index].type == EditorField::Type::EditableChoice ? combo_edit(input) : input);
     }
@@ -137,6 +145,7 @@ class Win32Form
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const auto& row = rows[i];
+            if (!row.input) continue;
             const int top = row_top(i) - offset;
             if (!row.label)
             {
@@ -198,6 +207,32 @@ public:
         for (const auto& field : fields) drafts.push_back(wide(field.value));
     }
 
+    bool select_backend(const EditorMachine& machine)
+    {
+        window_system = machine.host.front().first;
+        backend = machine.window_system(narrow(value(window_system)));
+        return host_field(entries[window_system], backend);
+    }
+
+    std::vector<std::string> host_keys() const
+    {
+        std::vector<std::string> keys;
+        for (size_t i = window_system + 1; i < fields.size(); ++i)
+            if (enabled(i) || value(i) != wide(fields[i].value)) keys.emplace_back(entries[i].name);
+        return keys;
+    }
+
+    // Advanced can edit dormant settings on an unavailable backend.
+    void reload_host(const EditorMachine& machine)
+    {
+        for (size_t i = window_system + 1; i < fields.size(); ++i)
+            if (!enabled(i) && drafts[i] == wide(fields[i].value))
+            {
+                fields[i] = machine.host_value(entries[i]);
+                drafts[i] = wide(fields[i].value);
+            }
+    }
+
     void change_dpi(int value, HFONT replacement = nullptr)
     {
         if (viewport && replacement) layout(replacement);
@@ -205,26 +240,42 @@ public:
         dpi = value;
     }
 
-    void create(HWND parent, HWND help, HFONT font, int value, bool machine)
+    void create(HWND parent, HWND help, HFONT font, int value, bool machine, bool inline_rows)
     {
         compact = machine;
         change_dpi(value);
         viewport = parent;
         description = help;
-        rows.clear();
+        rows.assign(fields.size(), {});
+        if (!inline_rows) create_rows(0, fields.size(), font);
+    }
+
+    // Build inline controls only when their page is first shown.
+    void create_rows(size_t first, size_t count, HFONT font)
+    {
         static const std::map<std::string, const wchar_t*> captions = {
             {"rom.srm", L"SRM firmware file"}, {"rom.flash", L"Flash image"},
             {"rom.dpr", L"Dual-port RAM image"}, {"rom.toy", L"Clock and settings memory"},
             {"memory.bits", L"Memory size"}, {"time", L"Fixed date"},
-            {"arc_year_compat", L"Windows-compatible year"}, {"exit_on_pal_halt", L"Close when the guest powers off"}
+            {"arc_year_compat", L"Windows-compatible year"}, {"exit_on_pal_halt", L"Close when the guest powers off"},
+            {"keyboard.use_mapping", L"Use a keyboard map"}, {"keyboard.map", L"Keyboard map"},
+            {"hotkey.media", L"Open removable media"}, {"hotkey.ctrl_alt_delete", L"Send Ctrl+Alt+Delete"},
+            {"mouse.speed", L"Mouse speed"}, {"mouse.invert_x", L"Reverse left and right"},
+            {"mouse.invert_y", L"Reverse up and down"}, {"mouse.absolute", L"Absolute pointer input"},
+            {"mouse.capture_on_click", L"Capture input on click"}, {"hotkey.mouse_capture", L"Toggle input capture"},
+            {"hotkey.release_input", L"Release input"}, {"video.linear", L"Smooth scaling"},
+            {"video.scale_ratio", L"Window scale"}, {"video.scale_change_enable", L"Allow scale shortcuts"},
+            {"hotkey.scale_up", L"Larger picture"}, {"hotkey.scale_down", L"Smaller picture"},
+            {"hotkey.reset_window", L"Reset the window size"}, {"video.fit", L"Picture size"},
+            {"video.renderer", L"Renderer"}, {"workstation", L"Manager at startup"}
         };
         content_height = 0;
-        for (size_t i = 0; i < fields.size(); ++i)
+        for (size_t i = first; i < first + count; ++i)
         {
             const int control = (int)i;
             const auto& field = fields[i];
             std::wstring label = wide(entries[i].label ? entries[i].label : "");
-            if (compact && entries[i].name)
+            if (window_system != SIZE_MAX && entries[i].name)
             {
                 const auto caption = captions.find(entries[i].name);
                 if (caption != captions.end()) label = caption->second;
@@ -237,8 +288,8 @@ public:
                 HWND input = create_control(font, viewport, L"BUTTON", label,
                     WS_TABSTOP | BS_AUTOCHECKBOX | BS_NOTIFY, id_field + control);
                 SendMessageW(input, BM_SETCHECK, drafts[i] == L"yes" ? BST_CHECKED : BST_UNCHECKED, 0);
-                rows.push_back({nullptr, input, nullptr});
-                place(rows.back());
+                rows[i] = {nullptr, input, nullptr};
+                place(rows[i]);
                 continue;
             }
             if (field.type == EditorField::Type::Integer || field.type == EditorField::Type::Number)
@@ -276,20 +327,21 @@ public:
             HWND browse = nullptr;
             if (field.file != EditorField::File::None)
                 browse = create_control(font, viewport, L"BUTTON", L"Browse...", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, id_browse + control);
-            rows.push_back({caption, input, browse});
-            place(rows.back());
+            rows[i] = {caption, input, browse};
+            place(rows[i]);
         }
     }
 
     // Keep the controls alive so navigating never commits or discards a draft.
     void show_rows(size_t first, size_t count, const std::wstring& details)
     {
-        inspector = L"\r\n\r\n" + details;
+        if (!rows[first].input) create_rows(first, count, (HFONT)SendMessageW(description, WM_GETFONT, 0, 0));
+        inspector = details.empty() ? L"" : L"\r\n\r\n" + details;
         content_height = 0;
         for (size_t i = 0; i < rows.size(); ++i)
         {
             auto& row = rows[i];
-            const bool show = i >= first && i < first + count;
+            const bool show = i >= first && i < first + count && enabled(i);
             if (show) place(row);
             for (HWND control : {row.label, row.input, row.browse})
                 if (control) ShowWindow(control, show ? SW_SHOWNA : SW_HIDE);
@@ -330,9 +382,9 @@ public:
         else layout();
     }
 
-    void focus()
+    void focus(size_t index = SIZE_MAX)
     {
-        reveal_field(current);
+        reveal_field(index == SIZE_MAX ? current : index);
         SetFocus(rows[current].input);
     }
 
@@ -387,7 +439,7 @@ public:
         auto proposal = fields;
         for (size_t i = 0; i < proposal.size(); ++i)
         {
-            if (adding && !IsWindowVisible(rows[i].input)) continue;
+            if (!enabled(i) || (adding && !IsWindowVisible(rows[i].input))) continue;
             try
             {
                 const auto text = value(i);
@@ -429,11 +481,12 @@ class Win32EditorUI final : public EditorUI
         const EditorMachine* machine = nullptr;
         EditorActions actions;
         Win32HardwareTree host_tree;
-        std::map<size_t, EditorActions> host;
+        size_t host_rows = 0, invalid_host = SIZE_MAX;
+        std::vector<section> host_sections;
         std::vector<section> sections;
-        const section* settings(size_t node) const
+        const section* settings(size_t node, bool host = false) const
         {
-            for (const auto& item : sections)
+            for (const auto& item : host ? host_sections : sections)
                 if (item.node == node) return &item;
             return nullptr;
         }
@@ -449,7 +502,7 @@ class Win32EditorUI final : public EditorUI
     HBRUSH background = nullptr;
     std::vector<HWND> controls;
     HWND tree = nullptr, host_tree = nullptr, tabs = nullptr;
-    std::vector<HTREEITEM> nodes;
+    std::vector<HTREEITEM> nodes, hosts;
     size_t selected_node = 1, selected_host = 1;
     bool on_host = false;
     page* active = nullptr;
@@ -496,7 +549,7 @@ class Win32EditorUI final : public EditorUI
         for (HWND control : controls) DestroyWindow(control);
         controls.clear();
         tabs = host_tree = tree = viewport = list = heading = subtitle = description = nullptr;
-        nodes.clear();
+        nodes.clear(); hosts.clear();
         building = false;
     }
 
@@ -505,19 +558,55 @@ class Win32EditorUI final : public EditorUI
         (on_host ? selected_host : selected_node) = index;
         const auto& hardware = on_host ? active->host_tree : *active->hardware;
         const auto& row = hardware.rows.at(index - 1);
-        const auto* settings = on_host ? nullptr : active->settings(index);
-        active->actions = on_host ? active->host[index] : active->machine->actions(row.device, index == 1);
+        const auto* settings = active->settings(index, on_host);
+        if (on_host)
+            active->actions = index == 1 ? active->machine->host_actions(active->surface->host_keys()) : EditorActions{};
+        else active->actions = active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
         EnableWindow(GetDlgItem(window, id_add), !!actions.add);
         EnableWindow(GetDlgItem(window, id_remove), !!actions.remove);
         ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
-        SetWindowTextW(subtitle, settings ? settings->title : row.label.c_str());
+        SetWindowTextW(subtitle, settings && settings->title ? settings->title : row.label.c_str());
         if (viewport) ShowWindow(viewport, settings ? SW_SHOWNA : SW_HIDE);
         layout();
         if (settings)
             active->surface->show_rows(settings->first, settings->count, row.inspector);
         else SetWindowTextW(description, row.inspector.c_str());
+    }
+
+    void refresh_host()
+    {
+        const auto& machine = *active->machine;
+        const bool graphical = active->surface->select_backend(machine);
+        auto& rows = active->host_tree.rows;
+        rows.resize(active->host_rows);
+        active->host_sections.clear();
+        for (const auto& item : machine.host)
+        {
+            const bool root = active->host_sections.empty();
+            if (!root && !graphical) break;
+            if (!root) rows.push_back({1, wide(item.label), L""});
+            active->host_sections.push_back({root ? 1u : rows.size(), item.first, item.count, nullptr});
+        }
+        const bool previous = building;
+        building = true;
+        TreeView_DeleteAllItems(host_tree);
+        hosts = active->host_tree.populate(host_tree);
+        if (hosts.empty()) throw std::runtime_error("Unable to display the host settings.");
+        if (selected_host >= hosts.size()) selected_host = 1;
+        TreeView_SelectItem(host_tree, hosts.at(selected_host));
+        building = previous;
+    }
+
+    void reveal_setting(size_t field)
+    {
+        if (!tree) return;
+        const bool host = field >= active->machine->host.front().first;
+        if (host != on_host) select_tab(host);
+        for (const auto& item : host ? active->host_sections : active->sections)
+            if (field >= item.first && field < item.first + item.count)
+                TreeView_SelectItem(host ? host_tree : tree, (host ? hosts : nodes).at(item.node));
     }
 
     void select_tab(bool host)
@@ -571,8 +660,8 @@ class Win32EditorUI final : public EditorUI
         MoveWindow(subtitle, right, px(14), content, top - px(14), TRUE);
         const bool form = viewport && IsWindowVisible(viewport);
         const int end = bottom - px(active->actions.edit || active->actions.advanced ? 38 : 4);
-        // Give extra space to the help text once the system form fits.
-        const int help_height = std::clamp(end - top - px(404), px(48), px(120));
+        // Expand help once the form fits.
+        const int help_height = std::clamp(end - top - px(on_host ? 428 : 404), px(48), px(120));
         const int help = form ? std::max(top + px(48), end - help_height) : top;
         if (form) MoveWindow(viewport, right, top, content, help - top - px(8), TRUE);
         MoveWindow(description, right, help, content, std::max(1, end - help), TRUE);
@@ -676,11 +765,8 @@ class Win32EditorUI final : public EditorUI
             add_control(L"BUTTON", L"&Advanced...", WS_TABSTOP | BS_PUSHBUTTON, id_advanced);
             add_control(L"BUTTON", L"&Remove...", WS_TABSTOP | BS_PUSHBUTTON, id_remove);
             nodes = current.hardware->populate(tree);
-            const auto hosts = current.host_tree.populate(host_tree);
-            if (nodes.empty() || hosts.empty()) throw std::runtime_error("Unable to display the hardware tree.");
-            if (selected_host >= hosts.size()) selected_host = 1;
+            if (nodes.empty()) throw std::runtime_error("Unable to display the hardware tree.");
             TreeView_SelectItem(tree, nodes.at(selected_node));
-            TreeView_SelectItem(host_tree, hosts.at(selected_host));
         }
         if (current.surface)
         {
@@ -699,7 +785,7 @@ class Win32EditorUI final : public EditorUI
                 ES_MULTILINE | style | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, 103, tree ? 0 : WS_EX_CLIENTEDGE);
             SendMessageW(description, EM_SETLIMITTEXT, current.source ? 0 : 1024 * 1024, 0);
         }
-        if (current.surface) current.surface->create(viewport, description, font, dpi, !!machine);
+        if (current.surface) current.surface->create(viewport, description, font, dpi, !!machine, !!tree);
         const auto caption = current.devices ? L"&Add" : tree || current.source ? L"&Save" : current.type == kind::menu ? L"&Open" :
             current.type == kind::form ? L"&Apply" : L"&Close";
         add_control(L"BUTTON", caption, WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
@@ -712,7 +798,11 @@ class Win32EditorUI final : public EditorUI
             if (!tree) add_control(L"BUTTON", L"Cancel &all", WS_TABSTOP | BS_PUSHBUTTON, id_quit);
         }
         building = false;
-        if (tree) select_tab(on_host);
+        if (tree)
+        {
+            refresh_host();
+            select_tab(on_host);
+        }
         else layout();
         // Let the control reach its final width before wrapping long values.
         if (current.type == kind::text)
@@ -726,7 +816,13 @@ class Win32EditorUI final : public EditorUI
         InvalidateRect(window, nullptr, TRUE);
         if (tree)
         {
-            SetFocus(on_host ? host_tree : tree);
+            if (current.invalid_host != SIZE_MAX)
+            {
+                reveal_setting(current.invalid_host);
+                current.surface->focus(current.invalid_host);
+                current.invalid_host = SIZE_MAX;
+            }
+            else SetFocus(on_host ? host_tree : tree);
         }
         else if (current.source) SetFocus(description);
         else if (list) SetFocus(list);
@@ -815,6 +911,12 @@ class Win32EditorUI final : public EditorUI
             const int id = LOWORD(wparam), notification = HIWORD(wparam);
             if (active->surface && id >= id_field)
             {
+                if (tree && id == id_field + active->machine->host.front().first &&
+                    (notification == CBN_SELCHANGE || notification == CBN_CLOSEUP))
+                {
+                    refresh_host();
+                    if (on_host) select_device(selected_host);
+                }
                 active->surface->command(id, notification);
                 return 0;
             }
@@ -844,14 +946,7 @@ class Win32EditorUI final : public EditorUI
                     }
                     return 0;
                 }
-                auto reveal = [&](size_t field)
-                {
-                    if (!tree) return;
-                    if (on_host) select_tab(false);
-                    for (const auto& item : active->sections)
-                        if (field >= item.first && field < item.first + item.count)
-                            TreeView_SelectItem(tree, nodes.at(item.node));
-                };
+                auto reveal = [&](size_t field) { reveal_setting(field); };
                 if (!active->surface || (active->devices && !IsWindowVisible(viewport)) ||
                     active->surface->collect(reveal, active->devices != nullptr)) active->action = IDOK;
                 return 0;
@@ -1080,7 +1175,9 @@ public:
         {
             Win32HardwareTree hardware;
             page current;
-            machine_page(current, hardware, draft, fields.size(), retry);
+            machine_page(current, hardware, draft, retry);
+            current.invalid_host = draft.invalid_host;
+            draft.invalid_host = SIZE_MAX;
             retry = false;
             if (!fields.empty()) current.surface = &surface;
             if (selected_node > hardware.rows.size()) selected_node = 1;
@@ -1102,10 +1199,11 @@ public:
                     selected_node = 1;
                 }
             }, path);
+            if (on_host && action == id_advanced) surface.reload_host(draft);
         }
     }
 
-    void machine_page(page& current, Win32HardwareTree& hardware, const EditorMachine& draft, size_t count, bool retry)
+    void machine_page(page& current, Win32HardwareTree& hardware, const EditorMachine& draft, bool retry)
     {
         ConfigDeviceInfo gui;
         std::vector<ConfigDeviceInfo> others;
@@ -1117,33 +1215,17 @@ public:
         };
         append(system, draft.cpu_slots);
         auto& host = current.host_tree;
-        if (gui.name.empty())
-            host.rows.push_back({0, L"Host  (Not configured)", L"No gui block is configured."});
-        else
-        {
-            host.limit = hardware.limit;
-            if (!host.append(gui)) throw std::runtime_error("Host tree exceeds the editor display limit.");
-            host.rows.front().label = L"Host  (" + win32_config_text(gui.model) + L")";
-        }
-        for (const auto& section : draft.host())
-        {
-            if (current.host.empty())
-            {
-                host.rows.front().inspector += L"\r\n\r\n" + wide(section.help);
-                current.host.emplace(1, section.actions);
-            }
-            else
-            {
-                host.rows.push_back({1, wide(section.label), wide(section.help)});
-                current.host.emplace(host.rows.size(), section.actions);
-            }
-        }
+        host.limit = hardware.limit;
+        if (!gui.name.empty() && !host.append(gui)) throw std::runtime_error("Host tree exceeds the editor display limit.");
+        if (host.rows.empty()) host.rows.push_back({});
+        host.rows.front() = {0, wide(draft.host.front().label), L""};
+        current.host_rows = host.rows.size();
         for (const auto& device : others) append(device);
         if (!draft.serial_error.empty())
             hardware.rows.front().inspector += L"\r\n\r\nSerial settings unavailable. " + wide(draft.serial_error);
 
         current.type = kind::form; current.hardware = &hardware; current.machine = &draft;
-        const size_t cpu_first = count - draft.cpu_fields;
+        const size_t cpu_first = draft.host.front().first - draft.cpu_fields;
         if (draft.system_fields)
             current.sections.push_back({1, cpu_first - draft.system_fields, draft.system_fields, L"System settings"});
         if (draft.cpu_fields)
@@ -1190,7 +1272,11 @@ private:
                     text(item.label, item.help);
                 }
                 else if (current.hardware && on_host)
-                    text("Window and input", "Select a host setting and choose Edit. Apply returns to this tab. F2 saves the machine.");
+                {
+                    if (current.settings(selected_host, true))
+                        text(current.surface->selected().label, current.surface->selected().description);
+                    else text("Window and input", "This item is read-only.");
+                }
                 else if (current.actions.remove)
                     text("Machine settings", "Remove asks before detaching this device and its children. Image files are kept.\n"
                          "Where available, Add lists vacant drive positions. F2 saves changes. Escape in the tree cancels them.");

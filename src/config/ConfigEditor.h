@@ -64,6 +64,7 @@ struct FormEntry_t
     const char *description;
     ValidationFuncPtr validation_callback;
     const std::vector<std::string> *choices = nullptr;
+    const char *backend = nullptr;
 };
 using FormValues_t = char **;
 using FormCheckFuncPtr = bool (*)(FormEntry_t[], size_t, FormValues_t);
@@ -101,16 +102,23 @@ struct EditorActions
     std::function<bool()> remove = {};
 };
 
+bool host_field(const FormEntry_t& entry, const char *backend);
+
 struct HostSection
 {
-    const char *label, *help;
-    EditorActions actions;
+    const char *label;
+    size_t first, count;
 };
 
 struct ConfigDeviceInfo;
 struct EditorMachine
 {
-    std::vector<HostSection> host() const;
+    std::vector<HostSection> host;
+    EditorActions host_actions(const std::vector<std::string>& keys) const;
+    EditorField host_value(const FormEntry_t& entry) const;
+    size_t invalid_host = SIZE_MAX;
+    const char *window_system(const std::string& label) const;
+    void append_host(std::vector<FormEntry_t>& entries, std::vector<EditorField>& fields);
     ConfigDeviceInfo inspect(ConfigDeviceInfo& gui, std::vector<ConfigDeviceInfo>& others) const;
     EditorActions actions(const std::vector<size_t>& path, bool root) const;
     void apply(const std::function<void()>& action, std::vector<size_t>& path);

@@ -4235,13 +4235,14 @@ LRESULT bx_win32_gui_c::window_event(HWND hwnd, UINT msg,
 		raw_mouse_positions.erase((HANDLE)lparam);
 		return 0;
 	case WM_CLOSE:
-		if (detached) set_detached(false);
-		else if (application.manager_host() && !primary)
+		if (!application.manager_host()) application.request_shutdown();
+		else if (!primary)
 		{
 			application.release_input_session();
 			ShowWindow(hwnd, SW_HIDE);
 		}
-		else if (!embedded()) application.request_shutdown();
+		else if (detached) set_detached(false);
+		else if (fullscreen) toggle_fullscreen();
 		return 0;
 	case WM_SYSCOMMAND:
 		// SetThreadExecutionState handles display power; screen savers also

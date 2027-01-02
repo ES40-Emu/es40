@@ -3910,7 +3910,7 @@ static void edit_advanced_value(CConfigurator *node, const AdvancedValue& key)
     free(values);
 }
 
-static EditorField advanced_field(const AdvancedValue& key, FormEntry_t& entry)
+static EditorField advanced_field(classid type, const AdvancedValue& key, FormEntry_t& entry)
 {
     entry = {key.name, key.value, key.name, key.read_only, nullptr};
     if (key.read_only)
@@ -3929,7 +3929,15 @@ static EditorField advanced_field(const AdvancedValue& key, FormEntry_t& entry)
     };
     string name = key.name;
     for (auto& c : name) c = (char)tolower((unsigned char)c);
-    if (flags.count(name))
+    if (type == c_sandpiper && name == "switch.s3")
+    {
+        static const vector<string> positions = {"up", "down"};
+        entry.label = "Console";
+        entry.description = "S3 up selects the display. S3 down selects the serial console.\n"
+                            "Choose (default) to remove the setting and use the display.";
+        entry.choices = &positions;
+    }
+    else if (flags.count(name))
         entry.validation_callback = validation_yes_no;
     else if (name == "framebuffer.path" || name == "lpt.outfile" || name == "frame_file" ||
              name == "flash" || name == "rom.toy" || name.find(".nvram") != string::npos)
@@ -3938,13 +3946,15 @@ static EditorField advanced_field(const AdvancedValue& key, FormEntry_t& entry)
         entry.validation_callback = validation_file;
 
     auto field = prepare_editor_field(entry, nullptr);
-    entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
     if (field.is_choice())
     {
-        entry.description = "Choose (default) to remove this setting.";
+        if (!entry.description) entry.description = "Choose (default) to remove this setting.";
+        // Keep an unrecognized value such as a literal "(default)" distinct from an unset key.
+        if (entry.choices && key.value && !validate_editor_field(field)) field.value = '"' + field.value + '"';
         field.choices.insert(field.choices.begin(), "(default)");
         if (!key.value) field.value = "(default)";
     }
+    else entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
     if (key.value && !*key.value) field.value = "\"\"";
     if (key.repeated) entry.description = "First occurrence. This key cannot be removed.";
     return field;
@@ -3956,10 +3966,11 @@ static function<void()> advanced_form(CConfigurator *node, const vector<string>&
     const auto keys = advanced_values(node, inline_keys);
     if (keys.empty()) return {};
     return [node, keys] {
+        const auto type = registered_class(node->get_myValue()).id;
         vector<FormEntry_t> entries(keys.size());
         vector<EditorField> fields;
         for (size_t i = 0; i < keys.size(); ++i)
-            fields.push_back(advanced_field(keys[i], entries[i]));
+            fields.push_back(advanced_field(type, keys[i], entries[i]));
 
         const auto initial = fields;
         if (!editor_ui->form(node->get_myName(), entries.data(), fields)) return;

@@ -747,7 +747,8 @@ static CConfigurator *disk_in_slot(CConfigurator *controller, const ConfigDriveS
     return slot.child < 0 ? nullptr : controller->editor_child(slot.child);
 }
 
-static void edit_disk(const char *title, CConfigurator *parent, const vector<ConfigDriveSlot>& slots, size_t sel)
+static void edit_disk(const char *title, CConfigurator *parent, const vector<ConfigDriveSlot>& slots,
+                      size_t sel, bool cdrom = false)
 {
     const ConfigDriveSlot& current = slots[sel];
     CConfigurator *c = disk_in_slot(parent, current);
@@ -781,7 +782,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
          "Choose a supported disk image format; raw is the default. Existing files are unchanged.\n"
          "For a missing file this must match any explicit Image format override.",
          validation_disk_autocreate_format},
-        {"Harddisk or CD-ROM", "disk", "cdrom",
+        {"Harddisk or CD-ROM", cdrom ? "cd-rom" : "disk", "cdrom",
          "Do you want the OS to see this as a hard-disk, or as a cd-rom?\n"
          "This parameter is ignored for type 'ramdisk' and floppy drives, as they always are disks.",
          validation_disk_hd_cd},
@@ -798,7 +799,7 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
          "The file/ramdisk will be created the first time the emulator runs.\n"
          "Format: bytes, or a number followed by K (KiB), M (MiB), or G (GiB).",
          is_floppy ? validation_floppy_capacity : validation_disk_autocreate_size},
-        {"Read-only?", STR_NO, "read_only",
+        {"Read-only?", cdrom ? STR_YES : STR_NO, "read_only",
          "Should the disk be set to read-only?\n"
          "This parameter is ignored for CD-ROMs (always true),\n"
          "and for ramdisks (always false)",
@@ -1048,16 +1049,16 @@ static void edit_disk(const char *title, CConfigurator *parent, const vector<Con
 static void attach_drive_controller(unique_ptr<CConfigurator> controller, classid type)
 {
     if (!controller->editor_child_count()) return;
-    controller->implicit_controller = type == c_floppy || type == c_tcds;
+    controller->implicit_controller = type == c_floppy || type == c_tcds || type == c_kdm70;
     sys0->attach_child(std::move(controller));
 }
 
 static void edit_onboard_drive(const char *title, CConfigurator *controller, const char *name, classid type,
-                               const vector<ConfigDriveSlot>& slots, size_t sel)
+                               const vector<ConfigDriveSlot>& slots, size_t sel, bool cdrom = false)
 {
-    if (controller) return edit_disk(title, controller, slots, sel);
+    if (controller) return edit_disk(title, controller, slots, sel, cdrom);
     auto added = new_device(sys0, name, registered_class(type).name);
-    edit_disk(title, added.get(), slots, sel);
+    edit_disk(title, added.get(), slots, sel, cdrom);
     attach_drive_controller(std::move(added), type);
 }
 
@@ -4878,9 +4879,91 @@ static void offer_serial_ports(vector<EditorDevice>& items, classid board)
     }, {slot, tcp}, add_serial_port});
 }
 
-static function<void()> system_add_action(classid board)
+/** Offer vacant drive positions in controller order. **/
+static void offer_drives(vector<EditorDevice>& items, classid board)
 {
-    vector<EditorDevice> items;
+    struct Position
+    {
+        CConfigurator *controller;
+        const char *name;
+        classid type;
+        ConfigDriveSlot slot;
+    };
+    vector<Position> disks, cdroms, floppies;
+    auto add = [&](CConfigurator *controller, const char *name, classid type) {
+        if (type == c_sym53c895 || (controller && controller->editor_child_count() >= CFG_MAX_CHILDREN)) return;
+        for (const auto& slot : disk_menu_slots(controller, type, true))
+        {
+            Position position{controller, name, type, slot};
+            if (type == c_floppy) floppies.push_back(position);
+            else
+            {
+                disks.push_back(position);
+                if (type != c_kdm70) cdroms.push_back(position);
+            }
+        }
+    };
+
+    bool floppy = false;
+    for (int i = 0; i < sys0->editor_child_count(); ++i)
+    {
+        auto *child = sys0->editor_child(i);
+        const auto type = registered_class(child->get_myValue()).id;
+        if (is_fdc0(child->get_myName())) floppy = true;
+        if (type != c_floppy || board == c_clipper)
+            add(child, child->get_myName(), type);
+        if (type == c_aha1742)
+        {
+            auto *fdc = child->find_direct_child("fdc0");
+            if (fdc && registered_class(fdc->get_myValue()).id == c_floppy)
+                add(fdc, fdc->get_myName(), c_floppy);
+        }
+    }
+
+    if (sys0->editor_child_count() < CFG_MAX_CHILDREN)
+    {
+        if (board == c_clipper)
+        {
+            if (!get_pcislot(PCI_SLOT_IDE) && !sys0->find_child_myValue("ali_ide"))
+                add(nullptr, PCI_SLOT_IDE, c_ali_ide);
+            if (!floppy) add(nullptr, "fdc0", c_floppy);
+        }
+        if (!sys0->find_direct_child("scsi0") && !sys0->find_child_myValue("tcds"))
+            add(nullptr, "scsi0", c_tcds);
+        if (const char *slot = free_kdm70_slot()) add(nullptr, slot, c_kdm70);
+    }
+
+    auto offer = [&](const char *label, const char *help, vector<Position>& positions, bool cdrom = false) {
+        if (positions.empty()) return;
+        EditorField field;
+        field.type = EditorField::Type::Choice;
+        for (const auto& pos : positions)
+        {
+            string where = pos.name;
+            if (pos.controller && pos.controller->get_myParent() != sys0)
+                where = string(pos.controller->get_myParent()->get_myName()) + " / " + where;
+            field.choices.push_back(pos.slot.label + " on " + where + ": " + config_class_label(pos.type).model);
+        }
+        field.value = field.choices.front();
+        items.push_back({label, help, {
+            {"Position", nullptr, nullptr, "Choose a free position on a compatible controller.", nullptr}
+        }, {field}, [positions = std::move(positions), cdrom](const vector<EditorField>& fields) {
+            const auto& choices = fields.front().choices;
+            const auto choice = find(choices.begin(), choices.end(), fields.front().value);
+            if (choice == choices.end()) throw runtime_error("Choose a free drive position.");
+            const auto& pos = positions.at(choice - choices.begin());
+            const string title = string("Add drive to ") + pos.name;
+            edit_onboard_drive(title.c_str(), pos.controller, pos.name, pos.type, {pos.slot}, 0, cdrom);
+            return true;
+        }});
+    };
+    offer("Hard disk", "Use an image file, a host device or a RAM disk.", disks);
+    offer("CD-ROM drive", "Use an image file or a host drive, or start empty.", cdroms, true);
+    offer("Floppy drive", "Use a floppy image or start with an empty drive.", floppies);
+}
+
+static void offer_system_devices(vector<EditorDevice>& items, classid board)
+{
     auto offer = [&](const char *label, const char *help, function<void()> action) {
         items.push_back({label, help, {}, {}, [action](const auto&) { action(); return true; }});
     };
@@ -4934,19 +5017,8 @@ static function<void()> system_add_action(classid board)
                 if (board != c_clipper || check_pci_slots({{PCI_SLOT_ALI, c_ali}})) edit_isa_card(nullptr, card);
             });
 
-    if (board == c_clipper)
-    {
-        if (!bridge)
-            offer("ALi bridge", "Configure the ISA bridge.", [] { edit_ali("ALi bridge"); });
-        bool floppy = false;
-        for (int i = 0; i < sys0->editor_child_count(); ++i)
-            if (is_fdc0(sys0->editor_child(i)->get_myName())) floppy = true;
-        if (!floppy)
-            offer("Floppy drive", "Configure drive A or B.", [] { add_first_drive("fdc0", c_floppy); });
-    }
-    if (!config_drive_slots(board, c_tcds).empty() && !sys0->find_direct_child("scsi0") &&
-        sys0->find_children_myValue("tcds").empty())
-        offer("SCSI drive", "Select an onboard SCSI target.", [] { add_first_drive("scsi0", c_tcds); });
+    if (board == c_clipper && !bridge)
+        offer("ALi bridge", "Configure the ISA bridge.", [] { edit_ali("ALi bridge"); });
 
     if (free_kdm70_slot())
         offer(config_class_label(c_kdm70).model, "Install at xmi0.4. Select the controller to add disks to units 0 and 1.", [] {
@@ -4961,7 +5033,15 @@ static function<void()> system_add_action(classid board)
         }, {{}}, add_lance});
 
     offer_serial_ports(items, board);
-    if (items.empty() || !editor_ui->choose_device) return {};
+}
+
+static function<void()> system_add_action(classid board)
+{
+    if (!editor_ui->choose_device) return {};
+    vector<EditorDevice> items;
+    offer_drives(items, board);
+    if (sys0->editor_child_count() < CFG_MAX_CHILDREN) offer_system_devices(items, board);
+    if (items.empty()) return {};
     return [items = std::move(items)]() mutable { editor_ui->choose_device(items); };
 }
 
@@ -5049,16 +5129,14 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
         }
         result.advanced = advanced_form(node, keys);
     }
-    if (node->editor_child_count() < CFG_MAX_CHILDREN)
+    if (root) result.add = system_add_action(board);
+    else if (node->editor_child_count() < CFG_MAX_CHILDREN &&
+             ((path.size() == 1 && (type.id != c_floppy || board == c_clipper)) ||
+              (path.size() == 2 && type.id == c_floppy &&
+               registered_class(node->get_myParent()->get_myValue()).id == c_aha1742)))
     {
-        if (root) result.add = system_add_action(board);
-        else if ((path.size() == 1 && (type.id != c_floppy || board == c_clipper)) ||
-                 (path.size() == 2 && type.id == c_floppy &&
-                  registered_class(node->get_myParent()->get_myValue()).id == c_aha1742))
-        {
-            const auto slots = disk_menu_slots(node, type.id, true);
-            if (!slots.empty()) result.add = [=] { add_drive(node, slots); };
-        }
+        const auto slots = disk_menu_slots(node, type.id, true);
+        if (!slots.empty()) result.add = [=] { add_drive(node, slots); };
     }
     if (type.is_disk() || (path.size() == 1 && removable_card(board, type, node->get_myName())))
         result.remove = [node, title] {

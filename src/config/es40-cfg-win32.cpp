@@ -39,6 +39,7 @@
 #include <exception>
 #include <limits>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -60,7 +61,7 @@ constexpr wchar_t form_window_class[] = L"ES40.ConfigEditor.Form";
 constexpr int id_quit = 1003, id_help = 1004, id_menu = 1100, id_tree = 1101, id_field = 2000, id_browse = 4000;
 constexpr int id_tabs = 1102, id_host = 1103;
 constexpr int id_edit = 1005, id_advanced = 1006, id_add = 1007, id_remove = 1008;
-constexpr int pending_action = INT_MIN, help_action = 10;
+constexpr int pending_action = INT_MIN, help_action = 10, refresh_action = 11;
 
 using win32_editor::combo_edit;
 using win32_editor::control_text;
@@ -295,6 +296,7 @@ public:
             if (field.type == EditorField::Type::Integer || field.type == EditorField::Type::Number)
             {
                 std::wostringstream range;
+                range.precision(10);
                 range << L"  (" << field.minimum << L" to " << field.maximum << L")";
                 label += range.str();
             }
@@ -425,10 +427,21 @@ public:
         return true;
     }
 
+    bool changed() const
+    {
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (value(i) != drafts[i]) return true;
+        return false;
+    }
+
     // Help and device actions temporarily replace the form.
-    void save_drafts()
+    void save_drafts(bool detach = false)
     {
         for (size_t i = 0; i < rows.size(); ++i) drafts[i] = value(i);
+        if (detach)
+            for (const auto& row : rows)
+                for (HWND control : {row.label, row.input, row.browse})
+                    if (control) DestroyWindow(control);
         rows.clear();
         viewport = description = nullptr;
     }
@@ -460,6 +473,60 @@ public:
     }
 };
 
+/** A device editor owns its labels and help only while its callback runs. **/
+struct Win32DeviceForm
+{
+    struct strings { std::string label, name, help; };
+    std::vector<strings> text;
+    std::vector<FormEntry_t> entries;
+    std::vector<EditorField> fields;
+    std::unique_ptr<Win32Form> form;
+    Win32Form* shared = nullptr;
+    std::string error;
+    bool answered = false;
+
+    bool exchange(FormEntry_t source[], std::vector<EditorField>& values)
+    {
+        if (!form)
+        {
+            if (values.empty()) return false;
+            static const std::map<std::string, const char*> captions = {
+                {"type", "Connect to"}, {"type (unavailable)", "Connect to (unavailable)"},
+                {"adapter", "Host adapter"}, {"mac", "MAC address"}, {"queue", "Receive queue (frames)"},
+                {"crc?", "Calculate frame checksums"}, {"trace packets?", "Log every packet"},
+                {"rom file", "ROM file"}, {"dma?", "Bus master DMA"}, {"LPT Output", "Printer output"},
+                {"Image format (auto, raw, qcow2)", "Image format"}, {"Autocreate format (raw, qcow2)", "Format of a new image"},
+                {"Harddisk or CD-ROM", "Drive type"}, {"Disk model number", "Model number"}
+            };
+            text.resize(values.size());
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                const auto& row = source[i];
+                auto& copy = text[i];
+                copy = {row.label ? row.label : "", row.name ? row.name : "", row.description ? row.description : ""};
+                auto caption = captions.find(copy.label);
+                if (caption != captions.end()) copy.label = caption->second;
+                entries.push_back({copy.label.c_str(), nullptr, row.name ? copy.name.c_str() : nullptr,
+                    copy.help.c_str(), row.validation_callback});
+            }
+            fields = values;
+            form = std::make_unique<Win32Form>(entries.data(), fields);
+            return false;
+        }
+        // A second request means validation or a confirmation refused this edit.
+        if (answered) { answered = false; return false; }
+        if (values.size() != fields.size())
+        {
+            error = "The device fields have changed. Please reopen this device.";
+            return false;
+        }
+        for (size_t i = 0; i < values.size(); ++i)
+            values[i].value = fields[i].value;
+        answered = true;
+        return true;
+    }
+};
+
 class Win32EditorUI final : public EditorUI
 {
     enum class kind { menu, form, text };
@@ -478,7 +545,10 @@ class Win32EditorUI final : public EditorUI
         MenuEntry_t* menu_entries = nullptr;
         Win32Form* surface = nullptr;
         const Win32HardwareTree* hardware = nullptr;
-        const EditorMachine* machine = nullptr;
+        EditorMachine* machine = nullptr;
+        std::unique_ptr<Win32DeviceForm> device;
+        std::vector<size_t> next_path;
+        int resume = 0;
         EditorActions actions;
         Win32HardwareTree host_tree;
         size_t host_rows = 0, invalid_host = SIZE_MAX;
@@ -553,8 +623,47 @@ class Win32EditorUI final : public EditorUI
         building = false;
     }
 
+    void close_device()
+    {
+        if (!active->device) return;
+        building = true;
+        active->surface->save_drafts(true);
+        active->surface = active->device->shared;
+        active->device.reset();
+        active->surface->create(viewport, description, font, dpi, true, true);
+        building = false;
+    }
+
+    // Run the same checked edit on departure and rebuild any affected bus groups.
+    bool leave_device(size_t target, int command = 0)
+    {
+        if (!active->device || !active->surface->changed()) return true;
+        if (!active->surface->collect()) return false;
+        auto& device = *active->device;
+        device.error.clear();
+        device.answered = false;
+        const auto& path = active->hardware->rows.at(target - 1).device;
+        active->next_path = path;
+        active->machine->apply(active->actions.edit, active->next_path);
+        if (!device.answered || !device.error.empty())
+        {
+            if (!device.error.empty())
+                MessageBoxW(window, control_text(device.error.c_str()).c_str(), L"Device settings", MB_OK | MB_ICONWARNING);
+            active->surface->focus();
+            return false;
+        }
+        // Groups and implicit controllers have no stable child index.
+        if (target != selected_node && path.size() <= 1) active->next_path.clear();
+        selected_node = target;
+        active->resume = command;
+        active->action = refresh_action;
+        PostMessageW(window, WM_NULL, 0, 0);
+        return true;
+    }
+
     void select_device(size_t index)
     {
+        close_device();
         (on_host ? selected_host : selected_node) = index;
         const auto& hardware = on_host ? active->host_tree : *active->hardware;
         const auto& row = hardware.rows.at(index - 1);
@@ -563,14 +672,31 @@ class Win32EditorUI final : public EditorUI
             active->actions = index == 1 ? active->machine->host_actions(active->surface->host_keys()) : EditorActions{};
         else active->actions = active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
+        if (!settings && actions.edit)
+        {
+            active->device = std::make_unique<Win32DeviceForm>();
+            actions.edit();
+            if (!active->device->form) active->device.reset();
+            else
+            {
+                building = true;
+                active->device->shared = active->surface;
+                active->surface->save_drafts(true);
+                active->surface = active->device->form.get();
+                active->surface->create(viewport, description, font, dpi, true, true);
+                building = false;
+            }
+        }
         EnableWindow(GetDlgItem(window, id_add), !!actions.add);
         EnableWindow(GetDlgItem(window, id_remove), !!actions.remove);
-        ShowWindow(GetDlgItem(window, id_edit), actions.edit ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(GetDlgItem(window, id_edit), actions.edit && !active->device ? SW_SHOWNA : SW_HIDE);
         ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
         SetWindowTextW(subtitle, settings && settings->title ? settings->title : row.label.c_str());
-        if (viewport) ShowWindow(viewport, settings ? SW_SHOWNA : SW_HIDE);
+        if (viewport) ShowWindow(viewport, settings || active->device ? SW_SHOWNA : SW_HIDE);
         layout();
-        if (settings)
+        if (active->device)
+            active->surface->show_rows(0, active->device->fields.size(), L"");
+        else if (settings)
             active->surface->show_rows(settings->first, settings->count, row.inspector);
         else SetWindowTextW(description, row.inspector.c_str());
     }
@@ -611,7 +737,13 @@ class Win32EditorUI final : public EditorUI
 
     void select_tab(bool host)
     {
+        if (host && !leave_device(selected_node))
+        {
+            TabCtrl_SetCurSel(tabs, on_host);
+            return;
+        }
         on_host = host;
+        if (active->action == refresh_action) return;
         TabCtrl_SetCurSel(tabs, host);
         ShowWindow(tree, host ? SW_HIDE : SW_SHOWNA);
         ShowWindow(host_tree, host ? SW_SHOWNA : SW_HIDE);
@@ -661,12 +793,12 @@ class Win32EditorUI final : public EditorUI
         const bool form = viewport && IsWindowVisible(viewport);
         const int end = bottom - px(active->actions.edit || active->actions.advanced ? 38 : 4);
         // Expand help once the form fits.
-        const int help_height = std::clamp(end - top - px(on_host ? 428 : 404), px(48), px(120));
+        const int help_height = std::clamp(end - top - px(on_host ? 428 : 404), px(48), px(active->device ? 72 : 120));
         const int help = form ? std::max(top + px(48), end - help_height) : top;
         if (form) MoveWindow(viewport, right, top, content, help - top - px(8), TRUE);
         MoveWindow(description, right, help, content, std::max(1, end - help), TRUE);
         button(id_edit, right, buttons);
-        button(id_advanced, right + px(active->actions.edit ? 96 : 0), buttons);
+        button(id_advanced, right + px(active->actions.edit && !active->device ? 96 : 0), buttons);
         button(id_help, margin, footer);
         button(IDOK, width - margin - px(184), footer);
         button(IDCANCEL, width - margin - px(88), footer);
@@ -898,9 +1030,16 @@ class Win32EditorUI final : public EditorUI
         case WM_NOTIFY:
         {
             const auto* notice = reinterpret_cast<const NMHDR*>(lparam);
-            if (tabs && !building && notice->hwndFrom == tabs && notice->code == TCN_SELCHANGE)
+            if (building || !active || active->action != pending_action) break;
+            if (tree && notice->hwndFrom == tree && active->device &&
+                (notice->code == TVN_SELCHANGINGW || notice->code == TVN_SELCHANGINGA))
+            {
+                const size_t target = reinterpret_cast<const NMTREEVIEWW*>(lparam)->itemNew.lParam;
+                return !target || !leave_device(target);
+            }
+            if (tabs && notice->hwndFrom == tabs && notice->code == TCN_SELCHANGE)
                 select_tab(TabCtrl_GetCurSel(tabs) == 1);
-            else if (tree && !building && notice->hwndFrom == (on_host ? host_tree : tree) &&
+            else if (tree && notice->hwndFrom == (on_host ? host_tree : tree) &&
                 (notice->code == TVN_SELCHANGEDW || notice->code == TVN_SELCHANGEDA))
                 select_device(reinterpret_cast<const NMTREEVIEWW*>(lparam)->itemNew.lParam);
             break;
@@ -911,7 +1050,7 @@ class Win32EditorUI final : public EditorUI
             const int id = LOWORD(wparam), notification = HIWORD(wparam);
             if (active->surface && id >= id_field)
             {
-                if (tree && id == id_field + active->machine->host.front().first &&
+                if (tree && on_host && id == id_field + active->machine->host.front().first &&
                     (notification == CBN_SELCHANGE || notification == CBN_CLOSEUP))
                 {
                     refresh_host();
@@ -929,8 +1068,20 @@ class Win32EditorUI final : public EditorUI
                 return 0;
             }
             if (id == id_quit) { closed = true; return 0; }
+            if (id == id_help && active->device)
+            {
+                const auto& field = active->surface->selected();
+                MessageBoxW(window, control_text(field.description).c_str(), wide(field.label).c_str(), MB_OK);
+                return 0;
+            }
             if (id == id_help) { active->action = help_action; return 0; }
-            if ((id == id_add && active->actions.add) || (id == id_edit && active->actions.edit) ||
+            if (active->device && (id == IDOK || (id == id_add && active->actions.add) ||
+                (id == id_remove && active->actions.remove) || (id == id_advanced && active->actions.advanced)))
+            {
+                if (!leave_device(selected_node, id) || active->action == refresh_action) return 0;
+                close_device();
+            }
+            if ((id == id_add && active->actions.add) || (id == id_edit && !active->device && active->actions.edit) ||
                 (id == id_advanced && active->actions.advanced) || (id == id_remove && active->actions.remove))
             { active->action = id; return 0; }
             if (id == IDCANCEL) { if (confirm_discard()) active->action = IDCANCEL; return 0; }
@@ -993,6 +1144,12 @@ class Win32EditorUI final : public EditorUI
         try
         {
             build_page(current);
+            if (current.resume)
+            {
+                const int command = current.resume;
+                current.resume = 0;
+                SendMessageW(window, WM_COMMAND, command, 0);
+            }
             while (!closed && !failure && current.action == pending_action)
             {
                 MSG message;
@@ -1001,7 +1158,7 @@ class Win32EditorUI final : public EditorUI
                 if (message.message == WM_KEYDOWN && (message.hwnd == window || IsChild(window, message.hwnd)))
                 {
                     const bool dropdown = current.surface && current.surface->dropdown_open();
-                    if (message.wParam == VK_F1 && current.type != kind::text) { current.action = help_action; continue; }
+                    if (message.wParam == VK_F1 && current.type != kind::text) { SendMessageW(window, WM_COMMAND, id_help, 0); continue; }
                     if (message.wParam == VK_F2) { SendMessageW(window, WM_COMMAND, current.type == kind::menu ? IDCANCEL : IDOK, 0); continue; }
                     if (message.wParam == VK_F3) { if (confirm_discard()) closed = true; continue; }
                     if (message.wParam == VK_F4 && current.surface && current.surface->browse_current()) continue;
@@ -1119,11 +1276,23 @@ public:
     void banner() override {}
     void text(const char* title, const char* body) override
     {
+        if (active && active->device)
+        {
+            active->device->error = body;
+            return;
+        }
         page current; current.type = kind::text; current.title = title ? title : "Information"; current.body = control_text(body);
         run_page(current);
     }
     size_t menu(const char* title, MenuEntry_t entries[], size_t count, int, int) override
     {
+        if (active && active->device)
+        {
+            if (active->device->answered && count == 2 && entries[1].text && !strcmp(entries[1].text, "Remove") &&
+                MessageBoxW(window, wide(title).c_str(), L"Device settings", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES)
+                return 1;
+            return MENU_SEL_EXIT;
+        }
         page current; current.type = kind::menu; current.title = title ? title : "Settings"; current.menu_entries = entries;
         current.main_menu = current.title == "Main menu";
         for (size_t i = 0; i < count; ++i) if (entries[i].text) current.menu_indices.push_back(i);
@@ -1169,6 +1338,8 @@ public:
     {
         Win32Form surface(entries, fields);
         std::vector<size_t> path;
+        std::wstring next_label;
+        int resume = 0;
         bool retry = draft.invalid_cpu || draft.invalid_system || draft.invalid_port != SIZE_MAX;
         if (retry) on_host = false;
         for (;;)
@@ -1176,16 +1347,35 @@ public:
             Win32HardwareTree hardware;
             page current;
             machine_page(current, hardware, draft, retry);
+            current.resume = resume;
             current.invalid_host = draft.invalid_host;
             draft.invalid_host = SIZE_MAX;
             retry = false;
             if (!fields.empty()) current.surface = &surface;
             if (selected_node > hardware.rows.size()) selected_node = 1;
-            // A PCI move can change the bus groups and row numbers.
-            if (!path.empty())
+            // A move or removal can change the bus groups and row numbers.
+            if (!path.empty() || !next_label.empty())
+            {
+                selected_node = 1;
                 for (size_t i = 0; i < hardware.rows.size(); ++i)
-                    if (hardware.rows[i].device == path) { selected_node = i + 1; break; }
+                {
+                    const auto& row = hardware.rows[i];
+                    if (path.empty() ? row.label == next_label : row.device == path)
+                    {
+                        selected_node = i + 1;
+                        break;
+                    }
+                }
+                next_label.clear();
+            }
             const int action = run_form(current);
+            resume = current.resume;
+            if (action == refresh_action)
+            {
+                path = std::move(current.next_path);
+                if (path.empty()) next_label = hardware.rows.at(selected_node - 1).label;
+                continue;
+            }
             if (action == IDOK || action == IDCANCEL) return action == IDOK;
             path = hardware.rows.at(selected_node - 1).device;
             const auto& actions = current.actions;
@@ -1203,7 +1393,7 @@ public:
         }
     }
 
-    void machine_page(page& current, Win32HardwareTree& hardware, const EditorMachine& draft, bool retry)
+    void machine_page(page& current, Win32HardwareTree& hardware, EditorMachine& draft, bool retry)
     {
         ConfigDeviceInfo gui;
         std::vector<ConfigDeviceInfo> others;
@@ -1252,6 +1442,7 @@ public:
 
     bool form(const char* title, FormEntry_t entries[], std::vector<EditorField>& fields) override
     {
+        if (active && active->device) return active->device->exchange(entries, fields);
         page current; current.type = kind::form; current.title = title ? title : "Settings";
         Win32Form surface(entries, fields);
         current.surface = &surface;

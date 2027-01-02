@@ -3954,6 +3954,17 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
         entry.validation_callback = validation_file;
 
     auto field = prepare_editor_field(entry, nullptr);
+    if (name == "memory.bits")
+    {
+        const auto limits = config_board_limits(type);
+        entry.label = "Memory";
+        entry.description = "Guest memory in MiB (M) or GiB (G).\nChoose (default) to use the board default.";
+        field.type = EditorField::Type::Choice;
+        for (int i = limits.min_bits; i <= limits.max_bits; ++i)
+            field.choices.push_back(memory_bits2size(i));
+        const int bits = limits.memory_bits(key.value);
+        field.value = bits ? memory_bits2size(bits) : '"' + field.value + '"';
+    }
     if (field.is_choice())
     {
         if (!entry.description) entry.description = "Choose (default) to remove this setting.";
@@ -4041,7 +4052,7 @@ static function<void()> advanced_form(CConfigurator *node, const vector<string>&
         for (size_t i = 0; i < keys.size(); ++i)
         {
             const auto& key = keys[i];
-            const auto& value = fields[i].value;
+            auto& value = fields[i].value;
             if (key.read_only || value == initial[i].value) continue;
             if (value.empty() || (fields[i].is_choice() && value == "(default)"))
             {
@@ -4050,6 +4061,8 @@ static function<void()> advanced_form(CConfigurator *node, const vector<string>&
                 --count;
                 continue;
             }
+            if (fields[i].is_choice() && !strcasecmp(key.name, "memory.bits"))
+                value = i2s(memory_size2bits(value.data()));
             const char *text = value == "\"\"" ? "" : value.c_str();
             if (!valid_advanced_value(key.name, text)) return;
             writes.emplace_back(key.name, text);

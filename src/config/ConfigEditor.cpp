@@ -3965,7 +3965,7 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
     else entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
 
     if (field.file != EditorField::File::None &&
-        (type == c_jensen || type == c_sandpiper || type == c_flamingo))
+        (type == c_jensen || type == c_sandpiper || type == c_flamingo || type == c_ruby))
     {
         // Board-specific entries precede the shared defaults.
         static const struct { classid board; const char *name, *label, *help; } files[] = {
@@ -3993,6 +3993,16 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
              "Select a raw 256 KiB FLAM_SYS image.\nDirect SRM boot requires V7.0 S885."},
             {c_flamingo, "rom.toy", "Clock and settings memory",
              "Leave blank to save clock settings in flamingo-toy.rom.\nEnter \"\" to disable saving."},
+            {c_ruby, "rom.srom", "CPU serial ROM",
+             "Select the Ruby serial ROM for the installed processor."},
+            {c_ruby, "rom.grom", "Console ROM (GROM)",
+             "Select the 896 KiB GROM that matches the CPU serial ROM."},
+            {c_ruby, "rom.eeprom", "Initial EEPROM image",
+             "Optional 8 KiB image. A saved copy takes precedence.\nWithout either file, the EEPROM starts erased."},
+            {c_ruby, "rom.eeprom.nvram", "Writable EEPROM image",
+             "Choose a separate file to save EEPROM changes.\nLeave blank for the default. Enter \"\" to disable saving."},
+            {c_ruby, "rom.toy", "Clock and settings memory",
+             "Choose a file to save clock settings.\nLeave blank for the default. Enter \"\" to disable saving."},
             {c_none, "rom.srom", "CPU serial ROM (64 KiB EPROM)",
              "Use the full 64 KiB CPU EPROM dump for cold boot.\nClear this field for direct SRM boot."},
             {c_none, "framebuffer.path", "Picture export file",

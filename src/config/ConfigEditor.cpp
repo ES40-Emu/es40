@@ -3937,6 +3937,14 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
                             "Choose (default) to remove the setting and use the display.";
         entry.choices = &positions;
     }
+    else if (type == c_flamingo && name == "switch.s3")
+    {
+        static const vector<string> positions = {"right", "left"};
+        entry.label = "Console";
+        entry.description = "S3 right selects the display. S3 left selects the serial console.\n"
+                            "Choose (default) to remove the setting and use the display.";
+        entry.choices = &positions;
+    }
     else if (flags.count(name))
         entry.validation_callback = validation_yes_no;
     else if (name == "framebuffer.path" || name == "lpt.outfile" || name == "frame_file" ||

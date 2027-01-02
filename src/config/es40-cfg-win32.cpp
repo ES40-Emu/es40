@@ -306,6 +306,7 @@ public:
             HWND input = create_control(font, viewport, choice ? L"COMBOBOX" : L"EDIT", choice ? L"" : drafts[i],
                 WS_TABSTOP | (choice ? combo_style | CBS_HASSTRINGS | WS_VSCROLL : ES_AUTOHSCROLL), id_field + control,
                 choice ? 0 : WS_EX_CLIENTEDGE);
+            if (field.type == EditorField::Type::ReadOnly) SendMessageW(input, EM_SETREADONLY, TRUE, 0);
             if (choice)
             {
                 for (const auto& option : field.choices)
@@ -496,7 +497,16 @@ struct Win32DeviceForm
                 {"crc?", "Calculate frame checksums"}, {"trace packets?", "Log every packet"},
                 {"rom file", "ROM file"}, {"dma?", "Bus master DMA"}, {"LPT Output", "Printer output"},
                 {"Image format (auto, raw, qcow2)", "Image format"}, {"Autocreate format (raw, qcow2)", "Format of a new image"},
-                {"Harddisk or CD-ROM", "Drive type"}, {"Disk model number", "Model number"}
+                {"Harddisk or CD-ROM", "Drive type"}, {"Disk model number", "Model number"},
+                {"rom", "ROM file"}, {"rom_layout", "ROM layout"}, {"lpt.outfile", "Printer output"},
+                {"vga_console", "Console on the display?"}, {"dma", "Bus master DMA"},
+                {"crc", "Calculate frame checksums?"}, {"trace_packets", "Log every packet?"},
+                {"network", "NAT network"}, {"gateway", "NAT gateway"}, {"dhcp_start", "First DHCP address"},
+                {"dhcp_end", "Last DHCP address"}, {"dns", "DNS servers"}, {"dhcp_lease", "DHCP lease (seconds)"},
+                {"model_number", "Model number"}, {"serial_number", "Serial number"}, {"rev_number", "Revision number"},
+                {"format", "Image format"}, {"autocreate_format", "Format of a new image"},
+                {"read_only", "Read-only?"}, {"cdrom", "CD-ROM drive?"}, {"offline", "Offline (failed disk)?"},
+                {"speed", "Reported speed"}, {"graphics.multihead", "Multihead graphics?"}
             };
             text.resize(values.size());
             for (size_t i = 0; i < values.size(); ++i)
@@ -506,6 +516,7 @@ struct Win32DeviceForm
                 copy = {row.label ? row.label : "", row.name ? row.name : "", row.description ? row.description : ""};
                 auto caption = captions.find(copy.label);
                 if (caption != captions.end()) copy.label = caption->second;
+                if (values[i].type == EditorField::Type::ReadOnly) copy.label += " (read-only)";
                 entries.push_back({copy.label.c_str(), nullptr, row.name ? copy.name.c_str() : nullptr,
                     copy.help.c_str(), row.validation_callback});
             }
@@ -547,6 +558,7 @@ class Win32EditorUI final : public EditorUI
         const Win32HardwareTree* hardware = nullptr;
         EditorMachine* machine = nullptr;
         std::unique_ptr<Win32DeviceForm> device;
+        bool advanced = false;
         std::vector<size_t> next_path;
         int resume = 0;
         EditorActions actions;
@@ -642,15 +654,21 @@ class Win32EditorUI final : public EditorUI
         auto& device = *active->device;
         device.error.clear();
         device.answered = false;
-        const auto& path = active->hardware->rows.at(target - 1).device;
+        const auto& path = active->hardware->rows.at((on_host ? selected_node : target) - 1).device;
         active->next_path = path;
-        active->machine->apply(active->actions.edit, active->next_path);
+        if (active->advanced) active->actions.advanced();
+        else active->machine->apply(active->actions.edit, active->next_path);
         if (!device.answered || !device.error.empty())
         {
             if (!device.error.empty())
                 MessageBoxW(window, control_text(device.error.c_str()).c_str(), L"Device settings", MB_OK | MB_ICONWARNING);
             active->surface->focus();
             return false;
+        }
+        if (on_host)
+        {
+            device.shared->reload_host(*active->machine);
+            return true;
         }
         // Groups and implicit controllers have no stable child index.
         if (target != selected_node && path.size() <= 1) active->next_path.clear();
@@ -661,7 +679,7 @@ class Win32EditorUI final : public EditorUI
         return true;
     }
 
-    void select_device(size_t index)
+    void select_device(size_t index, bool advanced = false)
     {
         close_device();
         (on_host ? selected_host : selected_node) = index;
@@ -672,10 +690,12 @@ class Win32EditorUI final : public EditorUI
             active->actions = index == 1 ? active->machine->host_actions(active->surface->host_keys()) : EditorActions{};
         else active->actions = active->machine->actions(row.device, index == 1);
         const auto& actions = active->actions;
-        if (!settings && actions.edit)
+        const bool toggle = actions.advanced && (settings || actions.edit);
+        active->advanced = actions.advanced && (advanced || !toggle);
+        if (active->advanced || (!settings && actions.edit))
         {
             active->device = std::make_unique<Win32DeviceForm>();
-            actions.edit();
+            (active->advanced ? actions.advanced : actions.edit)();
             if (!active->device->form) active->device.reset();
             else
             {
@@ -690,7 +710,9 @@ class Win32EditorUI final : public EditorUI
         EnableWindow(GetDlgItem(window, id_add), !!actions.add);
         EnableWindow(GetDlgItem(window, id_remove), !!actions.remove);
         ShowWindow(GetDlgItem(window, id_edit), actions.edit && !active->device ? SW_SHOWNA : SW_HIDE);
-        ShowWindow(GetDlgItem(window, id_advanced), actions.advanced ? SW_SHOWNA : SW_HIDE);
+        SetDlgItemTextW(window, id_advanced, settings ? L"Show &advanced settings" : L"Show &every setting");
+        CheckDlgButton(window, id_advanced, active->advanced ? BST_CHECKED : BST_UNCHECKED);
+        ShowWindow(GetDlgItem(window, id_advanced), toggle ? SW_SHOWNA : SW_HIDE);
         SetWindowTextW(subtitle, settings && settings->title ? settings->title : row.label.c_str());
         if (viewport) ShowWindow(viewport, settings || active->device ? SW_SHOWNA : SW_HIDE);
         layout();
@@ -732,12 +754,16 @@ class Win32EditorUI final : public EditorUI
         if (host != on_host) select_tab(host);
         for (const auto& item : host ? active->host_sections : active->sections)
             if (field >= item.first && field < item.first + item.count)
-                TreeView_SelectItem(host ? host_tree : tree, (host ? hosts : nodes).at(item.node));
+            {
+                if (item.node == (host ? selected_host : selected_node)) select_device(item.node);
+                else TreeView_SelectItem(host ? host_tree : tree, (host ? hosts : nodes).at(item.node));
+                return;
+            }
     }
 
     void select_tab(bool host)
     {
-        if (host && !leave_device(selected_node))
+        if (host != on_host && !leave_device(selected_node))
         {
             TabCtrl_SetCurSel(tabs, on_host);
             return;
@@ -791,14 +817,16 @@ class Win32EditorUI final : public EditorUI
 
         MoveWindow(subtitle, right, px(14), content, top - px(14), TRUE);
         const bool form = viewport && IsWindowVisible(viewport);
-        const int end = bottom - px(active->actions.edit || active->actions.advanced ? 38 : 4);
+        HWND toggle = GetDlgItem(window, id_advanced);
+        const int extra = IsWindowVisible(toggle) ? px(26) : 0;
+        const int end = bottom - px(IsWindowVisible(GetDlgItem(window, id_edit)) ? 38 : 4);
         // Expand help once the form fits.
-        const int help_height = std::clamp(end - top - px(on_host ? 428 : 404), px(48), px(active->device ? 72 : 120));
+        const int help_height = std::clamp(end - top - extra - px(on_host ? 428 : 404), px(48), px(active->device ? 88 : 120));
         const int help = form ? std::max(top + px(48), end - help_height) : top;
-        if (form) MoveWindow(viewport, right, top, content, help - top - px(8), TRUE);
+        if (form) MoveWindow(viewport, right, top, content, help - top - px(8) - extra, TRUE);
+        MoveWindow(toggle, right, help - extra, content, px(20), TRUE);
         MoveWindow(description, right, help, content, std::max(1, end - help), TRUE);
         button(id_edit, right, buttons);
-        button(id_advanced, right + px(active->actions.edit && !active->device ? 96 : 0), buttons);
         button(id_help, margin, footer);
         button(IDOK, width - margin - px(184), footer);
         button(IDCANCEL, width - margin - px(88), footer);
@@ -894,7 +922,7 @@ class Win32EditorUI final : public EditorUI
             host_tree = add_control(WC_TREEVIEWW, L"", style, id_host, WS_EX_CLIENTEDGE);
             add_control(L"BUTTON", L"A&dd...", WS_TABSTOP | BS_PUSHBUTTON, id_add);
             add_control(L"BUTTON", L"&Edit...", WS_TABSTOP | BS_PUSHBUTTON, id_edit);
-            add_control(L"BUTTON", L"&Advanced...", WS_TABSTOP | BS_PUSHBUTTON, id_advanced);
+            add_control(L"BUTTON", L"", WS_TABSTOP | BS_CHECKBOX, id_advanced);
             add_control(L"BUTTON", L"&Remove...", WS_TABSTOP | BS_PUSHBUTTON, id_remove);
             nodes = current.hardware->populate(tree);
             if (nodes.empty()) throw std::runtime_error("Unable to display the hardware tree.");
@@ -1031,7 +1059,7 @@ class Win32EditorUI final : public EditorUI
         {
             const auto* notice = reinterpret_cast<const NMHDR*>(lparam);
             if (building || !active || active->action != pending_action) break;
-            if (tree && notice->hwndFrom == tree && active->device &&
+            if (tree && notice->hwndFrom == (on_host ? host_tree : tree) && active->device &&
                 (notice->code == TVN_SELCHANGINGW || notice->code == TVN_SELCHANGINGA))
             {
                 const size_t target = reinterpret_cast<const NMTREEVIEWW*>(lparam)->itemNew.lParam;
@@ -1050,7 +1078,7 @@ class Win32EditorUI final : public EditorUI
             const int id = LOWORD(wparam), notification = HIWORD(wparam);
             if (active->surface && id >= id_field)
             {
-                if (tree && on_host && id == id_field + active->machine->host.front().first &&
+                if (tree && on_host && !active->device && id == id_field + active->machine->host.front().first &&
                     (notification == CBN_SELCHANGE || notification == CBN_CLOSEUP))
                 {
                     refresh_host();
@@ -1075,14 +1103,22 @@ class Win32EditorUI final : public EditorUI
                 return 0;
             }
             if (id == id_help) { active->action = help_action; return 0; }
+            if (id == id_advanced && active->actions.advanced)
+            {
+                const auto index = on_host ? selected_host : selected_node;
+                const bool show = !active->advanced;
+                if (leave_device(index, show ? id_advanced : 0) && active->action != refresh_action)
+                    select_device(index, show);
+                return 0;
+            }
             if (active->device && (id == IDOK || (id == id_add && active->actions.add) ||
-                (id == id_remove && active->actions.remove) || (id == id_advanced && active->actions.advanced)))
+                (id == id_remove && active->actions.remove)))
             {
                 if (!leave_device(selected_node, id) || active->action == refresh_action) return 0;
                 close_device();
             }
             if ((id == id_add && active->actions.add) || (id == id_edit && !active->device && active->actions.edit) ||
-                (id == id_advanced && active->actions.advanced) || (id == id_remove && active->actions.remove))
+                (id == id_remove && active->actions.remove))
             { active->action = id; return 0; }
             if (id == IDCANCEL) { if (confirm_discard()) active->action = IDCANCEL; return 0; }
             if (id == IDOK)
@@ -1178,7 +1214,6 @@ class Win32EditorUI final : public EditorUI
                     {
                         if (IsWindowVisible(viewport)) current.surface->focus();
                         else if (current.actions.edit) current.action = id_edit;
-                        else if (current.actions.advanced) current.action = id_advanced;
                         else if (current.actions.add) current.action = id_add;
                         else SetFocus(description);
                         continue;
@@ -1190,7 +1225,7 @@ class Win32EditorUI final : public EditorUI
                 if (!IsDialogMessageW(window, &message)) { TranslateMessage(&message); DispatchMessageW(&message); }
             }
             if (current.surface && (current.action == help_action || current.action == id_add ||
-                                    current.action == id_remove || current.action == id_edit || current.action == id_advanced ||
+                                    current.action == id_remove || current.action == id_edit ||
                                     (current.devices && current.action == IDOK)))
                 current.surface->save_drafts();
         }
@@ -1382,14 +1417,12 @@ public:
             draft.apply([&] {
                 if (action == id_add) actions.add();
                 else if (action == id_edit) actions.edit();
-                else if (action == id_advanced) actions.advanced();
                 else if (action == id_remove && actions.remove())
                 {
                     path.pop_back();
                     selected_node = 1;
                 }
             }, path);
-            if (on_host && action == id_advanced) surface.reload_host(draft);
         }
     }
 
@@ -1473,7 +1506,7 @@ private:
                          "Where available, Add lists vacant drive positions. F2 saves changes. Escape in the tree cancels them.");
                 else if (current.actions.add && !current.settings(selected_node))
                     text("Add device", "Add lists devices for the system or free positions on a controller. Apply updates the draft. F2 in the tree saves all changes.");
-                else if (!current.settings(selected_node) && (current.actions.edit || current.actions.advanced))
+                else if (!current.settings(selected_node) && current.actions.edit)
                     text("Machine settings", "Enter opens this device. Apply returns to the tree. F2 in the tree saves all changes. Escape in the tree cancels them.");
                 else if (current.hardware && !current.settings(selected_node))
                     text("Machine settings", "This item is read-only. Select an editable device to change settings.\nF2 saves the configuration. Escape cancels all changes.");

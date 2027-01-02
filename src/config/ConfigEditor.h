@@ -34,7 +34,7 @@
 // Frontends only render these descriptors. All option definitions live in ConfigEditor.cpp.
 struct EditorField
 {
-    enum class Type { Text, Choice, Integer, Number, Pattern, EditableChoice, Shortcut };
+    enum class Type { Text, Choice, Integer, Number, Pattern, EditableChoice, Shortcut, ReadOnly };
     enum class File { None, Input, Output, Disk, Program };
     Type type = Type::Text;
     File file = File::None;
@@ -45,7 +45,7 @@ struct EditorField
     double minimum = 0, maximum = 0;
 
     bool is_choice() const { return type == Type::Choice || type == Type::EditableChoice; }
-    bool is_editable() const { return type != Type::Choice; }
+    bool is_editable() const { return type != Type::Choice && type != Type::ReadOnly; }
 };
 
 using SelectFuncPtr = void (*)(const char *);

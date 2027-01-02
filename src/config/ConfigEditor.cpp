@@ -3842,11 +3842,8 @@ static vector<AdvancedValue> advanced_values(CConfigurator *node, const vector<s
 }
 
 /** Check flags and CPU speeds before a dedicated editor reads them. **/
-static bool check_advanced_value(FormEntry_t entry[], size_t, FormValues_t values)
+static bool valid_advanced_value(const char *name, const char *value)
 {
-    if (!strcmp(values[1], "Remove") || (!changed_fields[0] && !changed_fields[1])) return true;
-    const char *name = entry[0].name;
-    const char *value = !strcmp(values[1], "Set empty") ? "" : values[0];
     if (strpbrk(value, "\r\n"))
         show_text("Error", "Enter a single line of text.");
     else if (!strncasecmp(name, "hotkey.", 7))
@@ -3873,6 +3870,12 @@ static bool check_advanced_value(FormEntry_t entry[], size_t, FormValues_t value
         return true;
     }
     return false;
+}
+
+static bool check_advanced_value(FormEntry_t entry[], size_t, FormValues_t values)
+{
+    if (!strcmp(values[1], "Remove") || (!changed_fields[0] && !changed_fields[1])) return true;
+    return valid_advanced_value(entry[0].name, !strcmp(values[1], "Set empty") ? "" : values[0]);
 }
 
 static void edit_advanced_value(CConfigurator *node, const AdvancedValue& key)
@@ -3907,12 +3910,91 @@ static void edit_advanced_value(CConfigurator *node, const AdvancedValue& key)
     free(values);
 }
 
-static void edit_advanced_block(CConfigurator *node, const string& title, const vector<string>& inline_keys = {})
+static EditorField advanced_field(const AdvancedValue& key, FormEntry_t& entry)
+{
+    entry = {key.name, key.value, key.name, key.read_only, nullptr};
+    if (key.read_only)
+    {
+        EditorField field;
+        field.type = EditorField::Type::ReadOnly;
+        field.value = key.value;
+        return field;
+    }
+
+    static const set<string> flags = {
+        "vga_console", "dma", "crc", "trace_packets", "autonegotiate_delay", "drop_privileges",
+        "read_only", "cdrom", "offline", "graphics.multihead", "rom.flash0.vpp", "rom.flash1.vpp",
+        "idle_nap", "unaligned_fixup", "idle_mp_wake", "idle_detect_debug", "boot.direct_srm",
+        "disabled", "raw_mode", "null_attach", "wait_for_connection", "break_menu"
+    };
+    string name = key.name;
+    for (auto& c : name) c = (char)tolower((unsigned char)c);
+    if (flags.count(name))
+        entry.validation_callback = validation_yes_no;
+    else if (name == "framebuffer.path" || name == "lpt.outfile" || name == "frame_file" ||
+             name == "flash" || name == "rom.toy" || name.find(".nvram") != string::npos)
+        entry.validation_callback = validation_output_file;
+    else if (name == "rom" || name == "firmware" || name.compare(0, 4, "rom.") == 0)
+        entry.validation_callback = validation_file;
+
+    auto field = prepare_editor_field(entry, nullptr);
+    entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
+    if (field.is_choice())
+    {
+        entry.description = "Choose (default) to remove this setting.";
+        field.choices.insert(field.choices.begin(), "(default)");
+        if (!key.value) field.value = "(default)";
+    }
+    if (key.value && !*key.value) field.value = "\"\"";
+    if (key.repeated) entry.description = "First occurrence. This key cannot be removed.";
+    return field;
+}
+
+/** Edit the remaining keys in one scrolling form. **/
+static function<void()> advanced_form(CConfigurator *node, const vector<string>& inline_keys)
+{
+    const auto keys = advanced_values(node, inline_keys);
+    if (keys.empty()) return {};
+    return [node, keys] {
+        vector<FormEntry_t> entries(keys.size());
+        vector<EditorField> fields;
+        for (size_t i = 0; i < keys.size(); ++i)
+            fields.push_back(advanced_field(keys[i], entries[i]));
+
+        const auto initial = fields;
+        if (!editor_ui->form(node->get_myName(), entries.data(), fields)) return;
+        vector<const char *> removals;
+        vector<pair<const char *, const char *>> writes;
+        int count = node->editor_value_count();
+        for (size_t i = 0; i < keys.size(); ++i)
+        {
+            const auto& key = keys[i];
+            const auto& value = fields[i].value;
+            if (key.read_only || value == initial[i].value) continue;
+            if (value.empty() || (fields[i].is_choice() && value == "(default)"))
+            {
+                if (key.repeated) throw runtime_error(string(key.name) + " occurs more than once and cannot be removed.");
+                removals.push_back(key.name);
+                --count;
+                continue;
+            }
+            const char *text = value == "\"\"" ? "" : value.c_str();
+            if (!valid_advanced_value(key.name, text)) return;
+            writes.emplace_back(key.name, text);
+            if (!key.value) ++count;
+        }
+        if (count > CFG_MAX_VALUES) throw runtime_error("This block already has the maximum number of values.");
+        for (auto name : removals) node->remove_value((char *)name);
+        for (const auto& [name, value] : writes) node->set_value(strdup(name), strdup(value));
+    };
+}
+
+static void edit_advanced_block(CConfigurator *node, const string& title)
 {
     size_t first = 0;
     for (;;)
     {
-        auto keys = advanced_values(node, inline_keys);
+        auto keys = advanced_values(node, {});
         if (keys.empty()) return show_text(title.c_str(), "This component has no settings.");
         vector<string> labels;
         for (const auto& key : keys)
@@ -4390,8 +4472,7 @@ EditorActions EditorMachine::host_actions(const vector<string>& keys) const
 {
     auto *gui = theConfig->find_direct_child("gui");
     EditorActions actions;
-    if (gui && !advanced_values(gui, keys).empty())
-        actions.advanced = checked_action(gui, [gui, keys] { edit_advanced_block(gui, "Window system", keys); });
+    if (gui) actions.advanced = checked_action(gui, advanced_form(gui, keys));
     return actions;
 }
 
@@ -4881,7 +4962,7 @@ EditorActions EditorMachine::actions(const vector<size_t>& path, bool root) cons
             keys.emplace_back("palcode.vms.nohle");
 #endif
         }
-        result.advanced = [=] { edit_advanced_block(node, title, keys); };
+        result.advanced = advanced_form(node, keys);
     }
     if (node->editor_child_count() < CFG_MAX_CHILDREN)
     {

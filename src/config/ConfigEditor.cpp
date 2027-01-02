@@ -3964,12 +3964,23 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
     }
     else entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
 
-    if ((type == c_sandpiper || type == c_flamingo) && field.file != EditorField::File::None)
+    if (field.file != EditorField::File::None &&
+        (type == c_jensen || type == c_sandpiper || type == c_flamingo))
     {
-        // Entries with c_none apply to both boards.
+        // Board-specific entries precede the shared defaults.
         static const struct { classid board; const char *name, *label, *help; } files[] = {
-            {c_none, "rom.srom", "CPU serial ROM (64 KiB EPROM)",
-             "Use the full 64 KiB CPU EPROM dump for cold boot.\nClear this field for direct SRM boot."},
+            {c_jensen, "rom.srom", "CPU serial ROM (SROM)",
+             "Select an 8 KiB Jensen SROM or a complete EV4 serial stream."},
+            {c_jensen, "rom.flash0", "FEPROM0 image",
+             "Select a 1 MiB flash or a 256 KiB read-only image.\nLeave blank for an empty socket."},
+            {c_jensen, "rom.flash0.nvram", "FEPROM0 writable image",
+             "Use a separate file for the 1 MiB FEPROM0.\nLeave blank to use <image>.feprom0.nvram."},
+            {c_jensen, "rom.flash1", "FEPROM1 console image",
+             "Select a 1 MiB Jensen console image.\nChanges are saved in a separate writable image."},
+            {c_jensen, "rom.flash1.nvram", "FEPROM1 writable image",
+             "Use a separate file for the 1 MiB FEPROM1.\nLeave blank to use <image>.feprom1.nvram."},
+            {c_jensen, "rom.toy", "Clock and settings memory",
+             "Leave blank to save clock settings in jensen-toy.rom."},
             {c_sandpiper, "rom.flash0", "I/O flash (SAND_IO I21F)",
              "Select a raw 256 KiB SAND_IO image.\nDirect SRM boot requires V7.0 I21F."},
             {c_sandpiper, "rom.flash2", "System flash (SAND_SYS S887)",
@@ -3982,6 +3993,8 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
              "Select a raw 256 KiB FLAM_SYS image.\nDirect SRM boot requires V7.0 S885."},
             {c_flamingo, "rom.toy", "Clock and settings memory",
              "Leave blank to save clock settings in flamingo-toy.rom.\nEnter \"\" to disable saving."},
+            {c_none, "rom.srom", "CPU serial ROM (64 KiB EPROM)",
+             "Use the full 64 KiB CPU EPROM dump for cold boot.\nClear this field for direct SRM boot."},
             {c_none, "framebuffer.path", "Picture export file",
              "Export the first display in IFB1 format.\nLeave blank to disable export."}
         };

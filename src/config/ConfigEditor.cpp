@@ -3964,22 +3964,29 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
     }
     else entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
 
-    if (type == c_sandpiper && field.file != EditorField::File::None)
+    if ((type == c_sandpiper || type == c_flamingo) && field.file != EditorField::File::None)
     {
-        static const struct { const char *name, *label, *help; } files[] = {
-            {"rom.srom", "CPU serial ROM (64 KiB EPROM)",
+        // Entries with c_none apply to both boards.
+        static const struct { classid board; const char *name, *label, *help; } files[] = {
+            {c_none, "rom.srom", "CPU serial ROM (64 KiB EPROM)",
              "Use the full 64 KiB CPU EPROM dump for cold boot.\nClear this field for direct SRM boot."},
-            {"rom.flash0", "I/O flash (SAND_IO I21F)",
+            {c_sandpiper, "rom.flash0", "I/O flash (SAND_IO I21F)",
              "Select a raw 256 KiB SAND_IO image.\nDirect SRM boot requires V7.0 I21F."},
-            {"rom.flash2", "System flash (SAND_SYS S887)",
+            {c_sandpiper, "rom.flash2", "System flash (SAND_SYS S887)",
              "Select a raw 256 KiB SAND_SYS image.\nDirect SRM boot requires V7.0 S887."},
-            {"rom.toy", "Clock and settings memory",
+            {c_sandpiper, "rom.toy", "Clock and settings memory",
              "Leave blank to save clock settings in sandpiper-toy.rom.\nEnter \"\" to disable saving."},
-            {"framebuffer.path", "Picture export file",
+            {c_flamingo, "rom.flash0", "I/O flash (FLAM_IO I21F)",
+             "Select a raw 256 KiB FLAM_IO image.\nDirect SRM boot requires V7.0 I21F."},
+            {c_flamingo, "rom.flash2", "System flash (FLAM_SYS S885)",
+             "Select a raw 256 KiB FLAM_SYS image.\nDirect SRM boot requires V7.0 S885."},
+            {c_flamingo, "rom.toy", "Clock and settings memory",
+             "Leave blank to save clock settings in flamingo-toy.rom.\nEnter \"\" to disable saving."},
+            {c_none, "framebuffer.path", "Picture export file",
              "Export the first display in IFB1 format.\nLeave blank to disable export."}
         };
         for (const auto& file : files)
-            if (name == file.name)
+            if ((file.board == c_none || file.board == type) && name == file.name)
             {
                 entry.label = file.label;
                 entry.description = file.help;

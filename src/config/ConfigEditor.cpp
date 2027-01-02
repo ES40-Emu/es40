@@ -3963,6 +3963,29 @@ static EditorField advanced_field(classid type, const AdvancedValue& key, FormEn
         if (!key.value) field.value = "(default)";
     }
     else entry.description = "Leave blank for the default. Enter \"\" to set an empty value.";
+
+    if (type == c_sandpiper && field.file != EditorField::File::None)
+    {
+        static const struct { const char *name, *label, *help; } files[] = {
+            {"rom.srom", "CPU serial ROM (64 KiB EPROM)",
+             "Use the full 64 KiB CPU EPROM dump for cold boot.\nClear this field for direct SRM boot."},
+            {"rom.flash0", "I/O flash (SAND_IO I21F)",
+             "Select a raw 256 KiB SAND_IO image.\nDirect SRM boot requires V7.0 I21F."},
+            {"rom.flash2", "System flash (SAND_SYS S887)",
+             "Select a raw 256 KiB SAND_SYS image.\nDirect SRM boot requires V7.0 S887."},
+            {"rom.toy", "Clock and settings memory",
+             "Leave blank to save clock settings in sandpiper-toy.rom.\nEnter \"\" to disable saving."},
+            {"framebuffer.path", "Picture export file",
+             "Export the first display in IFB1 format.\nLeave blank to disable export."}
+        };
+        for (const auto& file : files)
+            if (name == file.name)
+            {
+                entry.label = file.label;
+                entry.description = file.help;
+                break;
+            }
+    }
     if (key.value && !*key.value) field.value = "\"\"";
     if (key.repeated) entry.description = "First occurrence. This key cannot be removed.";
     return field;
